@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "antd";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { ModelRender } from "../src/api/queries/model-renders.ts";
 import { ItemThumb } from "../src/components/item/item-thumb.tsx";
 import { ModelBatchActions } from "../src/pages/items/model-batch.tsx";
@@ -178,7 +178,7 @@ test("art registration submits only classification fields declared by the job", 
   server.use(
     http.get(`${base}/items/:id/renders`, () =>
       HttpResponse.json({
-        items: [{ ...record, recipe: { ...record.recipe, purpose: "RENDER" } }],
+        items: [{ ...record, recipe: { ...INITIAL_RECIPE, purpose: "RENDER" } }],
         page: 1,
         page_size: 12,
         total: 1,
@@ -223,7 +223,7 @@ test("skin registration retry reuses its admission key after a lost response", a
   server.use(
     http.get(`${base}/items/:id/renders`, () =>
       HttpResponse.json({
-        items: [{ ...record, recipe: { ...record.recipe, purpose: "RENDER" } }],
+        items: [{ ...record, recipe: { ...INITIAL_RECIPE, purpose: "RENDER" } }],
         page: 1,
         page_size: 12,
         total: 1,
@@ -288,4 +288,134 @@ test("batch retry keeps failed keys and skips models already admitted", async ()
   expect(submitted.map((s) => s.model)).toEqual([model, other, model]);
   expect(submitted[2]?.key).toBe(submitted[0]?.key);
   expect(submitted[0]?.key).not.toBe("");
+});
+
+const baked = {
+  ...record,
+  name: "首页小巴烘焙",
+  recipe: {
+    purpose: "BAKE",
+    builder_id: "bus_builder",
+    version: 3,
+    source_sha256: "d".repeat(64),
+    operation: "HOME_IMAGE",
+    pixel_width: 1200,
+    pixel_height: 900,
+    original_item_id: "00000000-0000-4000-8000-000000000004",
+  },
+} satisfies ModelRender;
+function serveRenders(items: ModelRender[]) {
+  server.use(
+    http.get(`${base}/items/:id/renders`, () =>
+      HttpResponse.json({ items, page: 1, page_size: 12, total: items.length, cover_id: null }),
+    ),
+  );
+}
+test("baked records retain their name and provenance without camera or skin actions", async () => {
+  serveRenders([baked]);
+  show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+  expect(await screen.findByText("首页小巴烘焙")).toBeDefined();
+  expect(screen.getByText("离线烘焙")).toBeDefined();
+  expect(screen.getByText(/制作包 bus_builder · 版本 3 · 工序 HOME_IMAGE/)).toBeDefined();
+  expect(screen.getByRole("link", { name: baked.recipe.original_item_id }).getAttribute("href")).toBe(
+    `/games/card-lab/items/${baked.recipe.original_item_id}`,
+  );
+  fireEvent.click(screen.getByText("参数与来源"));
+  expect(screen.getByText(/离线收据.*不证明生产环境可信/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "重新渲染" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "生产为游戏美术图" })).toBeNull();
+  expect(screen.getByRole("link", { name: "下载 PNG" }).getAttribute("href")).toBe(
+    `${base}/items/${model}/renders/${result}/content`,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "设为封面" }));
+  await waitFor(() => expect(covers).toEqual([{ render_id: result }]));
+  fireEvent.click(screen.getByRole("button", { name: "放大预览" }));
+  expect(await screen.findByRole("dialog")).toBeDefined();
+  expect(requests).toEqual([]);
+});
+test.each([
+  { renderId: result, quotedId: `'${result}'` },
+  { renderId: "render';$(echo injected)", quotedId: "'render'\\'';$(echo injected)'" },
+])("bake reproduction quotes identifier %s and explains local trust requirements", async ({ renderId, quotedId }) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  serveRenders([{ ...baked, id: renderId }]);
+  try {
+    show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+    fireEvent.click(await screen.findByText("参数与来源"));
+    expect(screen.getByText(/本地复产须依次追加受信镜像 ID、封存目录、新输出目录/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "复制复产命令" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `node modules/production/infrastructure/rebake.mjs 'card-lab' '${model}' ${quotedId}`,
+      ),
+    );
+    expect(requests).toEqual([]);
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+test("ordinary render reproduction prefills every original parameter and waits for submission", async () => {
+  const recipe = { ...INITIAL_RECIPE, purpose: "RENDER" as const, yaw_deg: 72, pitch_deg: -15, pixel_width: 700 };
+  serveRenders([{ ...record, recipe }]);
+  show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新渲染" }));
+  const dialog = await screen.findByRole("dialog");
+  expect((within(dialog).getByLabelText("渲染名称") as HTMLInputElement).value).toBe(record.name);
+  expect((within(dialog).getByLabelText("水平角度") as HTMLInputElement).value).toBe("72");
+  expect(requests).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "开始渲染" }));
+  await waitFor(() =>
+    expect(requests).toEqual([{ type: "production.render_model", params: { model, name: record.name, recipe } }]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "新建渲染" }));
+  const fresh = await screen.findByRole("dialog");
+  expect((within(fresh).getByLabelText("渲染名称") as HTMLInputElement).value).toBe("斜侧面");
+});
+test("exports distinguish bake, preview and formal records and keep only chosen identifiers", async () => {
+  const formal = {
+    ...record,
+    id: "00000000-0000-4000-8000-000000000005",
+    recipe: { ...INITIAL_RECIPE, purpose: "RENDER" as const },
+  };
+  serveRenders([baked, { ...record, id: "00000000-0000-4000-8000-000000000006" }, formal]);
+  show(<ModelExportDialog gameId="card-lab" models={[{ id: model, title: "小巴" }]} onClose={() => {}} />);
+  const bake = await screen.findByRole("checkbox", { name: /首页小巴烘焙 · 离线烘焙/ });
+  expect(screen.getByRole("checkbox", { name: /斜侧面效果 · 预览/ })).toBeDefined();
+  expect(screen.getByRole("checkbox", { name: /斜侧面效果 · 正式出图/ })).toBeDefined();
+  fireEvent.click(bake);
+  fireEvent.click(screen.getByRole("button", { name: "导出 ZIP" }));
+  await waitFor(() =>
+    expect(requests).toEqual([
+      { item_ids: [model], model_export: { kind: "HANDOFF", render_ids: [result], include_recipes: true } },
+    ]),
+  );
+});
+
+test("a pending reproduction keeps its dialog until admission and submits once", async () => {
+  const admission = Promise.withResolvers<void>();
+  serveRenders([record]);
+  server.use(
+    http.post(`${base}/jobs`, async ({ request }) => {
+      requests.push(await request.json());
+      await admission.promise;
+      return HttpResponse.json(job(9, { state: "QUEUED" }), { status: 202 });
+    }),
+  );
+  show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新渲染" }));
+  fireEvent.click(screen.getByRole("button", { name: "开始渲染" }));
+  try {
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Close" })).toBeNull();
+    expect(screen.getByRole("button", { name: /开始渲染/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /开始渲染/ }));
+    expect(requests).toHaveLength(1);
+  } finally {
+    admission.resolve();
+  }
+  await screen.findByText("渲染任务已受理");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

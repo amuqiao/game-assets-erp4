@@ -172,7 +172,8 @@ export function ModelRenders({
   readonly deleted: boolean;
 }) {
   const [page, setPage] = useState(1),
-    [creating, setCreating] = useState(false),
+    [creating, setCreating] = useState<true | RecipeValues>(),
+    [previewing, setPreviewing] = useState<string>(),
     [exporting, setExporting] = useState(false),
     [skin, setSkin] = useState<ModelRender>(),
     [job, setJob] = useState<string>();
@@ -189,7 +190,7 @@ export function ModelRenders({
       {
         onSuccess: (j) => {
           setJob(j.id);
-          setCreating(false);
+          setCreating(undefined);
           setPage(1);
         },
       },
@@ -197,7 +198,14 @@ export function ModelRenders({
   return (
     <Flex vertical gap="middle">
       <Flex gap="small" wrap>
-        <Button type="primary" disabled={deleted} onClick={() => setCreating(true)}>
+        <Button
+          type="primary"
+          disabled={deleted}
+          onClick={() => {
+            submit.reset();
+            setCreating(true);
+          }}
+        >
           新建渲染
         </Button>
         <Button href={itemContentUrl(gameId, modelId)} download>
@@ -225,19 +233,52 @@ export function ModelRenders({
                 <Flex gap="small">
                   {record.name}
                   {renders.data.cover_id === record.id ? <Tag color="blue">封面</Tag> : null}
-                  <Tag>{record.recipe.purpose === "RENDER" ? "正式出图" : "预览"}</Tag>
+                  <Tag>
+                    {record.recipe.purpose === "BAKE"
+                      ? "离线烘焙"
+                      : record.recipe.purpose === "RENDER"
+                        ? "正式出图"
+                        : "预览"}
+                  </Tag>
                 </Flex>
               }
             >
               <Image
                 src={modelRenderUrl(gameId, modelId, record.id)}
                 alt={record.name}
-                style={{ maxHeight: 320, objectFit: "contain", width: "100%" }}
+                preview={{
+                  open: previewing === record.id,
+                  onOpenChange: (open) => setPreviewing(open ? record.id : undefined),
+                }}
+                width="100%"
+                style={{
+                  maxHeight: 320,
+                  objectFit: "contain",
+                  backgroundColor: record.recipe.purpose === "BAKE" ? "#8997a7" : undefined,
+                }}
               />
               <Typography.Paragraph type="secondary">
                 {record.recipe.pixel_width} × {record.recipe.pixel_height} · {formatAbsolute(record.created_at)}
               </Typography.Paragraph>
+              {record.recipe.purpose === "BAKE" ? (
+                <>
+                  <Typography.Paragraph>
+                    制作包 {record.recipe.builder_id} · 版本 {record.recipe.version} · 工序 {record.recipe.operation}
+                  </Typography.Paragraph>
+                  {record.recipe.original_item_id ? (
+                    <Typography.Paragraph>
+                      历史原图件 ID：
+                      <a
+                        href={`/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(record.recipe.original_item_id)}`}
+                      >
+                        {record.recipe.original_item_id}
+                      </a>
+                    </Typography.Paragraph>
+                  ) : null}
+                </>
+              ) : null}
               <Flex gap="small" wrap>
+                <Button onClick={() => setPreviewing(record.id)}>放大预览</Button>
                 <Button href={modelRenderUrl(gameId, modelId, record.id)} download>
                   下载 PNG
                 </Button>
@@ -257,14 +298,45 @@ export function ModelRenders({
                     生产为游戏美术图
                   </Button>
                 ) : null}
+                {record.recipe.purpose !== "BAKE" ? (
+                  <Button
+                    disabled={deleted}
+                    onClick={() => {
+                      if (record.recipe.purpose !== "BAKE") {
+                        submit.reset();
+                        setCreating({ name: record.name, recipe: record.recipe });
+                      }
+                    }}
+                  >
+                    重新渲染
+                  </Button>
+                ) : null}
               </Flex>
               <details style={{ marginTop: 12 }}>
-                <summary>渲染参数与来源</summary>
+                <summary>参数与来源</summary>
+                {record.recipe.purpose === "BAKE" ? (
+                  <>
+                    <Typography.Paragraph type="secondary">
+                      离线收据为操作者的来源声明，摘要校验只证明字节一致，不证明生产环境可信。
+                    </Typography.Paragraph>
+                    <Typography.Paragraph
+                      code
+                      copyable={{ tooltips: ["复制复产命令", "已复制"] }}
+                      style={{ overflowWrap: "anywhere" }}
+                    >
+                      {`node modules/production/infrastructure/rebake.mjs ${[gameId, modelId, record.id].map((id) => `'${id.replaceAll("'", "'\\''")}'`).join(" ")}`}
+                    </Typography.Paragraph>
+                    <Typography.Paragraph type="secondary">
+                      本地复产须依次追加受信镜像 ID、封存目录、新输出目录；审图与发布另行操作。
+                    </Typography.Paragraph>
+                  </>
+                ) : null}
                 <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                   {JSON.stringify(
                     {
                       recipe: record.recipe,
                       model_sha256: record.model_sha256,
+                      png_sha256: record.content.sha256,
                       image_id: record.image_id,
                       render_id: record.id,
                     },
@@ -286,10 +358,26 @@ export function ModelRenders({
         onChange={setPage}
       />
       {creating ? (
-        <Modal open title="新建渲染" footer={null} onCancel={() => setCreating(false)} destroyOnHidden>
+        <Modal
+          open
+          title={creating === true ? "新建渲染" : "重新渲染"}
+          footer={null}
+          closable={!submit.isPending}
+          keyboard={!submit.isPending}
+          mask={{ closable: !submit.isPending }}
+          onCancel={() => {
+            if (!submit.isPending) setCreating(undefined);
+          }}
+          destroyOnHidden
+        >
           <Flex vertical gap="middle">
             {submit.isError ? <Alert type="error" title={errorTitle(submit.error)} /> : null}
-            <ModelRecipeForm gameId={gameId} busy={submit.isPending} onSubmit={start} />
+            <ModelRecipeForm
+              gameId={gameId}
+              busy={submit.isPending}
+              onSubmit={start}
+              {...(creating === true ? {} : { initialValues: creating })}
+            />
           </Flex>
         </Modal>
       ) : null}

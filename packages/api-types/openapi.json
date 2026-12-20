@@ -303,6 +303,7 @@
           "ITEM_RESTORE",
           "ITEM_PURGE",
           "ITEM_CLEAR",
+          "MODEL_BAKE_IMPORT",
           "MODEL_RENDER_COVER_SET",
           "RENDER_PRESETS_SAVE",
           "GRADE_LADDER_SAVE",
@@ -1146,6 +1147,97 @@
         },
         "required": [
           "grades"
+        ],
+        "additionalProperties": false
+      },
+      "ModelBakeForm": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "operation": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,49}$"
+              },
+              "original_item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "receipt": {
+                "type": "object",
+                "properties": {
+                  "game_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "builder_id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "format": "int64"
+                  },
+                  "source_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "image_id": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  },
+                  "model_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "files": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,49}\\.png$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                },
+                "required": [
+                  "game_id",
+                  "builder_id",
+                  "version",
+                  "source_sha256",
+                  "image_id",
+                  "model_sha256",
+                  "files"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "operation",
+              "receipt"
+            ],
+            "additionalProperties": false
+          },
+          "content": {
+            "type": "string",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "metadata",
+          "content"
         ],
         "additionalProperties": false
       },
@@ -6097,74 +6189,131 @@
             "type": "string"
           },
           "recipe": {
-            "type": "object",
-            "properties": {
-              "version": {
-                "type": "number",
-                "const": 1,
-                "format": "double"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "number",
+                    "const": 1,
+                    "format": "double"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "PREVIEW",
+                      "RENDER"
+                    ]
+                  },
+                  "projection": {
+                    "type": "string",
+                    "enum": [
+                      "ORTHOGRAPHIC",
+                      "PERSPECTIVE"
+                    ]
+                  },
+                  "yaw_deg": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180,
+                    "format": "double"
+                  },
+                  "pitch_deg": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90,
+                    "format": "double"
+                  },
+                  "light": {
+                    "type": "string",
+                    "enum": [
+                      "STUDIO",
+                      "DAYLIGHT"
+                    ]
+                  },
+                  "pixel_width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "format": "int64"
+                  },
+                  "pixel_height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "format": "int64"
+                  },
+                  "transparent": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version",
+                  "purpose",
+                  "projection",
+                  "yaw_deg",
+                  "pitch_deg",
+                  "light",
+                  "pixel_width",
+                  "pixel_height",
+                  "transparent"
+                ],
+                "additionalProperties": false
               },
-              "purpose": {
-                "type": "string",
-                "enum": [
-                  "PREVIEW",
-                  "RENDER"
-                ]
-              },
-              "projection": {
-                "type": "string",
-                "enum": [
-                  "ORTHOGRAPHIC",
-                  "PERSPECTIVE"
-                ]
-              },
-              "yaw_deg": {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180,
-                "format": "double"
-              },
-              "pitch_deg": {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90,
-                "format": "double"
-              },
-              "light": {
-                "type": "string",
-                "enum": [
-                  "STUDIO",
-                  "DAYLIGHT"
-                ]
-              },
-              "pixel_width": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 4096,
-                "format": "int64"
-              },
-              "pixel_height": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 4096,
-                "format": "int64"
-              },
-              "transparent": {
-                "type": "boolean"
+              {
+                "type": "object",
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "const": "BAKE"
+                  },
+                  "builder_id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "format": "int64"
+                  },
+                  "source_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "operation": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{0,49}$"
+                  },
+                  "pixel_width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "format": "int64"
+                  },
+                  "pixel_height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "format": "int64"
+                  },
+                  "original_item_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "purpose",
+                  "builder_id",
+                  "version",
+                  "source_sha256",
+                  "operation",
+                  "pixel_width",
+                  "pixel_height"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "version",
-              "purpose",
-              "projection",
-              "yaw_deg",
-              "pitch_deg",
-              "light",
-              "pixel_width",
-              "pixel_height",
-              "transparent"
-            ],
-            "additionalProperties": false
+            ]
           },
           "model_sha256": {
             "type": "string"
@@ -13524,6 +13673,127 @@
       }
     },
     "/api/games/{game_id}/items/{item_id}/renders": {
+      "post": {
+        "operationId": "importModelBake",
+        "summary": "按离线收据登记模型的单张烘焙图",
+        "tags": [
+          "items"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelBakeForm"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "item_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRender"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态不允许",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传超过上限",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "listModelRenders",
         "summary": "模型的持久渲染记录",

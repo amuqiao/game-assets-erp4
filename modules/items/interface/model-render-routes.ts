@@ -6,6 +6,7 @@ import {
   type Database,
   defineRoute,
   type ModuleRoute,
+  multipartBody,
   type ObjectStorage,
   pageParams,
   problemResponses,
@@ -14,6 +15,7 @@ import {
 import { RenderRecipeContent } from "@erp4/sdk";
 import { z } from "zod";
 import type { ItemsDeps } from "../application/deps.ts";
+import { BakeMetadata, commitBake, prepareBake } from "../application/import-bake.ts";
 import {
   getModelRender,
   getRenderPresets,
@@ -22,13 +24,18 @@ import {
   saveRenderPresets,
   setModelRenderCover,
 } from "../application/model-renders.ts";
+import { BakeRecipe } from "../contract/model-renders.ts";
+import { FilePart, jsonFromText } from "./schemas.ts";
 
+const BakeForm = z
+  .strictObject({ metadata: z.preprocess(jsonFromText, BakeMetadata), content: FilePart })
+  .meta({ id: "ModelBakeForm" });
 const ModelRender = z
   .strictObject({
     id: z.string(),
     model_id: z.string(),
     name: z.string(),
-    recipe: RenderRecipeContent,
+    recipe: z.union([RenderRecipeContent, BakeRecipe]),
     model_sha256: z.string(),
     image_id: z.string(),
     content: z.strictObject({ sha256: z.string(), size_bytes: z.int(), media_type: z.string() }),
@@ -45,10 +52,35 @@ export function modelRenderRoutes({
   deps,
 }: {
   database: Pick<Database, "transaction">;
-  storage: Pick<ObjectStorage, "openStream">;
+  storage: Pick<ObjectStorage, "openStream" | "putBlob">;
   deps: ItemsDeps;
 }): ModuleRoute[] {
+  const limit = 16 * 1024 * 1024;
   return [
+    defineRoute({
+      method: "POST",
+      url: "/api/games/:game_id/items/:item_id/renders",
+      preValidation: multipartBody({ ceiling: limit, limitFor: () => limit }),
+      schema: {
+        operationId: "importModelBake",
+        tags: ["items"],
+        summary: "按离线收据登记模型的单张烘焙图",
+        params,
+        headers: clientHeaders,
+        body: { content: { "multipart/form-data": { schema: BakeForm } } },
+        response: { 200: ModelRender, ...problemResponses(404, 409, 413, 422) },
+      },
+      handler: async (request) => {
+        const { game_id: game, item_id: model } = request.params;
+        const { metadata, content } = request.body as z.output<typeof BakeForm>;
+        const prepared = await database.transaction((tx) =>
+          prepareBake(tx, deps, game, model.toLowerCase(), metadata, content),
+        );
+        if ("id" in prepared) return prepared;
+        await storage.putBlob(content.bytes, prepared.content.media_type);
+        return database.transaction((tx) => commitBake(tx, deps, game, prepared));
+      },
+    }),
     defineRoute({
       method: "GET",
       url: "/api/games/:game_id/items/:item_id/renders",

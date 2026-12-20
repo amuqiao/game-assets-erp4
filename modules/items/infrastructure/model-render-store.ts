@@ -25,6 +25,16 @@ async function rows(tx: Tx, query: ReturnType<typeof sql>) {
 }
 export function modelRenderStore(): ModelRenderStore {
   return {
+    async findBake(tx, game, r) {
+      const [match] = await rows(
+        tx,
+        sql`SELECT r.* FROM items.model_renders r JOIN items.items i ON i.id=r.model_id
+        WHERE i.game_id=${game} AND r.model_id=${r.model_id}::uuid AND r.image_id=${r.image_id}
+        AND r.content_sha256=${r.content.sha256}
+        AND (r.recipe - 'original_item_id') = (${JSON.stringify(r.recipe)}::jsonb - 'original_item_id')`,
+      );
+      return match && of(match);
+    },
     async rendersByIds(tx, game, ids) {
       const list = valid(ids);
       if (!list.length) return [];

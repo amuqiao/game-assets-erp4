@@ -1398,6 +1398,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 ### M14 模型详情与按需导出（2026-12-18 用户确认）
 
+离线烘焙扩展（2026-12-20 用户确认）　I17 与 I12 见 [接口清单](adr/0040-api-inventory.md)。沿用 items 的出图表和生命周期，不增表或跨表关系。通过 [CLI 登记](../apps/cli/README.md#登记离线烘焙图)和[本机复产](../tooling/blender/README.md)串联专用图集与模型详情。已核对 9 件模型的 25 张出图、8 个历史件编号和 2 本已发布册。
+
 [ADR-0047](adr/0047-on-demand-export.md) 与 [I12–I16、I10](adr/0040-api-inventory.md) 统一工作台与 CLI。两张表归 items。model_renders 以任务 UUID 为主键，所属件 ID 关联本模块 items 表，清除随件，封面以每个模型唯一标记维护。render_presets 按游戏 ID 作主键，保存有修订控制的命名参数集合。跨模块只存 ID。沿用原件账本、既有 Job 和册，无新运行依赖。验收覆盖预设并发、来源归属、封面、回收、实际出图、按选择交接、正式转皮肤、CLI 和工具。
 
 - 已接通[真实出图与转皮肤验证](../apps/server/test/integration/bead-bus2-models.test.ts)。在隔离库用 [CLI](../apps/cli/README.md#三维原件导入与渲染) 和工作台核对模型详情、封面、共享预设和选图导出。两个模型记录各生成两张图，修改预设后按记录 ID 导出，核对交接清单、原件摘要和参数快照。MCP 只新增渲染计划工具。

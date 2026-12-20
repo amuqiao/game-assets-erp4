@@ -15,7 +15,7 @@ export const RenderPresetInput = z
     if (new Set(v.presets.map((p) => p.name)).size !== v.presets.length)
       ctx.addIssue({ code: "custom", message: "预设名称不能重复", path: ["presets"] });
   });
-async function requireModel(tx: Tx, deps: ItemsDeps, game: string, id: string, live: boolean) {
+export async function requireModel(tx: Tx, deps: ItemsDeps, game: string, id: string, live: boolean) {
   deps.catalogs.game(game);
   const [record] = isItemId(id) ? await deps.items.records(tx, game, [id.toLowerCase()]) : [];
   if (!record) throw new AppError("NOT_FOUND", { detail: "三维模型不存在" });

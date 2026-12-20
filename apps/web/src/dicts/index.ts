@@ -217,6 +217,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   ITEM_RESTORE: neutral("恢复件"),
   ITEM_PURGE: neutral("永久清除件"),
   ITEM_CLEAR: neutral("清空产品的件"),
+  MODEL_BAKE_IMPORT: neutral("登记模型烘焙图"),
   MODEL_RENDER_COVER_SET: neutral("设置模型封面"),
   RENDER_PRESETS_SAVE: neutral("保存渲染预设"),
   GRADE_LADDER_SAVE: neutral("保存档位阶梯"),

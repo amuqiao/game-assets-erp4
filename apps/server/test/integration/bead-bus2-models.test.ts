@@ -380,3 +380,100 @@ test("a sealed builder registers a measured GLB with frozen inputs, or refuses m
   expect(glass?.pbrMetallicRoughness.baseColorFactor?.slice(0, 3).every((v) => v < 1)).toBe(true);
   expect(createHash("sha256").update(file.rawPayload).digest("hex")).toBe(item.body.content.sha256);
 }, 60000);
+
+test("offline bakes bind exact files, survive concurrent retries and cannot impersonate production", async () => {
+  const id = (await upload(model, "baked-model")).body.id;
+  const image = (await upload(skin, "baked-output")).body.id;
+  const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  const receipt = {
+    game_id: game,
+    builder_id: "fixture",
+    version: 2,
+    source_sha256: "a".repeat(64),
+    image_id: `sha256:${"b".repeat(64)}`,
+    model_sha256: hash(model.bytes),
+    files: { "drive.png": hash(skin.bytes) },
+  };
+  const metadata = { name: "关卡图集", operation: "DRIVE", receipt, original_item_id: image };
+  const path = `/items/${id}/renders`;
+  async function post(data: unknown, bytes = skin.bytes, target = game) {
+    const form = new FormData();
+    form.set("metadata", JSON.stringify(data));
+    form.set("content", new Blob([new Uint8Array(bytes)], { type: "image/png" }), "drive.png");
+    const body = new Response(form);
+    const response = await h.app.inject({
+      method: "POST",
+      url: `/api/games/${target}${path}`,
+      headers: { ...WRITE, "content-type": body.headers.get("content-type") as string },
+      payload: Buffer.from(await body.arrayBuffer()),
+    });
+    return { status: response.statusCode, body: response.json() };
+  }
+  const foreign = (await upload(model, "foreign-bake", "studio")).body.id;
+  for (const original_item_id of [id, foreign])
+    expect((await post({ ...metadata, original_item_id })).status).toBe(422);
+  expect((await post({ ...metadata, operation: "BUILD" })).status).toBe(400);
+  expect((await post({ ...metadata, receipt: { ...receipt, script: "unsafe.py" } })).status).toBe(400);
+  const [a, b] = await Promise.all([post(metadata), post(metadata)]);
+  expect(a.status, JSON.stringify(a.body)).toBe(200);
+  expect(b).toEqual(a);
+  const r = a.body;
+  expect(r.recipe).toEqual({
+    purpose: "BAKE",
+    builder_id: "fixture",
+    version: 2,
+    source_sha256: receipt.source_sha256,
+    operation: "DRIVE",
+    pixel_width: 2,
+    pixel_height: 1,
+    original_item_id: image,
+  });
+  expect((await call(h, "GET", path, { game })).body).toMatchObject({ items: [r], total: 1 });
+  expect((await call(h, "GET", `/items/${image}`, { game })).body.sources).toEqual([]);
+  expect((await post({ ...metadata, receipt: { ...receipt, game_id: "studio" } }, skin.bytes, "studio")).status).toBe(
+    404,
+  );
+  for (const data of [
+    { ...metadata, receipt: { ...receipt, model_sha256: "1".repeat(64) } },
+    { ...metadata, receipt: { ...receipt, game_id: "studio" } },
+    { ...metadata, operation: "PORTRAIT" },
+    { ...metadata, name: "冲突" },
+  ])
+    expect((await post(data)).status).toBe(422);
+  const broken = skin.bytes.subarray(0, 40);
+  expect(
+    (await post({ ...metadata, receipt: { ...receipt, files: { "drive.png": hash(broken) } } }, broken)).status,
+  ).toBe(422);
+  expect((await post(metadata, broken)).status).toBe(422);
+  const submit = (type: string, params: Record<string, unknown>) =>
+    call(h, "POST", "/jobs", { game, body: { type, params } });
+  expect((await submit("bead_bus2.model_skin", { model: id, render_id: r.id, target_slot: "home.bus" })).status).toBe(
+    422,
+  );
+  expect((await submit("production.render_model", { model: id, name: "拒绝烘焙", recipe: r.recipe })).status).toBe(422);
+  const extra = await post({
+    name: "检查帧",
+    operation: "RUN",
+    receipt: { ...receipt, files: { "run.png": hash(skin.bytes) } },
+  });
+  expect(extra.status).toBe(200);
+  expect(extra.body.recipe.original_item_id).toBeUndefined();
+  const packed = await call(h, "POST", "/items:export", {
+    game,
+    body: { item_ids: [id], model_export: { kind: "HANDOFF", render_ids: [r.id], include_recipes: true } },
+  });
+  expect(packed.status).toBe(202);
+  const job = await settled(h, packed.body.id, game);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const zip = await h.app.inject({
+    method: "GET",
+    url: `/api/games/${game}/jobs/${job.id}/files/model-handoff.zip`,
+    headers: HOST,
+  });
+  const files = readZip(zip.rawPayload);
+  expect(Buffer.from(files[`${id}/renders/${r.id}.png`] as Uint8Array)).toEqual(skin.bytes);
+  expect(JSON.parse(new TextDecoder().decode(files[`${id}/recipes/${r.id}.json`]))).toEqual(r.recipe);
+  expect(files[`${id}/renders/${extra.body.id}.png`]).toBeUndefined();
+  expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
+  expect((await post(metadata)).body.code).toBe("ITEM_DELETED");
+});

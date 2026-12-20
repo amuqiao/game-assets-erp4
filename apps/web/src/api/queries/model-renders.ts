@@ -7,7 +7,7 @@ import { type JobSubmission, useSubmitJob } from "./jobs.ts";
 
 type RenderPage = operations["listModelRenders"]["responses"][200]["content"]["application/json"];
 export type ModelRender = RenderPage["items"][number];
-export type RenderRecipe = ModelRender["recipe"];
+export type RenderRecipe = Exclude<ModelRender["recipe"], { purpose: "BAKE" }>;
 type Presets = operations["getRenderPresets"]["responses"][200]["content"]["application/json"];
 const CLIENT = { "x-client": "WORKBENCH" } as const;
 const path = (gameId: string, itemId: string) => ({ game_id: gameId, item_id: itemId });

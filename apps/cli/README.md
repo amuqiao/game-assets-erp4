@@ -175,3 +175,20 @@ jq -nc --arg m "$model" --arg r "$render" \
   '{type:"bead_bus2.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus",usage:"汽车",theme:"橘园海岸"}}' | \
   erp4_api submitJob --param Idempotency-Key=bus-v1-skin-1 --body -
 ```
+
+### 登记离线烘焙图
+
+在模型入库、[隔离制作](../../tooling/blender/README.md)和审图完成后，直接使用原目录中的 `receipt.json`。每次登记一个工序。下例的 `model` 是三维模型件 ID，`dir` 是烘焙目录，`original` 仅在同一张 PNG 已作为美术件入库时填写。模型与图片均须属于选定游戏。
+
+```sh
+game=bead-bus2
+op=DRIVE
+name=关卡图集
+body=$(jq -cn --slurpfile receipt "$dir/receipt.json" --arg name "$name" --arg op "$op" --arg item "${original:-}" \
+  '{metadata: ({name:$name,operation:$op,receipt:$receipt[0]} + (if $item=="" then {} else {original_item_id:$item} end))}')
+pnpm --silent erp4 api importModelBake --param "game_id=$game" --param "item_id=$model" \
+  --body "$body" --file "content=$dir/drive.png" --json
+pnpm --silent erp4 api listModelRenders --param "game_id=$game" --param "item_id=$model" --json
+```
+
+商店图改用 `PORTRAIT` 和 `portrait.png`，跑步审图用 `RUN` 和 `run.png`，同时换名称和对应原图件编号。相同参数重试返回原记录。名称或关联件冲突会被拒绝，请核对已登记内容。接口检查透明 RGBA PNG、游戏、模型和图片摘要，收据只能说明导入来源。登记不会启动 Blender、授予执行权限、创建美术件或改动任何册。选图导出与普通渲染相同，离线配方不进入相机预设和正式图转皮肤流程。

@@ -144,7 +144,7 @@ export const ItemImportMetadata = z
   .meta({ id: "ItemImportMetadata" });
 
 /** JSON text (a multipart field) → the value; text that is not JSON is left for the schema to reject. */
-function jsonFromText(value: unknown): unknown {
+export function jsonFromText(value: unknown): unknown {
   if (typeof value !== "string") return value;
   try {
     return JSON.parse(value);
@@ -154,7 +154,7 @@ function jsonFromText(value: unknown): unknown {
 }
 
 /** A file part of the form; published as binary. A missing part reads as REQUIRED (the platform's mapping). */
-const FilePart = z
+export const FilePart = z
   .custom<UploadedPart>(isUploadedPart, {
     params: { code: "TYPE_MISMATCH" },
     error: "应为文件（带文件名的表单部分）",

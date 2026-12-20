@@ -13,7 +13,7 @@ import type { ModelRender } from "../../contract/model-renders.ts";
 
 const tx = {} as Tx;
 const model = "00000000-0000-7000-8000-000000000001";
-const record: ModelRender = {
+const record = {
   id: "00000000-0000-7000-8000-000000000002",
   model_id: model,
   name: "小巴",
@@ -32,7 +32,7 @@ const record: ModelRender = {
   image_id: `sha256:${"b".repeat(64)}`,
   content: { sha256: "c".repeat(64), size_bytes: 99, media_type: "image/png" },
   created_at: "2026-12-18T00:00:00.000Z",
-};
+} satisfies ModelRender;
 function harness() {
   const items = {
     records: vi.fn(async () => [

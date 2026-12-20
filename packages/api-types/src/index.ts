@@ -717,7 +717,8 @@ export interface paths {
         /** 模型的持久渲染记录 */
         get: operations["listModelRenders"];
         put?: never;
-        post?: never;
+        /** 按离线收据登记模型的单张烘焙图 */
+        post: operations["importModelBake"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1443,7 +1444,7 @@ export interface components {
         /** @enum {string} */
         AudioProvider: "GEMINI" | "FAKE";
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1621,6 +1622,28 @@ export interface components {
              * @default 10
              */
             sample_limit?: number;
+        };
+        ModelBakeForm: {
+            metadata: {
+                name: string;
+                operation: string;
+                /** Format: uuid */
+                original_item_id?: string;
+                receipt: {
+                    game_id: string;
+                    builder_id: string;
+                    /** Format: int64 */
+                    version: number;
+                    source_sha256: string;
+                    image_id: string;
+                    model_sha256: string;
+                    files: {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** Format: binary */
+            content: string;
         };
         /** @enum {string} */
         AlbumState: "DRAFT" | "PUBLISHED";
@@ -2731,6 +2754,20 @@ export interface components {
                 /** Format: int64 */
                 pixel_height: number;
                 transparent: boolean;
+            } | {
+                /** @constant */
+                purpose: "BAKE";
+                builder_id: string;
+                /** Format: int64 */
+                version: number;
+                source_sha256: string;
+                operation: string;
+                /** Format: int64 */
+                pixel_width: number;
+                /** Format: int64 */
+                pixel_height: number;
+                /** Format: uuid */
+                original_item_id?: string;
             };
             model_sha256: string;
             image_id: string;
@@ -6477,6 +6514,89 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importModelBake: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ModelBakeForm"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRender"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 上传超过上限 */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,10 +23,12 @@ export function ModelRecipeForm({
   gameId,
   busy,
   onSubmit,
+  initialValues,
 }: {
   readonly gameId: string;
   readonly busy: boolean;
   readonly onSubmit: (values: RecipeValues) => void;
+  readonly initialValues?: RecipeValues;
 }) {
   const [form] = Form.useForm<RecipeValues>();
   const { message } = App.useApp();
@@ -54,7 +56,7 @@ export function ModelRecipeForm({
       form={form}
       disabled={busy}
       layout="vertical"
-      initialValues={{ name: "斜侧面", recipe: INITIAL_RECIPE }}
+      initialValues={initialValues ?? { name: "斜侧面", recipe: INITIAL_RECIPE }}
       onFinish={onSubmit}
     >
       <Form.Item label="共享渲染预设">

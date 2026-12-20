@@ -151,7 +151,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `PlayShareState` | `ACTIVE`、`EXPIRED`、`REVOKED`（读时由 `expires_at` / `revoked_at` 算出，可筛选） |
 | `TrashKind` | `ITEM`、`ALBUM` |
 | `Scope` | `GAME`、`PLATFORM`（后者为 `game_id` 为空的平台级记录；操作记录、定时、Job 共用） |
-| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`MODEL_RENDER_COVER_SET`、`RENDER_PRESETS_SAVE`（M14）、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M12）、`ALBUM_MIGRATE_EXPORTER`（M13，迁移 0029 写入，ADR-0044 §7）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10；平台固定集合，中文在前端字典，ADR-0021） |
+| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`MODEL_BAKE_IMPORT`、`MODEL_RENDER_COVER_SET`、`RENDER_PRESETS_SAVE`（M14）、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M12）、`ALBUM_MIGRATE_EXPORTER`（M13，迁移 0029 写入，ADR-0044 §7）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10；平台固定集合，中文在前端字典，ADR-0021） |
 | `ProductPlanKind` | `IMPACT`（影响旧件）、`RENAME`（改名）、`DELETE`（删除产品）（M10，ADR-0043 §3） |
 | `ProductChangeCategory` | `LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：计划条目里一条差异的分类（M10） |
 | `ProductChangeRecordCategory` | `REGISTER`、`LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：已生效变更的类别（M10） |
@@ -166,7 +166,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 - **能力**：需求 §3 的能力编号 `C-<领域>-<序号>`。
 - **准入**：成立所依据的 ADR-0041 §3 硬判据代码——`AGG`（需全量数据或一致性）、`SAME`（必须与执行同一实现，如权威校验 `validate_only`）、`BYTES`（产出文件字节）、`JUDGE`（业务判定）、`SERVER`（只有服务端知道的值，含游戏注册的事实），或 `STATE`（读写持久业务资源本身）。准入第 3 条（不含展示信息）与第 4 条（对 CLI 同样有意义）是全体端点的共同约束，由规则测试与评审检查，不逐行写。
-- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I16）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
+- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I17）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
@@ -271,7 +271,9 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 `actions`：件 `delete` reason ∈ `ITEM_HAS_HOLDERS` / `ITEM_DELETED`，`play` reason ∈ `PRODUCT_HAS_NO_PLAYER` / `ITEM_DELETED`（试玩不依赖局域网监听，ADR-0029）；列表行与详情同一判定（引用检查器批量接口，每页每检查器 1 次查询，0010）。阶梯 `save` reason = `PRODUCT_FROZEN`，`reset` reason = `GRADE_LADDER_NOT_OVERRIDDEN`。
 
-M14 模型资产（用户确认，2026-12-18）见 [ADR-0047](0047-on-demand-export.md)。I10 可选 `model_export: { kind: RENDERS 或 HANDOFF, render_ids, include_recipes }`，省略保持原件 ZIP。J3 复用任务入口提交 `production.render_model`（model、name、recipe）与 `bead_bus2.model_skin`（model、render_id、target_slot）。缩略图引用保留 item_id，模型封面额外携带 render_id，全部消费者据此选择 I13。I12 按创建时间和 ID 倒序分页，返回 items、total、cover_id，记录含 id（任务 ID）、model_id、name、recipe、content、model_sha256、image_id、created_at。模型导出最多选 200 份渲染。recipe 用大写枚举与 pixel_width、pixel_height，工作台、CLI、工具和任务保持同一份合同。I14、I16 写入操作记录。所有模型读写限定当前游戏。
+M14 模型资产（用户确认，2026-12-18）见 [ADR-0047](0047-on-demand-export.md)。I10 可选 `model_export: { kind: RENDERS 或 HANDOFF, render_ids, include_recipes }`，省略保持原件 ZIP。J3 复用任务入口提交 `production.render_model`（model、name、recipe）与 `bead_bus2.model_skin`（model、render_id、target_slot）。缩略图引用保留 item_id，模型封面额外携带 render_id，全部消费者据此选择 I13。I12 按创建时间和 ID 倒序分页，返回 items、total、cover_id，记录含 id（普通渲染为任务 ID）、model_id、name、recipe、content、model_sha256、image_id、created_at。模型导出最多选 200 份渲染。recipe 用大写枚举与 pixel_width、pixel_height，工作台、CLI、工具和任务保持同一份合同。I14、I16 写入操作记录。所有模型读写限定当前游戏。
+
+M14 离线烘焙扩展（2026-12-20 用户确认）　I12、I17 共用记录。普通记录 ID 为任务 ID。离线记录独立编号，recipe 的 purpose 为 BAKE，保留制作包、版本、源码摘要、工序、实测尺寸和可选的历史原图件 ID。仅普通配方可进预设和相机渲染。
 
 `ItemQuery` 规则：件的一切列表读取（素材库、选件器、按 id 批量读、最近产出、派生件、某 Job 的产出）都走 `items:search`，不设 `GET /items`。有 `conditions`、`grade` 或 `sort_attribute` 时必须且只给一个 `product_id`；`sort_attribute.attribute` 必须是该产品的标量属性（非 `LIST`），按属性类型排序、缺值排最后，`sort` 作次序；条件路径与档位阶梯同一校验；A19 用同一结构。`:count` 计数应用除被分组维度外的全部筛选；`group_by = PRODUCT` 时不得带 `conditions`/`grade`/`sort_attribute`。
 
@@ -292,6 +294,7 @@ M14 模型资产（用户确认，2026-12-18）见 [ADR-0047](0047-on-demand-exp
 | I14 | PUT | `/items/{item_id}/render-cover` | 选择或取消封面 | `{ render_id: UUID 或 null }` | 204 | `VALIDATION_FAILED` 422 | 只认本模型记录 | C-items-03 | STATE | M14 |
 | I15 | GET | `/render-presets` | 本游戏共享渲染预设 | — | `{ presets } + ETag` | — | 参数集合 | C-items-03 | STATE | M14 |
 | I16 | PUT | `/render-presets` | 整体替换预设 | `If-Match`、`{ presets: [{ name, recipe }] }` | 更新后集合与 ETag | `PRECONDITION_*`、`VALIDATION_FAILED` | 名称唯一，旧结果不变 | C-items-03 | STATE | M14 |
+| I17 | POST | `/items/{item_id}/renders` | 登记离线烘焙 | multipart，metadata 含名称、工序、收据和可选原图件 ID，content 为 PNG | 200 模型出图记录 | `VALIDATION_FAILED`、`ITEM_DELETED`、`NOT_FOUND` | 校验游戏、模型和图片摘要，同一输出重复登记返回原记录 | C-items-03 | STATE | M14 |
 | L1 | GET | `/grade-ladders` | 产品列表的档位来源列 | `product_id[]`、`source[]` | `Page<GradeLadder>` | — | 固定按 `product_id` 升序；逐产品读 L2 是 N+1 | C-products-04 | STATE | M5 |
 | L2 | GET | `/grade-ladders/{product_id}` | 阶梯编辑、档位选择 | — | `GradeLadder` + `ETag` | — | 无阶梯返回 `source = NONE`，非 404 | C-products-04 | STATE | M2 |
 | L3 | PUT | `/grade-ladders/{product_id}` | 保存（整体覆盖，同事务重判全部件含已删） | `If-Match`（取自 L2 的 `ETag`，无阶梯时同样有）；`{ grades: Grade[] }` | `200` + `GradeLadder` + 新 `ETag` | `PRECONDITION_*`、`GRADE_LADDER_INVALID` 422（`errors[]` 如 `/grades/2/groups/0/1/attribute`）、`GRADE_ID_TOMBSTONED` 422、`GRADE_ID_RESERVED` 422、`GRADE_LIMIT_EXCEEDED` 422、`GRADE_REFERENCED_BY_CURVE` 422（缺少曲线引用的档位）、`PRODUCT_FROZEN` 422 | 0023 §4；重判为单条 SQL | C-products-04 | STATE、JUDGE | M5 |

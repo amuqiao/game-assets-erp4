@@ -153,3 +153,20 @@ node games/bead-bus2/builders/check-passengers.mjs "$d" default pixel
 ```
 
 已有原件只换取景时，先按上文封存当前制作包并构建本地隔离镜像，再把原件传给 `artwork.mjs`，输出使用新的目录；勿重新 BUILD 或覆盖历史收据。模型本身改变则从新版封存包重新 BUILD。`receipt.json` 的 `model_sha256` 应与放在同目录的 `model.glb` 一致；`source_sha256` 标识本次封存的取景脚本。只通过本地审图不会自动登记或发布。
+
+## 从已登记烘焙记录复产
+
+模型详情中的「复制复产命令」提供下面的只读入口。在 ERP4 根目录执行，命令通过现有 CLI 分页查找该模型的记录，显示冻结配方、原件摘要和历史镜像 ID，不下载原件或启动 Blender。
+
+```sh
+node modules/production/infrastructure/rebake.mjs <game_id> <model_id> <render_id>
+```
+
+复核本地镜像和封存包后，显式追加三个参数才执行。镜像须为与记录相同的完整 `sha256:…` ID，已存在于本机且经部署者信任；封存包须保留完整 `manifest.json` 和 `package/`，内容、建模器、版本、工序和尺寸均与记录一致。缺少旧镜像或封存包时应先独立恢复并核对，命令不会拉取、构建或启用镜像。
+
+```sh
+node modules/production/infrastructure/rebake.mjs <game_id> <model_id> <render_id> \
+  <trusted-image-id> <sealed-directory> <new-output-dir>
+```
+
+命令只通过 `getItemContent` 下载所属模型的 GLB，检查原件摘要和 GLB 合同，再复用生产隔离执行器重烘所选单一工序；不执行封存包中的宿主脚本。新目录保留 `model.glb`、选中工序的 PNG 和原格式的 `receipt.json`。`comparison.json` 单独记录原渲染记录、配方和图片摘要比较。摘要不同会明确提示复核，不替换原件，不自动导入或登记。失败时可能留下局部文件；缺少有效收据的目录不能作为交付，重试须使用另一新目录。原来的四参数 `artwork.mjs` 命令仍生成封存包中的全部工序；末尾可追加一个工序名，只生成该工序。

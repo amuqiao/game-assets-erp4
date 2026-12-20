@@ -36,8 +36,16 @@ function ModelRenderChoices({
             renderItem={(record) => (
               <List.Item>
                 <Checkbox checked={ids.includes(record.id)} onChange={(e) => onChange(record.id, e.target.checked)}>
-                  {record.name} · {record.recipe.purpose === "RENDER" ? "正式出图" : "预览"} ·{" "}
-                  {record.recipe.pixel_width} × {record.recipe.pixel_height}
+                  {record.name} ·{" "}
+                  {record.recipe.purpose === "BAKE"
+                    ? "离线烘焙"
+                    : record.recipe.purpose === "RENDER"
+                      ? "正式出图"
+                      : "预览"}{" "}
+                  · {record.recipe.pixel_width} × {record.recipe.pixel_height}
+                  {record.recipe.purpose === "BAKE"
+                    ? ` · 工序 ${record.recipe.operation} · 版本 ${record.recipe.version}`
+                    : null}
                 </Checkbox>
               </List.Item>
             )}
