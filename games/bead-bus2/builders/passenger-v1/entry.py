@@ -1,4 +1,4 @@
-"""方块乘客制作入口，模型保留站立、跑步与入座的真实关键帧。"""
+"""方块乘客制作入口，模型保留站立与跑步的真实关键帧。"""
 import json
 from pathlib import Path
 import sys

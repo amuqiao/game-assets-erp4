@@ -5,7 +5,7 @@ import bpy
 from mathutils import Vector
 
 STYLES = ("default", "sky", "sun", "pixel", "sketch")
-POSES = {"stand": 1, "run_first": 2, "run_last": 9, "run_loop": 10, "seated": 11}
+POSES = {"stand": 1, "run_first": 2, "run_last": 9, "run_loop": 10}
 
 
 def material(name, color, roughness=.48):
@@ -55,8 +55,10 @@ def ball(name, radius, mat, parent):
 
 
 def rod(name, radius, mat, parent):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=radius, depth=1)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=radius, depth=1)
     obj = finish(bpy.context.object, name, mat, parent)
+    mod = obj.modifiers.new("SoftEnds", "BEVEL")
+    mod.width, mod.segments = radius, 4
     for p in obj.data.polygons:
         p.use_smooth = True
     return obj
@@ -92,7 +94,7 @@ def build(style):
     radius = {"default": .09, "sky": .15, "sun": .11, "pixel": .045, "sketch": .18}[style]
     cranium = box("HeadShape", (1, .84, .78), radius, paint, head)
     cranium.location.z = .39
-    # 五款只改变头缘，手脚与入座尺度一致。
+    # 五款只改变头缘，共用站姿和步态。
     if style == "sun":
         amber = material("Amber", (.82, .26, .035))
         for side in (-1, 1):
@@ -141,46 +143,32 @@ def build(style):
     mouth.select_set(True)
     bpy.context.view_layer.objects.active = mouth
     bpy.ops.object.convert(target="MESH")
-    torso = box("Torso", (.245, .23, .442), .099, paint, root)
-    pelvis = ball("Pelvis", .115, paint, root)
-    pelvis.scale = (1.08, .91, .65)
-    neck = rod("Neck", .065, paint, root)
+    # 躯干直接接入头底；四肢各用一根连续圆棍，不显示髋片和肘膝关节。
+    torso = box("Torso", (.245, .23, .47), .099, paint, root)
     parts = {}
     for side, name in ((-1, "L"), (1, "R")):
         parts[name] = {
-            "upper_arm": rod(name + "UpperArm", .039, paint, root),
-            "lower_arm": rod(name + "Forearm", .036, paint, root),
-            "elbow": ball(name + "Elbow", .043, paint, root),
+            "arm": rod(name + "Arm", .039, paint, root),
             "hand": ball(name + "Hand", .073, paint, root),
-            "upper_leg": rod(name + "Thigh", .049, paint, root),
-            "lower_leg": rod(name + "Shin", .041, paint, root),
-            "knee": ball(name + "Knee", .049, paint, root),
+            "leg": rod(name + "Leg", .045, paint, root),
             "shoe": box(name + "Foot", (.148, .235, .107), .05, paint, root),
         }
     scene = bpy.context.scene
     scene.render.fps = 24
-    scene.frame_start, scene.frame_end = 1, 11
-    for frame in range(1, 12):
-        seated = frame == 11
-        running = 2 <= frame <= 10
+    scene.frame_start, scene.frame_end = POSES["stand"], POSES["run_loop"]
+    for frame in range(scene.frame_start, scene.frame_end + 1):
+        running = frame >= POSES["run_first"]
         phase = ((frame - 2) % 8) * math.tau / 8 if running else 0
         bob = -.035 * math.cos(phase * 2) if running else 0
         hip_z = .43 + bob
-        torso.location = (0, -.015 if running else 0, hip_z + .195)
+        torso.location = (0, -.015 if running else 0, hip_z + .205)
         torso.rotation_mode = "QUATERNION"
         if running:
             torso.rotation_quaternion = (math.cos(.06), math.sin(.06), 0, 0)
         else:
             torso.rotation_quaternion = (1, 0, 0, 0)
-        if seated:
-            torso.location.z = .54
         key(torso, frame)
-        pelvis.location = (0, 0, .40 if seated else hip_z)
-        pelvis.rotation_mode = "QUATERNION"
-        key(pelvis, frame)
-        segment(neck, (0, -.025 if running else 0, .63 if seated else .75 + bob),
-                (0, -.055 if running else 0, .76 if seated else .89 + bob), frame)
-        head.location = (0, -.055 if running else 0, .86 + bob if not seated else .72)
+        head.location = (0, -.055 if running else 0, .86 + bob)
         head.rotation_mode = "QUATERNION"
         if running:
             head.rotation_quaternion = (math.cos(.035), .024, .016 * math.sin(phase), .02 * math.cos(phase))
@@ -194,29 +182,18 @@ def build(style):
             stride = math.sin(angle) if running else 0
             swing = math.cos(angle) if running else 0
             # 两条腿反相迈步。前腿触地，后腿回收时脚跟抬起。
-            hip = (side * .083, 0, hip_z)
+            # 腿根嵌进躯干的圆角内，侧看或迈步时也保持相连。
+            hip = (side * .072, 0, hip_z + .04)
             lift = max(0, swing) * .193 + .036 * stride ** 2
             foot = (side * .13, -.10 - stride * .216, .054 + lift)
-            knee = (side * .115, -.055 - stride * .12 - max(0, swing) * .115, .245 + max(0, swing) * .055)
             shoulder = (side * .10, -.01, .765 + bob)
-            elbow = (side * .29, -.12 + stride * .115, .58 + bob + swing * .035)
             hand = (side * .39, -.32 + stride * .17, .38 + bob + swing * .045)
             if running:
-                # 手肘向后收，前臂向前摆，摆幅与对侧腿同步。
-                elbow = (side * .235, .03 + stride * .21, .576 + bob + .05 * stride ** 2)
+                # 连续手臂随对侧腿摆动，沿用原手部轨迹和八步节奏。
                 hand = (side * .354, -.19 + stride * .26, .465 + bob - stride * .105 + swing * .054)
-            if seated:
-                hip = (side * .083, 0, .40)
-                knee = (side * .12, -.16, .37)
-                foot = (side * .125, -.117, .325)
-                shoulder = (side * .10, 0, .64)
-                elbow = (side * .30, -.12, .51)
-                hand = (side * .36, -.27, .43)
-            segment(p["upper_arm"], shoulder, elbow, frame)
-            segment(p["lower_arm"], elbow, hand, frame)
-            segment(p["upper_leg"], hip, knee, frame)
-            segment(p["lower_leg"], knee, foot, frame)
-            for part_name, pos in (("elbow", elbow), ("hand", hand), ("knee", knee), ("shoe", foot)):
+            segment(p["arm"], shoulder, hand, frame)
+            segment(p["leg"], hip, foot, frame)
+            for part_name, pos in (("hand", hand), ("shoe", foot)):
                 obj = p[part_name]
                 obj.location = pos
                 obj.rotation_mode = "QUATERNION"

@@ -140,8 +140,16 @@ node games/bead-bus2/builders/check-fleet.mjs "$d"
 
 ## 方块乘客复产与验收
 
-[乘客制作包](../../games/bead-bus2/builders/passenger-v1/builder.json)沿用上一节的隔离构建流程。复制上面的 Bash 段，将 `var/fleet.XXXXXXXX` 改为 `var/passengers.XXXXXXXX`，制作包改为 `passenger-v1`，循环改为 `for style in default sky sun pixel sketch; do`，最后运行 `node games/bead-bus2/builders/check-passengers.mjs "$d"`。复产只写本地新目录，登记和发布独立进行。
+[乘客制作包](../../games/bead-bus2/builders/passenger-v1/builder.json)沿用上一节的隔离构建流程。复制上面的 Bash 段，将 `var/fleet.XXXXXXXX` 改为 `var/passengers.XXXXXXXX`，制作包改为 `passenger-v1`，首发两款的循环改为 `for style in default pixel; do`，最后用下方的乘客检查命令替换车辆检查。复产只写本地新目录，登记和发布独立进行。
 
-- [模型与关节](../../games/bead-bus2/builders/passenger-v1/model.py)维护头形、单面表情、肘膝与步态。Blender 以 24 fps 导入后第 1 帧站立，2–9 逐格迈步，10 与 2 闭合，11 收腿。看跑步只循环 2–9。各分件必须合并为一个动画片段，否则再次导入可能只有单个关节在动。
-- [取景与烘焙](../../games/bead-bus2/builders/passenger-v1/bake.py)从同一份 GLB 输出三个视角。原色 `portrait.png` 检查商店展示，`run.png` 供放大检查摆臂和蹬腿。关卡用 `drive.png`，每格 48×60，十格依次为站立、跑步八姿和入座。识色区留白，密排只补头部边缘，避免用填充遮掉手脚。
-- [验收](../../games/bead-bus2/builders/check-passengers.mjs)核对同批源码、收据、关节轨道、循环、图格边界、识色和轮廓。另看前排双脚、画格接缝、入座位置和浅深色识别。游戏仅需按册取用选中的贴图，原件、放大审图和 Blender 环境留在制作端。
+- [模型与动作](../../games/bead-bus2/builders/passenger-v1/model.py)维护头形、单面表情、连续圆棍四肢与步态。Blender 以 24 fps 导入后第 1 帧站立，2–9 逐格迈步，10 与 2 闭合。看跑步只循环 2–9。各分件必须合并为一个动画片段，否则再次导入可能只有单个部位在动。制作包版本以 `builder.json` 为准。版本 2 取消了分段肘膝和坐姿，保留站立和跑步时的头部与手脚轨迹。
+- [取景与烘焙](../../games/bead-bus2/builders/passenger-v1/bake.py)从同一份 GLB 输出三个视角。原色 `portrait.png` 检查商店展示，`run.png` 供放大检查摆臂和蹬腿。关卡用 `drive.png`，每格 48×60，九格依次为站立与跑步八姿。站姿头部用 85°正交俯视真实渲染，跑步身体另用较低机位；九格共用同一头部渲染，保证大小、位置与倒角厚度一致。中心识色区清除光照色偏，外沿保留模型受光，边界留一圈透明。站立只露两截鞋尖；手臂与脚组使用各自固定的正交机位，把八步收紧到头下九个纹素内，八个相位保持双脚轮流领先。
+- [验收](../../games/bead-bus2/builders/check-passengers.mjs)核对同批源码、收据、手脚轨道、连续四肢、循环、图格边界、识色、倒角明暗、站立鞋尖和八步轮廓。另看前排双脚、画格接缝、起步位置和浅深色识别。游戏仅需按册取用选中的贴图，原件、放大审图和 Blender 环境留在制作端。
+
+只验收选中的原色与像素两款时，显式传入款式；省略时仍验收制作包中的全部款式。款式重复或未知会报错。
+
+```sh
+node games/bead-bus2/builders/check-passengers.mjs "$d" default pixel
+```
+
+已有原件只换取景时，先按上文封存当前制作包并构建本地隔离镜像，再把原件传给 `artwork.mjs`，输出使用新的目录；勿重新 BUILD 或覆盖历史收据。模型本身改变则从新版封存包重新 BUILD。`receipt.json` 的 `model_sha256` 应与放在同目录的 `model.glb` 一致；`source_sha256` 标识本次封存的取景脚本。只通过本地审图不会自动登记或发布。

@@ -1,4 +1,4 @@
-"""同一份动画 GLB 的三种正交取景。图集第 0 格站立，1–8 跑步，9 收腿。"""
+"""同一份动画 GLB 的三种正交取景。图集第 0 格站立，1–8 跑步。"""
 import math
 
 import bpy
@@ -50,12 +50,12 @@ def studio(op):
     return scene
 
 
-def view(scene, width, target_z, yaw, elevation):
+def view(scene, width, target_z, yaw, elevation, target_y=0):
     yaw, elevation = map(math.radians, (yaw, elevation))
     look = Vector((math.sin(yaw)*math.cos(elevation), -math.cos(yaw)*math.cos(elevation), math.sin(elevation)))
     camera = scene.camera
     camera.data.ortho_scale = width
-    camera.location = Vector((0,0,target_z)) + look * 8
+    camera.location = Vector((0,target_y,target_z)) + look * 8
     camera.rotation_euler = (-look).to_track_quat("-Z", "Y").to_euler()
 
 
@@ -69,45 +69,67 @@ def shot(scene, frame, size):
     return pixels
 
 
-def cell(scene, frame):
-    # 先按同一头宽超采样，纵向略压缩，避免密排时露底。跑动用较低机位看清蹬腿。
-    view(scene, 48 / 46, 0.91 if frame == 1 else .824, 0, 51 if frame == 1 else 39)
-    raw = shot(scene, frame, (144, 240)).reshape(60, 4, 48, 3, 4)
-    alpha = raw[..., 3].mean(axis=(1,3))
-    light = (raw[..., :3].mean(axis=4) * raw[..., 3]).mean(axis=(1,3)) / np.maximum(alpha, .001)
-    value = np.clip(light * 1.07, .23, 1)
-    # 顶面消除色偏并保留灰度边缘。纯白区覆盖识色校验范围。
-    y, x = np.mgrid[:60, :48]
-    weight = np.clip(np.minimum(1 - (abs(x - 23.5) - 12) / 8, 1 - (abs(y - 18) - 9) / 9), 0, 1)
-    value += (1 - value) * weight
-    if scene.objects["Passenger"]["style"] == "sky":
-        # 帽沿在识色区上方留一道弧形暗边。
-        brim = np.maximum(0, 1 - np.abs(y - 8 + (x - 24)**2 / 140) / 1.35)
-        value *= 1 - .38 * brim * np.clip((17 - abs(x - 24)) / 2, 0, 1)
-    alpha[:, [0, -1]] = 0
-    alpha[[0, -1]] = 0
-    # 站姿的头顶需要连续覆盖画格，透明边只留在外沿，保留左右腿之间的空隙。
-    if frame == 1:
-        dense = np.flatnonzero((alpha > .5).sum(axis=1) >= 32)
-        if len(dense) < 26 or dense[0] > 10 or dense[-1] < 36:
-            raise ValueError("Head does not cover the standing cell")
-        for row in range(7, 44):
-            src = min(max(row, dense[0]), dense[-1])
-            occupied = np.flatnonzero(alpha[src] > .5)
-            if len(occupied) < 32:
-                raise ValueError("Incomplete head surface")
-            edge = np.clip(x[row], occupied[0], occupied[-1])
-            value[row] = value[src, edge] * (1 - .03 * abs(src - row))
-            alpha[row, 1:47] = 1
-    value[alpha < .01] = 0
-    return np.stack((value, value, value, alpha), axis=2)
+def drive(scene):
+    # 固定头部正交取景，四肢按原件八步渲染。各组相机不随相位改变。
+    head_parts = set(bpy.data.objects["Head"].children_recursive)
+    meshes = [obj for obj in scene.objects if obj.type == "MESH"]
+    visible = {obj for obj in meshes if not obj.hide_render}
+    scene.frame_set(1)
+    if scene.objects["Passenger"]["style"] == "pixel":
+        # 近正俯视仍露出原模型的小凸块，不增加平面画片。
+        for obj in head_parts:
+            if obj.name.startswith("HeadCorner"):
+                obj.location.y += .055
+    scene.render.pixel_aspect_y = 1.04
+
+    def layer(parts, frame, target_z, elevation, target_y=0):
+        for obj in meshes:
+            obj.hide_render = obj not in parts or obj not in visible
+        view(scene, 48 / 46, target_z, 0, elevation, target_y)
+        return shot(scene, frame, (144,180)).reshape(60,3,48,3,4).mean(axis=(1,3))
+
+    def over(front, back):
+        a = front[...,3:4]
+        out = front * a + back * (1 - a)
+        out[...,3] = front[...,3] + back[...,3] * (1 - front[...,3])
+        return out
+
+    cap = layer(head_parts, 1, 1.25, 85, -.136)
+    cap[...,3] = cap[...,3] > .35
+    light = cap[...,:3].mean(axis=2)
+    y,x = np.mgrid[:60,:48]
+    # 中部清除光照色偏，外缘保留真实倒角受光；二值覆盖避免密排接缝露底。
+    weight = np.clip(np.minimum((22 - abs(x - 23)) / 10, (23 - abs(y - 18.5)) / 14.5), 0, 1)
+    light *= (1 - .10 * x / 47) * 1.08
+    light += (1 - light) * weight
+    cap[...,:3] = light[...,None]
+    cap[44:] = 0
+    legs = {obj for obj in meshes if obj.name.endswith(("Foot","Leg"))}
+    arms = set(meshes) - head_parts - legs
+    cells = []
+    for frame in range(1,10):
+        if frame == 1:
+            # 只把真实鞋尖移到头沿之前，双手和躯干保持在头部之后。
+            body = layer(legs, frame, 1.25, 85, .02)
+        else:
+            # 低机位看清抬脚，手臂保留俯视摆幅。各组均复用原动画，不写临时关键帧。
+            feet = layer(legs, frame, .45, 10)
+            hands = layer(arms, frame, .66, 39)
+            body = over(hands, feet)
+        combined = over(cap, body)
+        combined[...,:3] = combined[...,:3].mean(axis=2)[...,None]
+        combined[:,[0,-1]] = 0
+        combined[[0,-1]] = 0
+        combined[combined[...,3] < .01] = 0
+        cells.append(combined)
+    return np.hstack(cells)
 
 
 def render(op, work):
     scene = studio(op)
     scene.render.filepath = str(work / "pose.png")
     if op == "DRIVE":
-        sheet = np.hstack([cell(scene, f) for f in (1, *range(2,10), 11)])
+        sheet = drive(scene)
     elif op == "RUN":
         view(scene, 2.23, .925, 32, 10)
         sheet = np.hstack([shot(scene, f, (256,256)) for f in range(2,10)])
