@@ -17,6 +17,7 @@ const BUDGET = {
   level: { raw: 1_490_000, gzip: 390_000 },
   "level-preview": { raw: 1_490_000, gzip: 390_000 },
   artwork: { raw: 8_000, gzip: 4_000 },
+  motion: { raw: 24_000, gzip: 10_500 },
 } as const;
 
 const playerDir = join(import.meta.dirname, "../../player");
