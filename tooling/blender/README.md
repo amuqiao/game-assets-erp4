@@ -155,6 +155,18 @@ node games/bead-bus2/builders/check-passengers.mjs "$d" default pixel
 
 已有原件只换取景时，先按上文封存当前制作包并构建本地隔离镜像，再把原件传给 `artwork.mjs`，输出使用新的目录；勿重新 BUILD 或覆盖历史收据。模型本身改变则从新版封存包重新 BUILD。`receipt.json` 的 `model_sha256` 应与放在同目录的 `model.glb` 一致；`source_sha256` 标识本次封存的取景脚本。只通过本地审图不会自动登记或发布。
 
+### 默认款清漆材质
+
+默认小旅客使用 [passenger-gloss](../../games/bead-bus2/builders/passenger-gloss/builder.json)。像素小子继续使用上面的 `passenger-v1`。新默认款沿用车队的隔离构建命令，将制作包换成 `passenger-gloss`，临时目录模板换成 `var/gloss.XXXXXXXX`，只迭代 `for style in default; do`，最后用下方命令验收。
+
+```sh
+node games/bead-bus2/builders/check-gloss.mjs "$d/default"
+```
+
+- `sculpt.py` 制作方块头和连体身体，`rig.py` 绑定十六根骨骼。第 0 帧站立，第 1 至 25 帧为首尾闭合的跑步周期。改造型或动作时重建 GLB。
+- `bake.py` 的商店图采用第 22 帧和清漆灯光。关卡九帧共用头顶投影，`glint.py` 在同一投影内生成一张白色高光遮罩，中央识色区透明。只改灯光或高光时从原 GLB 重新烘焙。
+- 本机素材册 `passengers.gloss` 收入关卡灰度图集、商店图和单帧 `shine.png`。高光使用独立槽 `passengers.default.shine`，消费侧按每一帧的局部坐标读取透明度。模型详情关联这三件原图和仅供审图的八帧 `run.png`。
+
 ## 从已登记烘焙记录复产
 
 模型详情中的「复制复产命令」提供下面的只读入口。在 ERP4 根目录执行，命令通过现有 CLI 分页查找该模型的记录，显示冻结配方、原件摘要和历史镜像 ID，不下载原件或启动 Blender。
