@@ -1,7 +1,7 @@
 {
   "game_id": "bead-bus2",
   "builder_id": "block_passenger",
-  "version": 2,
+  "version": 3,
   "license": "Pixel Bus 原创方块乘客模型与跑步动作，供本游戏使用。",
   "entry": "entry.py",
   "params": { "style": ["default", "sky", "sun", "pixel", "sketch"] },

@@ -29,41 +29,80 @@ for (const style of styles) {
   const scene = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
   const node = (name) => scene.nodes.find((n) => n.name === name);
   assert.equal(node("Passenger").extras.style, style);
-  assert.ok(node("HeadShape") && node("Torso") && node("Smile"));
-  assert.equal(scene.nodes.filter((n) => n.name.startsWith("Eye")).length, 2);
-  for (const name of ["LArm", "RArm", "LLeg", "RLeg"]) assert.ok(node(name), `Missing continuous limb: ${name}`);
-  assert.ok(
-    !scene.nodes.some((n) => /(?:Elbow|Knee|UpperArm|Forearm|Thigh|Shin)$/.test(n.name)),
-    "Segmented joints remain",
+  // 网格白名单同时排除头饰、五官、手球、鞋与分段关节。
+  const limbs = ["LArm", "RArm", "LLeg", "RLeg"];
+  const meshNames = ["HeadShape", "Torso", ...limbs];
+  assert.deepEqual(
+    scene.nodes.map((n) => n.name).sort(),
+    ["Passenger", "Head", ...meshNames].sort(),
+    "Unexpected passenger parts",
   );
-  assert.equal(scene.animations.length, 1, "All joints must play in one clip");
+  assert.deepEqual(
+    scene.nodes
+      .filter((n) => n.mesh !== undefined)
+      .map((n) => n.name)
+      .sort(),
+    meshNames.sort(),
+  );
+  assert.deepEqual(
+    node("Head").children,
+    [scene.nodes.indexOf(node("HeadShape"))],
+    "Head must contain only the plain block",
+  );
+  for (const name of ["Head", "Torso", ...limbs])
+    assert.ok(node("Passenger").children.includes(scene.nodes.indexOf(node(name))), `${name} must belong to Passenger`);
+  for (const [name, frame] of Object.entries({ stand: 1, run_first: 2, run_last: 9, run_loop: 10 }))
+    assert.equal(node("Passenger").extras[`pose_${name}`], frame, `Unexpected ${name} frame`);
+  assert.equal(scene.animations.length, 1, "All limbs must play in one clip");
   const clip = scene.animations[0];
-  for (const limb of ["LFoot", "RFoot", "LHand", "RHand"]) {
-    const track = clip.channels.find(
-      (c) => scene.nodes[c.target.node].name === limb && c.target.path === "translation",
+  const samples = (index, type, count) => {
+    const accessor = scene.accessors[index];
+    assert.equal(accessor.count, 10, "Expected stand, eight run phases and loop seam");
+    assert.equal(accessor.type, type);
+    assert.equal(accessor.componentType, 5126);
+    const view = scene.bufferViews[accessor.bufferView];
+    return Array.from({ length: 10 }, (_, frame) =>
+      Array.from({ length: count }, (_, axis) => {
+        const value = glb.readFloatLE(
+          28 +
+            glb.readUInt32LE(12) +
+            (view.byteOffset ?? 0) +
+            (accessor.byteOffset ?? 0) +
+            frame * (view.byteStride ?? count * 4) +
+            axis * 4,
+        );
+        assert.ok(Number.isFinite(value), "Non-finite animation sample");
+        return value;
+      }),
     );
-    assert.ok(track, limb);
-    const sampler = clip.samplers[track.sampler];
-    const coords = scene.accessors[sampler.output];
-    assert.equal(coords.count, 10);
-    assert.equal(coords.type, "VEC3");
-    assert.equal(coords.componentType, 5126);
-    const view = scene.bufferViews[coords.bufferView];
-    const pos = (frame, i) =>
-      glb.readFloatLE(
-        28 +
-          glb.readUInt32LE(12) +
-          (view.byteOffset ?? 0) +
-          (coords.byteOffset ?? 0) +
-          (frame - 1) * (view.byteStride ?? 12) +
-          4 * i,
-      );
-    for (let i = 0; i < 3; i++) assert.ok(Math.abs(pos(2, i) - pos(10, i)) < 0.0001, `${limb} run seam`);
-    assert.ok(
-      new Set(Array.from({ length: 8 }, (_, i) => [0, 1, 2].map((axis) => pos(i + 2, axis).toFixed(4)).join())).size >=
-        5,
-      `${limb} frozen`,
-    );
+  };
+  let timeline;
+  for (const limb of limbs) {
+    const moving = new Set();
+    for (const [path, type, count] of [
+      ["translation", "VEC3", 3],
+      ["rotation", "VEC4", 4],
+    ]) {
+      const tracks = clip.channels.filter((c) => scene.nodes[c.target.node].name === limb && c.target.path === path);
+      assert.equal(tracks.length, 1, `Missing or duplicate ${limb} ${path} track`);
+      const sampler = clip.samplers[tracks[0].sampler];
+      assert.equal(sampler.interpolation ?? "LINEAR", "LINEAR", `${limb} must use continuous interpolation`);
+      const times = samples(sampler.input, "SCALAR", 1).flat();
+      for (let i = 1; i < times.length; i++) {
+        assert.ok(times[i] > times[i - 1], "Animation times must increase");
+        assert.ok(Math.abs(times[i] - times[i - 1] - (times[1] - times[0])) < 0.0001, "Uneven animation sampling");
+      }
+      if (timeline) assert.deepEqual(times, timeline, "Limbs must share the same timeline");
+      timeline = times;
+      const values = samples(sampler.output, type, count);
+      // 四元数 q 与 -q 表示同一姿态，闭环按旋转等价比较。
+      const sign = path === "rotation" && values[1].reduce((dot, v, i) => dot + v * values[9][i], 0) < 0 ? -1 : 1;
+      for (let axis = 0; axis < count; axis++)
+        assert.ok(Math.abs(values[1][axis] - sign * values[9][axis]) < 0.0001, `${limb} ${path} run seam`);
+      const phases = new Set(values.slice(1, 9).map((v) => v.map((axis) => axis.toFixed(4)).join()));
+      if (phases.size >= 5) moving.add(path);
+    }
+    assert.ok(moving.has("rotation"), `${limb} frozen or not swinging`);
   }
   for (const [op, { size }] of Object.entries(spec.outputs)) {
     const file = `${op.toLowerCase()}.png`;
@@ -139,8 +178,6 @@ for (const style of styles) {
     assert.equal(support.size, 2, "Supporting foot must alternate");
     assert.equal(arms.size, 2, "Both arms must swing");
     assert.ok(foot >= 51 && foot <= 53, "Strides must stay compact");
-    if (style === "sky") assert.ok(visible(24, 2) && !visible(4, 2) && data[at(24, 8)] < 225);
-    if (style === "pixel") assert.ok(visible(8, 2) && !visible(24, 2));
   }
   console.log("PASSENGER PASS", style, glb.length);
 }

@@ -1,157 +1,126 @@
-"""方块大头与火柴人四肢。正面 −Y，脚底 Z=0，姿态使用真实对象关键帧。"""
+"""无五官方块乘客：大头、短躯干与四根完整弯曲肢体，只用对象变换动画。"""
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 STYLES = ("default", "sky", "sun", "pixel", "sketch")
 POSES = {"stand": 1, "run_first": 2, "run_last": 9, "run_loop": 10}
 
 
-def material(name, color, roughness=.48):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    shader = m.node_tree.nodes["Principled BSDF"]
+def material(name, color, roughness=.36):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes["Principled BSDF"]
     shader.inputs["Base Color"].default_value = (*color, 1)
     shader.inputs["Roughness"].default_value = roughness
-    return m
+    return mat
 
 
 def empty(name, position=(0, 0, 0), parent=None):
     obj = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(obj)
-    obj.parent = parent
-    obj.location = position
+    obj.parent, obj.location = parent, position
     return obj
 
 
 def finish(obj, name, mat, parent):
-    obj.name = name
-    obj.parent = parent
+    obj.name, obj.parent = name, parent
     obj.data.materials.append(mat)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
     return obj
 
 
-def box(name, dimensions, bevel, mat, parent):
+def box(name, dimensions, bevel, mat, parent, segments=5):
     bpy.ops.mesh.primitive_cube_add()
     obj = finish(bpy.context.object, name, mat, parent)
     obj.scale = Vector(dimensions) / 2
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     mod = obj.modifiers.new("RoundedEdges", "BEVEL")
-    mod.width, mod.segments = bevel, 4
+    mod.width, mod.segments = bevel, segments
     mod.harden_normals = True
     obj.modifiers.new("SurfaceNormals", "WEIGHTED_NORMAL").keep_sharp = True
-    for p in obj.data.polygons:
-        p.use_smooth = True
     return obj
 
 
-def ball(name, radius, mat, parent):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=radius)
-    obj = finish(bpy.context.object, name, mat, parent)
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    return obj
+def limb(name, controls, radii, mat, parent):
+    """沿三次贝塞尔中心线铺变径圆环，末端收成半球；整条肢体是一个封闭网格。"""
+    controls = [Vector(point) for point in controls]
+    centers, widths = [], []
+    samples, sides = 20, 16
+    for i in range(samples + 1):
+        t, u = i / samples, 1 - i / samples
+        weights = (u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3)
+        centers.append(sum((p * w for p, w in zip(controls, weights)), Vector()))
+        widths.append(sum(r * w for r, w in zip(radii, weights)))
+    end, tangent, radius = centers[-1], (centers[-1] - centers[-2]).normalized(), widths[-1]
+    # 球头与管身共用圆环，不另挂手球、脚片或关节。
+    for step in range(1, 5):
+        angle = step * math.pi / 10
+        centers.append(end + tangent * radius * math.sin(angle))
+        widths.append(radius * math.cos(angle))
+    vertices, faces = [], []
+    for i, (center, width) in enumerate(zip(centers, widths)):
+        direction = (centers[min(i + 1, len(centers) - 1)] - centers[max(0, i - 1)]).normalized()
+        normal = direction.cross(Vector((1, 0, 0))).normalized()
+        binormal = direction.cross(normal).normalized()
+        for side in range(sides):
+            angle = side * math.tau / sides
+            vertices.append(center + width * (normal * math.cos(angle) + binormal * math.sin(angle)))
+        if i:
+            for side in range(sides):
+                a, b = (i - 1) * sides + side, (i - 1) * sides + (side + 1) % sides
+                faces.append((a, b, b + sides, a + sides))
+    # 肩髋端埋入躯干；两端封闭，不依赖曲线、骨骼或形变扩展。
+    faces.append(tuple(reversed(range(sides))))
+    tip = len(vertices)
+    vertices.append(end + tangent * radius)
+    last = (len(centers) - 1) * sides
+    for side in range(sides):
+        faces.append((last + side, last + (side + 1) % sides, tip))
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return finish(obj, name, mat, parent)
 
 
-def rod(name, radius, mat, parent):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=radius, depth=1)
-    obj = finish(bpy.context.object, name, mat, parent)
-    mod = obj.modifiers.new("SoftEnds", "BEVEL")
-    mod.width, mod.segments = radius, 4
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    return obj
-
-
-def key(obj, frame):
+def key(obj, frame, position, pitch=0, roll=0, scale=(1, 1, 1)):
+    obj.location = position
+    obj.scale = scale
+    obj.rotation_mode = "QUATERNION"
+    obj.rotation_quaternion = Quaternion((1, 0, 0), math.radians(pitch)) @ Quaternion((0, 1, 0), math.radians(roll))
     for path in ("location", "rotation_quaternion", "scale"):
         obj.keyframe_insert(path, frame=frame, group=obj.name)
-
-
-def segment(obj, a, b, frame):
-    start, end = Vector(a), Vector(b)
-    obj.location = (start + end) / 2
-    obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = (end - start).to_track_quat("Z", "Y")
-    obj.scale = (1, 1, (end - start).length)
-    key(obj, frame)
 
 
 def build(style):
     if style not in STYLES:
         raise ValueError("Unknown passenger style: " + str(style))
-    colors = {"default": (1, .205, .021), "sky": (.025, .56, .73),
-              "sun": (1, .55, .035), "pixel": (.47, .19, .87), "sketch": (.08, .63, .34)}
-    paint = material("Paint", colors[style], .39)
-    face = material("Face", (.008, .023, .035))
+    colors = {"default": (1, .06, .028), "sky": (.025, .56, .73),
+              "sun": (1, .55, .035), "pixel": (.48, .15, .86), "sketch": (.08, .63, .34)}
+    paint = material("Paint", colors[style])
     root = empty("Passenger")
-    root["style"] = style
-    root["pose_frames"] = str(POSES)
+    root["style"], root["pose_frames"] = style, str(POSES)
     for name, value in POSES.items():
         root["pose_" + name] = value
     head = empty("Head", parent=root)
-    radius = {"default": .09, "sky": .15, "sun": .11, "pixel": .045, "sketch": .18}[style]
-    cranium = box("HeadShape", (1, .84, .78), radius, paint, head)
-    cranium.location.z = .39
-    # 五款只改变头缘，共用站姿和步态。
-    if style == "sun":
-        amber = material("Amber", (.82, .26, .035))
-        for side in (-1, 1):
-            ear = ball("Ear" + str(side), .125, paint, head)
-            ear.location = (side * .35, .27, .78)
-            ear.scale = (1, .94, 1)
-            inset = ball("EarInset" + str(side), .076, amber, head)
-            inset.location = (side * .35, .18, .795)
-            inset.scale = (1, .5, 1)
-    elif style == "pixel":
-        for side in (-1, 1):
-            tab = box("HeadCorner" + str(side), (.18, .265, .091), .012, paint, head)
-            tab.location = (side * .352, .279, .805)
-    elif style == "sketch":
-        ridge = box("HeadRidge", (.60, .29, .14), .066, paint, head)
-        ridge.location = (0, .218, .79)
-    elif style == "sky":
-        ivory = material("Cotton", (.97, .92, .77))
-        navy = material("Band", (.02, .13, .22))
-        band = box("HatBand", (.68, .67, .111), .054, navy, head)
-        band.location = (0, -.01, .795)
-        crown = box("HeadCap", (.728, .685, .158), .076, ivory, head)
-        crown.location = (0, -.015, .898)
-        visor = box("Visor", (.53, .255, .05), .024, navy, head)
-        visor.location = (0, -.36, .789)
-    for side in (-1, 1):
-        eye = ball("Eye" + str(side), .049, face, head)
-        eye.location = (side * .183, -.419, .37)
-        eye.scale = (.82, .28, 1.15)
-    # 微笑使用曲线圆管，几何随头部移动，背面和侧面不加脸。
-    curve = bpy.data.curves.new("Smile", "CURVE")
-    curve.dimensions = "3D"
-    curve.resolution_u = 2
-    curve.bevel_depth, curve.bevel_resolution = .013, 2
-    spline = curve.splines.new("POLY")
-    spline.points.add(10)
-    for i, point in enumerate(spline.points):
-        x = (i / 10 - .5) * .16
-        point.co = (x, -.425, .215 + 5.6 * x*x, 1)
-    mouth = bpy.data.objects.new("Smile", curve)
-    bpy.context.collection.objects.link(mouth)
-    mouth.parent = head
-    mouth.data.materials.append(face)
-    # 转成普通网格，以 GLB 的固定几何交付。
-    bpy.ops.object.select_all(action="DESELECT")
-    mouth.select_set(True)
-    bpy.context.view_layer.objects.active = mouth
-    bpy.ops.object.convert(target="MESH")
-    # 躯干直接接入头底；四肢各用一根连续圆棍，不显示髋片和肘膝关节。
-    torso = box("Torso", (.245, .23, .47), .099, paint, root)
+    # 关卡会密排头顶，圆角过大会让相邻两行的交点漏出底色。
+    radius = {"default": .115, "sky": .105, "sun": .125, "pixel": .075, "sketch": .095}[style]
+    cranium = box("HeadShape", (1, .84, .96), radius, paint, head, 1 if style == "pixel" else 5)
+    cranium.location.z = .48
+    torso = box("Torso", (.32, .29, .40), .14, paint, root)
     parts = {}
     for side, name in ((-1, "L"), (1, "R")):
         parts[name] = {
-            "arm": rod(name + "Arm", .039, paint, root),
-            "hand": ball(name + "Hand", .073, paint, root),
-            "leg": rod(name + "Leg", .045, paint, root),
-            "shoe": box(name + "Foot", (.148, .235, .107), .05, paint, root),
+            "arm": limb(name + "Arm", ((0, 0, 0), (side * .18, .075, -.19),
+                                         (side * .25, -.105, -.305), (side * .20, -.21, -.205)),
+                        (.052, .095, .067, .088), paint, root),
+            "leg": limb(name + "Leg", ((0, 0, 0), (side * .056, .022, -.16),
+                                         (side * .045, -.026, -.31), (side * .045, -.14, -.30)),
+                        (.065, .112, .079, .103), paint, root),
         }
     scene = bpy.context.scene
     scene.render.fps = 24
@@ -159,54 +128,32 @@ def build(style):
     for frame in range(scene.frame_start, scene.frame_end + 1):
         running = frame >= POSES["run_first"]
         phase = ((frame - 2) % 8) * math.tau / 8 if running else 0
-        bob = -.035 * math.cos(phase * 2) if running else 0
-        hip_z = .43 + bob
-        torso.location = (0, -.015 if running else 0, hip_z + .205)
-        torso.rotation_mode = "QUATERNION"
-        if running:
-            torso.rotation_quaternion = (math.cos(.06), math.sin(.06), 0, 0)
-        else:
-            torso.rotation_quaternion = (1, 0, 0, 0)
-        key(torso, frame)
-        head.location = (0, -.055 if running else 0, .86 + bob)
-        head.rotation_mode = "QUATERNION"
-        if running:
-            head.rotation_quaternion = (math.cos(.035), .024, .016 * math.sin(phase), .02 * math.cos(phase))
-            head.rotation_quaternion.normalize()
-        else:
-            head.rotation_quaternion = (1, 0, 0, 0)
-        key(head, frame)
+        bob = .015 * math.sin(phase) ** 2 if running else 0
+        hip_z = (.44 if running else .40) + bob
+        key(torso, frame, (0, -.02 if running else 0, (.635 if running else .515) + bob),
+            12 if running else 0, scale=(1, 1, 1.35 if running else 1))
+        # 跑步向 −Y 前倾 15°；底边仍与躯干重叠，避免颈缝和独立关节。
+        key(head, frame, (0, -.035 if running else 0, (.85 if running else .65) + bob), 15 if running else 0)
         for side, name in ((-1, "L"), (1, "R")):
-            p = parts[name]
             angle = phase + (math.pi if side < 0 else 0)
             stride = math.sin(angle) if running else 0
-            swing = math.cos(angle) if running else 0
-            # 两条腿反相迈步。前腿触地，后腿回收时脚跟抬起。
-            # 腿根嵌进躯干的圆角内，侧看或迈步时也保持相连。
-            hip = (side * .072, 0, hip_z + .04)
-            lift = max(0, swing) * .193 + .036 * stride ** 2
-            foot = (side * .13, -.10 - stride * .216, .054 + lift)
-            shoulder = (side * .10, -.01, .765 + bob)
-            hand = (side * .39, -.32 + stride * .17, .38 + bob + swing * .045)
-            if running:
-                # 连续手臂随对侧腿摆动，沿用原手部轨迹和八步节奏。
-                hand = (side * .354, -.19 + stride * .26, .465 + bob - stride * .105 + swing * .054)
-            segment(p["arm"], shoulder, hand, frame)
-            segment(p["leg"], hip, foot, frame)
-            for part_name, pos in (("hand", hand), ("shoe", foot)):
-                obj = p[part_name]
-                obj.location = pos
-                obj.rotation_mode = "QUATERNION"
-                key(obj, frame)
-    # 采样关键帧使用线性插值，循环由消费方选择 2..9 的八个相位。
-    for obj in bpy.context.scene.objects:
-        if not obj.animation_data or not obj.animation_data.action:
-            continue
-        action = obj.animation_data.action
-        if hasattr(action, "fcurves"):
-            for fc in action.fcurves:
-                for point in fc.keyframe_points:
-                    point.interpolation = "LINEAR"
+            counter = math.cos(angle) if running else 0
+            # 正弦推进前后迈步，余弦只在回收半周抬腿，避免两脚同时缩到头后。
+            leg_pitch = (18 - 47 * stride + 32 * max(0, -stride) + 68 * max(0, counter)) if running else 0
+            # 弯曲末端保留半握轮廓，后手抛起、前手低于头底。
+            arm_pitch = 124 * math.sqrt(max(0, stride)) - 38 * math.sqrt(max(0, -stride))
+            # 肩、髋根部始终埋进躯干，完整弯肢绕根部摆动。
+            key(parts[name]["arm"], frame,
+                (side * .085, -.025, (.62 if running else .615) + bob + .008 * counter), arm_pitch, side * -4)
+            key(parts[name]["leg"], frame,
+                (side * .08, 0, hip_z + (.012 * counter if running else 0)), leg_pitch)
+    for obj in scene.objects:
+        if obj.animation_data and obj.animation_data.action:
+            action = obj.animation_data.action
+            if hasattr(action, "fcurves"):
+                for curve in action.fcurves:
+                    for point in curve.keyframe_points:
+                        point.interpolation = "LINEAR"
     scene.frame_set(1)
     bpy.context.view_layer.update()
     return root

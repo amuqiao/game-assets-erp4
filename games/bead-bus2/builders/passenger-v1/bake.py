@@ -15,7 +15,7 @@ def studio(op):
     cam.type = "ORTHO"
     cam.sensor_fit = "HORIZONTAL"
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = {"DRIVE": 8, "RUN": 16, "PORTRAIT": 48}[op]
+    scene.cycles.samples = {"DRIVE": 8, "RUN": 16, "PORTRAIT": 96}[op]
     scene.cycles.max_bounces = 2
     scene.cycles.use_denoising = False
     scene.render.resolution_percentage = 100
@@ -37,16 +37,20 @@ def studio(op):
         light.location = xyz
         light.rotation_euler = (Vector((0,0,1)) - light.location).to_track_quat("-Z","Y").to_euler()
     if op == "DRIVE":
-        # 满屏乘客只显示头顶色块。关卡使用灰模受光，面部只在正面展示时出现。
-        for part in scene.objects:
-            if part.type == "MESH" and part.active_material:
-                part.hide_render = part.active_material.name == "Face"
+        # 满屏乘客只显示无装饰头顶色块，关卡使用灰模受光。
         for mat in bpy.data.materials:
             if mat.use_nodes and mat.node_tree.nodes.get("Principled BSDF"):
                 mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.68,.68,.68,1)
     else:
         scene.view_settings.view_transform = "Standard"
-        scene.view_settings.exposure = -.75
+        scene.view_settings.exposure = -.26
+        scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = .9
+        # 让头部朝向跑动的一面更亮，弯臂与躯干之间保留明暗分界。
+        key = bpy.data.objects["Key"]
+        key.location = (-1, -4, 3.2)
+        key.rotation_euler = (Vector((0, 0, 1)) - key.location).to_track_quat("-Z", "Y").to_euler()
+        key.data.energy = 380
+        bpy.data.lights["Softbox"].energy = 175
     return scene
 
 
@@ -75,11 +79,6 @@ def drive(scene):
     meshes = [obj for obj in scene.objects if obj.type == "MESH"]
     visible = {obj for obj in meshes if not obj.hide_render}
     scene.frame_set(1)
-    if scene.objects["Passenger"]["style"] == "pixel":
-        # 近正俯视仍露出原模型的小凸块，不增加平面画片。
-        for obj in head_parts:
-            if obj.name.startswith("HeadCorner"):
-                obj.location.y += .055
     scene.render.pixel_aspect_y = 1.04
 
     def layer(parts, frame, target_z, elevation, target_y=0):
@@ -104,16 +103,16 @@ def drive(scene):
     light += (1 - light) * weight
     cap[...,:3] = light[...,None]
     cap[44:] = 0
-    legs = {obj for obj in meshes if obj.name.endswith(("Foot","Leg"))}
+    legs = {obj for obj in meshes if obj.name.endswith("Leg")}
     arms = set(meshes) - head_parts - legs
     cells = []
     for frame in range(1,10):
         if frame == 1:
-            # 只把真实鞋尖移到头沿之前，双手和躯干保持在头部之后。
-            body = layer(legs, frame, 1.25, 85, .02)
+            # 连体腿脚的圆头只露短尖，双臂和躯干留在头部之后。
+            body = layer(legs, frame, 1.25, 85)
         else:
             # 低机位看清抬脚，手臂保留俯视摆幅。各组均复用原动画，不写临时关键帧。
-            feet = layer(legs, frame, .45, 10)
+            feet = layer(legs, frame, .49, 10)
             hands = layer(arms, frame, .66, 39)
             body = over(hands, feet)
         combined = over(cap, body)
@@ -131,11 +130,12 @@ def render(op, work):
     if op == "DRIVE":
         sheet = drive(scene)
     elif op == "RUN":
-        view(scene, 2.23, .925, 32, 10)
+        view(scene, 2.4, 1.0, -60, 2)
         sheet = np.hstack([shot(scene, f, (256,256)) for f in range(2,10)])
     elif op == "PORTRAIT":
-        view(scene, 2.17, .921, 21, 12)
-        sheet = shot(scene, 1, (384,384))
+        # 近水平侧前方机位露出躯干；第 8 帧近手后摆、远手前驱、后脚回收。
+        view(scene, 2.15, .99, -60, 0, -.13)
+        sheet = shot(scene, 8, (384,384))
     else:
         raise ValueError("Unknown passenger output")
     out = bpy.data.images.new("PassengerSheet", sheet.shape[1], sheet.shape[0], alpha=True)
