@@ -77,3 +77,31 @@ node modules/production/infrastructure/artwork.mjs "$image" "$archive" var/coach
 制作命令要求新的输出目录，使用生产容器的同一组隔离限制。成功时目录内含 `station.png`、`icons.png` 和记有输入、环境与输出摘要的 `receipt.json`。失败的残余文件不能作为交付。只把验收后的两张透明图交给排版端。场景和图集不写入素材库或正式册，单车正式图与封面仍走模型详情抽屉。
 
 铭牌已栅格化。需要改字时可在 macOS 用 Pillow 运行包内的 `plaque.py`，依次传入输出目录和苹方字体文件。更新图片后重新封存，无需向容器提供字体。
+
+## 验证旅行小巴的双扇后门
+
+[旅行小巴](../../games/bead-bus2/builders/travel-v1/builder.json)是独立制作包。以下命令只构建本地审图镜像，沿用已有隔离执行器。运行前准备好 `erp4-blender:local`。每次使用新的输出目录，不切换服务镜像，不注册新任务。
+
+```sh
+set -e
+d=$(mktemp -d var/travel-review.XXXXXXXX)
+node tooling/blender/seal.mjs games/bead-bus2/builders/travel-v1 --snapshot > "$d/archive.json"
+image=$(docker build --network=none --pull=false -q "$(jq -er .dir "$d/archive.json")")
+archive=$(jq -er .dir "$d/archive.json")
+node --input-type=module - "$image" "$archive" "$d/proof.glb" <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {runBlender} from './modules/production/infrastructure/blender.ts';
+const [image, archive, path] = process.argv.slice(2);
+const {source_sha256}=JSON.parse(readFileSync(archive+'/manifest.json'));
+const {game_id,builder_id,version}=JSON.parse(readFileSync(archive+'/package/builder.json'));
+const command={game_id,builder_id,version,source_sha256,operation:'BUILD',params:{paint:'CORAL'}};
+const result=await runBlender(image,new Uint8Array(),Buffer.from(JSON.stringify(command)),AbortSignal.timeout(120000));
+writeFileSync(path,result,{flag:'wx'});
+JS
+node modules/production/infrastructure/artwork.mjs "$image" "$archive" "$d/proof.glb" "$d/proof"
+node games/bead-bus2/builders/check-travel.mjs "$d/proof.glb" "$d/proof"
+```
+
+`CORAL` 是珊瑚红，`NEUTRAL` 用于检查车漆明暗。车身朝 Blender −Y，两扇后门各自绕车尾转轴打开，`Boarding` 标记中央门槛。`rear.png` 从背面检查关门、半开、停稳。俯视的 `doors.png` 从左到右为 0 至 8 帧，第 7 帧稳定全开，第 8 帧仅表示回弹前的最大张角。两张图与 `receipt.json` 一起留在本地。
+
+按上文的三维原件导入流程可将 `proof.glb` 存入本机素材库，来源注明涂装和封存摘要。单帧预览用正交投影、透明背景、棚灯。商店斜侧用水平 46°、俯角 23°，关卡静帧用水平 0°、俯角 58°。静帧自动取景，动画固定取景，不能混用帧的裁切位置。后门分镜用于审图，尚未拆分运行时的车漆、固定细节和高光。
