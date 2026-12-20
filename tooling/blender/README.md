@@ -137,3 +137,11 @@ node games/bead-bus2/builders/check-fleet.mjs "$d"
 ```
 
 交付时分别登记三维模型及两张皮肤图。关卡用的两张 `drive.png` 同属 `car.body`，在同一册内必须填写同一个 `assembly`（本批为 `fleet.launch`），通过变体号区分车型。每列是一帧，三行依次为灰度车漆、固定细节与高光。商店用 `portrait.png` 单帧独立槽。发布后导出四个图槽，逐一核对收据中的图片摘要。模型保留在库内，无需交给游戏运行。
+
+## 方块乘客复产与验收
+
+[乘客制作包](../../games/bead-bus2/builders/passenger-v1/builder.json)沿用上一节的隔离构建流程。复制上面的 Bash 段，将 `var/fleet.XXXXXXXX` 改为 `var/passengers.XXXXXXXX`，制作包改为 `passenger-v1`，循环改为 `for style in default sky sun pixel sketch; do`，最后运行 `node games/bead-bus2/builders/check-passengers.mjs "$d"`。复产只写本地新目录，登记和发布独立进行。
+
+- [模型与关节](../../games/bead-bus2/builders/passenger-v1/model.py)维护头形、单面表情、肘膝与步态。Blender 以 24 fps 导入后第 1 帧站立，2–9 逐格迈步，10 与 2 闭合，11 收腿。看跑步只循环 2–9。各分件必须合并为一个动画片段，否则再次导入可能只有单个关节在动。
+- [取景与烘焙](../../games/bead-bus2/builders/passenger-v1/bake.py)从同一份 GLB 输出三个视角。原色 `portrait.png` 检查商店展示，`run.png` 供放大检查摆臂和蹬腿。关卡用 `drive.png`，每格 48×60，十格依次为站立、跑步八姿和入座。识色区留白，密排只补头部边缘，避免用填充遮掉手脚。
+- [验收](../../games/bead-bus2/builders/check-passengers.mjs)核对同批源码、收据、关节轨道、循环、图格边界、识色和轮廓。另看前排双脚、画格接缝、入座位置和浅深色识别。游戏仅需按册取用选中的贴图，原件、放大审图和 Blender 环境留在制作端。
