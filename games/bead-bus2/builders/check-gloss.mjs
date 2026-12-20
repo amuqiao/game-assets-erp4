@@ -45,9 +45,33 @@ assert.deepEqual(
   validateSkinImage(read("drive.png"), { target_slot: "bead.body", frames, frame_width: mask.width }),
   [],
 );
+// 投影后检查头下独立的双手、连贯的躯干和两只鞋。仅检出变动的 alpha 无法防止漏烘双臂。
+function visible(frame, x, y) {
+  return atlas.data[(y * atlas.width + frame * mask.width + x) * 4 + 3] >= 128;
+}
+function area(frame, left, right, top, bottom) {
+  let count = 0;
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) if (visible(frame, x, y)) count++;
+  }
+  return count;
+}
+for (const [left, right] of [
+  [1, 11],
+  [37, 47],
+]) {
+  assert.ok(area(0, left, right, 44, 52) >= 12, "Missing standing glove");
+}
+assert.ok(area(0, 21, 27, 44, 49) >= 16, "Missing standing torso");
+assert.ok(area(0, 11, 22, 51, 59) >= 15 && area(0, 26, 37, 51, 59) >= 15, "Missing standing shoes");
+assert.ok(!area(0, 23, 25, 53, 59), "Merged soles");
 const poses = new Set();
 let peak = 0;
 for (let f = 0; f < frames; f++) {
+  if (f > 0) {
+    assert.ok(area(f, 1, 11, 44, 52) + area(f, 37, 47, 44, 52) >= 12, "Missing running glove");
+    assert.ok(area(f, 11, 37, 51, 59) >= 12, "Missing running shoe");
+  }
   const feet = [];
   for (let y = 0; y < mask.height; y++)
     for (let x = 0; x < mask.width; x++) {

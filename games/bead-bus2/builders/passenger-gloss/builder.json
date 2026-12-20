@@ -1,7 +1,7 @@
 {
   "game_id": "bead-bus2",
   "builder_id": "passenger_gloss",
-  "version": 2,
+  "version": 3,
   "license": "Pixel Bus 原创小旅客模型、跑步和清漆材质，供本游戏使用。",
   "entry": "entry.py",
   "params": {

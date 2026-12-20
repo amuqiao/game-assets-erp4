@@ -154,7 +154,7 @@ def posture(t,mode,sole):
     sn=math.sin(t*math.tau)
     yaw=7*math.cos(math.tau*(t+.105)) if run else 0
     spine=pivot((0,0,.405),rotate('Z',-yaw) @ rotate('X',8 if run else 0))
-    # 头部作为一个刚体，跟随脊柱的小幅前倾；站立姿势完全复用雕塑。
+    # 头部作为一个刚体，跟随脊柱的小幅前倾；站姿只调整四肢，保留方块头的格内中心。
     head=spine@pivot((0,0,.74),rotate('Z',yaw*.83) @ rotate('X',(-3+1.8*math.sin(2*math.tau*t)) if run else 0))
     transforms={'Hips':Matrix.Identity(4),'Spine':spine,'Head':head}
     contacts=[]
@@ -166,13 +166,15 @@ def posture(t,mode,sole):
             thigh=cycle([-26,-12,13,30,38,4,-41,-58],phase)
             shin=cycle([2,26,36,58,90,107,56,-10],phase)
             boot=cycle([-3,0,9,24,37,41,10,-17],phase)
-            upper=cycle([50,19,-17,-38,-35,-9,27,58],phase)
-            lower=cycle([48,6,-40,-54,-49,-34,6,37],phase)
+            upper=cycle([49,22,-13,-38,-36,-9,27,56],phase)
+            lower=cycle([58,17,-34,-52,-47,-29,12,46],phase)
             hand=lower-5
-            flare=5+4*math.cos(math.tau*(phase+.1))**2
+            flare=10+5*math.cos(math.tau*(phase+.1))**2
         else:
-            thigh=shin=boot=upper=lower=hand=flare=0
-        a=spine @ pivot(shoulder,rotate('Y',-s*flare) @ rotate('X',upper))
+            # 绑定姿势保持放松。待发时从肩外展再向前送，屈肘让拳套朝向行进方向。
+            thigh=shin=boot=0
+            flare,upper,lower,hand=24,-22,-35,-29
+        a=spine @ pivot(shoulder,rotate('X',upper) @ rotate('Y',-s*flare))
         b=a @ pivot(elbow,rotate('X',lower-upper))
         h=b @ pivot(wrist,rotate('X',hand-lower))
         f=pivot(hip,rotate('X',thigh))

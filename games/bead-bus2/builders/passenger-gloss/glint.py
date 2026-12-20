@@ -5,6 +5,7 @@ import numpy as np
 def glint():
     # 以 4 倍采样模拟弧形边角上两条窄灯的反射，亮斑位于主识色面之外。
     y,x=(np.mgrid[:240,:192]+.5)/4-.5
+    x=23.5+(x-23.5)*46/40
     def soft(u,v): return np.exp(-.5*(u*u+v*v))
     def arc(u,length,v,width):
         return np.exp(-.5*((u/length)**4+(v/width)**2))

@@ -108,38 +108,34 @@ def shot(scene, frame, size):
 RUN=range(1,25,3)
 
 
+def head_layer(scene, head):
+    # 每帧中心 40 列供头部密铺，左右各留 4 列给外展的手。只改横向采样，保留原行距。
+    for obj in scene.objects:
+        if obj.type == "MESH":
+            obj.hide_render = obj != head
+    scene.render.pixel_aspect_x = 46 / (40 * 1.04)
+    scene.render.pixel_aspect_y = 1
+    view(scene, 48 / 40, 1.34, 0, 85, -.179)
+    cap = shot(scene, 0, (144, 180)).reshape(60, 3, 48, 3, 4).mean(axis=(1, 3))
+    cap[..., 3] = cap[..., 3] > .35
+    cap[44:] = 0
+    return cap
+
+
 def drive(scene):
-    # 仅在渲染副本上按原站姿分区，保留每个顶点的蒙皮和动画。
-    import bmesh
     body=bpy.data.objects["Body"]
     head=next(o for o in scene.objects if o.type=="MESH" and o!=body)
-    arms=body.copy()
-    arms.data=body.data.copy()
-    scene.collection.objects.link(arms)
-    for obj,keep_hand in [(body,False),(arms,True)]:
-        data=bmesh.new()
-        data.from_mesh(obj.data)
-        def on_arm(v):
-            return abs(v.co.x)>.224 and v.co.z>.264
-        bmesh.ops.delete(data,geom=[v for v in data.verts if on_arm(v)!=keep_hand],context='VERTS')
-        data.to_mesh(obj.data)
-        data.free()
-    scene.render.pixel_aspect_y=1.04
-    def layer(part,frame,z,elev,y=0,width=48/46):
-        for o in (head,body,arms): o.hide_render=o!=part
-        view(scene,width,z,0,elev,y)
-        return shot(scene,frame,(144,180)).reshape(60,3,48,3,4).mean(axis=(1,3))
-
+    # 同一身体一次投影，保留肩、肘和拳套。头部单独取景以保持九格识色面一致。
     def over(f,b):
         fa,ba=f[...,3:4],b[...,3:4]
         alpha=fa+ba*(1-fa)
         rgb=(f[...,:3]*fa+b[...,:3]*ba*(1-fa))/np.maximum(alpha,1e-8)
         return np.concatenate([rgb,alpha],axis=2)
 
-    cap=layer(head,0,1.34,85,-.179)
-    cap[...,3]=cap[...,3]>.35
+    cap=head_layer(scene,head)
     light=cap[...,:3].mean(axis=2)
     y,x=np.mgrid[:60,:48]
+    x=23.5+(x-23.5)*46/40
     weight=np.clip(np.minimum((22-abs(x-23))/10,(23-abs(y-18.5))/14.5),0,1)
     light*=(1-.10*x/47)*1.08
     light+=(1-light)*weight
@@ -147,15 +143,18 @@ def drive(scene):
     bevel+=.06*np.exp(-((x-2)/2.8)**2)+.06*np.exp(-((y-4)/2.6)**2)
     light*=1-bevel*(1-weight)
     cap[...,:3]=light[...,None]
-    cap[44:]=0
+    cap[10:28,11:36,:3]=1
+    # 一副身体、一个镜头覆盖所有姿势，无需拆腕或拼接鞋子。
+    body.hide_render=False
+    head.hide_render=True
+    scene.render.pixel_aspect_x=1
+    scene.render.pixel_aspect_y=1.04
+    view(scene,1.20,1.22,0,68)
     result=[]
     for f in [0,*RUN]:
-        if f==0:
-            lower=layer(body,0,1.25,85,.064,1.25)
-        else:
-            feet=layer(body,f,.502,35,0,1.16)
-            hands=layer(arms,f,.688,38,0,1.12)
-            lower=over(hands,feet)
+        lower=shot(scene,f,(144,180)).reshape(60,3,48,3,4).mean(axis=(1,3))
+        # 头下的接触阴影随距离消退，保留拳面与鞋尖的亮部。
+        lower[...,:3]*=(.63+.29*np.clip((y-41)/12,0,1))[...,None]
         cell=over(cap,lower)
         cell[...,:3]=cell[...,:3].mean(axis=2)[...,None]
         cell[:,[0,-1]]=0
@@ -189,13 +188,10 @@ def render(op,work):
         sheet=drive(scene)
     elif op=="SHINE":
         from glint import glint
-        bpy.data.objects["Body"].hide_render=True
-        scene.render.pixel_aspect_y=1.04
-        view(scene,48/46,1.34,0,85,-.179)
-        cap=shot(scene,0,(144,180)).reshape(60,3,48,3,4).mean(axis=(1,3))
+        head=next(o for o in scene.objects if o.type=="MESH" and o.name!="Body")
+        cap=head_layer(scene, head)
         sheet=np.ones((60,48,4),dtype=np.float32)
-        sheet[...,3]=glint()*(cap[...,3]>.35)
-        sheet[44:]=0
+        sheet[...,3]=glint()*cap[...,3]
     elif op=="RUN":
         view(scene,2.14,.91,-42,5,-.068)
         sheet=np.hstack([polish(shot(scene,f,(256,256))) for f in RUN])
