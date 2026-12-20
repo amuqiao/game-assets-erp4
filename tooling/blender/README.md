@@ -105,3 +105,35 @@ node games/bead-bus2/builders/check-travel.mjs "$d/proof.glb" "$d/proof"
 `CORAL` 是珊瑚红，`NEUTRAL` 用于检查车漆明暗。车身朝 Blender −Y，两扇后门各自绕车尾转轴打开，`Boarding` 标记中央门槛。`rear.png` 从背面检查关门、半开、停稳。俯视的 `doors.png` 从左到右为 0 至 8 帧，第 7 帧稳定全开，第 8 帧仅表示回弹前的最大张角。两张图与 `receipt.json` 一起留在本地。
 
 按上文的三维原件导入流程可将 `proof.glb` 存入本机素材库，来源注明涂装和封存摘要。单帧预览用正交投影、透明背景、棚灯。商店斜侧用水平 46°、俯角 23°，关卡静帧用水平 0°、俯角 58°。静帧自动取景，动画固定取景，不能混用帧的裁切位置。后门分镜用于审图，尚未拆分运行时的车漆、固定细节和高光。
+
+## 首发双车复产与交付
+
+[首发车队](../../games/bead-bus2/builders/fleet-v1/builder.json)分别生成旅行小巴和飞燕小巴。两款共用车尾中心上客点和门轴方向，外形随 `style` 选择。使用前节的本地基础镜像，在仓库根目录用 Bash 运行。新目录保存快照位置、镜像标识、两件模型、烘焙图和收据。此命令不写服务。
+
+```bash
+set -euo pipefail
+mkdir -p var
+d=$(mktemp -d var/fleet.XXXXXXXX)
+node tooling/blender/seal.mjs games/bead-bus2/builders/fleet-v1 --snapshot > "$d/archive.json"
+archive=$(jq -er .dir "$d/archive.json")
+image=$(docker build --network=none --pull=false -q "$archive")
+echo "$image" > "$d/image.id"
+for style in tour swift; do
+ node --input-type=module - "$image" "$archive" "$d/$style.glb" "$style" <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {runBlender} from './modules/production/infrastructure/blender.ts';
+const [image,archive,path,style]=process.argv.slice(2);
+const {source_sha256}=JSON.parse(readFileSync(archive+'/manifest.json'));
+const {game_id,builder_id,version}=JSON.parse(readFileSync(archive+'/package/builder.json'));
+const command={game_id,builder_id,version,source_sha256,operation:'BUILD',params:{style}};
+const result=await runBlender(image,new Uint8Array(),Buffer.from(JSON.stringify(command)),AbortSignal.timeout(120000));
+writeFileSync(path,result,{flag:'wx'});
+JS
+ node modules/production/infrastructure/artwork.mjs "$image" "$archive" "$d/$style.glb" "$d/$style"
+ mv "$d/$style.glb" "$d/$style/model.glb"
+ echo "$style ok"
+done
+node games/bead-bus2/builders/check-fleet.mjs "$d"
+```
+
+交付时分别登记三维模型及两张皮肤图。关卡用的两张 `drive.png` 同属 `car.body`，在同一册内必须填写同一个 `assembly`（本批为 `fleet.launch`），通过变体号区分车型。每列是一帧，三行依次为灰度车漆、固定细节与高光。商店用 `portrait.png` 单帧独立槽。发布后导出四个图槽，逐一核对收据中的图片摘要。模型保留在库内，无需交给游戏运行。
