@@ -29,81 +29,161 @@ for (const style of styles) {
   const scene = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
   const node = (name) => scene.nodes.find((n) => n.name === name);
   assert.equal(node("Passenger").extras.style, style);
-  // 网格白名单同时排除头饰、五官、手球、鞋与分段关节。
+  // 网格白名单排除五官和头饰；拳套、跑鞋必须随同一套骨架蒙皮。
   const limbs = ["LArm", "RArm", "LLeg", "RLeg"];
-  const meshNames = ["HeadShape", "Torso", ...limbs];
-  assert.deepEqual(
-    scene.nodes.map((n) => n.name).sort(),
-    ["Passenger", "Head", ...meshNames].sort(),
-    "Unexpected passenger parts",
-  );
+  const meshNames = ["HeadShape", "Torso", ...limbs, "LGlove", "RGlove", "LShoe", "RShoe"];
   assert.deepEqual(
     scene.nodes
       .filter((n) => n.mesh !== undefined)
       .map((n) => n.name)
       .sort(),
     meshNames.sort(),
+    "Unexpected passenger meshes",
   );
-  assert.deepEqual(
-    node("Head").children,
-    [scene.nodes.indexOf(node("HeadShape"))],
-    "Head must contain only the plain block",
-  );
-  for (const name of ["Head", "Torso", ...limbs])
-    assert.ok(node("Passenger").children.includes(scene.nodes.indexOf(node(name))), `${name} must belong to Passenger`);
+  assert.ok(scene.skins?.length, "Missing passenger skin");
+  const parent = new Map();
+  scene.nodes.forEach((n, index) => {
+    for (const child of n.children ?? []) {
+      assert.ok(!parent.has(child), "Node has multiple parents");
+      parent.set(child, index);
+    }
+  });
+  const indexOf = (name) => {
+    const indices = scene.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+    assert.equal(indices.length, 1, `Missing or duplicate node: ${name}`);
+    return indices[0];
+  };
+  const chains = [["Root", "Hips", "Spine", "Head"]];
+  for (const side of ["L", "R"]) {
+    chains.push(["Spine", `${side}UpperArm`, `${side}Forearm`, `${side}Hand`]);
+    chains.push(["Hips", `${side}Thigh`, `${side}Shin`, `${side}Foot`]);
+  }
+  const boneNames = [...new Set(chains.flat())];
+  for (const chain of chains)
+    for (let i = 1; i < chain.length; i++)
+      assert.equal(parent.get(indexOf(chain[i])), indexOf(chain[i - 1]), `Broken bone chain: ${chain[i]}`);
   for (const [name, frame] of Object.entries({ stand: 1, run_first: 2, run_last: 9, run_loop: 10 }))
     assert.equal(node("Passenger").extras[`pose_${name}`], frame, `Unexpected ${name} frame`);
-  assert.equal(scene.animations.length, 1, "All limbs must play in one clip");
-  const clip = scene.animations[0];
-  const samples = (index, type, count) => {
+  const samples = (index, type) => {
     const accessor = scene.accessors[index];
-    assert.equal(accessor.count, 10, "Expected stand, eight run phases and loop seam");
     assert.equal(accessor.type, type);
-    assert.equal(accessor.componentType, 5126);
+    assert.ok(!accessor.sparse, "Unexpected sparse passenger accessor");
+    const count = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
+    const format = { 5121: [1, "readUInt8", 255], 5123: [2, "readUInt16LE", 65535], 5126: [4, "readFloatLE", 1] }[
+      accessor.componentType
+    ];
+    assert.ok(format, "Unsupported passenger accessor component type");
+    const [bytes, read, divisor] = format;
     const view = scene.bufferViews[accessor.bufferView];
-    return Array.from({ length: 10 }, (_, frame) =>
+    return Array.from({ length: accessor.count }, (_, frame) =>
       Array.from({ length: count }, (_, axis) => {
-        const value = glb.readFloatLE(
+        const value = glb[read](
           28 +
             glb.readUInt32LE(12) +
             (view.byteOffset ?? 0) +
             (accessor.byteOffset ?? 0) +
-            frame * (view.byteStride ?? count * 4) +
-            axis * 4,
+            frame * (view.byteStride ?? count * bytes) +
+            axis * bytes,
         );
-        assert.ok(Number.isFinite(value), "Non-finite animation sample");
-        return value;
+        assert.ok(Number.isFinite(value), "Non-finite passenger sample");
+        return accessor.normalized ? value / divisor : value;
       }),
     );
   };
-  let timeline;
-  for (const limb of limbs) {
-    const moving = new Set();
-    for (const [path, type, count] of [
-      ["translation", "VEC3", 3],
-      ["rotation", "VEC4", 4],
-    ]) {
-      const tracks = clip.channels.filter((c) => scene.nodes[c.target.node].name === limb && c.target.path === path);
-      assert.equal(tracks.length, 1, `Missing or duplicate ${limb} ${path} track`);
-      const sampler = clip.samplers[tracks[0].sampler];
-      assert.equal(sampler.interpolation ?? "LINEAR", "LINEAR", `${limb} must use continuous interpolation`);
-      const times = samples(sampler.input, "SCALAR", 1).flat();
-      for (let i = 1; i < times.length; i++) {
-        assert.ok(times[i] > times[i - 1], "Animation times must increase");
-        assert.ok(Math.abs(times[i] - times[i - 1] - (times[1] - times[0])) < 0.0001, "Uneven animation sampling");
+  const limbBones = {
+    LArm: ["LUpperArm", "LForearm"],
+    RArm: ["RUpperArm", "RForearm"],
+    LLeg: ["LThigh", "LShin"],
+    RLeg: ["RThigh", "RShin"],
+  };
+  const attachments = { HeadShape: "Head", LGlove: "LHand", RGlove: "RHand", LShoe: "LFoot", RShoe: "RFoot" };
+  for (const name of meshNames) {
+    const skin = scene.skins[node(name).skin];
+    assert.ok(skin, `${name} is not skinned`);
+    assert.deepEqual(
+      skin.joints.map((i) => scene.nodes[i].name).sort(),
+      [...boneNames].sort(),
+      "Unexpected passenger skeleton",
+    );
+    assert.equal(samples(skin.inverseBindMatrices, "MAT4").length, skin.joints.length, "Missing bind matrices");
+    const expected = limbBones[name]?.map((bone) => skin.joints.indexOf(indexOf(bone)));
+    const follow = attachments[name] && skin.joints.indexOf(indexOf(attachments[name]));
+    const influenced = new Set();
+    let blended = false;
+    for (const primitive of scene.meshes[node(name).mesh].primitives) {
+      const joints = samples(primitive.attributes.JOINTS_0, "VEC4");
+      const weights = samples(primitive.attributes.WEIGHTS_0, "VEC4");
+      const count = scene.accessors[primitive.attributes.POSITION].count;
+      assert.equal(joints.length, count);
+      assert.equal(weights.length, count);
+      for (let i = 0; i < count; i++) {
+        assert.ok(Math.abs(weights[i].reduce((sum, v) => sum + v, 0) - 1) < 0.0001, `${name} unnormalized weights`);
+        const weightOf = (joint) =>
+          weights[i].reduce((sum, weight, slot) => sum + (joints[i][slot] === joint ? weight : 0), 0);
+        for (let j = 0; j < 4; j++) {
+          assert.ok(
+            Number.isInteger(joints[i][j]) && joints[i][j] >= 0 && joints[i][j] < skin.joints.length,
+            `${name} invalid joint index`,
+          );
+          assert.ok(weights[i][j] >= 0 && weights[i][j] <= 1, `${name} invalid weight`);
+          if (weights[i][j] > 0.5) influenced.add(joints[i][j]);
+        }
+        if (expected?.every((joint) => weightOf(joint) > 0.01)) blended = true;
+        if (follow !== undefined)
+          assert.ok(Math.abs(weightOf(follow) - 1) < 0.0001, `${name} must follow ${attachments[name]}`);
       }
-      if (timeline) assert.deepEqual(times, timeline, "Limbs must share the same timeline");
-      timeline = times;
-      const values = samples(sampler.output, type, count);
-      // 四元数 q 与 -q 表示同一姿态，闭环按旋转等价比较。
-      const sign = path === "rotation" && values[1].reduce((dot, v, i) => dot + v * values[9][i], 0) < 0 ? -1 : 1;
-      for (let axis = 0; axis < count; axis++)
-        assert.ok(Math.abs(values[1][axis] - sign * values[9][axis]) < 0.0001, `${limb} ${path} run seam`);
-      const phases = new Set(values.slice(1, 9).map((v) => v.map((axis) => axis.toFixed(4)).join()));
-      if (phases.size >= 5) moving.add(path);
     }
-    assert.ok(moving.has("rotation"), `${limb} frozen or not swinging`);
+    if (expected)
+      assert.ok(
+        blended && expected.every((joint) => influenced.has(joint)),
+        `${name} missing articulated skin weights`,
+      );
   }
+  assert.equal(scene.animations.length, 1, "All bones must play in one clip");
+  const clip = scene.animations[0];
+  const moving = new Set();
+  let timeline;
+  const tracks = new Set();
+  for (const channel of clip.channels) {
+    const name = scene.nodes[channel.target.node].name;
+    const track = `${channel.target.node}/${channel.target.path}`;
+    assert.ok(!tracks.has(track), `Duplicate animation track: ${track}`);
+    tracks.add(track);
+    const sampler = clip.samplers[channel.sampler];
+    assert.equal(sampler.interpolation ?? "LINEAR", "LINEAR", `${name} must use continuous interpolation`);
+    const times = samples(sampler.input, "SCALAR").flat();
+    assert.equal(times.length, 10, "Expected stand, eight run phases and loop seam");
+    for (let i = 1; i < times.length; i++) {
+      assert.ok(times[i] > times[i - 1], "Animation times must increase");
+      assert.ok(Math.abs(times[i] - times[i - 1] - (times[1] - times[0])) < 0.0001, "Uneven animation sampling");
+    }
+    if (timeline) assert.deepEqual(times, timeline, "Bones must share the same timeline");
+    timeline = times;
+    const rotation = channel.target.path === "rotation";
+    assert.ok(rotation || ["translation", "scale"].includes(channel.target.path), "Unexpected animation path");
+    const values = samples(sampler.output, rotation ? "VEC4" : "VEC3");
+    assert.equal(values.length, times.length);
+    const sign = rotation && values[1].reduce((dot, v, i) => dot + v * values[9][i], 0) < 0 ? -1 : 1;
+    for (let axis = 0; axis < values[1].length; axis++)
+      assert.ok(Math.abs(values[1][axis] - sign * values[9][axis]) < 0.0001, `${name} ${channel.target.path} run seam`);
+    if (rotation) {
+      for (const q of values)
+        assert.ok(Math.abs(q.reduce((sum, v) => sum + v * v, 0) - 1) < 0.0001, `${name} invalid quaternion`);
+      // 子骨本地旋转改变，才是相对父骨弯曲；整条刚体摆动不能满足肘膝要求。
+      const phases = new Set(
+        values.slice(1, 9).map((v) => {
+          const sign = v[3] < 0 ? -1 : 1;
+          return v.map((axis) => (sign * axis).toFixed(4)).join();
+        }),
+      );
+      if (phases.size >= 5) moving.add(name);
+    }
+  }
+  for (const bones of Object.values(limbBones))
+    for (const bone of bones) assert.ok(moving.has(bone), `${bone} frozen or not bending`);
+  for (const bone of boneNames)
+    for (const path of ["translation", "rotation", "scale"])
+      assert.ok(tracks.has(`${indexOf(bone)}/${path}`), `Missing ${path} track for ${bone}`);
   for (const [op, { size }] of Object.entries(spec.outputs)) {
     const file = `${op.toLowerCase()}.png`;
     const bytes = read(file);

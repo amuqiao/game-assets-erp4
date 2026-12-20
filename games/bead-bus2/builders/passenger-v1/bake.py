@@ -75,16 +75,17 @@ def shot(scene, frame, size):
 
 def drive(scene):
     # 固定头部正交取景，四肢按原件八步渲染。各组相机不随相位改变。
-    head_parts = set(bpy.data.objects["Head"].children_recursive)
+    # 蒙皮的网格与控制骨骼独立，按可见部件选择机位。
+    head_parts = {bpy.data.objects["HeadShape"]}
     meshes = [obj for obj in scene.objects if obj.type == "MESH"]
     visible = {obj for obj in meshes if not obj.hide_render}
     scene.frame_set(1)
     scene.render.pixel_aspect_y = 1.04
 
-    def layer(parts, frame, target_z, elevation, target_y=0):
+    def layer(parts, frame, target_z, elevation, target_y=0, width=48 / 46):
         for obj in meshes:
             obj.hide_render = obj not in parts or obj not in visible
-        view(scene, 48 / 46, target_z, 0, elevation, target_y)
+        view(scene, width, target_z, 0, elevation, target_y)
         return shot(scene, frame, (144,180)).reshape(60,3,48,3,4).mean(axis=(1,3))
 
     def over(front, back):
@@ -103,17 +104,17 @@ def drive(scene):
     light += (1 - light) * weight
     cap[...,:3] = light[...,None]
     cap[44:] = 0
-    legs = {obj for obj in meshes if obj.name.endswith("Leg")}
-    arms = set(meshes) - head_parts - legs
+    legs = {obj for obj in meshes if obj.name.endswith(("Leg", "Shoe"))}
+    arms = {obj for obj in meshes if obj.name.endswith(("Arm", "Glove"))}
     cells = []
     for frame in range(1,10):
         if frame == 1:
-            # 连体腿脚的圆头只露短尖，双臂和躯干留在头部之后。
-            body = layer(legs, frame, 1.25, 85)
+            # 只露两只鞋尖，双臂和躯干留在头部之后。
+            body = layer(legs, frame, 1.25, 85, .045, width=1.15)
         else:
             # 低机位看清抬脚，手臂保留俯视摆幅。各组均复用原动画，不写临时关键帧。
-            feet = layer(legs, frame, .49, 10)
-            hands = layer(arms, frame, .66, 39)
+            feet = layer(legs, frame, .508, 35)
+            hands = layer(arms, frame, .553, 28)
             body = over(hands, feet)
         combined = over(cap, body)
         combined[...,:3] = combined[...,:3].mean(axis=2)[...,None]
@@ -134,7 +135,7 @@ def render(op, work):
         sheet = np.hstack([shot(scene, f, (256,256)) for f in range(2,10)])
     elif op == "PORTRAIT":
         # 近水平侧前方机位露出躯干；第 8 帧近手后摆、远手前驱、后脚回收。
-        view(scene, 2.15, .99, -60, 0, -.13)
+        view(scene, 2.24, .99, -58, 1, -.11)
         sheet = shot(scene, 8, (384,384))
     else:
         raise ValueError("Unknown passenger output")

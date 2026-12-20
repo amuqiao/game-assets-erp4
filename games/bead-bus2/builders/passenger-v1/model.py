@@ -1,11 +1,12 @@
-"""无五官方块乘客：大头、短躯干与四根完整弯曲肢体，只用对象变换动画。"""
+"""大头、大拳套与厚底大鞋的卡通乘客；一副骨架控制全部十个蒙皮网格。"""
 import math
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Vector
+
+from rig import POSES, animate, bind, create_rig, rest_chains
 
 STYLES = ("default", "sky", "sun", "pixel", "sketch")
-POSES = {"stand": 1, "run_first": 2, "run_last": 9, "run_loop": 10}
 
 
 def material(name, color, roughness=.36):
@@ -17,143 +18,195 @@ def material(name, color, roughness=.36):
     return mat
 
 
-def empty(name, position=(0, 0, 0), parent=None):
-    obj = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(obj)
-    obj.parent, obj.location = parent, position
-    return obj
-
-
-def finish(obj, name, mat, parent):
-    obj.name, obj.parent = name, parent
+def finish(obj, name, mat):
+    obj.name = name
     obj.data.materials.append(mat)
     for polygon in obj.data.polygons:
         polygon.use_smooth = True
     return obj
 
 
-def box(name, dimensions, bevel, mat, parent, segments=5):
-    bpy.ops.mesh.primitive_cube_add()
-    obj = finish(bpy.context.object, name, mat, parent)
+def box(name, dimensions, bevel, mat, position=(0, 0, 0), segments=5):
+    bpy.ops.mesh.primitive_cube_add(location=position)
+    obj = finish(bpy.context.object, name, mat)
     obj.scale = Vector(dimensions) / 2
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    mod = obj.modifiers.new("RoundedEdges", "BEVEL")
-    mod.width, mod.segments = bevel, segments
-    mod.harden_normals = True
+    modifier = obj.modifiers.new("RoundedEdges", "BEVEL")
+    modifier.width, modifier.segments = bevel, segments
+    modifier.harden_normals = True
     obj.modifiers.new("SurfaceNormals", "WEIGHTED_NORMAL").keep_sharp = True
     return obj
 
 
-def limb(name, controls, radii, mat, parent):
-    """沿三次贝塞尔中心线铺变径圆环，末端收成半球；整条肢体是一个封闭网格。"""
-    controls = [Vector(point) for point in controls]
-    centers, widths = [], []
-    samples, sides = 20, 16
-    for i in range(samples + 1):
-        t, u = i / samples, 1 - i / samples
-        weights = (u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3)
-        centers.append(sum((p * w for p, w in zip(controls, weights)), Vector()))
-        widths.append(sum(r * w for r, w in zip(radii, weights)))
-    end, tangent, radius = centers[-1], (centers[-1] - centers[-2]).normalized(), widths[-1]
-    # 球头与管身共用圆环，不另挂手球、脚片或关节。
-    for step in range(1, 5):
-        angle = step * math.pi / 10
-        centers.append(end + tangent * radius * math.sin(angle))
-        widths.append(radius * math.cos(angle))
-    vertices, faces = [], []
-    for i, (center, width) in enumerate(zip(centers, widths)):
-        direction = (centers[min(i + 1, len(centers) - 1)] - centers[max(0, i - 1)]).normalized()
-        normal = direction.cross(Vector((1, 0, 0))).normalized()
-        binormal = direction.cross(normal).normalized()
-        for side in range(sides):
-            angle = side * math.tau / sides
-            vertices.append(center + width * (normal * math.cos(angle) + binormal * math.sin(angle)))
-        if i:
-            for side in range(sides):
-                a, b = (i - 1) * sides + side, (i - 1) * sides + (side + 1) % sides
-                faces.append((a, b, b + sides, a + sides))
-    # 肩髋端埋入躯干；两端封闭，不依赖曲线、骨骼或形变扩展。
-    faces.append(tuple(reversed(range(sides))))
-    tip = len(vertices)
-    vertices.append(end + tangent * radius)
-    last = (len(centers) - 1) * sides
-    for side in range(sides):
-        faces.append((last + side, last + (side + 1) % sides, tip))
+def ellipsoid(name, dimensions, mat, position):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, location=position)
+    obj = finish(bpy.context.object, name, mat)
+    obj.scale = Vector(dimensions) / 2
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return obj
+
+
+def join_shapes(name, pieces, fuse=False):
+    """合并同色部件，可用体素融合拳套或鞋面；鞋底保留外扩台阶。"""
+    for obj in pieces:
+        bpy.context.view_layer.objects.active = obj
+        for modifier in list(obj.modifiers):
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in pieces:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = pieces[0]
+    bpy.ops.object.join()
+    obj = pieces[0]
+    obj.name = name
+    if fuse:
+        modifier = obj.modifiers.new("FuseShapes", "REMESH")
+        modifier.mode = "VOXEL"
+        modifier.voxel_size = .009
+        modifier.use_smooth_shade = True
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        modifier = obj.modifiers.new("PolishShapes", "SMOOTH")
+        modifier.factor, modifier.iterations = .55, 3
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    obj.select_set(False)
+    return obj
+
+
+def glove(label, side, wrist, paint):
+    """四指并成略扁的方拳面，拇指向内搭住拳侧，腕口明显收细。"""
+    wrist = Vector(wrist)
+    palm = box(label + "Glove", (.235, .205, .222), .092, paint, wrist + Vector((0, -.035, -.089)))
+    thumb = ellipsoid("GloveThumb", (.105, .13, .15), paint,
+                      wrist + Vector((-side * .106, -.08, -.075)))
+    neck = ellipsoid("GloveWrist", (.14, .145, .15), paint, wrist + Vector((0, 0, .018)))
+    return join_shapes(label + "Glove", (palm, thumb, neck), fuse=True)
+
+
+def shoe(label, ankle, paint, pixel):
+    """鞋头宽鼓、后跟收窄，厚底平整且比鞋面略宽，不画纹样。"""
+    x = ankle[0]
+    if pixel:
+        upper = box(label + "Shoe", (.22, .315, .15), .044, paint, (x, -.06, .115), 1)
+        heel = box("ShoeHeel", (.18, .14, .155), .032, paint, (x, .028, .12), 1)
+    else:
+        upper = ellipsoid(label + "Shoe", (.236, .308, .19), paint, (x, -.077, .109))
+        heel = ellipsoid("ShoeHeel", (.20, .206, .20), paint, (x, .009, .122))
+        upper = join_shapes(label + "Shoe", (upper, heel), fuse=True)
+    sole = box("ShoeSole", (.226, .34, .061), .029, paint, (x, -.06, .0305), 1 if pixel else 4)
+    if pixel:
+        return join_shapes(label + "Shoe", (upper, heel, sole))
+    # 平底保留厚度，鞋尖与鞋跟从俯视看都为圆弧。
+    bpy.context.view_layer.objects.active = sole
+    for modifier in list(sole.modifiers):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+    for vertex in sole.data.vertices:
+        vertex.co.x *= (1 - .86 * (abs(vertex.co.y) / .17) ** 3) ** .34
+    return join_shapes(label + "Shoe", (upper, sole))
+
+
+def mesh_object(name, vertices, faces, paint):
     mesh = bpy.data.meshes.new(name + "Mesh")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
-    return finish(obj, name, mat, parent)
+    return finish(obj, name, paint)
 
 
-def key(obj, frame, position, pitch=0, roll=0, scale=(1, 1, 1)):
-    obj.location = position
-    obj.scale = scale
-    obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = Quaternion((1, 0, 0), math.radians(pitch)) @ Quaternion((0, 1, 0), math.radians(roll))
-    for path in ("location", "rotation_quaternion", "scale"):
-        obj.keyframe_insert(path, frame=frame, group=obj.name)
+def smoothstep(value):
+    value = max(0, min(1, value))
+    return value * value * (3 - 2 * value)
+
+
+def limb(name, points, widths, paint):
+    """连续皮肤穿过肘膝；中间多环双骨混合，不用球体模拟关节。"""
+    points = list(map(Vector, points))
+    vertices, faces, parameters = [], [], []
+    rings, sides = 24, 16
+    for ring in range(rings + 1):
+        t = ring / rings
+        segment = min(1, int(t * 2))
+        u = t * 2 - segment
+        a, b = points[segment:segment + 2]
+        before = points[max(0, segment - 1)]
+        after = points[min(2, segment + 2)]
+        ta, tb = (b - before) * .5, (after - a) * .5
+        center = (2 * u**3 - 3 * u**2 + 1) * a + (u**3 - 2 * u**2 + u) * ta + (-2 * u**3 + 3 * u**2) * b + (u**3 - u**2) * tb
+        tangent = ((6*u**2 - 6*u) * (a - b) + (3*u**2 - 4*u + 1) * ta + (3*u**2 - 2*u) * tb).normalized()
+        normal = tangent.cross(Vector((1, 0, 0))).normalized()
+        binormal = tangent.cross(normal).normalized()
+        radius = widths[segment] * (1 - u) + widths[segment + 1] * u
+        for side in range(sides):
+            angle = side * math.tau / sides
+            vertices.append(center + radius * (math.cos(angle) * normal + math.sin(angle) * binormal))
+            parameters.append(t)
+        if ring:
+            for side in range(sides):
+                a_i, b_i = (ring - 1) * sides + side, (ring - 1) * sides + (side + 1) % sides
+                faces.append((a_i, b_i, b_i + sides, a_i + sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range(rings * sides, (rings + 1) * sides)))
+    return mesh_object(name, vertices, faces, paint), parameters
+
+
+def torso(paint):
+    # 下摆、腰、胸和头底过渡，各圈半径控制卡通收腰剪影。
+    profile = ((.255, .065, .065), (.28, .115, .105), (.34, .145, .125),
+               (.43, .174, .149), (.52, .178, .146), (.59, .166, .145),
+               (.66, .09, .085), (.69, .045, .045))
+    vertices, faces = [], []
+    sides = 24
+    for ring, (z, radius_x, radius_y) in enumerate(profile):
+        for side in range(sides):
+            angle = side * math.tau / sides
+            vertices.append((radius_x * math.cos(angle), radius_y * math.sin(angle), z))
+        if ring:
+            for side in range(sides):
+                a, b = (ring - 1) * sides + side, (ring - 1) * sides + (side + 1) % sides
+                faces.append((a, b, b + sides, a + sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range((len(profile) - 1) * sides, len(profile) * sides)))
+    return mesh_object("Torso", vertices, faces, paint)
 
 
 def build(style):
     if style not in STYLES:
         raise ValueError("Unknown passenger style: " + str(style))
-    colors = {"default": (1, .06, .028), "sky": (.025, .56, .73),
-              "sun": (1, .55, .035), "pixel": (.48, .15, .86), "sketch": (.08, .63, .34)}
+    colors = {"default": (1, .025, .035), "sky": (.025, .56, .73),
+              "sun": (1, .55, .035), "pixel": (.37, .095, .79), "sketch": (.08, .63, .34)}
     paint = material("Paint", colors[style])
-    root = empty("Passenger")
+    root = bpy.data.objects.new("Passenger", None)
+    bpy.context.collection.objects.link(root)
     root["style"], root["pose_frames"] = style, str(POSES)
     for name, value in POSES.items():
         root["pose_" + name] = value
-    head = empty("Head", parent=root)
-    # 关卡会密排头顶，圆角过大会让相邻两行的交点漏出底色。
+    rig = create_rig(root)
     radius = {"default": .115, "sky": .105, "sun": .125, "pixel": .075, "sketch": .095}[style]
-    cranium = box("HeadShape", (1, .84, .96), radius, paint, head, 1 if style == "pixel" else 5)
-    cranium.location.z = .48
-    torso = box("Torso", (.32, .29, .40), .14, paint, root)
-    parts = {}
-    for side, name in ((-1, "L"), (1, "R")):
-        parts[name] = {
-            "arm": limb(name + "Arm", ((0, 0, 0), (side * .18, .075, -.19),
-                                         (side * .25, -.105, -.305), (side * .20, -.21, -.205)),
-                        (.052, .095, .067, .088), paint, root),
-            "leg": limb(name + "Leg", ((0, 0, 0), (side * .056, .022, -.16),
-                                         (side * .045, -.026, -.31), (side * .045, -.14, -.30)),
-                        (.065, .112, .079, .103), paint, root),
-        }
-    scene = bpy.context.scene
-    scene.render.fps = 24
-    scene.frame_start, scene.frame_end = POSES["stand"], POSES["run_loop"]
-    for frame in range(scene.frame_start, scene.frame_end + 1):
-        running = frame >= POSES["run_first"]
-        phase = ((frame - 2) % 8) * math.tau / 8 if running else 0
-        bob = .015 * math.sin(phase) ** 2 if running else 0
-        hip_z = (.44 if running else .40) + bob
-        key(torso, frame, (0, -.02 if running else 0, (.635 if running else .515) + bob),
-            12 if running else 0, scale=(1, 1, 1.35 if running else 1))
-        # 跑步向 −Y 前倾 15°；底边仍与躯干重叠，避免颈缝和独立关节。
-        key(head, frame, (0, -.035 if running else 0, (.85 if running else .65) + bob), 15 if running else 0)
-        for side, name in ((-1, "L"), (1, "R")):
-            angle = phase + (math.pi if side < 0 else 0)
-            stride = math.sin(angle) if running else 0
-            counter = math.cos(angle) if running else 0
-            # 正弦推进前后迈步，余弦只在回收半周抬腿，避免两脚同时缩到头后。
-            leg_pitch = (18 - 47 * stride + 32 * max(0, -stride) + 68 * max(0, counter)) if running else 0
-            # 弯曲末端保留半握轮廓，后手抛起、前手低于头底。
-            arm_pitch = 124 * math.sqrt(max(0, stride)) - 38 * math.sqrt(max(0, -stride))
-            # 肩、髋根部始终埋进躯干，完整弯肢绕根部摆动。
-            key(parts[name]["arm"], frame,
-                (side * .085, -.025, (.62 if running else .615) + bob + .008 * counter), arm_pitch, side * -4)
-            key(parts[name]["leg"], frame,
-                (side * .08, 0, hip_z + (.012 * counter if running else 0)), leg_pitch)
-    for obj in scene.objects:
-        if obj.animation_data and obj.animation_data.action:
-            action = obj.animation_data.action
-            if hasattr(action, "fcurves"):
-                for curve in action.fcurves:
-                    for point in curve.keyframe_points:
-                        point.interpolation = "LINEAR"
-    scene.frame_set(1)
-    bpy.context.view_layer.update()
+    head = box("HeadShape", (1, .84, .96), radius, paint, (0, 0, 1.13), 1 if style == "pixel" else 5)
+    bind(head, rig, lambda _i, _v: {"Head": 1})
+    body = torso(paint)
+
+    def torso_weights(_index, vertex):
+        blend = smoothstep((vertex.z - .32) / .25)
+        return {"Hips": 1 - blend, "Spine": blend}
+
+    bind(body, rig, torso_weights)
+    for side, label in ((-1, "L"), (1, "R")):
+        chains = rest_chains(side)
+        for part, bones, radii in (("arm", ("UpperArm", "Forearm"), (.081, .073, .062)),
+                                   ("leg", ("Thigh", "Shin"), (.10, .09, .08))):
+            mesh, parameters = limb(label + ("Arm" if part == "arm" else "Leg"), chains[part], radii, paint)
+
+            def weights(index, _vertex, samples=parameters, names=bones, prefix=label):
+                blend = smoothstep((samples[index] - .15) / .70)
+                return {prefix + names[0]: 1 - blend, prefix + names[1]: blend}
+
+            bind(mesh, rig, weights)
+        fist = glove(label, side, chains["arm"][-1], paint)
+        bind(fist, rig, lambda _i, _v, name=label + "Hand": {name: 1})
+        foot = shoe(label, chains["leg"][-1], paint, style == "pixel")
+        bind(foot, rig, lambda _i, _v, name=label + "Foot": {name: 1})
+    animate(rig)
     return root
