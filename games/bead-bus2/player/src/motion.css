@@ -62,8 +62,7 @@ nav {
   padding: 4px;
   border: 1px solid #ffffff20;
 }
-button,
-select {
+button {
   font: inherit;
   min-height: 44px;
   min-width: 45px;
@@ -74,24 +73,15 @@ select {
   color: inherit;
   cursor: pointer;
 }
-nav label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 8px 2px;
+.playback-rate {
+  min-width: 100px;
   white-space: nowrap;
-}
-select {
-  padding-inline: 6px;
-  background: #ffffff19;
-  color-scheme: dark;
 }
 button:hover,
 button[aria-pressed="true"] {
   background: #ffffff19;
 }
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 2px solid #f5cf89;
   outline-offset: 1px;
 }

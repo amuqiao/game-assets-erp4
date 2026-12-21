@@ -7,8 +7,9 @@ import { loadMotion } from "./motion-load.ts";
 import {
   createMotionRuntime,
   DEFAULT_MOTION_PLAYBACK_RATE,
-  MOTION_PLAYBACK_RATES,
+  type MotionPlaybackRate,
   type MotionState,
+  NEXT_MOTION_PLAYBACK_RATE,
 } from "./motion-runtime.ts";
 import { describeError } from "./page.ts";
 
@@ -89,20 +90,10 @@ export function mountMotionPage(
       const scale = button("1×");
       scale.setAttribute("aria-label", "切换缩放比例");
       if (isPlay) controls.append(pause, replay, simulate, scale);
-      const rate = doc.createElement("select");
-      if (playable) {
-        const label = doc.createElement("label");
-        label.textContent = "倍速";
-        for (const value of MOTION_PLAYBACK_RATES) {
-          const option = doc.createElement("option");
-          option.value = String(value);
-          option.textContent = `${value}×`;
-          rate.append(option);
-        }
-        rate.value = String(DEFAULT_MOTION_PLAYBACK_RATE);
-        label.append(rate);
-        controls.append(label);
-      }
+      let playbackRate: MotionPlaybackRate = DEFAULT_MOTION_PLAYBACK_RATE;
+      const rate = button(`倍速 ${playbackRate}×`);
+      rate.className = "playback-rate";
+      if (playable) controls.append(rate);
       const update = (state: MotionState) => {
         const focused = doc.activeElement;
         pause.textContent = state.paused ? "继续" : "暂停";
@@ -138,8 +129,9 @@ export function mountMotionPage(
       const onReplay = () => runtime?.replay();
       const onReady = () => runtime?.ready();
       const onRate = () => {
-        const selected = MOTION_PLAYBACK_RATES[rate.selectedIndex];
-        if (selected !== undefined) runtime?.setPlaybackRate(selected);
+        playbackRate = NEXT_MOTION_PLAYBACK_RATE[playbackRate];
+        runtime?.setPlaybackRate(playbackRate);
+        rate.textContent = `倍速 ${playbackRate}×`;
       };
       const onZoom = () => {
         zoom = zoom === 1 ? 2 : 1;
@@ -154,7 +146,7 @@ export function mountMotionPage(
       replay.addEventListener("click", onReplay);
       simulate.addEventListener("click", onReady);
       scale.addEventListener("click", onZoom);
-      rate.addEventListener("change", onRate);
+      rate.addEventListener("click", onRate);
       target.addEventListener("resize", onResize);
       if (playable) doc.addEventListener("visibilitychange", onVisibility);
       detach = () => {
@@ -162,7 +154,7 @@ export function mountMotionPage(
         replay.removeEventListener("click", onReplay);
         simulate.removeEventListener("click", onReady);
         scale.removeEventListener("click", onZoom);
-        rate.removeEventListener("change", onRate);
+        rate.removeEventListener("click", onRate);
         target.removeEventListener("resize", onResize);
         doc.removeEventListener("visibilitychange", onVisibility);
       };
