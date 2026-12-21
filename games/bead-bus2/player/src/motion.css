@@ -53,13 +53,17 @@ output {
 }
 nav {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 3px;
   border-radius: 17px;
   background: #ffffff0e;
   padding: 4px;
   border: 1px solid #ffffff20;
 }
-button {
+button,
+select {
   font: inherit;
   min-height: 44px;
   min-width: 45px;
@@ -70,11 +74,24 @@ button {
   color: inherit;
   cursor: pointer;
 }
+nav label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px 2px;
+  white-space: nowrap;
+}
+select {
+  padding-inline: 6px;
+  background: #ffffff19;
+  color-scheme: dark;
+}
 button:hover,
 button[aria-pressed="true"] {
   background: #ffffff19;
 }
-button:focus-visible {
+button:focus-visible,
+select:focus-visible {
   outline: 2px solid #f5cf89;
   outline-offset: 1px;
 }
@@ -99,6 +116,14 @@ button:disabled {
 [data-purpose="PREVIEW"] h1,
 [data-purpose="PREVIEW"] footer {
   display: none;
+}
+#player[data-purpose="DRAFT"] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+[data-purpose="DRAFT"] footer {
+  position: static;
+  padding-bottom: 4px;
 }
 @media (max-height: 320px) {
   h1 {

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Gateway, PlayShareContext } from "../../../player/src/gateway.ts";
 import { mountMotionPage } from "../../../player/src/motion-page.ts";
+import { DepartureMotion } from "../../../src/shared/motion/cat-v1.ts";
 import { defaultMotion, motionConfig } from "../../../src/shared/motion/config.ts";
 import { motionTemplates } from "../../../src/shared/motion/manifest.ts";
 
@@ -79,6 +80,7 @@ describe("motion player page", () => {
     expect(h.host.send).toHaveBeenCalledWith({ type: "SIZE", width: 390, height: 220 });
     expect(h.root.dataset.purpose).toBe("PREVIEW");
     expect(h.root.querySelector("canvas")?.getAttribute("aria-label")).toContain("小猫");
+    expect(h.root.querySelector("select")).toBeNull();
     expect(window.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
@@ -108,6 +110,36 @@ describe("motion player page", () => {
     expect(pause?.textContent).toBe("暂停");
     expect(h.host.send.mock.calls.map(([body]) => body.type)).toEqual(["SIZE", "READY"]);
   });
+
+  test.each(["PLAY", "DRAFT"] as const)(
+    "%s changes its animation clock through the playback rate control",
+    async (purpose) => {
+      const h = setup();
+      const params = { template: "puppy_bus", ink: "#ffca54", speed: 120, amplitude: 90, stroke: 125 };
+      const draft = `#draft=${encodeURIComponent(JSON.stringify(params))}`;
+      const player = mountMotionPage(h.root, purpose === "DRAFT" ? { draft } : h.gateway, h.host, window, document);
+      cleanups.push(player.close);
+      const advance = vi.spyOn(DepartureMotion.prototype, "advance");
+      await player.ready;
+
+      const select = h.root.querySelector("footer:not([hidden]) label select");
+      if (!(select instanceof HTMLSelectElement)) throw new Error("Missing playback rate control");
+      expect(select.value).toBe("1");
+      expect(select.labels?.[0]?.textContent).toContain("倍速");
+      const frame = vi.mocked(window.requestAnimationFrame);
+      frame.mock.lastCall?.[0](100);
+      advance.mockClear();
+      frame.mock.lastCall?.[0](200);
+      expect(advance).toHaveBeenNthCalledWith(1, 0.1);
+
+      select.value = "2";
+      select.dispatchEvent(new Event("change"));
+      advance.mockClear();
+      frame.mock.lastCall?.[0](300);
+      expect(advance).toHaveBeenNthCalledWith(1, 0.2);
+      expect(h.host.send.mock.calls.map(([body]) => body.type)).toEqual(["SIZE", "READY"]);
+    },
+  );
 
   test("a late share response after closing does not fetch content or publish readiness", async () => {
     const h = setup();

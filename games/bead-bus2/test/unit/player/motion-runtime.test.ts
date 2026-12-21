@@ -93,6 +93,42 @@ describe("motion page clock", () => {
     expect(h.instances[0]?.frame.elapsed).toBeCloseTo(0.2);
   });
 
+  test("switching playback rate keeps the current position and replay keeps the selected rate", () => {
+    const h = harness();
+    h.tick(0);
+    h.tick(100);
+    h.runtime.setPlaybackRate(2);
+    expect(h.instances[0]?.frame.elapsed).toBeCloseTo(0.1);
+    expect(h.callbacks.size).toBe(1);
+    h.tick(200);
+    expect(h.instances[0]?.frame.elapsed).toBeCloseTo(0.3);
+
+    h.runtime.pause();
+    h.runtime.setPlaybackRate(0.5);
+    expect(h.callbacks.size).toBe(0);
+    h.runtime.pause();
+    h.tick(10_000);
+    h.tick(10_100);
+    expect(h.instances[0]?.frame.elapsed).toBeCloseTo(0.35);
+
+    h.runtime.replay();
+    h.tick(20_000);
+    h.tick(20_100);
+    expect(h.instances[1]?.frame.elapsed).toBeCloseTo(0.05);
+  });
+
+  test("the playback rate also applies to the simulated fade-out", () => {
+    const h = harness();
+    h.runtime.setPlaybackRate(2);
+    h.runtime.ready();
+    h.tick(0);
+    h.tick(200);
+    expect(h.states.at(-1)?.done).toBe(false);
+    h.tick(250);
+    expect(h.states.at(-1)?.done).toBe(true);
+    expect(h.callbacks.size).toBe(0);
+  });
+
   test("ready runs once, finishes without scheduling, and replay owns a new instance", () => {
     const h = harness();
     h.tick(0);

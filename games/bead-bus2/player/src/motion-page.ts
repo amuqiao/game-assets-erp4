@@ -4,11 +4,17 @@ import type { Gateway } from "./gateway.ts";
 import type { Host } from "./host.ts";
 import { createMotionCanvas } from "./motion-canvas.ts";
 import { loadMotion } from "./motion-load.ts";
-import { createMotionRuntime, type MotionState } from "./motion-runtime.ts";
+import {
+  createMotionRuntime,
+  DEFAULT_MOTION_PLAYBACK_RATE,
+  MOTION_PLAYBACK_RATES,
+  type MotionState,
+} from "./motion-runtime.ts";
 import { describeError } from "./page.ts";
 
 export const MOTION_SIZE = { width: 390, height: 640 };
 const previewSize = { width: 390, height: 220 };
+const draftSize = { width: 390, height: 280 };
 
 /** 每次打开拥有独立取消标记；晚到的网关响应不能重建已关闭的页面。 */
 export function mountMotionPage(
@@ -56,16 +62,17 @@ export function mountMotionPage(
       const asset = await loadMotion(gateway, controller.signal);
       if (controller.signal.aborted) return;
       root.dataset.purpose = asset.purpose;
-      const preview = asset.purpose !== "PLAY";
-      if (preview) zoom = 2;
+      const isPlay = asset.purpose === "PLAY";
+      const playable = asset.purpose !== "PREVIEW";
+      if (!isPlay) zoom = 2;
       const heading = doc.createElement("h1");
       heading.textContent = asset.title;
       const canvas = doc.createElement("canvas");
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", motionTemplates[asset.config.template].title);
       const footer = doc.createElement("footer");
-      footer.hidden = preview;
-      heading.hidden = preview;
+      footer.hidden = !playable;
+      heading.hidden = !isPlay;
       const status = doc.createElement("output");
       status.setAttribute("aria-live", "polite");
       const controls = doc.createElement("nav");
@@ -74,7 +81,6 @@ export function mountMotionPage(
         const element = doc.createElement("button");
         element.type = "button";
         element.textContent = text;
-        controls.append(element);
         return element;
       };
       const pause = button("暂停");
@@ -82,6 +88,21 @@ export function mountMotionPage(
       const simulate = button("模拟就绪");
       const scale = button("1×");
       scale.setAttribute("aria-label", "切换缩放比例");
+      if (isPlay) controls.append(pause, replay, simulate, scale);
+      const rate = doc.createElement("select");
+      if (playable) {
+        const label = doc.createElement("label");
+        label.textContent = "倍速";
+        for (const value of MOTION_PLAYBACK_RATES) {
+          const option = doc.createElement("option");
+          option.value = String(value);
+          option.textContent = `${value}×`;
+          rate.append(option);
+        }
+        rate.value = String(DEFAULT_MOTION_PLAYBACK_RATE);
+        label.append(rate);
+        controls.append(label);
+      }
       const update = (state: MotionState) => {
         const focused = doc.activeElement;
         pause.textContent = state.paused ? "继续" : "暂停";
@@ -93,7 +114,8 @@ export function mountMotionPage(
           ? "已离场 · 点击重播"
           : `${state.ready ? "正在淡出" : "等待就绪"}${state.paused ? " · 已暂停" : state.hidden ? " · 后台暂停" : ""}`;
       };
-      footer.append(status, controls);
+      if (isPlay) footer.append(status);
+      footer.append(controls);
       root.replaceChildren(canvas, heading, footer);
       const draw = createMotionCanvas(canvas, asset.config, target.devicePixelRatio);
       runtime = createMotionRuntime({
@@ -115,6 +137,10 @@ export function mountMotionPage(
       const onPause = () => runtime?.pause();
       const onReplay = () => runtime?.replay();
       const onReady = () => runtime?.ready();
+      const onRate = () => {
+        const selected = MOTION_PLAYBACK_RATES[rate.selectedIndex];
+        if (selected !== undefined) runtime?.setPlaybackRate(selected);
+      };
       const onZoom = () => {
         zoom = zoom === 1 ? 2 : 1;
         scale.textContent = `${zoom}×`;
@@ -128,17 +154,20 @@ export function mountMotionPage(
       replay.addEventListener("click", onReplay);
       simulate.addEventListener("click", onReady);
       scale.addEventListener("click", onZoom);
+      rate.addEventListener("change", onRate);
       target.addEventListener("resize", onResize);
-      if (asset.purpose !== "PREVIEW") doc.addEventListener("visibilitychange", onVisibility);
+      if (playable) doc.addEventListener("visibilitychange", onVisibility);
       detach = () => {
         pause.removeEventListener("click", onPause);
         replay.removeEventListener("click", onReplay);
         simulate.removeEventListener("click", onReady);
         scale.removeEventListener("click", onZoom);
+        rate.removeEventListener("change", onRate);
         target.removeEventListener("resize", onResize);
         doc.removeEventListener("visibilitychange", onVisibility);
       };
-      host.send({ type: "SIZE", ...(preview ? previewSize : MOTION_SIZE) });
+      const size = isPlay ? MOTION_SIZE : playable ? draftSize : previewSize;
+      host.send({ type: "SIZE", ...size });
       host.send({ type: "READY" });
       if (asset.purpose === "PREVIEW") host.send({ type: "PREVIEW_DONE" });
     } catch (error) {

@@ -29,6 +29,8 @@ export interface MotionRuntimeOptions<T extends MotionInstance> {
 }
 
 export const MOTION_PREVIEW_SECONDS = 0.165;
+export const MOTION_PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
+export const DEFAULT_MOTION_PLAYBACK_RATE = 1;
 
 export function createMotionRuntime<T extends MotionInstance>(options: MotionRuntimeOptions<T>) {
   let motion: T;
@@ -37,6 +39,7 @@ export function createMotionRuntime<T extends MotionInstance>(options: MotionRun
   let pending: number | null = null;
   let previous: number | null = null;
   let generation = 0;
+  let playbackRate: (typeof MOTION_PLAYBACK_RATES)[number] = DEFAULT_MOTION_PLAYBACK_RATE;
 
   const stop = () => {
     generation += 1;
@@ -66,7 +69,8 @@ export function createMotionRuntime<T extends MotionInstance>(options: MotionRun
       if (disposed || current !== generation) return;
       pending = null;
       guard(() => {
-        motion.advance(previous === null ? 0 : (now - previous) / 1000);
+        const deltaSeconds = previous === null ? 0 : (now - previous) / 1000;
+        motion.advance(deltaSeconds * playbackRate);
         previous = now;
         options.draw(motion);
         if (motion.frame.done) {
@@ -100,6 +104,9 @@ export function createMotionRuntime<T extends MotionInstance>(options: MotionRun
   return {
     dispose,
     replay,
+    setPlaybackRate: (rate: (typeof MOTION_PLAYBACK_RATES)[number]) => {
+      playbackRate = rate;
+    },
     redraw: () => guard(() => options.draw(motion)),
     pause: () =>
       guard(() => {
