@@ -2,7 +2,7 @@
 
 本文是 ERP4 的骨架摘要：每节几行，规则与理由以所链接的 ADR 为准，本文不复写规则表。需求见[需求基线](docs/requirements.md)，文档体系与改动门槛见 [ADR-0002](docs/adr/0002-docs-and-decision-flow.md)，全部决定见 [ADR 索引](docs/adr/README.md)。
 
-> 状态：已采纳（2026-11-29）；内容对齐 2026-12-10 的现状（M9 游戏工具、P-关卡页试玩器、bead-bus2 出画收口），进度以 [roadmap](docs/roadmap.md) 为准。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
+> 已采纳（2026-11-29）。当前能力与验收进度见[路线图](docs/roadmap.md#1-当前状态)。ERP4 从零建设，ERP3 与 Kiln 只作参考。
 
 ## 1. 定位与边界
 
@@ -56,11 +56,11 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | 平台 `jobs`（`packages/jobs`） | Job 引擎、`/jobs` 接口、唯一的 DBOS 定时 | — |
 | 平台操作记录（`packages/platform`） | `audit.records` 的写入端口 `audit.record`、表与查询函数 | — |
 | `games` | 游戏注册的只读投影、产品登记与已生效声明、变更计划与冻结、游戏工具的列出与调用（G10 / G11） | `jobs` |
-| `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、模型的渲染记录和共享预设、[按需导出](docs/adr/0047-on-demand-export.md) | `games`、`jobs`、`images`（导入件读证据） |
+| `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、模型的渲染记录和共享预设、[按需导出](docs/adr/0047-on-demand-export.md) | `games`、`jobs`、`images`、`audio` |
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
-| `audio`（未实现，M11） | 音频生成子 Job、证据、供应商设置、只买一次；与 `images` 平行（[ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) §7） | `jobs`；被 `production`、`items` 依赖 |
+| `audio` | 音频生成子 Job、证据、供应商设置、只买一次（[ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) §7） | `jobs` |
 | `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0019 §8–§15） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |
-| `production` | 产件、批量、选交、偏好排名的执行侧，可选[隔离的 Blender 建模与单帧渲染](tooling/blender/README.md)（固定 Python 入口） | `items`、`images`、`jobs` |
+| `production` | 产件、批量、选交、偏好排名的执行侧，可选[隔离的 Blender 建模与单帧渲染](tooling/blender/README.md)（固定 Python 入口） | `items`、`games`、`images`、`audio`、`jobs` |
 | `albums` | 册、格、自动分配、导出、册的回收站种类 | `items`、`games`、`jobs` |
 | `play` | 试玩分享、只读网关、试玩器托管 | `items`、`games` |
 | `schedules` | 定时生产（用户定时与系统定时同一张表）、每分钟扫描 | `jobs`、`items`、`games` |
@@ -86,7 +86,7 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
 ## 7. 业务与游戏
 
 - 产品、属性、档位：[ADR-0023](docs/adr/0023-products-attributes-grades.md)；件与来源：[ADR-0024](docs/adr/0024-items-lineage-thumbnails.md)；产件、批量、偏好：[ADR-0025](docs/adr/0025-production-batch-preference.md)；册、自动分配、导出：[ADR-0026](docs/adr/0026-albums-allocation-export.md)；删除与回收站：[ADR-0020](docs/adr/0020-delete-and-trash.md)；生图、文本生成与费用：[ADR-0019](docs/adr/0019-images-and-cost.md)；操作记录：[ADR-0021](docs/adr/0021-audit-log.md)。
-- 内容产品与交付包：画风、皮肤图、界面图、音效、音乐、宣发图等都是游戏平铺声明的产品，平台只加通用能力（参考输入、服务端量属性、可导入产品）；**一本册 = 一个交付包 = 一次导出 = 游戏里一个同步单位**，建册时固定交付导出器，册位由游戏仓库导出的槽位清单维护。见 [ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md)（M11）。
+- 画风、皮肤图、界面图、音频等内容产品由游戏声明，平台提供参考输入、服务端量属性和导入能力。一本册对应游戏的一个同步单位，建册时固定交付导出器，游戏通过槽位清单维护册位。`erp4.asset-pack` 交付源素材，游戏在自己的工具链中导入。见 [ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) 与 [ADR-0044](docs/adr/0044-engine-neutral-asset-pack.md)。
 - 游戏是只依赖 `@erp4/sdk` 的 TS 包，静态注册；曲线是分配算子与导出器的参数，不单独登记。见 [ADR-0027](docs/adr/0027-game-sdk.md)、[ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
 - 游戏接入合同（M6-3）：装配校验游戏 Job 的参数与结果 schema 里每个对象都是 strict；`@erp4/sdk/testing` 提供与引擎同形的 `runJob` 夹具与 Job 接入测试 `describeJobContract`；交付清单分必备、有则必须、可选。`pnpm drill:game` 用脚手架建临时游戏并接入验证，证明这条路一直通（M6-4）。见 [ADR-0027](docs/adr/0027-game-sdk.md) §6、§7，步骤见[新增游戏指南](docs/guides/new-game.md)。
 - 试玩器是独立 Vite 根，工作台用 sandbox iframe 嵌入；网关路由始终挂在本机监听，局域网监听可选。见 [ADR-0029](docs/adr/0029-players-and-play-gateway.md)。
