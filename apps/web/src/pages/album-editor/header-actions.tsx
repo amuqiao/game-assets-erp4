@@ -84,6 +84,7 @@ export function HeaderActions({ gameId, album, cells, products, onPlan, onExport
           gameId={gameId}
           albumId={album.id}
           exporter={album.exporter}
+          slots={album.slots}
           onExport={onExport}
           onClose={() => setDialog(null)}
         />

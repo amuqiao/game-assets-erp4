@@ -45,6 +45,16 @@ export const Slot = z
   })
   .meta({ id: "Slot" });
 
+/** Optional per-export encoding for one slot of an asset-pack. */
+export const ImageExport = z
+  .strictObject({
+    slot_id: z.string().min(1),
+    format: z.enum(["JPEG", "WEBP"]),
+    quality: z.int().min(1).max(100),
+  })
+  .meta({ id: "AlbumImageExport" });
+export type ImageExport = z.infer<typeof ImageExport>;
+
 /** The slot manifest an album is bound to: its pack key and the digest of the manifest last applied. */
 export const AlbumManifest = z.strictObject({ pack: z.string(), digest: z.string() }).meta({ id: "AlbumManifest" });
 

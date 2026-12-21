@@ -493,6 +493,12 @@ test("A17 admits with 202 + Job; an unknown format is 422; a missing format mean
   expect(accepted.statusCode).toBe(202);
   expect(accepted.headers.location).toBe("/api/games/example/jobs/job-e");
   expect(calls.at(-1)).toEqual({ idempotencyKey: "e1", format: "zip" });
+  const image = { slot_id: "s1", format: "JPEG", quality: 85 };
+  expect(
+    (await exported({ format: "asset-pack", image_export: image }, { "idempotency-key": "photo" })).statusCode,
+  ).toBe(202);
+  expect(calls.at(-1)).toEqual({ idempotencyKey: "photo", format: "asset-pack", imageExport: image });
+  expect((await exported({ format: "asset-pack", image_export: { ...image, quality: 101 } })).statusCode).toBe(400);
   expect((await exported({ format: "nope" })).statusCode).toBe(422);
   expect((await exported({ format: 1 })).statusCode).toBe(400);
   expect((await exported({}, { "idempotency-key": "e2" })).statusCode).toBe(202);

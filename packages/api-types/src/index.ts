@@ -1719,6 +1719,14 @@ export interface components {
         };
         ExportRequest: {
             format?: string;
+            image_export?: components["schemas"]["AlbumImageExport"];
+        };
+        AlbumImageExport: {
+            slot_id: string;
+            /** @enum {string} */
+            format: "JPEG" | "WEBP";
+            /** Format: int64 */
+            quality: number;
         };
         AlbumCandidateQuery: {
             id?: string[];

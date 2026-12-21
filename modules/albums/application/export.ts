@@ -18,6 +18,7 @@ import {
   exportFileProblems,
   zipEntryProblems,
 } from "@erp4/sdk";
+import type { ImageExport } from "../contract/schemas.ts";
 import {
   canonicalJson,
   EXPORT_MAX_BYTES,
@@ -29,7 +30,8 @@ import {
 } from "../domain/export.ts";
 import { exportRefusal } from "../domain/rules.ts";
 import { orderCells } from "../domain/structure.ts";
-import { type AlbumsDeps, notFound, refusalError, requireGame } from "./deps.ts";
+import { ASSET_PACK, exportImageAssetPack, type ImageEncoder } from "./asset-pack.ts";
+import { type AlbumsDeps, issuesError, notFound, refusalError, requireGame } from "./deps.ts";
 import { mediaOf } from "./media.ts";
 import { exporterOf } from "./operators.ts";
 import type { AlbumRecord, SlotRecord } from "./ports.ts";
@@ -40,6 +42,7 @@ export interface ExportParams {
   readonly album_id: string;
   /** Absent: the album's delivery exporter (resolved at admission and frozen in the basis). */
   readonly format?: string | undefined;
+  readonly image_export?: ImageExport | undefined;
 }
 
 /** What admission freezes: the revision of the published album the request saw, and the format it resolved to. */
@@ -71,6 +74,7 @@ export interface ExportIo {
     mediaType: string,
     bytes: Uint8Array,
   ) => Promise<{ name: string; media_type: string; size_bytes: number }>;
+  readonly encodeImage: ImageEncoder;
   readonly zip: (entries: readonly PackEntry[]) => Promise<Uint8Array>;
   readonly signal: AbortSignal;
 }
@@ -108,6 +112,19 @@ export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, para
   if (album === undefined) throw notFound(params.album_id);
   const format = params.format ?? album.exporter;
   exporterOf(requireGame(deps, gameId), format);
+  if (params.image_export) {
+    if (format !== ASSET_PACK) {
+      throw issuesError("VALIDATION_FAILED", [
+        { path: ["image_export"], code: "NOT_ALLOWED", message: "图片编码只用于素材包导出" },
+      ]);
+    }
+    const slots = await deps.store.slots(tx, album.id);
+    if (!slots.some((slot) => slot.id === params.image_export?.slot_id)) {
+      throw issuesError("VALIDATION_FAILED", [
+        { path: ["image_export", "slot_id"], code: "REF_NOT_FOUND", message: "册位不存在" },
+      ]);
+    }
+  }
   return { album_revision: album.revision, format } satisfies ExportBasis;
 }
 
@@ -284,10 +301,9 @@ const outputInvalid = (format: string, problems: readonly string[]) =>
  * The game exporter's output as ZIP entries: a refusal fails the Job with every problem (ALBUM_EXPORT_REJECTED,
  * `problems[]`); files must follow the file convention, each becoming an entry at the ZIP's root.
  */
-function gameEntries(exporter: ExporterDeclaration, snapshot: ExportSnapshot): PackEntry[] {
-  const output: ExportOutput = exporter.export(snapshot);
+function gameEntries(format: string, output: ExportOutput): PackEntry[] {
   if ("problems" in output) {
-    if (output.problems.length === 0) throw outputInvalid(exporter.format, ["拒绝导出却没有列出问题"]);
+    if (output.problems.length === 0) throw outputInvalid(format, ["拒绝导出却没有列出问题"]);
     throw new AppError("ALBUM_EXPORT_REJECTED", {
       detail: `${output.problems.length} 处问题`,
       extensions: {
@@ -300,9 +316,9 @@ function gameEntries(exporter: ExporterDeclaration, snapshot: ExportSnapshot): P
       },
     });
   }
-  if (output.files.length === 0) throw outputInvalid(exporter.format, ["没有输出文件"]);
+  if (output.files.length === 0) throw outputInvalid(format, ["没有输出文件"]);
   const problems = exportFileProblems(output.files).map((p) => `文件 ${p.index}「${p.name}」${p.message}`);
-  if (problems.length > 0) throw outputInvalid(exporter.format, problems);
+  if (problems.length > 0) throw outputInvalid(format, problems);
   return output.files.map((f) => ({ path: f.name, bytes: f.bytes, level: levelOf(f.media_type) }));
 }
 
@@ -319,12 +335,16 @@ export async function runExport(
   params: ExportParams,
   basis: ExportBasis,
 ) {
-  const exporter = exporterOf(requireGame(deps, gameId), basis.format);
+  const game = requireGame(deps, gameId);
+  const exporter = exporterOf(game, basis.format);
   const read = await deps.database.transaction((tx) =>
     readExport(tx, deps, gameId, params, basis, needsSources(exporter)),
   );
   const snapshot = snapshotOf(read, await readBytes(deps, read), gameId, basis.format);
-  const entries = exporter === null ? genericEntries(snapshot) : gameEntries(exporter, snapshot);
+  const output = params.image_export
+    ? await exportImageAssetPack(snapshot, game, params.image_export, io.encodeImage, io.signal)
+    : exporter?.export(snapshot);
+  const entries = output === undefined ? genericEntries(snapshot) : gameEntries(basis.format, output);
   const paths = entryPathProblems(entries);
   if (paths.length > 0) throw outputInvalid(basis.format, paths);
   // The same limit holds for what the exporter writes (a decoded or derived file may be larger than its source).
@@ -334,7 +354,8 @@ export async function runExport(
       detail: `导出文件共 ${written} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
     });
   const base = fileBase(read.album.name);
-  const name = exporter === null ? `${base}.zip` : `${base}.${basis.format}.zip`;
+  const imageSuffix = params.image_export ? `.${params.image_export.format.toLowerCase()}` : "";
+  const name = exporter === null ? `${base}.zip` : `${base}.${basis.format}${imageSuffix}.zip`;
   const zip = await io.zip(entries);
   // Aborted after the packing finished: the ZIP is dropped, not written.
   io.signal.throwIfAborted();

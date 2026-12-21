@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { type DeliveryMapping, defineGame, type ExportSnapshot } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { ASSET_PACK_CONTRACT, assetPackExporter, deliveryProductIssues } from "../../application/asset-pack.ts";
+import {
+  ASSET_PACK_CONTRACT,
+  assetPackExporter,
+  deliveryProductIssues,
+  exportImageAssetPack,
+} from "../../application/asset-pack.ts";
 import { exporterOf, hasExporter } from "../../application/operators.ts";
 
 const mapping: DeliveryMapping = () => ({
@@ -107,4 +112,52 @@ test("delivery content errors block export and identify the offending cell", asy
     })),
   }).export(snapshot(["good", "bad"]));
   expect(out).toMatchObject({ problems: [{ code: "DELIVERY_CONTENT_INVALID", cell_id: "c1" }] });
+});
+
+test("image export projects a single slot, records its source and leaves the original output unchanged", async () => {
+  const input = snapshot(["cover", "other"]);
+  const options = { slot_id: "s0", format: "WEBP", quality: 81 } as const;
+  const gameModule = game(mapping);
+  const bytes = new Uint8Array([1, 2, 3]);
+  const calls: string[] = [];
+  const encode = async (source: Uint8Array) => {
+    calls.push(new TextDecoder().decode(source));
+    return bytes;
+  };
+  const exported = await exportImageAssetPack(input, gameModule, options, encode, new AbortController().signal);
+  expect(calls).toEqual(["png-0"]);
+  if (!("files" in exported)) throw new Error(JSON.stringify(exported));
+  expect(exported.files.map((file) => file.name)).toEqual(["asset-pack.json", "cover.webp", "other.png"]);
+  const index = JSON.parse(new TextDecoder().decode(exported.files[0]?.bytes));
+  expect(index).toMatchObject({
+    projection: true,
+    delivery: false,
+    album: { id: "a", revision: 1 },
+    entries: [
+      {
+        item_id: "i0",
+        media_type: "image/webp",
+        path: "cover.webp",
+        size_bytes: bytes.length,
+        image: { width: 4, height: 4 },
+        extensions: { erp4: { image_export: { format: "webp", quality: 81, source_sha256: "0".repeat(64) } } },
+      },
+      { item_id: "i1", media_type: "image/png", path: "other.png" },
+    ],
+  });
+  const original = assetPackExporter(gameModule).export(input);
+  expect("files" in original && original.files.map((file) => file.name)).toEqual([
+    "asset-pack.json",
+    "cover.png",
+    "other.png",
+  ]);
+  const refused = await exportImageAssetPack(
+    input,
+    gameModule,
+    { ...options, format: "JPEG" },
+    encode,
+    new AbortController().signal,
+  );
+  expect(refused).toMatchObject({ problems: [{ slot_index: 0, cell_id: "c0" }] });
+  expect(calls).toHaveLength(1);
 });

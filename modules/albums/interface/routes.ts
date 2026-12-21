@@ -128,7 +128,11 @@ export interface AlbumsUseCases {
     tx: Tx,
     gameId: string,
     albumId: string,
-    input: { idempotencyKey: string | undefined; format: string | undefined },
+    input: {
+      idempotencyKey: string | undefined;
+      format: string | undefined;
+      imageExport?: z.output<typeof ExportRequest>["image_export"];
+    },
   ): Promise<SubmissionOutcome>;
   /** G6 / G7: registry reads, no transaction. */
   allocators(gameId: string, page: PageQuery): Page<z.output<typeof Allocator>>;
@@ -491,6 +495,7 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
           useCases.exportAlbum(tx, game_id, album_id, {
             idempotencyKey: request.headers["idempotency-key"],
             format: request.body.format,
+            ...(request.body.image_export === undefined ? {} : { imageExport: request.body.image_export }),
           }),
         );
         if (outcome.kind === "CHECKED") throw new Error("An export is never validate_only");

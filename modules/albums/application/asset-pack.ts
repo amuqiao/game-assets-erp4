@@ -2,7 +2,7 @@
 // mappings into the entries of an `erp4.asset-pack` (SDK `@erp4/sdk/asset-pack`, one implementation for the exporter and
 // for the pre-run that publishing does), and the pack is the index plus the files. Problems are listed at once and
 // located to the cell. The ZIP itself is the platform's deterministic one.
-import type { Tx } from "@erp4/platform";
+import { sha256Hex, type Tx } from "@erp4/platform";
 import type {
   DeliveryMapping,
   ExporterDeclaration,
@@ -16,9 +16,12 @@ import {
   assetPackDocument,
   assetPackIndexBytes,
   buildEntries,
+  entryPath,
   type PackCell,
   type PackProblem,
+  type ResolvedEntry,
 } from "@erp4/sdk/asset-pack";
+import type { ImageExport } from "../contract/schemas.ts";
 import type { Issue } from "../domain/issues.ts";
 import { deliveryNameIssues } from "../domain/manifest.ts";
 import type { AlbumsDeps } from "./deps.ts";
@@ -69,7 +72,7 @@ function deliveryCheck(game: GameDeclaration, cell: PackCell) {
 }
 
 /** The pack of a snapshot: the index and the files, or every problem. */
-export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration): ExportOutput {
+function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
   const cells = snapshot.slots.flatMap((slot, slot_index) =>
     slot.cells.map(
       (c): PackCell => ({
@@ -99,18 +102,6 @@ export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration)
   );
   const built = buildEntries(cells, mappingOf(game));
   if ("problems" in built) return { problems: built.problems };
-  const { album } = snapshot;
-  const document = assetPackDocument(
-    {
-      contract: ASSET_PACK_CONTRACT,
-      game_id: album.game_id,
-      pack: album.manifest?.pack ?? null,
-      album: { id: album.id, name: album.name, revision: album.revision, published_at: album.published_at },
-      manifest_digest: album.manifest?.digest ?? null,
-      delivery: album.exporter === album.format,
-    },
-    built.entries,
-  );
   const contents = new Map(
     snapshot.slots.flatMap((s) => s.cells.map((c) => [c.item.item_id, c.item.content] as const)),
   );
@@ -118,15 +109,126 @@ export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration)
     (cell) => deliveryCheck(game, cell)?.(contents.get(cell.item.item_id) as Uint8Array) ?? [],
   );
   if (problems.length) return { problems };
+  return { entries: built.entries, contents, cells };
+}
+
+function assetPackOutput(
+  { album }: ExportSnapshot,
+  entries: readonly ResolvedEntry[],
+  contents: ReadonlyMap<string, Uint8Array>,
+  encoded: ReadonlyMap<string, Uint8Array>,
+  projection: boolean,
+): ExportOutput {
+  const document = assetPackDocument(
+    {
+      contract: ASSET_PACK_CONTRACT,
+      game_id: album.game_id,
+      pack: album.manifest?.pack ?? null,
+      album: { id: album.id, name: album.name, revision: album.revision, published_at: album.published_at },
+      manifest_digest: album.manifest?.digest ?? null,
+      delivery: !projection && album.exporter === album.format,
+    },
+    entries,
+  );
   const files: ExportFile[] = [
     { name: ASSET_PACK_FILE_NAME, bytes: assetPackIndexBytes(document), media_type: "application/json" },
-    ...built.entries.map((e) => ({
+    ...entries.map((e) => ({
       name: e.path,
-      bytes: contents.get(e.item_id) as Uint8Array,
+      bytes: encoded.get(e.key) ?? (contents.get(e.item_id) as Uint8Array),
       media_type: e.media_type,
     })),
   ];
   return { files };
+}
+
+export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration): ExportOutput {
+  const pack = prepareAssetPack(snapshot, game);
+  if ("problems" in pack) return { problems: pack.problems };
+  return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false);
+}
+
+export type ImageEncoder = (
+  bytes: Uint8Array,
+  size: { readonly width: number; readonly height: number },
+  options: Pick<ImageExport, "format" | "quality">,
+) => Promise<Uint8Array>;
+
+/** 从同一修订投影出运行图片。原件先通过产品校验，成品使用独立的路径与摘要。 */
+export async function exportImageAssetPack(
+  snapshot: ExportSnapshot,
+  game: GameDeclaration,
+  options: ImageExport,
+  encode: ImageEncoder,
+  signal: AbortSignal,
+): Promise<ExportOutput> {
+  const pack = prepareAssetPack(snapshot, game);
+  if ("problems" in pack) return { problems: pack.problems };
+  const selected = pack.entries.filter((entry) => entry.slot_id === options.slot_id);
+  const problems = selected.flatMap((entry): PackProblem[] => {
+    const allowed =
+      entry.kind === "image" &&
+      entry.media_type === "image/png" &&
+      entry.grid.frames === 1 &&
+      !entry.layers &&
+      !entry.nine_slice &&
+      (options.format !== "JPEG" || entry.image.alpha === "none");
+    if (allowed) return [];
+    const cell = pack.cells.find((c) => c.slot.slot_id === entry.slot_id && c.item.item_id === entry.item_id);
+    return [
+      {
+        ...(cell === undefined ? {} : { slot_index: cell.slot_index, cell_id: cell.cell_id }),
+        code: "DELIVERY_CONTENT_INVALID",
+        message: `「${entry.key}」须为单帧、无分层和九宫格的 PNG。转 JPEG 时须为不透明图。`,
+      },
+    ];
+  });
+  if (selected.length === 0)
+    return { problems: [{ code: "DELIVERY_CONTENT_INVALID", message: "选中的册位没有交付文件" }] };
+  if (problems.length) return { problems };
+
+  const media_type = options.format === "JPEG" ? "image/jpeg" : "image/webp";
+  const encoded = new Map<string, Uint8Array>();
+  const entries: ResolvedEntry[] = [];
+  for (const entry of pack.entries) {
+    if (entry.slot_id !== options.slot_id || entry.kind !== "image") {
+      entries.push(entry);
+      continue;
+    }
+    signal.throwIfAborted();
+    const original = pack.contents.get(entry.item_id);
+    if (original === undefined) throw new Error(`找不到图片原件 ${entry.item_id}`);
+    let bytes: Uint8Array;
+    try {
+      bytes = await encode(original, entry.image, options);
+    } catch (error) {
+      signal.throwIfAborted();
+      return {
+        problems: [
+          {
+            code: "DELIVERY_CONTENT_INVALID",
+            message: `「${entry.key}」图片编码失败：${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+      };
+    }
+    encoded.set(entry.key, bytes);
+    entries.push({
+      ...entry,
+      path: entryPath(entry.key, media_type),
+      media_type,
+      size_bytes: bytes.byteLength,
+      sha256: sha256Hex(bytes),
+      extensions: {
+        ...entry.extensions,
+        erp4: {
+          ...entry.extensions.erp4,
+          image_export: { format: options.format.toLowerCase(), quality: options.quality, source_sha256: entry.sha256 },
+        },
+      },
+    });
+  }
+  signal.throwIfAborted();
+  return assetPackOutput(snapshot, entries, pack.contents, encoded, true);
 }
 
 // ---- early rejection (ADR-0044 §7) ------------------------------------------------------------------------------

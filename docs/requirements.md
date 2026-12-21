@@ -737,3 +737,5 @@
 | 程序动效生产预览（2026-12-20） | 「同意，接入生产前实时预览并重载本机 ERP4」。新建生产在沙箱内预览白名单参数，调参不落库，提交才生产。 | [试玩器](adr/0029-players-and-play-gateway.md)、[表单](adr/0033-forms.md)、[珠车 2 动效](../games/bead-bus2/docs/adr/0019-procedural-motion.md) |
 | 首页插画取景（2026-12-20） | 用户「按建议实现 p1-p3」。支持自定义生图尺寸、首页图原生竖屏与素材详情标注，沿用游戏内按册交付。 | [生图](adr/0019-images-and-cost.md)、[图片与交付](adr/0042-content-products-and-delivery-albums.md) |
 | 首页插画构图与复验（2026-12-20） | 用户「按建议继续」。统一生图和预览的构图参考，逐图标注、按屏幕样本检查铺满情况，允许回填原任务再创作。 | [表单](adr/0033-forms.md)、[游戏记录 R85](../games/bead-bus2/docs/README.md) |
+
+- 2026-12-21 用户「同意,按建议优化 erp4 并重新导出替换本项目首页和加载页」，确认在已发布册的导出任务中选图片格式与质量，先以单帧首页插画验收。依赖确认「同意，复用已锁定的 Sharp 0.35.6」。见 [A17](adr/0040-api-inventory.md#25-册) 与 [素材包投影](adr/0044-engine-neutral-asset-pack.md#2-包版本与扩展)。

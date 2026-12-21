@@ -116,8 +116,8 @@ async function allocateAndPublish(albumId: string) {
   expect(published.status, JSON.stringify(published.body)).toBe(200);
 }
 
-async function exportPack(albumId: string) {
-  const submitted = await api("POST", `/albums/${albumId}:export`, { body: {} });
+async function exportPack(albumId: string, body: object = {}) {
+  const submitted = await api("POST", `/albums/${albumId}:export`, { body });
   expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
   const job = await settled(h, submitted.body.id, GAME);
   expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
@@ -130,7 +130,7 @@ async function exportPack(albumId: string) {
   expect(response.statusCode).toBe(200);
   const entries = readZip(new Uint8Array(response.rawPayload));
   // readAssetPack checks every file's presence, size and sha256 and every cross-entry rule; a gap or a mismatch throws.
-  const pack = readAssetPack(entries);
+  const pack = readAssetPack(entries, { allowProjection: "image_export" in body });
   expect(pack.rejected).toEqual([]);
   return { entries, pack };
 }
@@ -261,4 +261,23 @@ test("home focus: only a framed illustration fills the slot, and the published P
       ],
     },
   ]);
+  const slotId = album.body.album.slots[0].id;
+  const compressed = await exportPack(album.body.album.id, {
+    format: "asset-pack",
+    image_export: { slot_id: slotId, format: "JPEG", quality: 85 },
+  });
+  expect(compressed.pack).toMatchObject({ delivery: false, projection: true, album: pack.album });
+  expect(compressed.pack.entries).toMatchObject([
+    {
+      ...pack.entries[0],
+      media_type: "image/jpeg",
+      path: "home.illustration.jpg",
+      sha256: expect.not.stringMatching(pack.entries[0]?.sha256 ?? ""),
+      size_bytes: expect.any(Number),
+      extensions: { erp4: { image_export: { format: "jpeg", quality: 85, source_sha256: pack.entries[0]?.sha256 } } },
+    },
+  ]);
+  expect(compressed.entries["home.illustration.jpg"]?.subarray(0, 3)).toEqual(Uint8Array.of(255, 216, 255));
+  const originalAgain = await exportPack(album.body.album.id);
+  expect(originalAgain.pack).toEqual(pack);
 }, 30000);

@@ -17,6 +17,7 @@ import {
   AlbumStateSchema,
   AllocationModeSchema,
   Cell,
+  ImageExport,
   ManifestDiff,
   RemovedCell,
   SlotRequirement,
@@ -98,7 +99,9 @@ export const AllocationRequest = z
 export const PlanApplication = z.strictObject({ job_id: z.string() }).meta({ id: "PlanApplication" });
 
 /** A17: the exporter's format; absent, the album's delivery exporter (another format is a projection). */
-export const ExportRequest = z.strictObject({ format: z.string().optional() }).meta({ id: "ExportRequest" });
+export const ExportRequest = z
+  .strictObject({ format: z.string().optional(), image_export: ImageExport.optional() })
+  .meta({ id: "ExportRequest" });
 
 /** A18: the item whose placements are listed. */
 export const PlacementQuery = z.strictObject({ item_id: z.string(), ...pageParams });

@@ -47,6 +47,7 @@ import {
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID, type AlbumsService } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
+import { encodeImage } from "./infrastructure/encode-image.ts";
 import { productLifecycleStore } from "./infrastructure/lifecycle-store.ts";
 import { albumTrashStore } from "./infrastructure/trash-store.ts";
 import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
@@ -136,7 +137,11 @@ export function albumsParts(options: AlbumsPartsOptions) {
         albumId,
         action: "export",
         type: EXPORT_JOB_TYPE,
-        params: { album_id: albumId, ...(input.format === undefined ? {} : { format: input.format }) },
+        params: {
+          album_id: albumId,
+          ...(input.format === undefined ? {} : { format: input.format }),
+          ...(input.imageExport === undefined ? {} : { image_export: input.imageExport }),
+        },
         idempotencyKey: input.idempotencyKey,
         validateOnly: false,
         precheck: (checkTx) => exportPrecheck(checkTx, deps, gameId, albumId),
@@ -145,7 +150,7 @@ export function albumsParts(options: AlbumsPartsOptions) {
     exporters: (gameId, page) => pageOfAll(exporterRows(requireGame(deps, gameId)), page),
   };
   const routes = albumsRoutes({ registry: options.registry, database: options.database, useCases });
-  const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool });
+  const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool, encodeImage });
   const trashKind = albumTrashKind({ ...deps, trash: albumTrashStore() });
   const configCheckers = [exporterGoneChecker(deps), publishedSpecChecker(deps)];
   return { store, deps, useCases, routes, jobs, trashKind, configCheckers };

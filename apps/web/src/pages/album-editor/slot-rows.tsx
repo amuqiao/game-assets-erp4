@@ -203,59 +203,80 @@ function CellTile({ gameId, cell, position, product, selected, onSelect, ghost }
   const item = cell.item;
   const caption = cellCaption(cell, product);
   const deleted = item !== null && !item.purged && item.deleted_at !== null;
-  // The tile is narrow and its title cut short: hovering shows the whole name (attributes stay in the cell panel).
+  const previewItem = item !== null && !item.purged && item.thumbnail !== null && ghost === undefined ? item : null;
   const fullName = deleted ? `${caption}（${ITEM_MARKS.deleted.title}）` : caption;
   return (
-    <Tooltip title={fullName} mouseEnterDelay={0.3}>
-      <button
-        type="button"
-        aria-pressed={selected}
-        aria-label={`第 ${position + 1} 格：${caption}${ghost ? `；方案：${ghost.label}` : ""}`}
-        onClick={onSelect}
-        style={{
-          position: "relative",
-          width: TILE_WIDTH,
-          flex: "none",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 4,
-          padding: 4,
-          background: selected ? token.colorPrimaryBg : "transparent",
-          border: `${selected ? 2 : 1}px ${item === null ? "dashed" : "solid"} ${
-            selected ? token.colorPrimary : token.colorBorder
-          }`,
-          borderRadius: token.borderRadius,
-          cursor: "pointer",
-        }}
-      >
-        {item === null || item.purged ? (
-          <div
-            aria-hidden
-            style={{
-              width: THUMB,
-              height: THUMB,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: token.colorTextQuaternary,
-            }}
-          >
-            {item === null ? "空" : "—"}
-          </div>
-        ) : (
-          <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={THUMB} />
-        )}
-        <Typography.Text
-          ellipsis
-          {...(item === null ? { type: "secondary" as const } : {})}
-          delete={deleted}
-          style={{ width: "100%", fontSize: token.fontSizeSM, textAlign: "center" }}
+    <div
+      style={{
+        position: "relative",
+        width: TILE_WIDTH,
+        flex: "none",
+        background: selected ? token.colorPrimaryBg : "transparent",
+        border: `${selected ? 2 : 1}px ${item === null ? "dashed" : "solid"} ${
+          selected ? token.colorPrimary : token.colorBorder
+        }`,
+        borderRadius: token.borderRadius,
+      }}
+    >
+      <Tooltip title={fullName} mouseEnterDelay={0.3}>
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={`第 ${position + 1} 格：${caption}${ghost ? `；方案：${ghost.label}` : ""}`}
+          onClick={onSelect}
+          style={{
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 4,
+            padding: 4,
+            background: "transparent",
+            border: 0,
+            cursor: "pointer",
+          }}
         >
-          {item === null ? (product?.title ?? cell.product_id) : caption}
-        </Typography.Text>
-        {ghost?.node}
-      </button>
-    </Tooltip>
+          {item === null || item.purged || previewItem !== null ? (
+            <div
+              aria-hidden
+              style={{
+                width: THUMB,
+                height: THUMB,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: token.colorTextQuaternary,
+              }}
+            >
+              {item === null ? "空" : item.purged ? "—" : null}
+            </div>
+          ) : (
+            <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={THUMB} />
+          )}
+          <Typography.Text
+            ellipsis
+            {...(item === null ? { type: "secondary" as const } : {})}
+            delete={deleted}
+            style={{ width: "100%", fontSize: token.fontSizeSM, textAlign: "center" }}
+          >
+            {item === null ? (product?.title ?? cell.product_id) : caption}
+          </Typography.Text>
+          {ghost?.node}
+        </button>
+      </Tooltip>
+      {/* 图片预览与选中格各有独立的点击和键盘入口。 */}
+      {previewItem !== null ? (
+        <div style={{ position: "absolute", top: 4, left: "50%", transform: "translateX(-50%)" }}>
+          <ItemThumb
+            gameId={gameId}
+            thumbnail={previewItem.thumbnail}
+            product={product}
+            alt={previewItem.title}
+            size={THUMB}
+            preview
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }

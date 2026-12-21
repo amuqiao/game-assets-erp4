@@ -49,6 +49,7 @@
 **投影与交付分开**：
 - 包头的 `delivery` 为真，表示包来自册上的交付导出器，无论是哪个 major。
 - `projection` 为真，表示这是同一修订号的另一种格式（如旧 major）。
+- 发布册可在原 `asset-pack` 的导出任务中指定一个册位的图片格式和质量。选择编码时交付派生包，`delivery: false`、`projection: true`。单帧 PNG 以原尺寸编码为 JPEG 或 WebP，保留帧网格和锚点。成品路径、媒体类型、大小和摘要都对应成品字节。`extensions.erp4.image_export` 记录格式、质量和源件文件摘要，其他册位继续交付原件。
 - 过渡期 ERP4 可以用投影导出器 `asset-pack.v1` 导出上一个 major。导出器 id 里不能有 `@`。
 
 **扩展的命名空间**：一律用包的 `game_id`，或 `erp4`。不用产品所属游戏的 id。

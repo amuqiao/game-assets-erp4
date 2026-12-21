@@ -2,6 +2,7 @@ import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { itemContentUrl } from "../src/lib/urls.ts";
 import { OVERSCAN, ROW_HEIGHT } from "../src/pages/album-editor/slot-rows.tsx";
 import {
   ALBUM_ID,
@@ -15,7 +16,7 @@ import {
   slotId,
 } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
-import { CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
+import { CARD_ITEM, CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -360,4 +361,33 @@ test("a cell tile shows its item's whole name on hover (the tile cuts it short)"
   const tile = await rows().findByRole("button", { name: "第 1 格：card-1" });
   fireEvent.mouseEnter(tile);
   expect((await screen.findByRole("tooltip")).textContent).toBe("card-1");
+});
+
+test("a published cell previews its image separately from selection and links to the held item", async () => {
+  head = {
+    album: albumHead(3, { state: "PUBLISHED", actions: { ...head.album.actions, edit: PUBLISHED_EDIT } }),
+    etag: '"rev-2"',
+  };
+  cells = albumCells(head.album, MIXED_FILL);
+  const filled = cells.cells.find((cell) => cell.id === cellId(1, 0));
+  if (filled === undefined) throw new Error("Missing the filled cell");
+  filled.item = { ...cardSummary(1), thumbnail: { item_id: itemId(42) } };
+  server.use(http.get(`/api/games/card-lab/items/${itemId(1)}`, () => HttpResponse.json(CARD_ITEM)));
+  const router = renderApp(`${EDITOR}?cell=${cellId(0, 0)}`);
+  await map();
+  const slot = within(await rows().findByRole("listitem", { name: "#2 第 2 关" }));
+
+  fireEvent.click(slot.getByRole("img", { name: "card-1" }));
+  const preview = within(await screen.findByRole("dialog", { name: "card-1" }));
+  expect(preview.getByRole("img", { name: "card-1" }).getAttribute("src")).toBe(itemContentUrl("card-lab", itemId(42)));
+  expect(preview.getByRole("button", { name: "zoomIn" })).toBeDefined();
+  expect(router.state.location.search).toEqual({ cell: cellId(0, 0) });
+  fireEvent.click(preview.getByRole("button", { name: /close/i }));
+
+  fireEvent.click(slot.getByRole("button", { name: "第 1 格：card-1" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ cell: cellId(1, 0) }));
+  const selected = await panel();
+  const idLink = await selected.findByRole("link", { name: itemId(1) });
+  expect(idLink.getAttribute("href")).toBe(`/games/card-lab/items/${itemId(1)}`);
+  expect(selected.getByRole("button", { name: "复制资源 ID" })).toBeDefined();
 });

@@ -32,6 +32,7 @@ import type { AlbumsDeps } from "../../application/deps.ts";
 import { EXPORT_JOB_TYPE, type PackEntry } from "../../application/export.ts";
 import { ALBUMS_ERRORS } from "../../contract/errors.ts";
 import { albumStore } from "../../infrastructure/album-store.ts";
+import { encodeImage } from "../../infrastructure/encode-image.ts";
 import { albumsJobTypes } from "../../interface/jobs.ts";
 
 export const GAME = "g";
@@ -139,7 +140,7 @@ export async function openExportHarness(): Promise<ExportHarness> {
     queuePollingMs: 50,
     computeThreads: 2,
   });
-  const { types, queues } = albumsJobTypes({ deps, database, zip });
+  const { types, queues } = albumsJobTypes({ deps, database, zip, encodeImage });
   engine.register({ types, queues });
   engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...ALBUMS_ERRORS, ...ITEM_ERRORS]));
   await engine.launchWorker();

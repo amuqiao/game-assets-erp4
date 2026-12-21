@@ -3,14 +3,16 @@
 // (G6, filtered locally by `product_ids`, `[]` meaning every product) and 「默认」, which sends no allocator and names
 // the one ADR-0026 §3 says the API will pick — plus 「找回最近的方案」 (J1). 导出 (A17): the format (G7, the platform's
 // generic ZIP first). Each dialog keeps one idempotency key while open, so a double submit returns the same Job.
-import { Alert, App, Button, Flex, Form, Modal, Radio, Select, Skeleton, Switch } from "antd";
-import { useState } from "react";
+import { Alert, App, Button, Flex, Form, InputNumber, Modal, Radio, Select, Skeleton, Switch } from "antd";
+import { useRef, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import {
   type Album,
+  type AlbumImageExport,
   type AllocationMode,
   type Allocator,
   fetchLatestPlan,
+  type Slot,
   useAllocateAlbum,
   useAllocators,
   useExportAlbum,
@@ -177,6 +179,7 @@ export function ExportDialog({
   gameId,
   albumId,
   exporter,
+  slots,
   onExport,
   onClose,
 }: {
@@ -184,13 +187,22 @@ export function ExportDialog({
   readonly albumId: string;
   /** The album's own exporter, the default format (ADR-0042 §10); other formats are projections. */
   readonly exporter: string;
+  readonly slots: readonly Slot[];
   /** Watches the export Job. */
   readonly onExport: (jobId: string) => void;
   readonly onClose: () => void;
 }) {
   const fail = useWriteFailure();
-  const [key] = useState(() => crypto.randomUUID());
-  const [form] = Form.useForm<{ format: string }>();
+  const request = useRef<{ body: string; key: string } | undefined>(undefined);
+  const [form] = Form.useForm<{
+    format: string;
+    compress: boolean;
+    slot: string;
+    codec: AlbumImageExport["format"];
+    quality: number;
+  }>();
+  const useAssetPack = Form.useWatch("format", form) === "asset-pack";
+  const compress = Form.useWatch("compress", form);
   const exporters = useExporters(gameId);
   const start = useExportAlbum(gameId, albumId);
   const first = exporters.data?.items.find((e) => e.format === exporter)?.format ?? exporters.data?.items[0]?.format;
@@ -199,9 +211,14 @@ export function ExportDialog({
     if (first === undefined) return;
     const values = await validValues(form);
     if (values === undefined) return;
-    const { format } = values;
+    const { format, slot, codec, quality } = values;
+    const imageExport =
+      format === "asset-pack" && values.compress ? { slot_id: slot, format: codec, quality } : undefined;
+    const body = JSON.stringify({ format, imageExport });
+    const key = request.current?.body === body ? request.current.key : crypto.randomUUID();
+    request.current = { body, key };
     start.mutate(
-      { format, key },
+      { format, key, ...(imageExport === undefined ? {} : { imageExport }) },
       {
         onSuccess: (job) => {
           onExport(job.id);
@@ -227,13 +244,45 @@ export function ExportDialog({
       ) : first === undefined ? (
         <Skeleton active paragraph={{ rows: 1 }} />
       ) : (
-        <Form form={form} layout="vertical" initialValues={{ format: first }}>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{ format: first, compress: false, codec: "JPEG", quality: 85 }}
+        >
           <Form.Item label="格式" name="format" rules={[{ required: true, message: "请选择格式" }]}>
             <Select
               aria-label="格式"
               options={(exporters.data?.items ?? []).map((entry) => ({ value: entry.format, label: entry.title }))}
             />
           </Form.Item>
+          {useAssetPack && slots.length > 0 && (
+            <Form.Item label="压缩指定图片册位" name="compress" valuePropName="checked">
+              <Switch aria-label="压缩指定图片册位" />
+            </Form.Item>
+          )}
+          {useAssetPack && compress && (
+            <>
+              <Form.Item label="册位" name="slot" rules={[{ required: true, message: "请选择图片册位" }]}>
+                <Select aria-label="册位" options={slots.map((slot) => ({ value: slot.id, label: slot.name }))} />
+              </Form.Item>
+              <Form.Item label="图片格式" name="codec" rules={[{ required: true }]}>
+                <Select
+                  aria-label="图片格式"
+                  options={[
+                    { value: "JPEG", label: "JPEG" },
+                    { value: "WEBP", label: "WebP" },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
+                label="图片质量"
+                name="quality"
+                rules={[{ required: true, type: "integer", min: 1, max: 100 }]}
+              >
+                <InputNumber aria-label="图片质量" min={1} max={100} precision={0} />
+              </Form.Item>
+            </>
+          )}
         </Form>
       )}
     </Modal>

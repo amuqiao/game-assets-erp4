@@ -5,6 +5,7 @@
 // reread. Whether the album can be changed at all is `actions.edit` of the head. A cell holding an item offers 「试玩」
 // (the shared play button), enabled by the item's own `actions.play` (I4).
 import type { components } from "@erp4/api-types";
+import { Link } from "@tanstack/react-router";
 import { Alert, App, Empty, Flex, Input, Pagination, Skeleton, Typography, theme } from "antd";
 import { type ReactNode, useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
@@ -183,21 +184,42 @@ function CurrentItem({
 }) {
   const item = cell.item;
   if (item === null) return <Typography.Text type="secondary">这一格还是空的</Typography.Text>;
-  if (item.purged) return <Typography.Text type="secondary">件已清除</Typography.Text>;
   return (
-    <Flex gap="small" align="center">
-      <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={64} />
-      <Flex vertical gap={4} style={{ minWidth: 0 }}>
-        <Typography.Text ellipsis={{ tooltip: item.title }}>{item.title}</Typography.Text>
-        <Flex gap={4} wrap>
-          <GradeTag grade={item.grade} ladder={ladder} />
-          {item.recommended ? (
-            <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
-          ) : null}
-          {item.deleted_at === null ? null : (
-            <StatusTag tone={ITEM_MARKS.deleted.tone}>{ITEM_MARKS.deleted.title}</StatusTag>
-          )}
+    <Flex vertical gap="small">
+      {item.purged ? (
+        <Typography.Text type="secondary">件已清除</Typography.Text>
+      ) : (
+        <Flex gap="small" align="center">
+          <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={64} preview />
+          <Flex vertical gap={4} style={{ minWidth: 0 }}>
+            <Typography.Text ellipsis={{ tooltip: item.title }}>{item.title}</Typography.Text>
+            <Flex gap={4} wrap>
+              <GradeTag grade={item.grade} ladder={ladder} />
+              {item.recommended ? (
+                <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
+              ) : null}
+              {item.deleted_at === null ? null : (
+                <StatusTag tone={ITEM_MARKS.deleted.tone}>{ITEM_MARKS.deleted.title}</StatusTag>
+              )}
+            </Flex>
+          </Flex>
         </Flex>
+      )}
+      <Flex vertical gap={4}>
+        <Typography.Text type="secondary">资源 ID</Typography.Text>
+        <Typography.Text
+          code
+          copyable={{ text: item.id, tooltips: ["复制资源 ID", "已复制"] }}
+          style={{ overflowWrap: "anywhere" }}
+        >
+          {item.purged ? (
+            item.id
+          ) : (
+            <Link to="/games/$gameId/items/$itemId" params={{ gameId, itemId: item.id }}>
+              {item.id}
+            </Link>
+          )}
+        </Typography.Text>
       </Flex>
     </Flex>
   );

@@ -30,6 +30,7 @@ export type Allocator = Schemas["Allocator"];
 export type Exporter = Schemas["Exporter"];
 export type AllocationMode = Schemas["AllocationMode"];
 export type AllocationRequest = Schemas["AllocationRequest"];
+export type AlbumImageExport = Schemas["AlbumImageExport"];
 
 /** The album head and the `ETag` it was read with: the next head write's `If-Match`. */
 export interface AlbumHead {
@@ -398,12 +399,12 @@ export const useApplyPlan = (gameId: string, albumId: string) =>
 export function useExportAlbum(gameId: string, albumId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ format, key }: { format: string; key: string }) =>
+    mutationFn: async ({ format, key, imageExport }: { format: string; key: string; imageExport?: AlbumImageExport }) =>
       acceptedJob(
         unwrap(
           await api.POST("/api/games/{game_id}/albums/{album_id}:export", {
             params: { path: albumPath(gameId, albumId), header: { ...CLIENT, "idempotency-key": key } },
-            body: { format },
+            body: { format, ...(imageExport === undefined ? {} : { image_export: imageExport }) },
           }),
         ),
       ),

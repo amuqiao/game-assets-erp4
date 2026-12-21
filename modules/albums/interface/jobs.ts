@@ -15,9 +15,10 @@ import {
 import { type Database, requireContext, type Tx } from "@erp4/platform";
 import { z } from "zod";
 import { ALLOCATE_JOB_TYPE, type AllocationBasis, admitAllocation, runAllocation } from "../application/allocation.ts";
+import type { ImageEncoder } from "../application/asset-pack.ts";
 import type { AlbumsDeps } from "../application/deps.ts";
 import { admitExport, EXPORT_JOB_TYPE, type ExportBasis, type PackEntry, runExport } from "../application/export.ts";
-import { AllocationModeSchema, AllocationResult } from "../contract/schemas.ts";
+import { AllocationModeSchema, AllocationResult, ImageExport } from "../contract/schemas.ts";
 
 export const ALLOCATE_QUEUE = defineQueue({ name: "albums.allocate", partitionConcurrency: 1 });
 export const EXPORT_QUEUE = defineQueue({ name: "albums.export", partitionConcurrency: 1 });
@@ -32,6 +33,7 @@ const AllocationParams = z.strictObject({
 const ExportParams = z.strictObject({
   album_id: z.string().meta({ title: "册" }),
   format: z.string().optional().meta({ title: "导出格式" }),
+  image_export: ImageExport.optional().meta({ title: "图片编码" }),
 });
 
 /** The export type's own result; the engine adds the shell's `files[]` next to it. */
@@ -69,11 +71,12 @@ const allocationBasis = (basis: Basis): AllocationBasis => ({
 export interface AlbumsJobDeps {
   readonly deps: AlbumsDeps;
   readonly database: Pick<Database, "transaction">;
+  readonly encodeImage: ImageEncoder;
   /** Packs the export's entries with the leaf's `compute` (the thread pool, aborted with the leaf's signal). */
   readonly zip: (compute: FilesLeafContext<unknown>["compute"], entries: readonly PackEntry[]) => Promise<Uint8Array>;
 }
 
-export function albumsJobTypes({ deps, database, zip }: AlbumsJobDeps) {
+export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDeps) {
   const allocate = defineJob({
     type: ALLOCATE_JOB_TYPE,
     title: "自动分配",
@@ -112,6 +115,7 @@ export function albumsJobTypes({ deps, database, zip }: AlbumsJobDeps) {
       runExport(
         { ...deps, database },
         {
+          encodeImage,
           writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
           zip: (entries) => zip((task, input) => ctx.compute(task, input), entries),
           signal: ctx.signal,
