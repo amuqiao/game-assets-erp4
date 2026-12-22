@@ -1,0 +1,39 @@
+{
+  "width": 390,
+  "height": 470,
+  "density": 4,
+  "crown": 80,
+  "skyStart": 36,
+  "opening": 61,
+  "clear": 70,
+  "side": 25,
+  "railInk": 94,
+  "footStart": 420,
+  "turn": 452,
+  "capDepth": 12,
+  "themes": {
+    "orchard": {
+      "name": "橘园站",
+      "pattern": "paw",
+      "skylineEnd": 151,
+      "reference": {
+        "png": "b7f28ac27b186528aa88201a10384b80883374f3ff18bcb8244e2a6ebefd71ce",
+        "rgba": "2e27e5b44e3f4781a670584ddaa44c19484ba44355065b515ba8a83c8e41e6b8"
+      }
+    },
+    "bay": {
+      "name": "海湾站",
+      "pattern": "tail",
+      "skylineEnd": 94,
+      "reference": {
+        "png": "08faa2fa6a04f4f1e03cd03b1b222f186df91618699498e5a503428f8c0a591b",
+        "rgba": "e2d0e2ffa8b5b2debe8c638b4f03ba4c5381dc71bf3939207f2842dd7aa50c47"
+      }
+    },
+    "winter": {
+      "name": "雪松站",
+      "pattern": "paw",
+      "skylineEnd": 90
+    }
+  }
+}

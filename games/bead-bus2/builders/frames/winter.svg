@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1560" height="1880" viewBox="0 0 390 470">
+<title>雪松站</title>
+<defs>
+  <linearGradient id="sky" x2="0" y2="1">
+    <stop stop-color="#38539a"/><stop offset=".6" stop-color="#619ddd"/><stop offset="1" stop-color="#fecca9"/>
+  </linearGradient>
+  <linearGradient id="glow" x2=".23" y2="1">
+    <stop stop-color="#44fee7" stop-opacity="0"/><stop offset=".8" stop-color="#92ffdf" stop-opacity=".58"/><stop offset="1" stop-color="#eefcca" stop-opacity=".1"/>
+  </linearGradient>
+  <linearGradient id="snow" x2=".14" y2="1">
+    <stop stop-color="white"/><stop offset=".42" stop-color="#f2fdff"/><stop offset=".8" stop-color="#ceeaff"/><stop offset="1" stop-color="#8db0e0"/>
+  </linearGradient>
+  <linearGradient id="glass">
+    <stop stop-color="#335f98"/><stop offset=".08" stop-color="#86c8ec"/><stop offset=".19" stop-color="#e0feff"/><stop offset=".33" stop-color="#a2ecfa"/><stop offset=".75" stop-color="#77b6e0"/><stop offset=".91" stop-color="#5592ca"/><stop offset="1" stop-color="#35568e"/>
+  </linearGradient>
+  <linearGradient id="frost" x2="0" y2="1"><stop stop-color="#c5ffff"/><stop offset=".22" stop-color="#69a5d6"/><stop offset="1" stop-color="#415e9a"/></linearGradient>
+  <linearGradient id="fir" x2=".7" y2="1"><stop stop-color="#41bfc1"/><stop offset="1" stop-color="#244e7e"/></linearGradient>
+  <linearGradient id="wool" x2=".2" y2="1"><stop stop-color="#ffad71"/><stop offset=".4" stop-color="#fc6056"/><stop offset="1" stop-color="#ae274c"/></linearGradient>
+  <radialGradient id="bear" cx=".42" cy=".32" r=".72"><stop stop-color="#fffefa"/><stop offset=".66" stop-color="#fffdf8"/><stop offset=".88" stop-color="#e1f1ff"/><stop offset="1" stop-color="#abc8e8"/></radialGradient>
+  <radialGradient id="light"><stop stop-color="#fffedc"/><stop offset=".23" stop-color="#ffe77b"/><stop offset="1" stop-color="#ffad64" stop-opacity="0"/></radialGradient>
+  <radialGradient id="pink"><stop stop-color="#ffa5a2"/><stop offset="1" stop-color="#ffada3" stop-opacity="0"/></radialGradient>
+  <path id="star" fill="#fff9cd" d="M0-4Q.6-.6 3 0Q.55.5 0 4Q-.6.6-3 0Q-.5-.6 0-4"/>
+  <g id="pine">
+    <path fill="url(#fir)" d="M0-38Q-5-30-7-21L-5-20Q-15-7-9-8Q-18 4 0 2Q16 4 9-8Q15-7 5-20L7-21Z"/>
+    <g fill="url(#snow)">
+      <path d="M0-23Q-5-16-12-6Q-16 1-7-1Q-5 2 0-2Q9 3 8-2Q18 2 11-8Z"/>
+      <path d="M0-31L-10-16Q-14-9-6-11Q-1-7 2-12Q15-7 9-16Z"/>
+      <path d="M-2-38L-7-25Q-10-19-3-21Q2-18 3-22Q10-20 6-27L2-38Q0-42-2-38"/>
+    </g>
+  </g>
+  <g id="flake" fill="none" stroke="#f3ffff" stroke-width="1.35" stroke-linecap="round">
+    <path id="axis" d="M0-7V7M-2-5L0-3 2-5M-2 5L0 3 2 5"/>
+    <use xlink:href="#axis" transform="rotate(60)"/><use xlink:href="#axis" transform="rotate(120)"/>
+  </g>
+  <!-- 原图底端只在 452 之后内收。整段雪花扣位于固定底饰内。 -->
+  <g id="post">
+    <path fill="url(#glass)" d="M0 43H23.5V452A11.75 11.75 0 0 1 0 452Z"/>
+    <path fill="#ecffff" opacity=".6" d="M2 64H21.5V452A9.75 9.75 0 0 1 2 452Z"/>
+    <path fill="url(#glass)" d="M3 64H20.5V452A8.75 8.75 0 0 1 3 452Z"/>
+    <path d="M6 83V419M17 82V418" stroke="white" opacity=".32" stroke-width=".7"/>
+    <path d="M3 418Q11 425 20.5 418V451A8.75 8.75 0 0 1 3 451Z" fill="url(#frost)"/>
+    <path d="M2 425Q10 432 21.5 425" stroke="#ffe4a0" stroke-width="2" fill="none"/>
+    <circle cx="11.75" cy="443" r="10" fill="#315086"/>
+    <circle cx="11.75" cy="442" r="9.5" fill="#ffdb87"/>
+    <circle cx="11.75" cy="442" r="8.1" fill="url(#frost)"/>
+    <use xlink:href="#flake" x="11.75" y="442"/>
+    <path d="M5 455Q11 460 18.5 455" stroke="#9edbed" fill="none" stroke-linecap="round"/>
+    <path d="M1 69Q11 73 22.5 69V76Q12 80 1 76Z" fill="url(#frost)"/>
+    <path d="M1 72Q11 76 22.5 72" stroke="#ffe4a0" stroke-width="2" fill="none"/>
+    <use xlink:href="#star" x="12" y="95"/>
+    <use xlink:href="#star" transform="translate(9 103) scale(.48)"/>
+  </g>
+  <g id="edge">
+    <use xlink:href="#pine" transform="translate(34 54) scale(.78)"/>
+    <use xlink:href="#pine" transform="translate(10 54) scale(1.27)"/>
+    <path d="M0 47Q8 43 14 49C23 45 29 51 32 55Q50 56 53 61Q38 68 24 62Q20 73 13 68Q2 73 0 66Z" fill="url(#snow)"/>
+    <circle cx="13" cy="18" r="2.4" fill="#ffe896"/><circle cx="5" cy="34" r="2" fill="#ff9b78"/>
+    <circle cx="19" cy="40" r="2.6" fill="#ffdb71"/>
+  </g>
+</defs>
+<path fill="url(#sky)" d="M0 0H390V60H0Z"/>
+<path fill="url(#glow)" d="M0-8H260C117 1 154 40 0 27Z"/>
+<path fill="url(#glow)" d="M185-2H390V6C290 6 286 32 197 32Z"/>
+<circle cx="130" cy="21" r="24" fill="url(#light)" opacity=".32"/>
+<circle cx="130" cy="21" r="9.3" fill="#fff7c7"/>
+<g fill="#d9faff">
+  <circle cx="52" cy="11" r="1"/><circle cx="74" cy="28" r=".8"/><circle cx="89" cy="6" r="1.2"/>
+  <circle cx="104" cy="17" r="1"/><circle cx="149" cy="27" r="1.3"/><circle cx="155" cy="6" r=".9"/>
+  <circle cx="226" cy="22" r="1"/><circle cx="257" cy="10" r="1.3"/><circle cx="288" cy="19" r="1"/>
+  <circle cx="314" cy="8" r="1.2"/><circle cx="331" cy="24" r="1.2"/><circle cx="369" cy="6" r="1"/>
+</g>
+<use xlink:href="#star" x="108" y="8"/><use xlink:href="#star" x="155" y="19"/>
+<use xlink:href="#star" x="235" y="10"/><use xlink:href="#star" x="297" y="26"/>
+<path fill="#6886be" d="M0 53L60 32 78 42 103 21 136 46 156 32 195 48 233 24 256 44 287 35 303 43 333 26 390 53V58H0Z"/>
+<path fill="#e1f3ff" d="M79 41L103 21 127 39 105 31 101 35 98 31ZM205 42L233 24 250 39 237 32 234 35 226 32Z"/>
+<path fill="#4476a1" d="M0 48Q45 25 83 47Q113 33 153 48Q177 36 206 48Q245 31 274 49Q334 27 390 47V58H0Z"/>
+<use xlink:href="#pine" transform="translate(97 52) scale(.54)"/>
+<use xlink:href="#pine" transform="translate(147 54) scale(.68)"/>
+<use xlink:href="#pine" transform="translate(162 56) scale(.46)"/>
+<use xlink:href="#pine" transform="translate(292 55) scale(.7)"/>
+<use xlink:href="#pine" transform="translate(232 54) scale(.59)"/>
+<!-- 暖窗小屋 -->
+<g transform="translate(260 51)">
+  <path d="M-13 2V-13L-2-23 16-11V3Z" fill="#8d4649"/>
+  <path d="M-12 0V-14L-2-23 8-14V1Z" fill="#d67a52"/>
+  <path d="M-18-12L-2-28 9-28 23-12H7L-2-21-13-10Z" fill="#6c3654"/>
+  <path d="M-17-16L-4-29Q-3-31 1-31H10L23-16Q26-11 20-12L11-13L-2-24L-15-12Q-22-10-17-16Z" fill="url(#snow)"/>
+  <path d="M7-24V-34H13V-18Z" fill="#aa5b55"/>
+  <rect x="5" y="-36" width="10" height="4" rx="2" fill="white"/>
+  <path d="M10-40Q18-39 16-43T24-47" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="-2" cy="-10" r="14" fill="url(#light)"/>
+  <path fill="#fffad0" d="M-7-14H3V-5H-7ZM10-10H14V-4H10Z"/>
+  <path stroke="#bd6948" d="M-2-14V-5M-7-10H3"/>
+</g>
+<use xlink:href="#post"/><use xlink:href="#post" transform="translate(390) scale(-1 1)"/>
+<path fill="#6087b4" d="M0 52H390V62H0Z"/>
+<path fill="url(#snow)" d="M0 51Q34 45 63 50Q87 44 111 51Q134 46 152 51Q188 43 220 51Q232 45 251 49Q284 43 302 51Q333 45 390 51V60Q359 64 327 60Q308 67 290 61H109Q95 67 78 61Q49 64 0 60Z"/>
+<use xlink:href="#edge"/><use xlink:href="#edge" transform="translate(390) scale(-1 1)"/>
+<!-- 戴围巾的小白熊 -->
+<g transform="translate(195 32)">
+  <ellipse cy="24" rx="31" ry="4" fill="#6a86bc" opacity=".43"/>
+  <ellipse cy="13" rx="23" ry="13" fill="#a23850"/>
+  <g id="ear" transform="rotate(-25 -18 -15)">
+    <circle cx="-18" cy="-15" r="9" fill="url(#bear)"/>
+    <circle cx="-18" cy="-15" r="5.5" fill="#f6adab"/>
+  </g>
+  <use xlink:href="#ear" transform="scale(-1 1)"/>
+  <path fill="url(#bear)" d="M-26 3C-26-13-15-26 0-26S26-13 26 3C26 20 6 19 0 19S-26 19-26 3"/>
+  <g id="eye">
+    <ellipse cx="-10.6" cy="-1" rx="2.35" ry="3.05" fill="#3e3043"/>
+    <circle cx="-11.2" cy="-2.2" r=".9" fill="white"/>
+    <ellipse cx="-16.5" cy="5" rx="6" ry="3.6" fill="url(#pink)"/>
+  </g>
+  <use xlink:href="#eye" transform="scale(-1 1)"/>
+  <ellipse cy="6" rx="9" ry="7" fill="#ffefd9"/>
+  <path d="M-4 2C-4-1 4-1 4 2Q0 8-4 2" fill="#523948"/>
+  <path d="M0 4V6Q-2 10-5 7M0 6Q2 10 5 7" stroke="#6e4043" fill="none" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M-21 12Q0 21 21 12Q27 14 21 22Q0 28-21 22Q-26 16-21 12" fill="url(#wool)"/>
+  <path stroke="#ffd685" stroke-width="2.6" d="M-6 17L-8 24M1 17L-1 24M15 15L17 22"/>
+  <g id="paw">
+    <ellipse cx="-18.4" cy="22.5" rx="8" ry="6.5" fill="url(#bear)"/>
+    <path stroke="#b7c7de" stroke-linecap="round" d="M-21 25V27M-17 25V28"/>
+  </g>
+  <use xlink:href="#paw" transform="scale(-1 1)"/>
+</g>
+</svg>

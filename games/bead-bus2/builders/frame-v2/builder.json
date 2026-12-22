@@ -1,0 +1,17 @@
+{
+  "game_id": "bead-bus2",
+  "builder_id": "open_frame_macos",
+  "version": 2,
+  "license": "Pixel Bus 项目原创，仅供项目使用。",
+  "entry": "entry.py",
+  "params": {
+    "theme": ["orchard", "bay", "winter"]
+  },
+  "outputs": {
+    "BORDER": {
+      "size": [1560, 1880],
+      "model": true
+    }
+  },
+  "files": ["entry.py", "frame.json", "studio.py", "orchard.py", "bay.py", "winter.py"]
+}

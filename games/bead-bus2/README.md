@@ -8,6 +8,30 @@
 
 在线和离线交付都使用[关卡导出档案](docs/adr/0013-export-and-handoff.md)。离线交付时从同一修订分别导出 `bead-bus2.client` 和 `bead-bus2.port` 两个 ZIP。客户端清单与发布正文供 Cocos 使用，对拍包的解法只用于开发机验证。调整档案时用 [导出合同测试](test/unit/levels-export.test.ts) 检查两种投影的共享字段、顺序与正文字节，同时核对游戏端接受的档案摘要。
 
+## 向 Pixel Bus 交付开口画框
+
+[橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)和[雪松](builders/frame-v2/winter.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
+
+**起稿与建模**　从 ERP4 根目录执行 `node games/bead-bus2/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上留可镜像风景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](builders/frames/winter.svg) 只作构图参考。
+
+**离线制作**　美术机固定使用 macOS、`/Applications/Blender.app` 5.2.2 LTS 和系统沙箱。只运行本仓审阅过的画框源码快照，禁网、限制写入目录并禁用场景自动脚本。服务端不执行本机脚本。每次指定新目录。旧款第三个参数为已验收 PNG，可以从素材库下载。以下示例假定这两张图已放到 `var/reference`。
+
+```sh
+builder=games/bead-bus2/builders/frame.mjs
+node "$builder" orchard var/frames/orchard var/reference/orchard.png
+node "$builder" bay var/frames/bay var/reference/bay.png
+node "$builder" winter var/frames/winter
+node "$builder" --replay var/frames/winter var/frames/winter-check
+```
+
+先渲染原生场景并保存 `scene.blend`，再导出仅使用核心 glTF 材质的 `model.glb`。清漆和高亮发光完整保存在原生工程。旧款的 `reference` 同时锁定原图文件与解码 RGBA，新渲染须逐像素一致才复用原图字节。原始重渲染留在 `art/render.png`，交付用 `art/border.png`。不要通过更新基准消除差异。新款只交付本次出图。
+
+**归档与复验**　整目录一起备份，包括 `archive/`、工程、模型、成图、`source.json` 与 `art/receipt.json`。素材库保存 GLB、出图记录和 PNG，原生工程及封存源码留在制作目录。离线 `open_frame_macos` 收据的 `image_id` 标识本机应用环境，由系统、架构、Blender 可执行文件与签名资源清单的摘要计算。使用上面的 `--replay` 核对环境、重开工程并校验逐像素一致性。平台 Docker 的 `rebake.mjs` 仅适用于容器制作包。美术还需同尺寸对照角色体量、明暗、接缝及伸缩区。
+
+**本机成册**　启动本机 ERP4 服务和任务执行器。执行 `node games/bead-bus2/builders/frame-release.mjs var/frames/winter --publish`，复用已登记原图时在末尾追加原图件 UUID，脚本会核实其所属主题、槽与文件摘要。只允许回环地址，可用 `ERP4_API_URL` 指定本机服务。登记模型、成图和关联记录后发布独立的 `art.border` 单槽册并导出。同一输出目录可重试，册位或规格冲突时停止。
+
+**交付校样**　只交付同次输出的 `frame.zip` 与 `delivery.json`。在 Pixel Bus 执行 `npm run frames:import -- <交付目录>` 创建草稿。重导已有主题追加 `--refresh <主题ID>`，保持原上下架状态。执行 `npm run frames:proof -- <主题ID>` 检查短屏、常规屏和长屏。
+
 ## 目录
 
 | 位置 | 内容 |
