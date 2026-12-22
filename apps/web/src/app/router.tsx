@@ -42,6 +42,7 @@ import { productsSearch } from "../pages/products/search.ts";
 import { SchedulesPage } from "../pages/schedules/page.tsx";
 import { SchedulePage } from "../pages/schedules/schedule-page.tsx";
 import { schedulePageSearch, schedulesSearch } from "../pages/schedules/search.ts";
+import { StudiosPage } from "../pages/studios/page.tsx";
 import { SystemStatusPage } from "../pages/system-status/page.tsx";
 import { TrashPage } from "../pages/trash/page.tsx";
 import { trashSearch } from "../pages/trash/search.ts";
@@ -161,6 +162,7 @@ const systemStatusRoute = createRoute({
   component: SystemStatusPage,
 });
 
+const studiosRoute = createRoute({ getParentRoute: () => gameRoute, path: "studios", component: StudiosPage });
 const integrationRoute = createRoute({
   getParentRoute: () => gameRoute,
   path: "integration",
@@ -247,6 +249,7 @@ const routeTree = rootRoute.addChildren([
     albumEditorRoute,
     productsRoute,
     operatorsRoute,
+    studiosRoute,
     integrationRoute,
     playSharesRoute,
     auditRecordsRoute,

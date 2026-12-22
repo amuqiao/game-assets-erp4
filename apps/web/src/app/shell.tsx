@@ -7,6 +7,7 @@ import { Alert, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme 
 import { type ReactNode, useEffect } from "react";
 import { errorTitle } from "../api/client.ts";
 import { type Game, useGames } from "../api/queries/games.ts";
+import { studiosFor } from "../lib/studios.ts";
 import { BrandMark } from "./brand-mark.tsx";
 import { GAME_START, NAV_GROUPS, NAV_HOME, navPageOf } from "./nav.ts";
 import { rememberGame } from "./preferences.ts";
@@ -122,14 +123,16 @@ function Navigation({ gameId }: { readonly gameId: string }) {
             key: group.title,
             label: group.title,
             icon: <group.icon />,
-            children: group.pages.map((entry) => ({
-              key: entry.to,
-              label: (
-                <Link to={entry.to} params={{ gameId }}>
-                  {entry.title}
-                </Link>
-              ),
-            })),
+            children: group.pages
+              .filter((entry) => entry.to !== "/games/$gameId/studios" || studiosFor(gameId).length > 0)
+              .map((entry) => ({
+                key: entry.to,
+                label: (
+                  <Link to={entry.to} params={{ gameId }}>
+                    {entry.title}
+                  </Link>
+                ),
+              })),
           })),
         ]}
       />

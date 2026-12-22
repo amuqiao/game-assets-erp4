@@ -8,6 +8,7 @@ export interface NavPage {
     | "/games/$gameId"
     | "/games/$gameId/production/new"
     | "/games/$gameId/jobs"
+    | "/games/$gameId/studios"
     | "/games/$gameId/items"
     | "/games/$gameId/albums"
     | "/games/$gameId/products"
@@ -40,6 +41,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: ExperimentOutlined,
     pages: [
       { to: "/games/$gameId/production/new", title: "新建生产" },
+      { to: "/games/$gameId/studios", title: "游戏工作台" },
       { to: "/games/$gameId/jobs", title: "生产记录" },
       { to: "/games/$gameId/schedules", title: "定时生产" },
     ],

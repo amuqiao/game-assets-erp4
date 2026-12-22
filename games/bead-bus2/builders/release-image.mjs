@@ -114,7 +114,8 @@ export async function releaseImage(
     sha256: hash(png),
     details,
   };
-  const pack = `${prefix}.${hash(image.id + "." + bake.id).slice(0, 24)}`;
+  const pack = `${prefix}.${hash(`${image.id}.${bake.id}`).slice(0, 24)}`;
+  const albumName = `${operation === "TITLE" ? "首页标题" : "画框"} · ${name} · ${pack}`;
   const body = {
     exporter: "asset-pack",
     manifest: {
@@ -134,7 +135,7 @@ export async function releaseImage(
   const digest = slotManifestDigest(body.manifest);
   // 重试只接续本次成图的同名同规格册，已发布时只重新导出。
   const matches = await (await api(`/albums?q=${encodeURIComponent(pack)}`)).json();
-  const found = matches.items.filter((row) => row.name === pack);
+  const found = matches.items.filter((row) => row.name === pack || row.name.endsWith(` · ${pack}`));
   assert.ok(found.length <= 1 && matches.items.length === matches.total, "Ambiguous album search");
   let album;
   if (found.length) {
@@ -150,6 +151,15 @@ export async function releaseImage(
   if (!album) album = (await (await api("/albums:apply-manifest", body)).json()).album;
   const path = `/albums/${album.id}`;
   assert.equal(album.manifest.digest, digest);
+  // 册名给人看，manifest.pack 仍是重试和导入时的稳定标识。已发布版本只读。
+  if (album.state === "DRAFT" && album.name === pack) {
+    const current = await api(path);
+    const tag = current.headers.get("etag");
+    assert.ok(tag);
+    const draft = await current.json();
+    assert.equal(draft.name, pack);
+    await api(path, { name: albumName }, { "If-Match": tag, "Content-Type": "application/merge-patch+json" }, "PATCH");
+  }
   const cells = async () => (await (await api(`${path}/cells`)).json()).cells;
   const rows = await cells();
   assert.equal(rows.length, 1);

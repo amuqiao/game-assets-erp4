@@ -1,0 +1,4 @@
+{
+  "label": "圆耳小猫",
+  "ears": { "spacing": 0.62, "forward": -0.225, "width": 0.29, "height": 0.19, "depth": 0.21, "tilt": 0.02 }
+}

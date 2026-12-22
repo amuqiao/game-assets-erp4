@@ -43,11 +43,11 @@ describe("game", () => {
       "level",
       "reference_image",
       "style",
+      "asset_sheet",
+      "model_asset",
       "skin_image",
       "ui_image",
-      "asset_sheet",
       "audio",
-      "model_asset",
       "procedural_motion",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([

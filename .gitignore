@@ -16,3 +16,4 @@ blob-report/
 !**/docs/research/template.md
 # Claude Code 的本机设置（每人不同，不提交；也让 Biome 不扫它）
 .claude/settings.local.json
+/apps/web/studios/

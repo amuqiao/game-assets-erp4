@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>乘客工作台 · Pixel Bus</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./level.css" />
+    <link rel="stylesheet" href="./compare.css" />
+    <link rel="stylesheet" href="./bodies.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="./">
+          <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+            <rect width="36" height="36" rx="11" fill="#144f49" />
+            <path fill="#ff9953" d="M8 10l8-3 12 3v13l-8 3-12-3z" />
+            <path fill="#ffd280" d="M8 10l8-3 12 3-8 3z" />
+            <path fill="#f26a40" d="M20 13l8-3v13l-8 3z" />
+            <path stroke="#ffbf7b" stroke-width="3" stroke-linecap="round" d="M14 24v3m7-2v3" /></svg
+          >乘客工作台</a
+        >
+        <nav aria-label="审阅页面"></nav>
+        <div class="row" id="skins"></div>
+      </div>
+    </header>
+    <div class="wrap">
+      <div class="toolbar">
+        <h1>乘客工作台</h1>
+        <div class="row" id="versions"></div>
+        <div class="row actions">
+          <button type="button" id="reset">恢复默认</button><button type="button" id="copy" class="active">复制链接</button>
+        </div>
+      </div>
+      <div id="manual" hidden>浏览器未允许自动复制，请手动复制 <input readonly aria-label="分享链接" /></div>
+      <main></main>
+      <footer>PIXEL BUS　/　乘客审阅　 ·　<span id="origin"></span></footer>
+    </div>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>

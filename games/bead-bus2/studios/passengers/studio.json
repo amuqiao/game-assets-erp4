@@ -1,0 +1,46 @@
+{
+  "title": "乘客工作台",
+  "description": "检查乘客模型、九帧动作、关卡密排与商店图。试制参数只影响本机预览。",
+  "pages": [
+    {
+      "id": "model",
+      "title": "造型",
+      "heading": "白模造型"
+    },
+    {
+      "id": "motion",
+      "title": "动作",
+      "heading": "动作拆解"
+    },
+    {
+      "id": "camera",
+      "title": "取景",
+      "heading": "站立取景"
+    },
+    {
+      "id": "material",
+      "title": "材质",
+      "heading": "材质试光"
+    },
+    {
+      "id": "level",
+      "title": "关卡",
+      "heading": "关卡模拟"
+    },
+    {
+      "id": "delivery",
+      "title": "验收",
+      "heading": "交付验收"
+    },
+    {
+      "id": "compare",
+      "title": "比例",
+      "heading": "白模比例对照"
+    },
+    {
+      "id": "bodies",
+      "title": "造型对照",
+      "heading": "ABC 白模造型对照"
+    }
+  ]
+}

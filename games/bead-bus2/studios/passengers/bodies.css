@@ -1,0 +1,232 @@
+.bodies-page {
+  gap: 14px;
+}
+.bodies-controls,
+.bodies-bakes,
+.bodies-empty {
+  padding: 20px;
+}
+.bodies-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.bodies-views,
+.bodies-surfaces {
+  margin-bottom: 9px;
+}
+.bodies-note {
+  min-height: 21px;
+  margin-bottom: 12px;
+}
+.bodies-camera {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 12px 0;
+}
+.bodies-controls button,
+.bodies-controls select {
+  min-height: 38px;
+}
+.bodies-controls select {
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+.bodies-playback {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.bodies-playback output {
+  min-width: 36px;
+}
+.bodies-wire-note {
+  margin-top: 10px;
+}
+.bodies-models,
+.bodies-deliveries {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.bodies-model,
+.bodies-delivery {
+  min-width: 0;
+}
+.bodies-model {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 0;
+}
+.bodies-model h2 {
+  font-size: 16px;
+}
+.bodies-tile {
+  width: min(100%, 120px);
+  margin: 0 auto;
+  background: #d8e3df;
+  border-radius: 10px;
+}
+.bodies-model > p {
+  margin: 3px 0 8px;
+  overflow-wrap: anywhere;
+}
+.bodies-model .stage {
+  height: clamp(310px, 49vh, 510px);
+  border-radius: 13px;
+}
+.bodies-model .stage canvas:focus-visible {
+  outline-offset: -4px;
+}
+.bodies-position {
+  font-variant-numeric: tabular-nums;
+}
+.bodies-runtime-note {
+  margin-top: -10px;
+}
+.bodies-bakes > p {
+  margin: 5px 0 15px;
+}
+.bodies-delivery h3 {
+  margin-bottom: 8px;
+}
+.bodies-delivery a {
+  display: block;
+  font-size: 12px;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.bodies-delivery a + a {
+  margin-top: 14px;
+}
+.bodies-delivery img {
+  display: block;
+  width: 100%;
+  background: #d8e3df;
+  border-radius: 9px;
+  object-fit: contain;
+  margin-bottom: 5px;
+}
+.bodies-bake-portrait img {
+  aspect-ratio: 1;
+}
+.bodies-bake-drive img,
+.bodies-bake-run img {
+  padding: 10px 0;
+}
+.bodies-delivery > p {
+  margin-top: 10px;
+}
+.bodies-delivery .bodies-source {
+  margin-top: 8px;
+}
+.bodies-empty p {
+  margin: 10px 0;
+}
+.bodies-empty code {
+  overflow-wrap: anywhere;
+}
+.bodies-empty a {
+  text-decoration: underline;
+  color: var(--teal);
+}
+body:has(.bodies-page) :is(#skins, #versions) {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .bar:has(nav a[href^="bodies"]) {
+    flex-wrap: wrap;
+    padding: 12px 0;
+  }
+  .bar:has(nav a[href^="bodies"]) nav {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 740px) {
+  .bodies-controls,
+  .bodies-bakes,
+  .bodies-empty {
+    padding: 12px;
+  }
+  .bodies-heading,
+  #bodies-help {
+    display: none;
+  }
+  .bodies-views {
+    gap: 5px;
+  }
+  .bodies-camera {
+    gap: 10px;
+  }
+  .bodies-camera label {
+    font-size: 11px;
+    min-width: 0;
+  }
+  .bodies-camera input {
+    min-width: 0;
+  }
+  .bodies-controls .bodies-views button {
+    flex: auto;
+    padding: 6px 5px;
+  }
+  .bodies-models,
+  .bodies-deliveries {
+    gap: 6px;
+  }
+  .bodies-model h2 {
+    font-size: 12px;
+  }
+  .bodies-model > p {
+    font-size: 10px;
+    min-height: 32px;
+    margin-bottom: 5px;
+    line-height: 1.5;
+  }
+  .bodies-model .stage {
+    height: clamp(125px, 38vw, 225px);
+    min-height: 0;
+    border-radius: 9px;
+  }
+  .bodies-position {
+    overflow-wrap: anywhere;
+  }
+  .bodies-delivery h3 {
+    font-size: 11px;
+    min-height: 33px;
+  }
+  .bodies-delivery a {
+    font-size: 10px;
+  }
+  .bodies-delivery img {
+    border-radius: 5px;
+  }
+  .bodies-delivery .bodies-source {
+    font-size: 11px;
+  }
+  .bodies-bake-drive img,
+  .bodies-bake-run img {
+    padding: 6px 0;
+  }
+  .bodies-controls button {
+    min-height: 42px;
+    padding: 7px 10px;
+  }
+  body:has(.bodies-page) .bar nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  body:has(.bodies-page) .bar nav a {
+    padding: 6px 4px;
+  }
+}

@@ -245,3 +245,16 @@ node games/bead-bus2/scripts/motion-sample.ts --out var/motion-example-white \
 ## 状态
 
 v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规格的密度叠加）已实现，见 `docs/README.md`「v2 改动清单」；关卡导出见 [B2-0013](docs/adr/0013-export-and-handoff.md)。规格区间、阶梯阈值与 Smax 待对比报告与试玩校准。
+
+## 游戏工作台
+
+在 ERP4 根目录启动本机服务后，按需运行下列命令。打开「生产 → 游戏工作台」，或访问 `/games/bead-bus2/studios`。预览与正式生产分开，只有正式发布册可以交给游戏。
+
+- `pnpm --filter @erp4/game-bead-bus2 studio:passengers` 构建[乘客工作台](studios/passengers/README.md)。依赖本地烘焙原件和收据。用 `studio:check` 检查交互。
+- `pnpm --filter @erp4/game-bead-bus2 studio:artwork` 读取当前已发布的单图册，生成标题和画框校样索引。发布新册后重跑，图片按原件 ID 从本机服务加载。
+
+### 注册工作台和子页
+
+各游戏维护自己的 `games/<game>/studios/<id>/`。在 [studio.json](studios/artwork/studio.json) 声明 title、description 和 pages，每页一个唯一的 id 和 title。使用小写字母、数字、短横线或下划线，首字符为字母或数字。构建到 `apps/web/studios/<game>/<id>/`，输出 index.html 和每个子页的 `<id>.html`，最后复制 studio.json。开发服务自动发现，游戏和工作台标识取自目录。无需新增产品、Job、菜单或数据库表。仅限本仓受信代码，生成物不提交、不进入发布包。
+
+车辆与乘客的多图册仍走 asset-pack。册键以 `fleet.` 或 `passengers.` 开头。每款交付同前缀与款式 ID 的 drive、portrait，乘客可另交 shine。drive 槽指向 car.body 或 bead.body，同册 assembly 等于册键、变体号唯一。独立图使用自身键作目标，声明分组、变体号 1。游戏先验收整册，商品 ID 和共用高光由游戏端决定。

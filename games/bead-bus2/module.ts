@@ -558,7 +558,7 @@ export const artwork = defineProduct({
 /** 角色（B2-0017 §3）：画面大小的透明层，角色画在它在画面里的位置；合成画作时直接盖在背景上。读数按角色评估判合格。 */
 export const sprite = defineProduct({
   id: "sprite",
-  title: "角色",
+  title: "像素画角色层",
   description: "画面大小的透明层（一像素一珠）：角色按取景画在画面里的位置，被画边裁掉的部分没有；合成时直接盖在背景上",
   attributes: [
     {
@@ -636,7 +636,7 @@ export const sprite = defineProduct({
 /** 背景（B2-0017 §3）：铺满的调色板像素画，不画角色；合成画作时垫在角色后面。读数按背景评估判合格，不合格不落件。 */
 export const backdrop = defineProduct({
   id: "backdrop",
-  title: "背景",
+  title: "像素画背景层",
   description: "铺满的调色板像素画：一像素一珠、不画角色，格数等于预设尺寸；合成画作时垫在角色后面",
   attributes: [
     {
@@ -1054,10 +1054,10 @@ export const beadBus2Game = defineGame({
     backdrop,
     level,
     ...STYLE_PRODUCTS,
-    ...SKIN_PRODUCTS,
     assetSheet,
-    ...AUDIO_PRODUCTS,
     modelAsset,
+    ...SKIN_PRODUCTS,
+    ...AUDIO_PRODUCTS,
     proceduralMotion,
   ],
   jobs: [

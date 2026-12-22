@@ -1,0 +1,510 @@
+:root {
+  --ink: #193b39;
+  --teal: #14665d;
+  --muted: #607674;
+  --line: #dbe4de;
+  font:
+    14px / 1.5 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  color: var(--ink);
+  background: #f5f6f2;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+a,
+button {
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button,
+.row a {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 7px 13px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+button:hover,
+.row a:hover,
+nav a:hover {
+  background: #e8f2ed;
+}
+button.active,
+.row a[aria-current] {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+:focus-visible {
+  outline: 3px solid #f39b4f;
+  outline-offset: 2px;
+}
+header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.wrap {
+  width: min(93%, 1260px);
+  margin: auto;
+}
+.bar,
+.brand,
+.row,
+nav,
+.toolbar {
+  display: flex;
+  align-items: center;
+}
+.bar {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 76px;
+}
+.brand {
+  font-size: 19px;
+  font-weight: 720;
+  gap: 11px;
+  white-space: nowrap;
+}
+nav {
+  gap: 6px;
+}
+nav a {
+  font-size: 15px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+nav a[aria-current] {
+  background: #def1e8;
+  color: #125347;
+  font-weight: 650;
+}
+.row,
+.toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toolbar {
+  padding: 27px 0 20px;
+  gap: 18px;
+}
+.actions {
+  margin-left: auto;
+}
+#skins {
+  gap: 3px;
+  background: #f1f4ef;
+  border-radius: 11px;
+  padding: 3px;
+}
+#skins a {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+#skins a[aria-current] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 4px #1f463225;
+}
+#manual {
+  margin-bottom: 14px;
+}
+#manual input {
+  width: 100%;
+  padding: 8px;
+}
+h1 {
+  font-size: 25px;
+  font-weight: 680;
+}
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+main {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+main[role="alert"] {
+  color: #a53720;
+}
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.muted,
+footer,
+.caption {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+footer {
+  padding: 22px 0 36px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  align-items: start;
+  gap: 20px;
+}
+.columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  height: clamp(470px, 68vh, 765px);
+  border: 1px solid #cdded8;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 83%, #f1f8f5, transparent 68%), linear-gradient(145deg, #deebe5, #b9d4d6);
+}
+.stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.stage canvas:active {
+  cursor: grabbing;
+}
+.stage strong,
+.stage span {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 550;
+  pointer-events: none;
+  color: #305f5b;
+}
+.stage strong {
+  top: 18px;
+  left: 20px;
+}
+.stage strong:before {
+  content: "";
+  display: inline-block;
+  background: #32877a;
+  border-radius: 100%;
+  height: 7px;
+  width: 7px;
+  margin-right: 7px;
+}
+.stage span {
+  bottom: 16px;
+  right: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.stage + .stage strong:before {
+  background: #f49451;
+}
+.work:has(.presets) .stage {
+  height: clamp(315px, 45vh, 530px);
+}
+.work:has(.presets) canvas {
+  touch-action: auto;
+  cursor: default;
+}
+.caption {
+  padding: 10px 3px 12px;
+}
+aside {
+  padding: 21px;
+}
+.control {
+  margin-bottom: 19px;
+  padding-bottom: 19px;
+  border-bottom: 1px solid var(--line);
+}
+.control .row,
+.control label {
+  margin-top: 12px;
+}
+.control button {
+  padding: 7px 12px;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 13px;
+  align-items: center;
+}
+output {
+  font-size: 12px;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 7px 0 0;
+}
+input {
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+input[type="color"] {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  padding: 0;
+}
+input[type="checkbox"] {
+  vertical-align: middle;
+}
+.control label:has(input[type="checkbox"]) {
+  display: block;
+}
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.presets button {
+  padding: 4px 0 9px;
+  border-radius: 13px;
+}
+.presets .selected {
+  background: #e9f4ee;
+  box-shadow: inset 0 0 0 2px var(--teal);
+  color: var(--teal);
+}
+.presets canvas {
+  display: block;
+  width: min(100%, 104px);
+  margin: auto;
+}
+.preset-note {
+  margin: 0 3px 8px;
+}
+.preset-version {
+  display: block;
+  min-width: 0;
+}
+.preset-version small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+.proof .columns {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.presets button {
+  white-space: normal;
+}
+.proof,
+.gallery {
+  padding: 20px;
+}
+.proof .columns {
+  text-align: center;
+  font-size: 12px;
+  margin: 13px 0;
+}
+.proof canvas {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  background: #a3a6b4;
+}
+.gallery {
+  overflow-wrap: anywhere;
+}
+.gallery p {
+  margin: 6px 0 15px;
+}
+.gallery a {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.gallery a + a {
+  margin-top: 15px;
+}
+.gallery img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  max-height: 270px;
+  border-radius: 12px;
+  background: #e1eae7;
+  margin-bottom: 6px;
+  padding: 12px;
+}
+.gallery img[alt^="高光"] {
+  background: #32716b;
+  height: 110px;
+}
+.captures {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.captures a + a {
+  margin: 0;
+}
+.captures img {
+  max-height: none;
+  padding: 0;
+}
+@media (max-width: 950px) {
+  .bar {
+    flex-wrap: wrap;
+    padding: 12px 0;
+    gap: 10px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 285px;
+    gap: 14px;
+  }
+  aside {
+    padding: 16px;
+  }
+  .control button {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 740px) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+  }
+  .work,
+  aside {
+    width: 100%;
+  }
+  .work:has(.presets) {
+    display: contents;
+  }
+  .workspace:has(.presets) {
+    gap: 8px;
+  }
+  .work:has(.presets) > .columns,
+  .work:has(.presets) > .presets,
+  .proof {
+    width: 100%;
+  }
+  .work:has(.presets) > .columns {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .proof {
+    order: 2;
+  }
+  .work:has(.presets) .stage {
+    background-color: #d7e6e2;
+  }
+  .work:has(.presets) .caption {
+    padding: 0;
+  }
+  .work:has(.presets) .preset-note {
+    margin: 0 0 4px;
+  }
+  .stage {
+    height: 44svh;
+    min-height: 280px;
+    max-height: 450px;
+  }
+  .work:has(.presets) .stage {
+    height: 33svh;
+    min-height: 220px;
+  }
+  .stage strong {
+    left: 12px;
+    top: 10px;
+  }
+  .stage span {
+    right: 10px;
+    bottom: 9px;
+    font-size: 11px;
+  }
+  nav {
+    gap: 2px;
+  }
+  nav a {
+    font-size: 14px;
+    padding: 8px 0;
+    text-align: center;
+    flex: 1;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .toolbar {
+    padding: 17px 0 14px;
+    gap: 9px;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  #versions:not(:empty) {
+    order: 3;
+    width: 100%;
+  }
+  .row a,
+  .actions button {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .proof,
+  .gallery {
+    padding: 12px;
+  }
+  .captures {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .presets,
+  .columns {
+    gap: 6px;
+  }
+  .proof .columns:has(div:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .proof .columns:has(div:nth-child(3)) canvas {
+    max-width: 270px;
+    margin: 0 auto;
+  }
+}

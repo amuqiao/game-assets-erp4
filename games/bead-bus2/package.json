@@ -12,15 +12,22 @@
     "levels:distinct": "node scripts/level-distinct.ts",
     "art:sheet": "node --env-file=../../.env scripts/art-sheet.ts",
     "golden:attempt": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/bead-bus2/test/unit/attempt-vectors.test.ts",
-    "golden:cues": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/bead-bus2/test/unit/play-cues-golden.test.ts"
+    "golden:cues": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/bead-bus2/test/unit/play-cues-golden.test.ts",
+    "studio:artwork": "node studios/artwork/build.mjs",
+    "studio:passengers": "node studios/passengers/build.mjs",
+    "studio:check": "node studios/passengers/check.mjs"
   },
   "dependencies": {
     "@erp4/sdk": "workspace:*"
   },
   "devDependencies": {
     "@erp4/api-types": "workspace:*",
+    "esbuild": "0.25.12",
     "jsdom": "31.0.1",
     "phaser": "4.2.1",
+    "playwright": "1.65.1",
+    "pngjs": "5.0.0",
+    "three": "0.180.0",
     "vite": "8.4.0"
   }
 }
