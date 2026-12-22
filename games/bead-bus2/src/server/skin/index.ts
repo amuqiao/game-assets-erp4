@@ -358,7 +358,17 @@ export const uiImage = defineProduct({
   slot_attribute: "target_slot",
   slot_spec: UI_SLOT_SPEC,
   delivery: uiDelivery,
-  sources: sourcesOf("derived_from_ui", "衍生自界面图", "ui_image"),
+  sources: [
+    ...sourcesOf("derived_from_ui", "衍生自界面图", "ui_image"),
+    {
+      role: "model",
+      title: "三维模型",
+      product: "model_asset",
+      required: false,
+      required_on_restore: true,
+      production_only: true,
+    },
+  ],
   validate_content: validateUiImage,
   measure_content: measureStrip,
   appearance: { icon: "BUILD", color: "ORANGE" },

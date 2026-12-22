@@ -26,6 +26,7 @@ export interface ModelRender {
   readonly content: BlobRef;
   readonly created_at: string;
 }
+export type PreparedBake = Omit<ModelRender, "id" | "created_at" | "recipe"> & { recipe: z.output<typeof BakeRecipe> };
 export interface RenderPreset {
   readonly name: string;
   readonly recipe: RenderRecipeContent;

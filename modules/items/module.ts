@@ -1,3 +1,4 @@
+import { commitBake } from "./application/import-bake.ts";
 import { saveRender } from "./application/model-renders.ts";
 import { modelRenderRoutes } from "./interface/model-render-routes.ts";
 // The items module (ADR-0012 §1): items, their files, sources and grades. Depends on `games` for the last declaration
@@ -139,6 +140,7 @@ export function itemsParts(options: ItemsPartsOptions) {
   const contentMaxBytes = (gameId: string, productId: string): number =>
     options.registry.game(gameId)?.products.find((p) => p.id === productId)?.media.max_bytes ?? options.importMaxBytes;
   const service: ItemsService = {
+    saveBake: (tx, gameId, bake) => commitBake(tx, deps, gameId, bake),
     saveRender: (tx, gameId, render) => saveRender(tx, deps, gameId, render),
     rendersByIds: (tx, gameId, ids) => items.rendersByIds(tx, gameId, ids),
     contentMaxBytes,

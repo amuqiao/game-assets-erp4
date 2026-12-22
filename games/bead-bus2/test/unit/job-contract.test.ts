@@ -163,6 +163,21 @@ describeJobContract(beadBus2Game, [
     buildModel: async () => modelGlb(),
   },
   {
+    name: "游戏标题建模与透明原图",
+    type: "bead_bus2.home_title",
+    params: { text: "一起出发", width: 128, height: 64, style: "marshmallow", palette: "original" },
+    readModelRender: async () => {
+      const data = new Uint8Array(128 * 64 * 4);
+      data.fill(255, 128 * 32 * 4 + 16, 128 * 32 * 4 + 96);
+      return {
+        png: encodePng({ width: 128, height: 64, data }),
+        width: 128,
+        height: 64,
+        image_id: `sha256:${"a".repeat(64)}`,
+      };
+    },
+  },
+  {
     name: "正式渲染图转皮肤",
     type: "bead_bus2.model_skin",
     params: { target_slot: "home.bus", model: "model-1", render_id: "10000000-0000-4000-8000-000000000001" },

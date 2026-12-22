@@ -24,19 +24,24 @@ async function render(...args: Parameters<typeof runBlender>) {
   }
 }
 
+const imageSetting = z
+  .string()
+  .regex(/^sha256:[a-f0-9]{64}$/)
+  .optional();
+
 export const productionModule = defineModule({
   name: PRODUCTION_MODULE_ID,
   depends: ["jobs", "games", "items", "images", "audio"],
   errors: PRODUCTION_ERRORS,
   settings: z.strictObject({
-    blender_image: z
-      .string()
-      .regex(/^sha256:[a-f0-9]{64}$/)
-      .optional(),
+    blender_image: imageSetting,
+    bake_image: imageSetting,
   }),
   build(ctx) {
     const imageId = ctx.settings.blender_image;
+    const bake = ctx.settings.bake_image;
     const deps = {
+      ...(bake === undefined ? {} : { bake: { imageId: bake, run: render } }),
       ...(imageId === undefined ? {} : { blender: { imageId, run: render } }),
       items: ctx.use<ItemsService>("items"),
       images: ctx.use<ImagesService>("images"),

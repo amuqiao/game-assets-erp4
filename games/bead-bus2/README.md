@@ -8,6 +8,45 @@
 
 在线和离线交付都使用[关卡导出档案](docs/adr/0013-export-and-handoff.md)。离线交付时从同一修订分别导出 `bead-bus2.client` 和 `bead-bus2.port` 两个 ZIP。客户端清单与发布正文供 Cocos 使用，对拍包的解法只用于开发机验证。调整档案时用 [导出合同测试](test/unit/levels-export.test.ts) 检查两种投影的共享字段、顺序与正文字节，同时核对游戏端接受的档案摘要。
 
+## 向 Pixel Bus 交付首页标题
+
+### 工作台生产
+
+在「珠车 2 → 新建生产 → 界面图 → 游戏标题生产」输入名称。默认选中「棉花糖粗边（E 版）」和造型原色，画布为 768 × 320。可单独选择造型、薄荷柠檬配色和画布尺寸。点击立即生产后，在生产记录查看进度和原图。打开 `home.title` 的来源可查看三维模型及烘焙记录。改名可点「以此参数再生产」。每次生产生成新件，已有素材、册和游戏首页保持不变。
+
+审图后，从 ERP4 根目录执行下列命令，核对生产记录、模型和原图后，直接用已有件发布本机独立册。使用新输出目录。将该目录交给 Pixel Bus 的 `npm run titles:import -- <目录>`。
+
+```sh
+node games/bead-bus2/builders/title-release.mjs --job <生产记录ID> <新目录> --publish
+```
+
+**部署**　先按下文准备字体及授权文件，按 [Blender 操作手册](../../tooling/blender/README.md) 准备 ARM64 基础镜像。在 ERP4 根目录运行 `node games/bead-bus2/builders/title-image.mjs`。脚本从显式本地快照构建，核对输出的源码摘要与 `src/server/title-release.ts`。审查后将完整镜像 ID 配给 `ERP4_PRODUCTION_BAKE_IMAGE`，排空在途任务后运行 `./run.sh up`。容器使用 Blender 4.3.2 和保留透明通道的双边滤波，Mac 原生工程使用 Blender 5.2.2 和 OIDN。两者共享轮廓与材质，采样和降噪有差异。容器任务只保留 GLB 和原图，需要可编辑场景时使用下方离线工具。
+
+### 本机原生工程
+
+美术机在 ERP4 根目录使用 [标题工具](builders/title.mjs)。输入 2 至 10 个汉字，包含字体缺字时停止。默认只在本机制作，检查成图后再用发布命令登记和出册。首次使用准备 macOS Blender 5.2.2、uv 及 Python 3.12 以上版本。将 [站酷快乐体和授权文件](https://github.com/google/fonts/tree/main/ofl/zcoolkuaile) 放在下列本地目录，工具核对字体摘要，首次转轮廓时 uv 安装脚本内声明的依赖。
+
+```sh
+mkdir -p var/titles/font
+curl -fL https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf -o var/titles/font/ZCOOLKuaiLe-Regular.ttf
+curl -fL https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolkuaile/OFL.txt -o var/titles/font/OFL.txt
+```
+
+每次使用新目录。换名时更改第一个参数和输出路径。默认用 `marshmallow` 做棉花糖字。紫色厚边沿笔画连为一体，外部透明。二至五字单行，末字为奶白色。六至十字分两行，上行蜜桃粉、下行奶白，奇数字数时上行多一字。可选 `toy` 圆角玩具字或 `candy` 膨胀糖果字，两款独立字形之间保持透明。
+
+画布默认适配首页标题的三倍显示密度。指定 `--size 宽x高` 可独立改变输出画布，每边 64 至 2048 像素。横、方、竖画布都等比取景，空余区域透明。画布在烘焙前确定，导出时保留原件尺寸和摘要。换尺寸使用新目录，已发册不变。
+
+```sh
+tool=games/bead-bus2/builders/title.mjs
+node "$tool" 拼了个车 var/titles/home
+node "$tool" 拼了个车 var/titles/large --size 1536x640
+node "$tool" --replay var/titles/home var/titles/home-check
+```
+
+[轮廓生成](builders/title-v1/shape.py)负责笔画增重、字距与实体网格。玩具字沿笔画边缘倒圆角，糖果字按轮廓内的压力分布计算整面起伏。[Blender 场景](builders/title-v1/entry.py)负责釉面高光、尾字强调色、灯光和透明取景。保留封存源码、网格、原生场景 `scene.blend` 和 `model.glb`。GLB 使用核心材质，最终外观以原生场景和 `art/title.png` 为准。将整个输出目录传给 Pixel Bus 的 `npm run titles:proof -- <目录> …`，先检查手机尺寸下的可读性和按钮净空。最后的重放命令核对原生场景重渲染前后的 RGBA。
+
+**审图后发布**　在本机 ERP4 服务及任务执行器运行时执行 `node games/bead-bus2/builders/title-release.mjs var/titles/home --publish`。校验封存文件、模型名称、原生工程与成图后，登记模型、界面图和 TITLE 烘焙记录。沿用画框的单图册交付流程，固定槽为 `home.title`，九宫格边距全零。相同目录重试复用已发布修订。将同次导出的 `title.zip` 和 `delivery.json` 放在一个目录，在 Pixel Bus 执行 `npm run titles:import -- <目录>`。原生工程和字体留在制作端。
+
 ## 向 Pixel Bus 交付开口画框
 
 [橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)、[雪松](builders/frame-v2/winter.py)和[月桂茶会](builders/frame-v2/tea.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。

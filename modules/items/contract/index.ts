@@ -1,4 +1,4 @@
-import type { ModelRender } from "./model-renders.ts";
+import type { ModelRender, PreparedBake } from "./model-renders.ts";
 
 export type { ModelRender, RenderPreset } from "./model-renders.ts";
 
@@ -225,6 +225,7 @@ export interface ProductAudit {
 }
 
 export interface ItemsService {
+  saveBake(tx: Tx, gameId: string, bake: PreparedBake): Promise<ModelRender>;
   saveRender(tx: Tx, gameId: string, render: ModelRender): Promise<void>;
   rendersByIds(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly ModelRender[]>;
   /** The attributes under the new names with the backfill (ADR-0043 §5); pure. */

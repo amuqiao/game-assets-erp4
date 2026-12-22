@@ -1,6 +1,7 @@
 import type { FilesLeafContext } from "@erp4/jobs";
 import { sha256Hex, type Tx } from "@erp4/platform";
 import { defineGame, defineJob, type GameDeclaration, modelAsset, z } from "@erp4/sdk";
+import { encodePng } from "@erp4/sdk/png";
 import { expect, test, vi } from "vitest";
 import type { ProductionDeps } from "../../application/ports.ts";
 import { gameJobTypes, MODEL_RENDER_QUEUE } from "../../interface/game-jobs.ts";
@@ -217,4 +218,99 @@ test("retry identity follows deployed builder and image changes", () => {
   if (job.kind !== "PRODUCTION" || !job.model_builder) throw new Error("expected a model builder");
   const other = setup({ ...job, model_builder: { ...job.model_builder, source_sha256: "e".repeat(64) } });
   expect(other.type.codeVersion).not.toBe(original);
+});
+
+test("a baked image and its model share a producer, one source and the exact original bytes", async () => {
+  const f = setup();
+  if (job.kind !== "PRODUCTION" || !job.model_builder) throw Error("expected builder");
+  const data = new Uint8Array(4 * 4 * 4);
+  data[23] = 255;
+  const png = encodePng({ width: 4, height: 4, data });
+  const pair = Buffer.concat([f.bytes, png]);
+  const run = vi.fn(async () => pair);
+  const saveBake = vi.fn();
+  const bakeJob = defineJob({
+    type: "lab.bake",
+    title: "烘焙",
+    description: "产出原图",
+    kind: "PRODUCTION",
+    execution: "LEAF",
+    product: "picture",
+    max_items: 1,
+    params: job.params,
+    model_builder: {
+      ...job.model_builder,
+      bake: { operation: "LABEL", modelAttributes: () => ({ name: "模型", origin: "lab", license: "own" }) },
+    },
+    async execute(ctx) {
+      if (!ctx.readModelRender || ctx.buildModel) throw Error("wrong capability");
+      const { png } = await ctx.readModelRender();
+      return { items: [{ attributes: {}, content: { media_type: "image/png", bytes: png } }] };
+    },
+  });
+  const game = defineGame({
+    ...f.game,
+    products: [
+      modelAsset,
+      {
+        id: "picture",
+        title_attribute: "name",
+        title: "图",
+        description: "图",
+        attributes: [],
+        media: { content: ["image/png"] },
+        sources: [{ role: "model", title: "模型", product: "model_asset", required: false, production_only: true }],
+      },
+    ],
+    jobs: [bakeJob],
+  });
+  const deps = {
+    ...f.deps,
+    items: { ...f.deps.items, saveBake },
+    bake: { imageId, run },
+    registry: { ...f.deps.registry, games: [game], game: () => game },
+  };
+  const type = gameJobTypes(deps)[0];
+  if (type?.execution !== "LEAF" || !type.admit || !type.commit) throw Error("expected leaf");
+  const basis = (await type.admit(f.tx, { game_id: "lab", type: type.type, params, parent: null })).basis ?? {};
+  const stored = await type.execute(f.context(basis), params);
+  expect(f.blender.run).not.toHaveBeenCalled();
+  expect(run).toHaveBeenCalledOnce();
+  f.items.createItems.mockResolvedValueOnce(["model"]).mockResolvedValueOnce(["picture"]);
+  const result = await type.commit(f.tx, f.success(basis, stored));
+  expect(result.outputs?.map((o) => o.ref_id)).toEqual(["picture", "model"]);
+  expect(f.items.createItems).toHaveBeenNthCalledWith(
+    2,
+    f.tx,
+    expect.objectContaining({
+      producer_job_id: "job",
+      product_id: "picture",
+      items: [expect.objectContaining({ sources: [{ role: "model", position: null, item_id: "model" }] })],
+    }),
+  );
+  expect(saveBake).toHaveBeenCalledWith(
+    f.tx,
+    "lab",
+    expect.objectContaining({
+      model_id: "model",
+      model_sha256: sha256Hex(f.bytes),
+      recipe: expect.objectContaining({
+        original_item_id: "picture",
+        operation: "LABEL",
+        pixel_width: 4,
+        pixel_height: 4,
+      }),
+      content: expect.objectContaining({ sha256: sha256Hex(png) }),
+    }),
+  );
+  for (const bad of [
+    pair.subarray(0, 11),
+    pair.subarray(0, f.bytes.length + 10),
+    Buffer.concat([f.bytes, encodePng({ width: 4, height: 4, data: new Uint8Array(64) })]),
+    Buffer.concat([f.bytes, encodePng({ width: 4, height: 4, data: new Uint8Array(64).fill(255) })]),
+  ]) {
+    run.mockResolvedValueOnce(bad);
+    await expect(type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
+  }
+  expect(saveBake).toHaveBeenCalledOnce();
 });

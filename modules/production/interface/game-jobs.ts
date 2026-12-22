@@ -54,6 +54,7 @@ import {
   specifiedReferences,
 } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
+import { type BuildOutput, commitBake, splitBake, storeBake } from "../application/model-bake.ts";
 import { buildModel, checkBuildEnvironment, freezeBuild, validateBuilder } from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
@@ -309,8 +310,17 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const product = game.products.find((p) => p.id === declaration.product) as ProductDeclaration;
   const fromRender = declaration.model_render_source === true;
   const builder = declaration.model_builder;
+  const bake = builder?.bake;
+  const executor = bake ? deps.bake : deps.blender;
+  const model = game.products.find((p) => p.id === "model_asset");
   if (builder !== undefined) {
-    if (declaration.execution !== "LEAF" || declaration.max_items !== 1 || product.id !== "model_asset" || fromRender)
+    const target = bake
+      ? model &&
+        product.media.content.includes("image/png") &&
+        !declaration.inputs?.length &&
+        product.sources?.some((s) => s.role === "model" && s.product === model.id && s.production_only && !s.many)
+      : product.id === "model_asset";
+    if (declaration.execution !== "LEAF" || declaration.max_items !== 1 || !target || fromRender)
       throw new Error(`Invalid model builder declaration: ${declaration.type}`);
     validateBuilder(game.id, builder);
   }
@@ -338,7 +348,8 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   };
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
-    await requireProduct(tx, deps, game, declaration.product);
+    if (bake) await deps.games.lockProducts(tx, game.id, ["model_asset", product.id].sort());
+    else await requireProduct(tx, deps, game, declaration.product);
     const refs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
     const extra = await attachInputs(tx, deps, gameId, attached, request.params);
     const inputs = [...refs, ...extra.inputs];
@@ -359,7 +370,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const target = request.params.target_grade as string | undefined;
     const basis =
       builder !== undefined
-        ? { ...granted, model_build: freezeBuild(deps.blender, game.id, builder, request.params) }
+        ? { ...granted, model_build: freezeBuild(executor, game.id, builder, request.params) }
         : fromRender
           ? {
               ...granted,
@@ -384,9 +395,9 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     );
     return { inputs, basis: { ...basis, [GRADE_LADDER]: snapshot } };
   };
-  const commit = async (tx: Tx, success: SuccessInput<Params, StoredOutput>) => {
+  const commit = async (tx: Tx, success: SuccessInput<Params, BuildOutput>) => {
     if (builder !== undefined)
-      checkBuildEnvironment(deps.blender, game.id, builder, success.params, success.basis.model_build);
+      checkBuildEnvironment(executor, game.id, builder, success.params, success.basis.model_build);
     if (fromRender) {
       const record = await bindModelRender(
         tx,
@@ -402,7 +413,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       )
         throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "产件与绑定渲染图不一致" });
     }
-    return commitProduction(tx, deps, {
+    const input = {
       job_id: success.job_id,
       game_id: game.id,
       product_id: declaration.product,
@@ -412,7 +423,10 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       target_grade: success.params.target_grade as string | undefined,
       basis: success.basis,
       stored: success.result,
-    });
+    };
+    return builder && bake && executor
+      ? commitBake(tx, deps, input, success.result, builder, executor.imageId)
+      : commitProduction(tx, deps, input);
   };
   const base = {
     ...common(declaration),
@@ -440,19 +454,27 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
             timeout_ms: 160000,
             // 受理指纹用于在重试前拒绝换包或换镜像。建模调用或产件语义变化时同步升版。
             codeVersion: JSON.stringify([
-              "model-build/1",
+              bake ? `model-bake/1/${bake.operation}` : "model-build/1",
               builder.id,
               builder.version,
               builder.source_sha256,
-              deps.blender?.imageId,
+              executor?.imageId,
             ]),
           }),
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
       execute: async (ctx, p: Params): Promise<StoredOutput> => {
         const context = gameContext(ctx, readerOf(p), evidence);
         if (builder !== undefined) {
-          checkBuildEnvironment(deps.blender, game.id, builder, p, ctx.basis.model_build);
-          const build = () => buildModel(deps.blender, game.id, builder, p, ctx.basis.model_build, ctx.signal);
+          checkBuildEnvironment(executor, game.id, builder, p, ctx.basis.model_build);
+          const build = () => buildModel(executor, game.id, builder, p, ctx.basis.model_build, ctx.signal);
+          if (bake && model && executor) {
+            const pair = splitBake(await build(), executor.imageId);
+            const output = await asGameRun(() =>
+              execute({ ...context, readModelRender: async () => pair.render }, p as never),
+            );
+            ctx.signal.throwIfAborted();
+            return storeBake(deps, game.id, model, bake, p, pair, await store(output));
+          }
           const output = await asGameRun(() => execute({ ...context, buildModel: build }, p as never));
           ctx.signal.throwIfAborted();
           return store(output);

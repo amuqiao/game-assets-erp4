@@ -146,6 +146,7 @@ describe("assembleHost", () => {
 
       ["bead_bus2.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
+      ["bead_bus2.home_title", "PRODUCTION", "LEAF", "production.render"],
       ["bead_bus2.motion_generate", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.home_image_focus", "PRODUCTION", "LEAF", "jobs.default"],
     ]);

@@ -69,6 +69,7 @@ import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
+import { homeTitleJob } from "./src/server/title-job.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
   DOCKS,
@@ -1075,6 +1076,7 @@ export const beadBus2Game = defineGame({
     ...AUDIO_JOBS,
     modelSkinJob,
     orchardCoachJob,
+    homeTitleJob,
     motionGenerate,
     homeImageFocus,
   ],

@@ -9,6 +9,7 @@ import type { Database, FrozenRegistry } from "@erp4/platform";
 
 export type ItemsPort = Pick<
   ItemsService,
+  | "saveBake"
   | "saveRender"
   | "rendersByIds"
   | "createItems"
@@ -44,6 +45,7 @@ export interface BlenderExecutor {
 
 export interface ProductionDeps {
   readonly blender?: BlenderExecutor;
+  readonly bake?: BlenderExecutor;
   readonly items: ItemsPort;
   readonly images: ImagesPort;
   readonly audio: AudioPort;

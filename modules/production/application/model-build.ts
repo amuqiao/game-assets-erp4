@@ -22,6 +22,13 @@ export function validateBuilder(game: string, builder: ModelBuilderDeclaration):
     version: builder.version,
     source_sha256: builder.source_sha256,
   });
+  if (
+    builder.bake &&
+    (!/^[A-Z][A-Z0-9_]{0,49}$/.test(builder.bake.operation) ||
+      builder.bake.operation === "BUILD" ||
+      typeof builder.bake.modelAttributes !== "function")
+  )
+    throw new Error("Invalid bake declaration");
   if (typeof builder.params !== "function") throw new Error("A model builder must map its execution parameters");
 }
 
@@ -71,7 +78,7 @@ export async function buildModel(
   if (!executor) throw new Error("Blender executor is not bound");
   signal.throwIfAborted();
   const input = {
-    operation: "BUILD",
+    operation: builder.bake?.operation ?? "BUILD",
     game_id: frozen.game_id,
     builder_id: frozen.builder_id,
     version: frozen.version,

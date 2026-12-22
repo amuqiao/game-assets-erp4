@@ -258,10 +258,15 @@ async function execute(
   const orchestrated = job.execution === "ORCHESTRATED";
   const base: FakeContext<Params> = createFakeContext({
     params,
-    ...(job.kind === "PRODUCTION" && job.model_builder !== undefined && state.options.buildModel !== undefined
+    ...(job.kind === "PRODUCTION" &&
+    job.model_builder !== undefined &&
+    !job.model_builder.bake &&
+    state.options.buildModel !== undefined
       ? { buildModel: state.options.buildModel }
       : {}),
-    ...(job.kind === "PRODUCTION" && job.model_render_source === true && state.options.readModelRender !== undefined
+    ...(job.kind === "PRODUCTION" &&
+    (job.model_render_source === true || job.model_builder?.bake !== undefined) &&
+    state.options.readModelRender !== undefined
       ? { readModelRender: state.options.readModelRender }
       : {}),
     job_id: root.jobId,

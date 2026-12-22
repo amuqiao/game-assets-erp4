@@ -2,7 +2,7 @@
 import { AppError, newId, sha256Hex, type Tx } from "@erp4/platform";
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { z } from "zod";
-import { BakeRecipe, type ModelRender } from "../contract/model-renders.ts";
+import { BakeRecipe, type ModelRender, type PreparedBake as Prepared } from "../contract/model-renders.ts";
 import type { ItemsDeps } from "./deps.ts";
 import type { UploadedFile } from "./import-item.ts";
 import { requireModel } from "./model-renders.ts";
@@ -22,7 +22,7 @@ export const BakeMetadata = z.strictObject({
     files: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,49}\.png$/), digest).refine((f) => Object.keys(f).length <= 64),
   }),
 });
-type Prepared = Omit<ModelRender, "id" | "created_at"> & { recipe: z.output<typeof BakeRecipe> };
+
 function reject(detail: string): never {
   throw new AppError("VALIDATION_FAILED", { detail });
 }

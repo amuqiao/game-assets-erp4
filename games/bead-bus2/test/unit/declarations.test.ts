@@ -76,6 +76,7 @@ describe("game", () => {
       "bead_bus2.audio_conform",
       "bead_bus2.model_skin",
       "bead_bus2.orchard_coach_v1",
+      "bead_bus2.home_title",
       "bead_bus2.motion_generate",
       "bead_bus2.home_image_focus",
     ]);
@@ -437,6 +438,7 @@ describe("jobs", () => {
         "audio_conform",
         "model_skin",
         "orchard_coach_v1",
+        "home_title",
         "motion_generate",
         "home_image_focus",
       ].map((key) => [
