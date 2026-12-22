@@ -476,3 +476,30 @@ test("a production bake points to its job rather than an offline command", async
   expect(screen.queryByText(/rebake.mjs/)).toBeNull();
   expect(screen.queryByRole("button", { name: "用作游戏图片" })).toBeNull();
 });
+
+test("a baked image links to its published album for game delivery", async () => {
+  serveRenders([baked]);
+  server.use(
+    http.get(`${base}/album-placements`, ({ request }) => {
+      expect(new URL(request.url).searchParams.get("item_id")).toBe(baked.recipe.original_item_id);
+      return HttpResponse.json({
+        page: 1,
+        page_size: 200,
+        total: 2,
+        items: ["PUBLISHED", "DRAFT"].map((album_state, i) => ({
+          album_state,
+          album: { kind: "ALBUM", id: String(i), name: i === 0 ? "已审车队" : "候选车队" },
+          slot_index: 0,
+          slot_id: "s",
+          cell_id: "c",
+          item_id: baked.recipe.original_item_id,
+        })),
+      });
+    }),
+  );
+  show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+  expect((await screen.findByRole("link", { name: /已审车队/ })).getAttribute("href")).toBe(
+    "/games/card-lab/albums/0?cell=c",
+  );
+  expect(screen.queryByRole("link", { name: /候选车队/ })).toBeNull();
+});

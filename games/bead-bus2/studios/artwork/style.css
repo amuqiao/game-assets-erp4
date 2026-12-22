@@ -107,3 +107,29 @@ img {
   width: 100%;
   height: auto;
 }
+
+nav {
+  flex-wrap: wrap;
+}
+.album {
+  grid-column: 1 / -1;
+  padding: 18px;
+}
+.album > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.album .art {
+  height: 180px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+}
+.album img {
+  height: 180px;
+  object-fit: contain;
+}
+.album p {
+  overflow-wrap: anywhere;
+}

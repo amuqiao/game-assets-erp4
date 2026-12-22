@@ -18,6 +18,7 @@ import {
 } from "antd";
 import { useEffect, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
+import { useAlbumPlacements } from "../../api/queries/albums.ts";
 import { type JobType, useJobTypes } from "../../api/queries/games.ts";
 import { isUnfinished, useJob } from "../../api/queries/jobs.ts";
 import { type ModelRender, useModelRenders, useModelTask, useRenderCover } from "../../api/queries/model-renders.ts";
@@ -25,6 +26,26 @@ import { formatAbsolute } from "../../lib/format.ts";
 import { itemContentUrl, modelRenderUrl } from "../../lib/urls.ts";
 import { ModelExportDialog } from "./model-export.tsx";
 import { INITIAL_RECIPE, ModelRecipeForm, type RecipeValues } from "./model-recipe-form.tsx";
+
+function DeliveryAlbums({ gameId, itemId }: { gameId: string; itemId: string }) {
+  const placements = useAlbumPlacements(gameId, itemId);
+  if (placements.isPending) return <Skeleton active paragraph={{ rows: 1 }} />;
+  if (placements.isError) return <Alert type="error" title={errorTitle(placements.error)} />;
+  const published = placements.data.items.filter((p) => p.album_state === "PUBLISHED");
+  if (!published.length) return <Typography.Text type="secondary">原图尚无已发布的交付册</Typography.Text>;
+  return (
+    <Flex vertical gap="small">
+      {published.map((p) => (
+        <a
+          key={p.cell_id}
+          href={`/games/${encodeURIComponent(gameId)}/albums/${encodeURIComponent(p.album.id)}?cell=${encodeURIComponent(p.cell_id)}`}
+        >
+          前往已发布册导出 · {p.album.name}
+        </a>
+      ))}
+    </Flex>
+  );
+}
 
 export function RenderJobStatus({
   gameId,
@@ -354,13 +375,16 @@ export function ModelRenders({
                   ) : null}
                   {record.recipe.original_item_id ? (
                     <Typography.Paragraph>
-                      原图件（可选入素材册）
+                      原图件
                       <a
                         href={`/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(record.recipe.original_item_id)}`}
                       >
                         {record.recipe.original_item_id}
                       </a>
                     </Typography.Paragraph>
+                  ) : null}
+                  {record.recipe.original_item_id ? (
+                    <DeliveryAlbums gameId={gameId} itemId={record.recipe.original_item_id} />
                   ) : null}
                 </>
               ) : null}

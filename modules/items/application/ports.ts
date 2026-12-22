@@ -124,6 +124,8 @@ export interface ItemStore extends ModelRenderStore {
   count(tx: Tx, filter: ItemFilter, groupBy: "PRODUCT" | "GRADE"): Promise<{ key: string; count: number }[]>;
   /** Images reachable from each root (itself, or up through non-image sources), one query for the batch. */
   imageCandidates(tx: Tx, roots: readonly string[]): Promise<ImageCandidateRow[]>;
+  /** 已核验的离线烘焙记录绑定的原图件，允许多个模型复用同一张图。 */
+  bakedOriginals(tx: Tx, ids: readonly string[]): Promise<{ model_id: string; item_id: string }[]>;
   /** Which of `ids` are sources of some live item (the items module's own holders). */
   withLiveDerived(tx: Tx, ids: readonly string[]): Promise<ReadonlySet<string>>;
 }

@@ -8,6 +8,7 @@ import type { Catalog } from "../domain/products.ts";
 import { roleIndex } from "../domain/products.ts";
 import { type ImageCandidate, pickThumbnail } from "../domain/thumbnail.ts";
 import type { ItemRecord, ItemStore } from "./ports.ts";
+import { referenceHolders } from "./reference-holders.ts";
 
 type LiveSummary = Extract<ItemSummary, { purged: false }>;
 
@@ -105,7 +106,7 @@ export async function heldIds(
 ): Promise<ReadonlySet<string>> {
   if (ids.length === 0) return new Set();
   const held = new Set(await deps.items.withLiveDerived(tx, ids));
-  for (const h of await deps.references.holders(tx, "ITEM", ids)) held.add(h.id);
+  for (const h of await referenceHolders(tx, deps, ids)) held.add(h.id);
   return held;
 }
 

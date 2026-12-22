@@ -129,6 +129,7 @@ function setup(
     trash: store(world),
     items: {
       renderDigests: async () => [],
+      bakedOriginals: async () => [],
       grade: async (_tx: Tx, ids: readonly string[], grades: unknown) => {
         world.graded.push({ ids, grades });
         return new Map();

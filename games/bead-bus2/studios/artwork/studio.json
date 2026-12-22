@@ -1,5 +1,22 @@
 {
-  "title": "标题与画框校样",
-  "description": "查看已发布的单图册，对照透明边缘、原始尺寸与画框开口。可直接进入对应的册或查看模型。",
-  "pages": [{ "id": "titles", "title": "首页标题" }, { "id": "frames", "title": "画作边框" }]
+  "title": "美术交付册",
+  "description": "按册核对车辆、乘客、标题和画框。游戏交付请进入已发布册导出，单张原图仅供查看。",
+  "pages": [
+    {
+      "id": "titles",
+      "title": "首页标题"
+    },
+    {
+      "id": "frames",
+      "title": "画作边框"
+    },
+    {
+      "id": "fleet",
+      "title": "车辆烘焙"
+    },
+    {
+      "id": "passengers",
+      "title": "乘客烘焙"
+    }
+  ]
 }

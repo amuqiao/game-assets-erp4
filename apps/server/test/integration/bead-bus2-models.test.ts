@@ -505,6 +505,50 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
   expect(Buffer.from(files[`${id}/renders/${r.id}.png`] as Uint8Array)).toEqual(skin.bytes);
   expect(JSON.parse(new TextDecoder().decode(files[`${id}/recipes/${r.id}.json`]))).toEqual(r.recipe);
   expect(files[`${id}/renders/${extra.body.id}.png`]).toBeUndefined();
+  const created = await call(h, "POST", "/albums:apply-manifest", {
+    game,
+    body: {
+      exporter: "asset-pack",
+      manifest: {
+        format: "erp4.slot-manifest/1",
+        game_id: game,
+        pack: "demo.baked",
+        slots: [
+          {
+            name: "home.bus",
+            product_id: "skin_image",
+            spec: { frame_width: 2, frame_height: 1, alpha: true, frames: 1 },
+          },
+        ],
+      },
+    },
+  });
+  expect(created.body.album, JSON.stringify(created.body)).toBeDefined();
+  const album = created.body.album.id;
+  const pathAlbum = `/albums/${album}`;
+  const cells = await call(h, "GET", pathAlbum + "/cells", { game });
+  const set = await call(h, "POST", pathAlbum + ":set-cells", {
+    game,
+    body: { changes: [{ cell_id: cells.body.cells[0].id, expected_item_id: null, item_id: image }] },
+  });
+  expect(set.status, JSON.stringify(set.body)).toBeLessThan(300);
+  const head = await call(h, "GET", pathAlbum, { game });
+  const pub = await call(h, "POST", pathAlbum + ":publish", { game, ifMatch: head.etag as string });
+  expect(pub.status, JSON.stringify(pub.body)).toBeLessThan(300);
+  for (const protectedId of [image, id]) {
+    const detail = await call(h, "GET", `/items/${protectedId}`, { game });
+    expect(detail.body.actions.delete.allowed).toBe(false);
+    const denied = await call(h, "DELETE", `/items/${protectedId}`, { game });
+    expect(denied.status).toBe(409);
+    expect(denied.body.holders).toContainEqual(expect.objectContaining({ kind: "ALBUM", id: album }));
+  }
+  const batch = await call(h, "POST", "/items:batch-delete", { game, body: { item_ids: [id, image] } });
+  expect(batch.body.results.map((v: { status: number }) => v.status)).toEqual([409, 409]);
+  const deleted = await call(h, "DELETE", pathAlbum, {
+    game,
+    ifMatch: (await call(h, "GET", pathAlbum, { game })).etag as string,
+  });
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
   expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
   expect((await post(metadata)).body.code).toBe("ITEM_DELETED");
 });

@@ -368,6 +368,18 @@ export function itemStore(): ItemStore {
       return found as unknown as ImageCandidateRow[];
     },
 
+    async bakedOriginals(tx, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT DISTINCT model_id, recipe->>'original_item_id' AS item_id
+        FROM items.model_renders WHERE model_id = ANY(${arrayOf(wanted, "uuid")})
+        AND recipe->>'purpose'='BAKE' AND recipe->>'original_item_id' IS NOT NULL`,
+      );
+      return found.map((r) => ({ model_id: r.model_id as string, item_id: r.item_id as string }));
+    },
+
     async withLiveDerived(tx, ids) {
       const wanted = wellFormed(ids);
       if (wanted.length === 0) return new Set();
