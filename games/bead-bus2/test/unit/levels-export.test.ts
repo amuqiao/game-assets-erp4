@@ -265,6 +265,24 @@ describe("the client pack", () => {
 });
 
 describe("the port pack", () => {
+  test("the two projections of a published album agree on every client field and published byte", () => {
+    const snapshot = album([l24merged, l17, l24]);
+    const clientFiles = filesOf(snapshot, CLIENT());
+    const portFiles = filesOf(snapshot, PORT());
+    const client = manifestSchema(CLIENT()).parse(fileNamed(clientFiles, "manifest.json"));
+    const port = manifestSchema(PORT()).parse(fileNamed(portFiles, "manifest.json"));
+    expect(port.album).toEqual(client.album);
+    expect(port.format).toBe(client.format);
+    expect(port.rules_version).toBe(client.rules_version);
+    expect(port.levels).toHaveLength(client.levels.length);
+    for (const [i, entry] of client.levels.entries()) {
+      expect(port.levels[i]).toMatchObject(entry);
+      const file = clientFiles.find((f) => f.name === entry.file);
+      expect(file).toBeDefined();
+      expect(portFiles.find((f) => f.name === entry.file)?.bytes).toEqual(file?.bytes);
+    }
+  });
+
   test("adds each level with its witness and rule vectors that replay it to a win", () => {
     const lv = mysteryLevel();
     const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28", "intro");
