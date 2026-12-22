@@ -10,10 +10,12 @@ import {
   type DeliveryMapping,
   type DeliveryOutput,
   type DeliveryProblem,
+  type DeliverySlot,
   parseAnchor,
 } from "@erp4/sdk";
 import { SHADE_LAYERS } from "@erp4/sdk/png";
 import { hasPaletteFace, PALETTE_FACE } from "../skin/content.ts";
+import { ModelImage } from "../skin/slot-spec.ts";
 
 /** 扩展的命名空间：游戏的 id（ADR-0044 §2）。 */
 const EXTENSION = "bead-bus2";
@@ -50,8 +52,9 @@ const stringList = (value: unknown): string[] | null =>
   Array.isArray(value) && value.every((v) => typeof v === "string") ? (value as string[]) : null;
 
 /** 状态通道与状态名进扩展（件有的才带）。 */
-function extensionOf(attributes: Attributes, face = false): DeliveryExtensions {
+function extensionOf(attributes: Attributes, slot: DeliverySlot, face = false): DeliveryExtensions {
   const body: Record<string, unknown> = {};
+  if (slot.spec?.model_image !== undefined) body.model_image = slot.spec.model_image;
   if (face) body.palette_face = PALETTE_FACE;
   if (typeof attributes.channel === "string") body.channel = attributes.channel;
   const states = stringList(attributes.states);
@@ -59,7 +62,20 @@ function extensionOf(attributes: Attributes, face = false): DeliveryExtensions {
   return Object.keys(body).length === 0 ? {} : { [EXTENSION]: body };
 }
 
-function pngOnly(item: DeliveryItem): { problems: DeliveryProblem[] }["problems"] {
+function pngOnly(item: DeliveryItem, slot: DeliverySlot): { problems: DeliveryProblem[] }["problems"] {
+  if (slot.spec?.model_image !== undefined) {
+    const result = ModelImage.safeParse(slot.spec.model_image);
+    if (
+      !result.success ||
+      result.data.item !== item.item_id ||
+      result.data.product !== item.product ||
+      result.data.slot !== slot.target ||
+      slot.target !== slot.name ||
+      item.attributes.target_slot !== slot.target ||
+      item.attributes.frames !== 1
+    )
+      return [{ code: "MODEL_IMAGE_MISMATCH", message: "模型交付凭据与原图件、产品或槽位不一致" }];
+  }
   return item.media_type === "image/png"
     ? []
     : [{ code: "NOT_PNG", message: `件的媒体类型是 ${item.media_type}，图片交付只收 image/png` }];
@@ -78,7 +94,7 @@ function imageBlock(item: DeliveryItem, width: number, height: number) {
 
 /** 皮肤图：横条（帧数 × 1 行）、各层按行叠放。 */
 export const skinDelivery: DeliveryMapping = (item, slot) => {
-  const wrong = pngOnly(item);
+  const wrong = pngOnly(item, slot);
   if (wrong.length > 0) return { problems: wrong };
   const read = integers(item.attributes, ["frames", "frame_width", "width", "height"]);
   if ("problems" in read) return read;
@@ -116,14 +132,14 @@ export const skinDelivery: DeliveryMapping = (item, slot) => {
         ? {}
         : { anchors: anchors.map((a) => ({ name: a?.name as string, x: a?.x as number, y: a?.y as number })) }),
     },
-    extensions: extensionOf(item.attributes, slot.part === null && hasPaletteFace(slot.target)),
+    extensions: extensionOf(item.attributes, slot, slot.part === null && hasPaletteFace(slot.target)),
   };
   return out;
 };
 
 /** 界面图：横条、九宫格边距（帧内像素）。 */
-export const uiDelivery: DeliveryMapping = (item) => {
-  const wrong = pngOnly(item);
+export const uiDelivery: DeliveryMapping = (item, slot) => {
+  const wrong = pngOnly(item, slot);
   if (wrong.length > 0) return { problems: wrong };
   const read = integers(item.attributes, [
     "frames",
@@ -158,7 +174,7 @@ export const uiDelivery: DeliveryMapping = (item) => {
         bottom: v.slice_bottom,
       },
     },
-    extensions: extensionOf(item.attributes),
+    extensions: extensionOf(item.attributes, slot),
   };
 };
 

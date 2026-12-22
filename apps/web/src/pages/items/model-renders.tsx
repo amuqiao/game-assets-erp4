@@ -11,19 +11,20 @@ import {
   Input,
   Modal,
   Pagination,
+  Radio,
   Skeleton,
   Tag,
   Typography,
 } from "antd";
 import { useEffect, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
-import { useJobTypes } from "../../api/queries/games.ts";
+import { type JobType, useJobTypes } from "../../api/queries/games.ts";
 import { isUnfinished, useJob } from "../../api/queries/jobs.ts";
 import { type ModelRender, useModelRenders, useModelTask, useRenderCover } from "../../api/queries/model-renders.ts";
 import { formatAbsolute } from "../../lib/format.ts";
 import { itemContentUrl, modelRenderUrl } from "../../lib/urls.ts";
 import { ModelExportDialog } from "./model-export.tsx";
-import { ModelRecipeForm, type RecipeValues } from "./model-recipe-form.tsx";
+import { INITIAL_RECIPE, ModelRecipeForm, type RecipeValues } from "./model-recipe-form.tsx";
 
 export function RenderJobStatus({
   gameId,
@@ -68,15 +69,45 @@ export function RenderJobStatus({
     />
   );
 }
-function ModelSkinDialog({
+function imageJobs(items: JobType[]) {
+  return items
+    .filter((t) => t.type.endsWith(".model_skin") || t.type.endsWith(".model_ui"))
+    .map((job) => {
+      const fields = job.params_schema?.properties as
+        | Record<string, { maxLength?: number; examples?: string[]; description?: string }>
+        | undefined;
+      return { job, label: job.type.endsWith(".model_ui") ? "界面图" : "游戏美术图", fields };
+    });
+}
+function ImageActions({
+  gameId,
+  record,
+  disabled,
+  select,
+}: {
+  gameId: string;
+  record: ModelRender;
+  disabled: boolean;
+  select: (t: ModelRender) => void;
+}) {
+  const types = useJobTypes(gameId);
+  if (types.isError) return <Alert type="error" title={errorTitle(types.error)} />;
+  if (!types.data || !imageJobs(types.data.items).length) return null;
+  return (
+    <Button disabled={disabled} onClick={() => select(record)}>
+      用作游戏图片
+    </Button>
+  );
+}
+function ModelImageDialog({
   gameId,
   modelId,
-  record,
+  targetImage,
   onClose,
 }: {
   readonly gameId: string;
   readonly modelId: string;
-  readonly record: ModelRender;
+  readonly targetImage: ModelRender;
   readonly onClose: () => void;
 }) {
   const types = useJobTypes(gameId),
@@ -85,12 +116,17 @@ function ModelSkinDialog({
     [usage, setUsage] = useState(""),
     [theme, setTheme] = useState(""),
     [job, setJob] = useState<string>();
-  const type = types.data?.items.find((t) => t.type.endsWith(".model_skin"));
-  const fields = type?.params_schema?.properties as Record<string, { maxLength?: number }> | undefined;
+  const [selected, setSelected] = useState<string>();
+  const options = imageJobs(types.data?.items ?? []);
+  const known = options.find((o) => o.fields?.target_slot?.examples?.includes(target.trim()));
+  const current = known ?? (options.length === 1 ? options[0] : options.find((o) => o.job.type === selected));
+  const type = current?.job,
+    fields = current?.fields;
+  const locked = submit.isPending || job !== undefined;
   return (
     <Modal
       open
-      title="生产为游戏美术图"
+      title="用作游戏图片"
       onCancel={onClose}
       footer={
         <Flex justify="end" gap="small">
@@ -106,7 +142,7 @@ function ModelSkinDialog({
                     type: type.type,
                     params: {
                       model: modelId,
-                      render_id: record.id,
+                      render_id: targetImage.id,
                       target_slot: target.trim(),
                       ...(fields?.usage && usage.trim() ? { usage: usage.trim() } : {}),
                       ...(fields?.theme && theme.trim() ? { theme: theme.trim() } : {}),
@@ -116,15 +152,41 @@ function ModelSkinDialog({
                 );
             }}
           >
-            登记游戏美术图
+            登记{current?.label ?? "图片"}
           </Button>
         </Flex>
       }
     >
       <Flex vertical gap="middle">
-        <Typography.Text>使用当前正式图的原始 PNG，按目标槽检查后登记。</Typography.Text>
+        <Typography.Text>登记原始 PNG，供素材册选用。专用烘焙请直接使用对应的原图件。</Typography.Text>
         <label htmlFor="model-target-slot">目标槽</label>
-        <Input id="model-target-slot" value={target} onChange={(e) => setTarget(e.target.value)} maxLength={80} />
+        <Input
+          id="model-target-slot"
+          disabled={locked}
+          placeholder="输入游戏槽名，或使用下方快捷选项"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          maxLength={80}
+        />
+        <Flex wrap gap="small">
+          {options.map(({ job, fields }) => {
+            const slot = fields?.target_slot;
+            const example = slot?.examples?.[0];
+            return example && slot?.description ? (
+              <Button key={job.type} aria-label={slot.description} disabled={locked} onClick={() => setTarget(example)}>
+                {slot.description}
+              </Button>
+            ) : null;
+          })}
+        </Flex>
+        {!known && options.length > 1 && (
+          <Radio.Group
+            value={selected}
+            disabled={locked}
+            options={options.map(({ job, label }) => ({ label, value: job.type }))}
+            onChange={(e) => setSelected(e.target.value)}
+          />
+        )}
         {fields?.usage && (
           <>
             <label htmlFor="model-art-usage">用途</label>
@@ -151,8 +213,8 @@ function ModelSkinDialog({
         )}
         {types.isError ? (
           <Alert type="error" title={errorTitle(types.error)} />
-        ) : !types.isLoading && !type ? (
-          <Alert type="warning" title="本游戏尚未登记模型转游戏美术图任务" />
+        ) : !types.isLoading && !options.length ? (
+          <Alert type="warning" title="本游戏尚未登记模型转图片任务" />
         ) : null}
         {submit.isError ? <Alert type="error" title={errorTitle(submit.error)} /> : null}
         {job ? <RenderJobStatus gameId={gameId} modelId={modelId} jobId={job} /> : null}
@@ -161,6 +223,7 @@ function ModelSkinDialog({
   );
 }
 export function ModelRenders({
+  producerJobId,
   gameId,
   modelId,
   title,
@@ -169,13 +232,14 @@ export function ModelRenders({
   readonly gameId: string;
   readonly modelId: string;
   readonly title: string;
+  readonly producerJobId?: string | null;
   readonly deleted: boolean;
 }) {
   const [page, setPage] = useState(1),
     [creating, setCreating] = useState<true | RecipeValues>(),
     [previewing, setPreviewing] = useState<string>(),
     [exporting, setExporting] = useState(false),
-    [skin, setSkin] = useState<ModelRender>(),
+    [targetImage, setTargetImage] = useState<ModelRender>(),
     [job, setJob] = useState<string>();
   const renders = useModelRenders(gameId, modelId, page),
     cover = useRenderCover(gameId, modelId),
@@ -216,13 +280,25 @@ export function ModelRenders({
         </Button>
         <Button onClick={() => void renders.refetch()}>刷新渲染记录</Button>
       </Flex>
+      <Typography.Text type="secondary">
+        缩略图优先使用手选封面，未指定时依次选用烘焙图、正式图、预览图。制作资料仅供美术交接，游戏从已发布的素材册取图。
+      </Typography.Text>
       {job ? <RenderJobStatus gameId={gameId} jobId={job} modelId={modelId} /> : null}
       {renders.isError ? (
         <Alert type="error" showIcon title={errorTitle(renders.error)} />
       ) : renders.isLoading ? (
         <Skeleton active />
       ) : renders.data?.items.length === 0 ? (
-        <Empty description="还没有渲染图，选择参数后开始渲染" />
+        <Empty description="尚未出图，可用默认摄影棚配方生成缩略图。">
+          <Button
+            disabled={deleted}
+            loading={submit.isPending}
+            onClick={() => start({ name: "默认预览", recipe: INITIAL_RECIPE })}
+          >
+            生成默认预览
+          </Button>
+          {submit.isError ? <Alert type="error" title={errorTitle(submit.error)} /> : null}
+        </Empty>
       ) : (
         <Flex vertical gap="middle">
           {renders.data?.items.map((record) => (
@@ -235,7 +311,9 @@ export function ModelRenders({
                   {renders.data.cover_id === record.id ? <Tag color="blue">封面</Tag> : null}
                   <Tag>
                     {record.recipe.purpose === "BAKE"
-                      ? "离线烘焙"
+                      ? producerJobId
+                        ? "模型烘焙"
+                        : "离线烘焙"
                       : record.recipe.purpose === "RENDER"
                         ? "正式出图"
                         : "预览"}
@@ -265,9 +343,18 @@ export function ModelRenders({
                   <Typography.Paragraph>
                     制作包 {record.recipe.builder_id} · 版本 {record.recipe.version} · 工序 {record.recipe.operation}
                   </Typography.Paragraph>
+                  {producerJobId ? (
+                    <Typography.Paragraph>
+                      <a
+                        href={`/games/${encodeURIComponent(gameId)}/production/new?from_job=${encodeURIComponent(producerJobId)}`}
+                      >
+                        按建模任务参数再生产
+                      </a>
+                    </Typography.Paragraph>
+                  ) : null}
                   {record.recipe.original_item_id ? (
                     <Typography.Paragraph>
-                      历史原图件 ID：
+                      原图件（可选入素材册）
                       <a
                         href={`/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(record.recipe.original_item_id)}`}
                       >
@@ -294,9 +381,7 @@ export function ModelRenders({
                   {renders.data.cover_id === record.id ? "取消封面" : "设为封面"}
                 </Button>
                 {record.recipe.purpose === "RENDER" ? (
-                  <Button disabled={deleted} onClick={() => setSkin(record)}>
-                    生产为游戏美术图
-                  </Button>
+                  <ImageActions gameId={gameId} record={record} disabled={deleted} select={setTargetImage} />
                 ) : null}
                 {record.recipe.purpose !== "BAKE" ? (
                   <Button
@@ -314,7 +399,7 @@ export function ModelRenders({
               </Flex>
               <details style={{ marginTop: 12 }}>
                 <summary>参数与来源</summary>
-                {record.recipe.purpose === "BAKE" ? (
+                {record.recipe.purpose === "BAKE" && !producerJobId ? (
                   <>
                     <Typography.Paragraph type="secondary">
                       离线收据为操作者的来源声明，摘要校验只证明字节一致，不证明生产环境可信。
@@ -384,8 +469,13 @@ export function ModelRenders({
       {exporting ? (
         <ModelExportDialog gameId={gameId} models={[{ id: modelId, title }]} onClose={() => setExporting(false)} />
       ) : null}
-      {skin ? (
-        <ModelSkinDialog gameId={gameId} modelId={modelId} record={skin} onClose={() => setSkin(undefined)} />
+      {targetImage ? (
+        <ModelImageDialog
+          gameId={gameId}
+          modelId={modelId}
+          targetImage={targetImage}
+          onClose={() => setTargetImage(undefined)}
+        />
       ) : null}
     </Flex>
   );

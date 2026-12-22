@@ -11,8 +11,6 @@ export type RenderRecipe = Exclude<ModelRender["recipe"], { purpose: "BAKE" }>;
 type Presets = operations["getRenderPresets"]["responses"][200]["content"]["application/json"];
 const CLIENT = { "x-client": "WORKBENCH" } as const;
 const path = (gameId: string, itemId: string) => ({ game_id: gameId, item_id: itemId });
-export const isModelProduct = (product: { media: { content: readonly string[] } } | undefined) =>
-  product?.media.content.includes("model/gltf-binary") === true;
 
 export async function fetchModelRenders(gameId: string, itemId: string, page = 1, pageSize = 12) {
   return unwrap(

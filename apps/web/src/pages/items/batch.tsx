@@ -19,10 +19,9 @@ import {
   useExportItems,
   useItemsByIds,
 } from "../../api/queries/items.ts";
-import { isModelProduct } from "../../api/queries/model-renders.ts";
 import { FrameCompare } from "../../components/content/frame-compare.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
-import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb, isModelProduct } from "../../components/item/item-thumb.tsx";
 import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/batch-bar.tsx";
 import type { Selection } from "../../components/list/use-selection.ts";
 import { RESERVED_GRADES } from "../../dicts/index.ts";

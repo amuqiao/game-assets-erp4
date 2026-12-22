@@ -20,6 +20,34 @@ const slot: DeliverySlot = { slot_id: "s1", name: "a", target: "a", part: null, 
 const problems = (out: unknown) =>
   "problems" in (out as object) ? (out as { problems: { code: string }[] }).problems.map((p) => p.code) : [];
 
+test("model metadata follows only the declared single image, product and slot", () => {
+  const id = "10000000-0000-4000-8000-000000000001";
+  const model_image = {
+    product: "skin_image",
+    slot: "a",
+    item: id,
+    model: id,
+    bake: id,
+    source: "a".repeat(64),
+    sha256: "b".repeat(64),
+    details: { theme: "forest" },
+  };
+  const binding = { ...slot, spec: { model_image } };
+  const image = {
+    ...item({ target_slot: "a", frames: 1, frame_width: 8, width: 8, height: 8 }),
+    item_id: id,
+    product: "skin_image",
+  };
+  expect(skinDelivery(image, binding)).toMatchObject({ extensions: { "bead-bus2": { model_image } } });
+  for (const change of [
+    { item_id: "wrong" },
+    { product: "ui_image" },
+    { attributes: { ...image.attributes, frames: 2 } },
+  ])
+    expect(problems(skinDelivery({ ...image, ...change }, binding))).toEqual(["MODEL_IMAGE_MISMATCH"]);
+  expect(problems(skinDelivery(image, { ...binding, target: "b" }))).toEqual(["MODEL_IMAGE_MISMATCH"]);
+});
+
 describe("skinDelivery", () => {
   test("classification stays out of the delivery contract", () => {
     const attrs = { frames: 1, frame_width: 8, width: 8, height: 8 };

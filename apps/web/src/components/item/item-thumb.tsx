@@ -14,6 +14,9 @@ import { AudioThumb } from "./item-thumb-audio.tsx";
 
 type Product = components["schemas"]["Product"];
 
+export const isModelProduct = (product: { media: { content: readonly string[] } } | undefined) =>
+  product?.media.content.includes("model/gltf-binary") === true;
+
 export function ProductIcon({ product, size }: { readonly product: Product | undefined; readonly size?: number }) {
   const { token } = theme.useToken();
   const Icon = product?.appearance?.icon ? APPEARANCE_ICONS[product.appearance.icon] : DEFAULT_ICON;
@@ -54,7 +57,7 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
     const style = {
       ...box,
       display: "block",
-      objectFit: "cover",
+      objectFit: thumbnail.render_id ? "contain" : "cover",
       imageRendering: thumbnail.render_id ? "auto" : "pixelated",
       background: token.colorFillQuaternary,
     } as const;
@@ -67,6 +70,24 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
       <img src={src} alt={alt} loading="lazy" style={style} />
     );
   }
+  if (isModelProduct(product))
+    return (
+      <div
+        role="img"
+        aria-label={`${alt}（待生成预览）`}
+        style={{
+          ...box,
+          display: "grid",
+          placeItems: "center",
+          background: token.colorFillQuaternary,
+          color: token.colorTextSecondary,
+          fontSize: 12,
+          textAlign: "center",
+        }}
+      >
+        待出图
+      </div>
+    );
   // The default picture: the product's icon on its category colour.
   const { bg } = appearanceColors(token, product?.appearance?.color ?? null);
   const iconSize = size === "cover" ? 40 : Math.round(size * 0.5);

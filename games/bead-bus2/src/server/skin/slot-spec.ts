@@ -17,6 +17,18 @@ const fitAnchor = z.enum(["bottom", "center"]).optional();
 
 const largeSide = z.int().min(1).max(UPSCALE_SIDE_MAX);
 
+// 单图交付携带既有制作凭据。只给绑定的件使用，不影响普通图片册。
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const ModelImage = z.strictObject({
+  model: z.uuid(),
+  bake: z.uuid(),
+  item: z.uuid(),
+  source: digest,
+  sha256: digest,
+  product: z.enum(["skin_image", "ui_image"]),
+  slot: z.string().min(1).max(80),
+  details: z.record(z.string(), z.json()),
+});
 const SkinSpec = z
   .strictObject({
     frame_width: largeSide,
@@ -26,6 +38,7 @@ const SkinSpec = z
     frames: z.int().min(1).max(FRAMES_MAX),
     alpha: z.boolean(),
     fit_anchor: fitAnchor,
+    model_image: ModelImage.optional(),
     layers: names(4).optional(),
     channel: z.string().regex(STATE_NAME).optional(),
     states: names(FRAMES_MAX).optional(),
@@ -75,6 +88,7 @@ const UiSpec = z
     height: side,
     alpha: z.boolean(),
     fit_anchor: fitAnchor,
+    model_image: ModelImage.optional(),
     slice: z.strictObject({
       top: z.int().min(0),
       right: z.int().min(0),

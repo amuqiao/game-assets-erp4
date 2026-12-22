@@ -127,6 +127,9 @@ export function ModelExportDialog({
             附带所选图的渲染参数
           </Checkbox>
         ) : null}
+        <Typography.Text type="secondary">
+          这里导出制作资料。游戏用图请登记为界面图或游戏美术图，选入素材册并发布后导出。
+        </Typography.Text>
         {download.isError ? <Alert type="error" showIcon title={errorTitle(download.error)} /> : null}
         {ids.length > 200 ? <Alert type="warning" title="一次最多选择 200 张渲染图" /> : null}
         {models.map((model) => (

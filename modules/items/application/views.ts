@@ -38,7 +38,7 @@ export async function thumbnailsOf(
       })),
     });
   }
-  const covers = await items.renderCovers(tx, catalog.game_id, roots);
+  const covers = await items.renderCovers(tx, catalog.game_id, roots, "THUMBNAIL");
   return new Map(
     [...byRoot].map(([root, candidates]) => [
       root,

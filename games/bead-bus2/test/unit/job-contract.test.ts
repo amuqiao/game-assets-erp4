@@ -178,6 +178,13 @@ describeJobContract(beadBus2Game, [
     },
   },
   {
+    name: "正式渲染图转单帧界面图",
+    type: "bead_bus2.model_ui",
+    params: { target_slot: "home.badge", model: "model-1", render_id: "10000000-0000-4000-8000-000000000002" },
+    inputs: renderInputs,
+    readModelRender,
+  },
+  {
     name: "正式渲染图转皮肤",
     type: "bead_bus2.model_skin",
     params: { target_slot: "home.bus", model: "model-1", render_id: "10000000-0000-4000-8000-000000000001" },

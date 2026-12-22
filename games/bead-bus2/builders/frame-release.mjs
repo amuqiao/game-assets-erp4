@@ -5,7 +5,6 @@ async function release(root, originalId) {
   const { theme, guide, receipt } = review(root);
   const { themes, ...geometry } = guide;
   const { name, pattern, skylineEnd } = themes[theme];
-  const pack = `frame.${theme}.${receipt.files["border.png"].slice(0, 12)}`;
   const slot = "art.border",
     width = guide.width * guide.density,
     height = guide.height * guide.density;
@@ -13,7 +12,6 @@ async function release(root, originalId) {
     product: "skin_image",
     slot,
     name,
-    pack,
     receipt,
     originalId,
     prefix: "frame",

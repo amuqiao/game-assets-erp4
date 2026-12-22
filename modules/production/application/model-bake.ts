@@ -1,13 +1,28 @@
 // 同一次执行产出模型和原图。GLB 头的总长度划分两份文件，步骤结果只保留对象引用。
 import { AppError, sha256Hex, type Tx } from "@erp4/platform";
-import type { ModelBuilderDeclaration, ProductDeclaration } from "@erp4/sdk";
+import type { ModelBuilderDeclaration, ProductDeclaration, RenderRecipeContent } from "@erp4/sdk";
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { commitProduction, type ProductionCommit } from "./commit.ts";
-import type { ProductionDeps } from "./ports.ts";
+import { renderOriginal } from "./model-render.ts";
+import type { BlenderExecutor, ProductionDeps } from "./ports.ts";
 import { type StoredItem, type StoredOutput, storeOutput } from "./store-output.ts";
+
+// 普通建模任务首图。专用制作包直接使用烘焙成图。
+const DEFAULT_MODEL_PREVIEW: RenderRecipeContent = {
+  version: 1,
+  purpose: "PREVIEW",
+  projection: "ORTHOGRAPHIC",
+  yaw_deg: -45,
+  pitch_deg: 20,
+  light: "STUDIO",
+  pixel_width: 512,
+  pixel_height: 512,
+  transparent: true,
+};
 
 type Bake = NonNullable<ModelBuilderDeclaration["bake"]>;
 export interface BuildOutput extends StoredOutput {
+  readonly preview?: { content: StoredItem["content"]; created_at: string };
   readonly baked?: { model: StoredItem; width: number; height: number };
 }
 
@@ -98,4 +113,46 @@ export async function commitBake(
     },
   });
   return { ...result, outputs: [...(result.outputs ?? []), { ref_kind: "ITEM" as const, ref_id: id }] };
+}
+
+// 普通建模器提交前用已验证的 GLB 出首图。出图失败则整次建模失败，不能留下无图的产件。
+export async function storePreview(
+  deps: ProductionDeps,
+  executor: BlenderExecutor,
+  stored: StoredOutput,
+  bytes: Uint8Array,
+  signal: AbortSignal,
+  created_at: string,
+): Promise<BuildOutput> {
+  if (stored.items[0]?.content.sha256 !== sha256Hex(bytes)) invalid();
+  const { png } = await renderOriginal(executor, bytes, DEFAULT_MODEL_PREVIEW, signal);
+  const sha256 = sha256Hex(png);
+  await deps.database.transaction((tx) => deps.items.registerBlob(tx, { sha256, size_bytes: png.byteLength }));
+  const content = await deps.items.putBlob(png, "image/png");
+  signal.throwIfAborted();
+  return { ...stored, preview: { content, created_at } };
+}
+
+export async function commitModel(
+  tx: Tx,
+  deps: ProductionDeps,
+  commit: ProductionCommit,
+  stored: BuildOutput,
+  imageId: string,
+) {
+  const model = stored.items[0];
+  if (!stored.preview || !model) invalid();
+  const result = await commitProduction(tx, deps, commit);
+  const id = result.result.items[0]?.item_id;
+  if (!id) invalid();
+  await deps.items.saveRender(tx, commit.game_id, {
+    id: commit.job_id,
+    model_id: id,
+    name: "默认预览",
+    model_sha256: model.content.sha256,
+    image_id: imageId,
+    recipe: DEFAULT_MODEL_PREVIEW,
+    ...stored.preview,
+  });
+  return result;
 }

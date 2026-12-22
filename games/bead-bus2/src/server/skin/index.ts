@@ -298,6 +298,10 @@ const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): 
 const FRAMES_MEDIA = { count: "frames", labels: "states" } as const;
 const SKIN_FRAMES_MEDIA = { ...FRAMES_MEDIA, layers: "layers", anchors: "anchors" } as const;
 
+const renderAttributes: readonly AttributeDeclaration[] = [
+  { name: "render_id", title: "渲染记录", type: "STRING", source: "PRODUCED", required: false },
+  { name: "render_image_id", title: "渲染环境", type: "STRING", source: "PRODUCED", required: false },
+];
 export const skinImage = defineProduct({
   id: "skin_image",
   title: "游戏美术图",
@@ -309,8 +313,7 @@ export const skinImage = defineProduct({
     ...skinClassificationAttributes,
     ...layeredAttributes,
     ...upscaleAttributes,
-    { name: "render_id", title: "渲染记录", type: "STRING", source: "PRODUCED", required: false },
-    { name: "render_image_id", title: "渲染环境", type: "STRING", source: "PRODUCED", required: false },
+    ...renderAttributes,
   ],
   title_attribute: "target_slot",
   summary_attributes: ["frames", "width", "height", "alpha"],
@@ -342,6 +345,7 @@ export const uiImage = defineProduct({
   description: "按钮、面板、标签底、适龄提示图标等界面图；PNG，带九宫格边距，可有状态帧横条",
   attributes: [
     ...stripAttributes(true),
+    ...renderAttributes,
     sliceAttribute("slice_top", "上边距"),
     sliceAttribute("slice_right", "右边距"),
     sliceAttribute("slice_bottom", "下边距"),

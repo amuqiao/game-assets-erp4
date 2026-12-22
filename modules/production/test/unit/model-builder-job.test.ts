@@ -66,8 +66,12 @@ function glb() {
 function setup(declaration = job) {
   const bytes = glb();
   const tx = {} as Tx;
-  const blender = { imageId, run: vi.fn(async () => bytes) };
+  const pixels = new Uint8Array(512 * 512 * 4);
+  pixels[1003] = 255;
+  const preview = encodePng({ width: 512, height: 512, data: pixels });
+  const blender = { imageId, run: vi.fn(async (_id: string, glb: Uint8Array) => (glb.length ? preview : bytes)) };
   const items = {
+    saveRender: vi.fn(),
     contentMaxBytes: () => 64 * 1024 * 1024,
     registerBlob: vi.fn(async () => undefined),
     putBlob: vi.fn(async (content: Uint8Array, media_type: string) => ({
@@ -102,6 +106,7 @@ function setup(declaration = job) {
       game_id: "lab",
       params,
       basis,
+      now: () => new Date(0),
       signal: new AbortController().signal,
       log: {},
     }) as FilesLeafContext<typeof params>;
@@ -130,9 +135,19 @@ test("one model uses the shared queue, measured storage and existing producer co
       { attributes: { mesh_count: 1, material_count: 0, primitive_count: 1 }, content: { sha256: sha256Hex(f.bytes) } },
     ],
   });
-  expect(f.items.registerBlob).toHaveBeenCalledOnce();
+  expect(f.items.registerBlob).toHaveBeenCalledTimes(2);
   const result = await f.type.commit?.(f.tx, f.success(basis, stored));
   expect(result).toMatchObject({ outputs: [{ ref_kind: "ITEM", ref_id: "created" }] });
+  expect(f.items.saveRender).toHaveBeenCalledWith(
+    f.tx,
+    "lab",
+    expect.objectContaining({
+      id: "job",
+      model_id: "created",
+      recipe: expect.objectContaining({ purpose: "PREVIEW" }),
+      model_sha256: sha256Hex(f.bytes),
+    }),
+  );
   expect(f.items.createItems).toHaveBeenCalledWith(
     f.tx,
     expect.objectContaining({ producer_job_id: "job", product_id: "model_asset", game_id: "lab" }),
@@ -313,4 +328,13 @@ test("a baked image and its model share a producer, one source and the exact ori
     await expect(type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
   }
   expect(saveBake).toHaveBeenCalledOnce();
+});
+
+test("a builder cannot succeed with an invalid preview", async () => {
+  const f = setup();
+  const basis = (await f.admit())?.basis ?? {};
+  f.blender.run.mockResolvedValueOnce(f.bytes).mockResolvedValueOnce(new Uint8Array([1]));
+  await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
+  expect(f.items.createItems).not.toHaveBeenCalled();
+  expect(f.items.saveRender).not.toHaveBeenCalled();
 });

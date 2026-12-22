@@ -8,13 +8,19 @@
 
 在线和离线交付都使用[关卡导出档案](docs/adr/0013-export-and-handoff.md)。离线交付时从同一修订分别导出 `bead-bus2.client` 和 `bead-bus2.port` 两个 ZIP。客户端清单与发布正文供 Cocos 使用，对拍包的解法只用于开发机验证。调整档案时用 [导出合同测试](test/unit/levels-export.test.ts) 检查两种投影的共享字段、顺序与正文字节，同时核对游戏端接受的档案摘要。
 
+## 三维模型出图与交付
+
+模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。界面图保留九宫格规则，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
+
+Pixel Bus 的首页标题和画作边框还需要文字范围或裁切参数。使用下方对应发布命令创建单图册。游戏只取正式册的 `asset-pack.zip`，其中 `entries[0].extensions["bead-bus2"].model_image` 保存来源和专用参数。制作目录的 `delivery.json` 仅供额外核对。普通素材册、模型资料 ZIP 和单张 PNG 不能代替这两种专用交付。游戏端可先执行 `npm run models:import -- <asset-pack.zip> --check`，去掉 `--check` 才会写入。
+
 ## 向 Pixel Bus 交付首页标题
 
 ### 工作台生产
 
 在「珠车 2 → 新建生产 → 界面图 → 游戏标题生产」输入名称。默认选中「棉花糖粗边（E 版）」和造型原色，画布为 768 × 320。可单独选择造型、薄荷柠檬配色和画布尺寸。点击立即生产后，在生产记录查看进度和原图。打开 `home.title` 的来源可查看三维模型及烘焙记录。改名可点「以此参数再生产」。每次生产生成新件，已有素材、册和游戏首页保持不变。
 
-审图后，从 ERP4 根目录执行下列命令，核对生产记录、模型和原图后，直接用已有件发布本机独立册。使用新输出目录。将该目录交给 Pixel Bus 的 `npm run titles:import -- <目录>`。
+审图后，从 ERP4 根目录执行下列命令，核对生产记录、模型和原图后，直接用已有件发布本机独立册。使用新输出目录。将导出的 ZIP 交给 Pixel Bus。
 
 ```sh
 node games/bead-bus2/builders/title-release.mjs --job <生产记录ID> <新目录> --publish
@@ -45,7 +51,7 @@ node "$tool" --replay var/titles/home var/titles/home-check
 
 [轮廓生成](builders/title-v1/shape.py)负责笔画增重、字距与实体网格。玩具字沿笔画边缘倒圆角，糖果字按轮廓内的压力分布计算整面起伏。[Blender 场景](builders/title-v1/entry.py)负责釉面高光、尾字强调色、灯光和透明取景。保留封存源码、网格、原生场景 `scene.blend` 和 `model.glb`。GLB 使用核心材质，最终外观以原生场景和 `art/title.png` 为准。将整个输出目录传给 Pixel Bus 的 `npm run titles:proof -- <目录> …`，先检查手机尺寸下的可读性和按钮净空。最后的重放命令核对原生场景重渲染前后的 RGBA。
 
-**审图后发布**　在本机 ERP4 服务及任务执行器运行时执行 `node games/bead-bus2/builders/title-release.mjs var/titles/home --publish`。校验封存文件、模型名称、原生工程与成图后，登记模型、界面图和 TITLE 烘焙记录。沿用画框的单图册交付流程，固定槽为 `home.title`，九宫格边距全零。相同目录重试复用已发布修订。将同次导出的 `title.zip` 和 `delivery.json` 放在一个目录，在 Pixel Bus 执行 `npm run titles:import -- <目录>`。原生工程和字体留在制作端。
+**审图后发布**　在本机 ERP4 服务及任务执行器运行时执行 `node games/bead-bus2/builders/title-release.mjs var/titles/home --publish`。校验封存文件、模型名称、原生工程与成图后，登记模型、界面图和 TITLE 烘焙记录。沿用画框的单图册交付流程，固定槽为 `home.title`，九宫格边距全零。相同目录重试复用已发布修订。在 Pixel Bus 执行 `npm run models:import -- <asset-pack.zip>`。原生工程和字体留在制作端。
 
 ## 向 Pixel Bus 交付开口画框
 
@@ -71,7 +77,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 
 **本机成册**　启动本机 ERP4 服务和任务执行器。执行 `node games/bead-bus2/builders/frame-release.mjs var/frames/winter --publish`，复用已登记原图时在末尾追加原图件 UUID，脚本会核实其所属主题、槽与文件摘要。只允许回环地址，可用 `ERP4_API_URL` 指定本机服务。登记模型、成图和关联记录后发布独立的 `art.border` 单槽册并导出。同一输出目录可重试，册位或规格冲突时停止。
 
-**交付校样**　只交付同次输出的 `frame.zip` 与 `delivery.json`。在 Pixel Bus 执行 `npm run frames:import -- <交付目录>` 创建草稿。重导已有主题追加 `--refresh <主题ID>`，保持原上下架状态。执行 `npm run frames:proof -- <主题ID>` 检查短屏、常规屏和长屏。
+**交付校样**　在 Pixel Bus 执行 `npm run models:import -- <asset-pack.zip>` 创建草稿。重导已有主题追加 `--refresh <主题ID>`，保持原上下架状态。执行 `npm run frames:proof -- <主题ID>` 检查短屏、常规屏和长屏。
 
 ## 目录
 

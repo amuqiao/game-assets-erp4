@@ -205,7 +205,7 @@ test("art registration submits only classification fields declared by the job", 
     ),
   );
   show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
-  fireEvent.click(await screen.findByRole("button", { name: "生产为游戏美术图" }));
+  fireEvent.click(await screen.findByRole("button", { name: "用作游戏图片" }));
   fireEvent.change(screen.getByLabelText("目标槽"), { target: { value: "home.bus" } });
   fireEvent.change(await screen.findByLabelText("用途"), { target: { value: " 首页插画 " } });
   fireEvent.change(screen.getByLabelText("主题"), { target: { value: " 橘园海岸 " } });
@@ -239,7 +239,7 @@ test("skin registration retry reuses its admission key after a lost response", a
     }),
   );
   show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
-  fireEvent.click(await screen.findByRole("button", { name: "生产为游戏美术图" }));
+  fireEvent.click(await screen.findByRole("button", { name: "用作游戏图片" }));
   fireEvent.change(screen.getByLabelText("目标槽"), { target: { value: "home.bus" } });
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "登记游戏美术图" }).hasAttribute("disabled")).toBe(false),
@@ -323,7 +323,7 @@ test("baked records retain their name and provenance without camera or skin acti
   fireEvent.click(screen.getByText("参数与来源"));
   expect(screen.getByText(/离线收据.*不证明生产环境可信/)).toBeDefined();
   expect(screen.queryByRole("button", { name: "重新渲染" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "生产为游戏美术图" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "用作游戏图片" })).toBeNull();
   expect(screen.getByRole("link", { name: "下载 PNG" }).getAttribute("href")).toBe(
     `${base}/items/${model}/renders/${result}/content`,
   );
@@ -418,4 +418,61 @@ test("a pending reproduction keeps its dialog until admission and submits once",
   }
   await screen.findByText("渲染任务已受理");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an imported model gets the shared preview recipe only on explicit request", async () => {
+  serveRenders([]);
+  show(<ModelRenders gameId="card-lab" modelId={model} title="模型" deleted={false} />);
+  const button = await screen.findByRole("button", { name: "生成默认预览" });
+  expect(requests).toHaveLength(0);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(requests).toEqual([
+      { type: "production.render_model", params: { model, name: "默认预览", recipe: INITIAL_RECIPE } },
+    ]),
+  );
+});
+
+test("official renders can be registered as single UI images without art classification", async () => {
+  serveRenders([{ ...record, recipe: { ...INITIAL_RECIPE, purpose: "RENDER" } }]);
+  server.use(
+    http.get(`${base}/job-types`, () =>
+      HttpResponse.json({
+        items: [
+          { type: "card.model_skin", params_schema: { properties: { usage: {} } } },
+          {
+            type: "card.model_ui",
+            params_schema: { properties: { target_slot: { examples: ["home.badge"], description: "徽章" } } },
+          },
+        ],
+        page: 1,
+        page_size: 200,
+        total: 1,
+      }),
+    ),
+  );
+  show(<ModelRenders gameId="card-lab" modelId={model} title="模型" deleted={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "用作游戏图片" }));
+  fireEvent.click(screen.getByRole("radio", { name: "游戏美术图" }));
+  expect(screen.getByLabelText("用途")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "徽章" }));
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByLabelText("用途")).toBeNull();
+  expect((screen.getByLabelText("目标槽") as HTMLInputElement).value).toBe("home.badge");
+  fireEvent.click(screen.getByRole("button", { name: "登记界面图" }));
+  await waitFor(() =>
+    expect(requests).toEqual([
+      { type: "card.model_ui", params: { model, render_id: result, target_slot: "home.badge" } },
+    ]),
+  );
+});
+
+test("a production bake points to its job rather than an offline command", async () => {
+  serveRenders([baked]);
+  show(<ModelRenders gameId="card-lab" modelId={model} producerJobId={result} title="模型" deleted={false} />);
+  expect((await screen.findByRole("link", { name: "按建模任务参数再生产" })).getAttribute("href")).toContain(
+    `from_job=${result}`,
+  );
+  expect(screen.queryByText(/rebake.mjs/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "用作游戏图片" })).toBeNull();
 });

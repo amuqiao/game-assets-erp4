@@ -43,7 +43,7 @@ export function reviewTitle(root) {
   const png = bytes("art/title.png");
   assert.deepEqual(receipt.files, { "title.png": hash(png) });
   assert.deepEqual(checkTitle(png, size), { bounds, rgba });
-  return delivery({ text, style, size, bounds, font }, png, receipt, spec.license);
+  return delivery({ text, style, size, bounds, font }, receipt, spec.license);
 }
 
 async function reviewJob(id) {
@@ -78,12 +78,12 @@ async function reviewJob(id) {
   const size = [width, height];
   const { bounds } = checkTitle(png, size);
   return {
-    ...delivery({ text, style, size, bounds, font: spec.font_sha256 }, png, basis, spec.license),
+    ...delivery({ text, style, size, bounds, font: spec.font_sha256 }, basis, spec.license),
     produced: { model, image, bake, png },
   };
 }
 
-function delivery(details, png, receipt, license) {
+function delivery(details, receipt, license) {
   const { text, size } = details;
   const [width, height] = size;
   const slot = "home.title";
@@ -97,7 +97,6 @@ function delivery(details, png, receipt, license) {
     operation: "TITLE",
     label: `${text}标题`,
     license,
-    pack: `title.${hash(png).slice(0, 12)}`,
     spec: { width, height, frames: 1, alpha: true, slice: { top: 0, right: 0, bottom: 0, left: 0 } },
     attributes: {
       target_slot: slot,

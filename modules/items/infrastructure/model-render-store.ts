@@ -57,12 +57,19 @@ export function modelRenderStore(): ModelRenderStore {
       const covers = await this.renderCovers(tx, game, [model]);
       return { items: found.map(of), total: Number(count?.total ?? 0), cover_id: covers.get(model) ?? null };
     },
-    async renderCovers(tx, game, ids) {
+    async renderCovers(tx, game, ids, mode = "MANUAL") {
       const list = valid(ids);
       if (!list.length) return new Map();
       const found = await rows(
         tx,
-        sql`SELECT r.model_id,r.id FROM items.model_renders r JOIN items.items i ON i.id=r.model_id WHERE i.game_id=${game} AND r.model_id=ANY(${arrayOf(list, "uuid")}) AND r.is_cover`,
+        // 手选状态与有效缩略图分离。同一用途的后续试图不能导致列表反复换图。
+        sql`SELECT DISTINCT ON (r.model_id) r.model_id,r.id
+          FROM items.model_renders r JOIN items.items i ON i.id=r.model_id AND i.content_sha256=r.model_sha256
+          WHERE i.game_id=${game} AND r.model_id=ANY(${arrayOf(list, "uuid")})
+            AND (r.is_cover OR ${mode === "THUMBNAIL"})
+          ORDER BY r.model_id,r.is_cover DESC,
+            CASE r.recipe->>'purpose' WHEN 'BAKE' THEN 0 WHEN 'RENDER' THEN 1 ELSE 2 END,
+            r.created_at,r.id`,
       );
       return new Map(found.map((r) => [r.model_id as string, r.id as string]));
     },

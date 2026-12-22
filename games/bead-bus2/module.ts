@@ -59,7 +59,7 @@ import {
   validateSpriteContent,
 } from "./src/server/index.ts";
 import { orchardCoachJob } from "./src/server/model-builder.ts";
-import { modelSkinJob } from "./src/server/model-render.ts";
+import { modelSkinJob, modelUiJob } from "./src/server/model-render.ts";
 import { motionExporter } from "./src/server/motion/export.ts";
 import { motionGenerate } from "./src/server/motion/job.ts";
 import { proceduralMotion } from "./src/server/motion/product.ts";
@@ -1075,6 +1075,7 @@ export const beadBus2Game = defineGame({
     ...SHEET_JOBS,
     ...AUDIO_JOBS,
     modelSkinJob,
+    modelUiJob,
     orchardCoachJob,
     homeTitleJob,
     motionGenerate,

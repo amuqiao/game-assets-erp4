@@ -267,6 +267,7 @@ test("model jobs keep exact records, refuse forged sources and protect shared im
   const renderId = render.body.id;
   const previewId = preview.body.id;
   expect(list.body.items).toContainEqual(expect.objectContaining({ id: renderId, recipe: formal, model_id: id }));
+  expect((await call(h, "GET", `/items/${id}`, { game })).body.thumbnail).toEqual({ item_id: id, render_id: renderId });
   const cover = { render_id: renderId };
   expect((await call(h, "PUT", `/items/${other}/render-cover`, { game, body: cover })).status).toBe(404);
   expect((await call(h, "PUT", `/items/${id}/render-cover`, { game, body: cover })).status).toBe(204);
@@ -278,6 +279,27 @@ test("model jobs keep exact records, refuse forged sources and protect shared im
   expect(png.statusCode).toBe(200);
   const promote = (r: string) => submit("bead_bus2.model_skin", { model: id, render_id: r, target_slot: "home.bus" });
   expect((await promote(previewId)).status).toBe(422);
+  const ui = (r: string) => submit("bead_bus2.model_ui", { model: id, render_id: r, target_slot: "home.badge" });
+  expect((await ui(previewId)).status).toBe(422);
+  const uiTask = await ui(renderId);
+  expect(uiTask.status).toBe(202);
+  const made = await settled(h, uiTask.body.id, game);
+  expect(made.state, JSON.stringify(made.failure)).toBe("SUCCEEDED");
+  const uiId = made.result.items[0].item_id;
+  expect((await call(h, "GET", `/items/${uiId}`, { game })).body).toMatchObject({
+    product_id: "ui_image",
+    attributes: {
+      render_id: renderId,
+      render_image_id: blenderImage,
+      slice_top: 0,
+      slice_bottom: 0,
+      slice_left: 0,
+      slice_right: 0,
+    },
+    sources: [{ role: "model", item: { id } }],
+  });
+  expect((await call(h, "DELETE", `/items/${uiId}`, { game })).status).toBe(204);
+  expect((await trashAction("purge", uiId)).status).toBe(204);
   const registered = await promote(renderId);
   expect(registered.status, JSON.stringify(registered.body)).toBe(202);
   const job = await settled(h, registered.body.id, game);
@@ -369,6 +391,7 @@ test("a sealed builder registers a measured GLB with frozen inputs, or refuses m
     attributes: { name: params.name, origin: expect.stringContaining(built.basis.model_build.source_sha256) },
   });
   expect(item.body.attributes.mesh_count).toBeGreaterThan(0);
+  expect(item.body.thumbnail).toEqual({ item_id: modelId, render_id: built.id });
   const file = await h.app.inject({ method: "GET", headers: HOST, url: `/api/games/${game}/items/${modelId}/content` });
   expect(file.rawPayload.subarray(0, 4).toString()).toBe("glTF");
   // 首页会还原程序材质，必须单独看原件，避免把全车发光或车窗纯白的问题藏起来。
@@ -418,6 +441,8 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
   expect(a.status, JSON.stringify(a.body)).toBe(200);
   expect(b).toEqual(a);
   const r = a.body;
+  const thumb = async () => (await call(h, "GET", `/items/${id}`, { game })).body.thumbnail;
+  expect(await thumb()).toEqual({ item_id: id, render_id: r.id });
   expect(r.recipe).toEqual({
     purpose: "BAKE",
     builder_id: "fixture",
@@ -458,6 +483,12 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
   });
   expect(extra.status).toBe(200);
   expect(extra.body.recipe.original_item_id).toBeUndefined();
+  expect(await thumb()).toEqual({ item_id: id, render_id: r.id });
+  for (const render_id of [extra.body.id, null]) {
+    expect((await call(h, "PUT", `/items/${id}/render-cover`, { game, body: { render_id } })).status).toBe(204);
+    expect(await thumb()).toEqual({ item_id: id, render_id: render_id ?? r.id });
+    expect((await call(h, "GET", path, { game })).body.cover_id).toBe(render_id);
+  }
   const packed = await call(h, "POST", "/items:export", {
     game,
     body: { item_ids: [id], model_export: { kind: "HANDOFF", render_ids: [r.id], include_recipes: true } },

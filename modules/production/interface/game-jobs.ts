@@ -54,7 +54,14 @@ import {
   specifiedReferences,
 } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
-import { type BuildOutput, commitBake, splitBake, storeBake } from "../application/model-bake.ts";
+import {
+  type BuildOutput,
+  commitBake,
+  commitModel,
+  splitBake,
+  storeBake,
+  storePreview,
+} from "../application/model-bake.ts";
 import { buildModel, checkBuildEnvironment, freezeBuild, validateBuilder } from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
@@ -424,9 +431,11 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       basis: success.basis,
       stored: success.result,
     };
-    return builder && bake && executor
+    if (!builder) return commitProduction(tx, deps, input);
+    if (!executor) throw Error("Missing builder executor");
+    return bake
       ? commitBake(tx, deps, input, success.result, builder, executor.imageId)
-      : commitProduction(tx, deps, input);
+      : commitModel(tx, deps, input, success.result, executor.imageId);
   };
   const base = {
     ...common(declaration),
@@ -454,7 +463,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
             timeout_ms: 160000,
             // 受理指纹用于在重试前拒绝换包或换镜像。建模调用或产件语义变化时同步升版。
             codeVersion: JSON.stringify([
-              bake ? `model-bake/1/${bake.operation}` : "model-build/1",
+              bake ? `model-bake/1/${bake.operation}` : "model-build/2",
               builder.id,
               builder.version,
               builder.source_sha256,
@@ -477,7 +486,10 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
           }
           const output = await asGameRun(() => execute({ ...context, buildModel: build }, p as never));
           ctx.signal.throwIfAborted();
-          return store(output);
+          const stored = await store(output);
+          const file = output.items[0];
+          if (!executor || !file) throw Error("Missing validated model");
+          return storePreview(deps, executor, stored, file.content.bytes, ctx.signal, ctx.now().toISOString());
         }
         if (!fromRender) return store(await asGameRun(() => execute(context, p as never)));
         const read = () =>

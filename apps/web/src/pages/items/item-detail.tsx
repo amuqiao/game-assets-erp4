@@ -34,7 +34,6 @@ import {
   useItemLineage,
   useItemText,
 } from "../../api/queries/items.ts";
-import { isModelProduct } from "../../api/queries/model-renders.ts";
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
 import { AudioPlayer } from "../../components/content/audio-player.tsx";
 import { FramePlayer } from "../../components/content/frame-player.tsx";
@@ -43,7 +42,7 @@ import { LayerView } from "../../components/content/layer-view.tsx";
 import { NineSlicePreview } from "../../components/content/nine-slice-preview.tsx";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
-import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb, isModelProduct, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
@@ -524,6 +523,7 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
           key={item.id}
           gameId={gameId}
           modelId={item.id}
+          producerJobId={item.producer_job_id}
           title={item.title}
           deleted={item.deleted_at !== null}
         />

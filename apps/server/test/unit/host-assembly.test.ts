@@ -145,6 +145,7 @@ describe("assembleHost", () => {
       ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
 
       ["bead_bus2.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
       ["bead_bus2.home_title", "PRODUCTION", "LEAF", "production.render"],
       ["bead_bus2.motion_generate", "PRODUCTION", "LEAF", "jobs.default"],

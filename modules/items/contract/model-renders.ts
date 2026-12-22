@@ -41,7 +41,12 @@ export interface ModelRenderStore {
     page: number,
     size: number,
   ): Promise<{ items: ModelRender[]; total: number; cover_id: string | null }>;
-  renderCovers(tx: Tx, gameId: string, modelIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  renderCovers(
+    tx: Tx,
+    gameId: string,
+    modelIds: readonly string[],
+    mode?: "MANUAL" | "THUMBNAIL",
+  ): Promise<ReadonlyMap<string, string>>;
   insertRender(tx: Tx, gameId: string, render: ModelRender): Promise<void>;
   setRenderCover(tx: Tx, gameId: string, modelId: string, renderId: string | null): Promise<void>;
   renderDigests(tx: Tx, modelIds: readonly string[]): Promise<string[]>;

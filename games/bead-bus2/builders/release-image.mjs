@@ -39,7 +39,6 @@ export async function releaseImage(
     product,
     slot,
     name,
-    pack,
     receipt,
     originalId,
     produced,
@@ -61,37 +60,6 @@ export async function releaseImage(
       file,
       mime,
     );
-  const body = {
-    exporter: "asset-pack",
-    manifest: {
-      format: "erp4.slot-manifest/1",
-      game_id: game,
-      pack,
-      slots: [
-        {
-          name: slot,
-          title: name,
-          product_id: product,
-          spec,
-        },
-      ],
-    },
-  };
-  const digest = slotManifestDigest(body.manifest);
-  // 重试只接续本次成图的同名同规格册，已发布时只重新导出。
-  const matches = await (await api(`/albums?q=${encodeURIComponent(pack)}`)).json();
-  const found = matches.items.filter((row) => row.name === pack);
-  assert.ok(found.length <= 1 && matches.items.length === matches.total, "Ambiguous album search");
-  let album;
-  if (found.length) {
-    album = await (await api(`/albums/${found[0].id}`)).json();
-    assert.equal(album.manifest?.pack, pack);
-    assert.equal(album.manifest.digest, digest);
-    assert.equal(album.exporter, "asset-pack");
-  } else {
-    const check = await (await api("/albums:apply-manifest?validate_only=true", body)).json();
-    assert.equal(check.digest, digest);
-  }
   const png = produced?.png ?? readFileSync(join(root, "art", pngName));
   const { model, image, bake } = produced ?? (await register());
   async function register() {
@@ -128,6 +96,55 @@ export async function releaseImage(
       "image/png",
     );
     return { model, image, bake };
+  }
+  assert.equal(bake.recipe.purpose, "BAKE");
+  assert.equal(bake.recipe.operation, operation);
+  assert.equal(bake.model_id, model.id);
+  assert.equal(bake.recipe.original_item_id, image.id);
+  assert.equal(bake.content.sha256, hash(png));
+  assert.equal(bake.recipe.source_sha256, receipt.source_sha256);
+  // 重复生产即使像素一致，也不能把新件塞进旧修订。
+  const origin = {
+    product,
+    slot,
+    model: model.id,
+    bake: bake.id,
+    item: image.id,
+    source: receipt.source_sha256,
+    sha256: hash(png),
+    details,
+  };
+  const pack = `${prefix}.${hash(image.id + "." + bake.id).slice(0, 24)}`;
+  const body = {
+    exporter: "asset-pack",
+    manifest: {
+      format: "erp4.slot-manifest/1",
+      game_id: game,
+      pack,
+      slots: [
+        {
+          name: slot,
+          title: name,
+          product_id: product,
+          spec: { ...spec, model_image: origin },
+        },
+      ],
+    },
+  };
+  const digest = slotManifestDigest(body.manifest);
+  // 重试只接续本次成图的同名同规格册，已发布时只重新导出。
+  const matches = await (await api(`/albums?q=${encodeURIComponent(pack)}`)).json();
+  const found = matches.items.filter((row) => row.name === pack);
+  assert.ok(found.length <= 1 && matches.items.length === matches.total, "Ambiguous album search");
+  let album;
+  if (found.length) {
+    album = await (await api(`/albums/${found[0].id}`)).json();
+    assert.equal(album.manifest?.pack, pack);
+    assert.equal(album.manifest.digest, digest);
+    assert.equal(album.exporter, "asset-pack");
+  } else {
+    const check = await (await api("/albums:apply-manifest?validate_only=true", body)).json();
+    assert.equal(check.digest, digest);
   }
   console.info(operation, "ASSETS", model.id, bake.id, image.id);
   if (!album) album = (await (await api("/albums:apply-manifest", body)).json()).album;
@@ -175,6 +192,8 @@ export async function releaseImage(
     assert.equal(data.length, file.size_bytes);
     const info = {
       ...details,
+      slot,
+      product,
       pack,
       manifest: digest,
       album: album.id,
@@ -186,7 +205,7 @@ export async function releaseImage(
       sha256: hash(png),
       zip: hash(data),
     };
-    writeFileSync(join(root, `${prefix}.zip`), data);
+    writeFileSync(join(root, "asset-pack.zip"), data);
     writeFileSync(join(root, "delivery.json"), `${JSON.stringify(info, null, 2)}\n`);
     console.info(operation, "ALBUM", album.id, published.revision);
     return;
