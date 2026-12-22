@@ -10,9 +10,11 @@
 
 ## 向 Pixel Bus 交付开口画框
 
-[橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)和[雪松](builders/frame-v2/winter.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
+[橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)、[雪松](builders/frame-v2/winter.py)和[月桂茶会](builders/frame-v2/tea.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
 
-**起稿与建模**　从 ERP4 根目录执行 `node games/bead-bus2/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上留可镜像风景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](builders/frames/winter.svg) 只作构图参考。
+**起稿与建模**　从 ERP4 根目录执行 `node games/bead-bus2/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上为控件留出背景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](builders/frames/winter.svg) 只作构图参考。
+
+**取景检查**　以月桂茶会为例，左上预留设置和关号，点心放在关号与角色之间。游戏按原比例显示顶饰，短屏自然裁掉超出窗口的部分，允许角色局部出画。验收时对照短屏、常规屏和带安全区的窗口，检查主体取景与控件遮挡。
 
 **离线制作**　美术机固定使用 macOS、`/Applications/Blender.app` 5.2.2 LTS 和系统沙箱。只运行本仓审阅过的画框源码快照，禁网、限制写入目录并禁用场景自动脚本。服务端不执行本机脚本。每次指定新目录。旧款第三个参数为已验收 PNG，可以从素材库下载。以下示例假定这两张图已放到 `var/reference`。
 

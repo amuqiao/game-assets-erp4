@@ -5,7 +5,7 @@
   "license": "Pixel Bus 项目原创，仅供项目使用。",
   "entry": "entry.py",
   "params": {
-    "theme": ["orchard", "bay", "winter"]
+    "theme": ["orchard", "bay", "winter", "tea"]
   },
   "outputs": {
     "BORDER": {
@@ -13,5 +13,5 @@
       "model": true
     }
   },
-  "files": ["entry.py", "frame.json", "studio.py", "orchard.py", "bay.py", "winter.py"]
+  "files": ["entry.py", "frame.json", "studio.py", "orchard.py", "bay.py", "winter.py", "tea.py"]
 }
