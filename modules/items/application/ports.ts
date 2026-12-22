@@ -1,5 +1,5 @@
 // Ports of the items module: the stores infrastructure implements (SQL lives there only) and the shapes they exchange.
-import type { BlobRef, Database, Tx } from "@erp4/platform";
+import type { BlobRef, Tx } from "@erp4/platform";
 import type { AliveItem, FrozenGrade, RankableItem } from "../contract/index.ts";
 import type { ModelRenderStore } from "../contract/model-renders.ts";
 import type { ResolvedCondition, ResolvedGrade } from "../domain/conditions.ts";
@@ -254,9 +254,5 @@ export interface ExportIo {
   readonly signal: AbortSignal;
 }
 
-export interface ExportDeps {
-  readonly database: Pick<Database, "transaction">;
-  readonly items: Pick<ItemStore, "records" | "rendersByIds">;
-  /** The bytes of a stored file by object key, null when the object is missing. */
-  readonly readObject: (key: string) => Promise<Uint8Array | null>;
-}
+/** 按对象键读取文件字节，缺失时返回 null。 */
+export type ReadExportObject = (key: string) => Promise<Uint8Array | null>;

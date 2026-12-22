@@ -6,7 +6,7 @@
 
 ## 模型渲染记录与预设
 
-I10 省略 `model_export` 沿用原件 ZIP。选图和交接见 [model-export.ts](application/model-export.ts) 与 [ADR-0047](../../docs/adr/0047-on-demand-export.md)。工作台、CLI 和 Job 在受理与执行时使用同一套选择校验。
+I10 省略 `model_export` 沿用原件 ZIP。选图和交接见 [model-export.ts](application/model-export.ts) 与 [ADR-0047](../../docs/adr/0047-on-demand-export.md)。工作台、CLI 和 Job 在受理与执行时使用同一套选择校验。执行入口在短事务内读取原件或渲染引用，事务结束后再读取对象、打包和写出。
 
 M14 的 I12–I17 由 [模型接口](interface/model-render-routes.ts) 提供。生产通过 ItemsService.saveRender 登记不可变图及实际参数，ItemsService.rendersByIds 按游戏查询指定记录。封面引用携带 item_id 与 render_id，消费者使用渲染下载接口。
 

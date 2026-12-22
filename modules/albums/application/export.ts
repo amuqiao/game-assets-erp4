@@ -7,7 +7,7 @@
 // output is checked against the file convention (EXPORT_OUTPUT_INVALID) and packed into one deterministic ZIP on the
 // thread pool (cancel and the deadline abort the packing; an aborted export writes nothing), the Job's temporary file.
 // A game exporter is a closure over the game's code, so it runs here in the leaf step, not on a thread.
-import { AppError, type Database, sha256Hex, type Tx } from "@erp4/platform";
+import { AppError, sha256Hex, type Tx } from "@erp4/platform";
 import {
   type AttributeValues,
   EXPORT_FILE_TYPES,
@@ -16,6 +16,7 @@ import {
   type ExportSnapshot,
   type ExportSnapshotItem,
   exportFileProblems,
+  type GameDeclaration,
   zipEntryProblems,
 } from "@erp4/sdk";
 import type { ImageExport } from "../contract/schemas.ts";
@@ -129,6 +130,9 @@ export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, para
 }
 
 interface ExportRead {
+  readonly game: GameDeclaration;
+  readonly exporter: ExporterDeclaration | null;
+  readonly format: string;
   readonly album: AlbumRecord;
   readonly slots: readonly SlotRecord[];
   readonly cells: readonly { readonly id: string; readonly slot_id: string; readonly item_id: string }[];
@@ -145,18 +149,14 @@ const missing = (ids: readonly string[]) =>
 const needsSources = (exporter: ExporterDeclaration | null) =>
   exporter === null || exporter.needs_source_bytes !== false;
 
-async function readExport(
-  tx: Tx,
-  deps: ExportDeps,
-  gameId: string,
-  params: ExportParams,
-  basis: ExportBasis,
-  withSources: boolean,
-) {
+/** 在 Job 的只读快照事务内读取册修订、册格及原件引用。 */
+export async function readExport(tx: Tx, deps: ExportDeps, gameId: string, albumId: string, basis: ExportBasis) {
+  const game = requireGame(deps, gameId);
+  const exporter = exporterOf(game, basis.format);
   await deps.store.snapshot(tx);
-  const album = await deps.store.find(tx, gameId, params.album_id);
+  const album = await deps.store.find(tx, gameId, albumId);
   // Purged since admission: no row to read (ADR-0020 §3).
-  if (album === undefined) throw new AppError("ALBUM_DELETED", { detail: `册 ${params.album_id} 已永久清除` });
+  if (album === undefined) throw new AppError("ALBUM_DELETED", { detail: `册 ${albumId} 已永久清除` });
   if (album.deleted_at !== null || album.state !== "PUBLISHED" || album.revision !== basis.album_revision)
     throw new AppError("ALBUM_CHANGED", {
       detail: `受理时修订号 ${basis.album_revision}，现在修订号 ${album.revision}、${album.deleted_at === null ? album.state : "已删除"}`,
@@ -167,7 +167,7 @@ async function readExport(
     return { id: c.id, slot_id: c.slot_id, item_id: c.item_id };
   });
   const ids = cells.map((c) => c.item_id);
-  const relations = withSources ? await deps.items.directSources(tx, gameId, ids) : [];
+  const relations = needsSources(exporter) ? await deps.items.directSources(tx, gameId, ids) : [];
   const sourceIds = [...new Set(relations.map((r) => r.source_item_id))];
   const found = await deps.items.snapshotItems(tx, gameId, [...new Set([...ids, ...sourceIds])]);
   const items = new Map(found.map((i) => [i.id, i]));
@@ -184,11 +184,11 @@ async function readExport(
       ...(sources.get(r.item_id) ?? []),
       { role: r.role, position: r.position, item_id: r.source_item_id },
     ]);
-  return { album, slots, cells, items, sources, sourceIds } satisfies ExportRead;
+  return { game, exporter, format: basis.format, album, slots, cells, items, sources, sourceIds } satisfies ExportRead;
 }
 
 /** Reads every distinct original once and checks it against its digest; every missing one is listed at once. */
-async function readBytes(deps: ExportDeps, read: ExportRead): Promise<Map<string, Uint8Array>> {
+async function readBytes(deps: Pick<ExportDeps, "items">, read: ExportRead): Promise<Map<string, Uint8Array>> {
   const bytes = new Map<string, Uint8Array>();
   const absent: string[] = [];
   const bySha = new Map<string, string[]>();
@@ -329,24 +329,19 @@ export function entryPathProblems(entries: readonly Pick<PackEntry, "path">[]): 
 
 /** The execution (one leaf step; running it again rewrites the same bytes under the same name). */
 export async function runExport(
-  deps: ExportDeps & { readonly database: Pick<Database, "transaction"> },
+  deps: Pick<ExportDeps, "items">,
   io: ExportIo,
-  gameId: string,
-  params: ExportParams,
-  basis: ExportBasis,
+  read: ExportRead,
+  imageExport: ImageExport | undefined,
 ) {
-  const game = requireGame(deps, gameId);
-  const exporter = exporterOf(game, basis.format);
-  const read = await deps.database.transaction((tx) =>
-    readExport(tx, deps, gameId, params, basis, needsSources(exporter)),
-  );
-  const snapshot = snapshotOf(read, await readBytes(deps, read), gameId, basis.format);
-  const output = params.image_export
-    ? await exportImageAssetPack(snapshot, game, params.image_export, io.encodeImage, io.signal)
+  const { game, exporter, format } = read;
+  const snapshot = snapshotOf(read, await readBytes(deps, read), game.id, format);
+  const output = imageExport
+    ? await exportImageAssetPack(snapshot, game, imageExport, io.encodeImage, io.signal)
     : exporter?.export(snapshot);
-  const entries = output === undefined ? genericEntries(snapshot) : gameEntries(basis.format, output);
+  const entries = output === undefined ? genericEntries(snapshot) : gameEntries(format, output);
   const paths = entryPathProblems(entries);
-  if (paths.length > 0) throw outputInvalid(basis.format, paths);
+  if (paths.length > 0) throw outputInvalid(format, paths);
   // The same limit holds for what the exporter writes (a decoded or derived file may be larger than its source).
   const written = entries.reduce((sum, e) => sum + e.bytes.byteLength, 0);
   if (written > EXPORT_MAX_BYTES)
@@ -354,11 +349,11 @@ export async function runExport(
       detail: `导出文件共 ${written} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
     });
   const base = fileBase(read.album.name);
-  const imageSuffix = params.image_export ? `.${params.image_export.format.toLowerCase()}` : "";
-  const name = exporter === null ? `${base}.zip` : `${base}.${basis.format}${imageSuffix}.zip`;
+  const imageSuffix = imageExport ? `.${imageExport.format.toLowerCase()}` : "";
+  const name = exporter === null ? `${base}.zip` : `${base}.${format}${imageSuffix}.zip`;
   const zip = await io.zip(entries);
   // Aborted after the packing finished: the ZIP is dropped, not written.
   io.signal.throwIfAborted();
   const file = await io.writeFile(name, ZIP_MEDIA_TYPE, zip);
-  return { value: { album_revision: read.album.revision, format: basis.format } satisfies ExportValue, files: [file] };
+  return { value: { album_revision: read.album.revision, format } satisfies ExportValue, files: [file] };
 }

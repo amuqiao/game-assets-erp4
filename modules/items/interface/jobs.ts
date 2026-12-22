@@ -7,9 +7,9 @@
 import { DEFAULT_QUEUE, defineJob, defineQueue, type FilesLeafContext } from "@erp4/jobs";
 import { type Database, type ModuleSchedule, type ObjectStorage, zipInPool } from "@erp4/platform";
 import { z } from "zod";
-import { checkExportIds, EXPORT_JOB_TYPE, runItemExport } from "../application/export-items.ts";
-import { selectModels } from "../application/model-export.ts";
-import type { BlobLedger, ExportDeps, ItemStore } from "../application/ports.ts";
+import { checkExportIds, EXPORT_JOB_TYPE, readItemExport, runItemExport } from "../application/export-items.ts";
+import { exportModels, selectModels } from "../application/model-export.ts";
+import type { BlobLedger, ExportIo, ItemStore, ReadExportObject } from "../application/ports.ts";
 import { reclaimBlobs } from "../application/reclaim-blobs.ts";
 import { ItemExport as ExportParams } from "./schemas.ts";
 
@@ -43,7 +43,7 @@ export interface ItemsJobDeps {
   readonly items: Pick<ItemStore, "records" | "rendersByIds">;
   readonly ledger: BlobLedger;
   readonly storage: Pick<ObjectStorage, "delete">;
-  readonly readObject: ExportDeps["readObject"];
+  readonly readObject: ReadExportObject;
 }
 
 export function itemsJobTypes(deps: ItemsJobDeps) {
@@ -73,17 +73,23 @@ export function itemsJobTypes(deps: ItemsJobDeps) {
         );
       return {};
     },
-    execute: (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) =>
-      runItemExport(
-        deps,
-        {
-          writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
-          zip: (entries) => zipInPool((task, input) => ctx.compute(task, input), entries),
-          signal: ctx.signal,
-        },
-        gameOf(ctx.game_id),
-        params,
-      ),
+    execute: async (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) => {
+      const gameId = gameOf(ctx.game_id);
+      const io: ExportIo = {
+        writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
+        zip: (entries) => zipInPool((task, input) => ctx.compute(task, input), entries),
+        signal: ctx.signal,
+      };
+      const modelExport = params.model_export;
+      if (modelExport !== undefined) {
+        const groups = await deps.database.transaction((tx) =>
+          selectModels(tx, deps.items, gameId, params.item_ids, modelExport, "", false),
+        );
+        return exportModels(deps.readObject, io, gameId, groups, modelExport);
+      }
+      const records = await deps.database.transaction((tx) => readItemExport(tx, deps.items, gameId, params.item_ids));
+      return runItemExport(deps.readObject, io, records);
+    },
   });
   const reclaim = defineJob({
     type: RECLAIM_JOB_TYPE,

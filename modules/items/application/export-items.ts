@@ -12,8 +12,8 @@ import { AppError, blobKey, type FieldError, requireContext, sha256Hex, type Tx 
 import { EXPORT_FILE_TYPES, zipEntryProblems } from "@erp4/sdk";
 import { entryPath, exportBytes, ITEM_EXPORT_FILE, ITEM_EXPORT_MAX_BYTES, levelOf } from "../domain/export.ts";
 import type { ItemsDeps } from "./deps.ts";
-import { exportModels, type ModelExport, selectModels } from "./model-export.ts";
-import type { ExportDeps, ExportIo, ItemRecord, ItemStore } from "./ports.ts";
+import { type ModelExport, selectModels } from "./model-export.ts";
+import type { ExportIo, ItemRecord, ItemStore, ReadExportObject } from "./ports.ts";
 
 export const EXPORT_JOB_TYPE = "items.export";
 
@@ -75,13 +75,16 @@ const missing = (ids: readonly string[]) =>
   new AppError("ITEM_CONTENT_MISSING", { detail: `件的原件不可用：${[...new Set(ids)].sort().join("、")}` });
 
 /** Each distinct original read once and checked against its digest; every item whose original is missing listed. */
-async function readOriginals(deps: ExportDeps, records: readonly ItemRecord[]): Promise<Map<string, Uint8Array>> {
+async function readOriginals(
+  readObject: ReadExportObject,
+  records: readonly ItemRecord[],
+): Promise<Map<string, Uint8Array>> {
   const bySha = new Map<string, string[]>();
   for (const r of records) bySha.set(r.content.sha256, [...(bySha.get(r.content.sha256) ?? []), r.id]);
   const bytes = new Map<string, Uint8Array>();
   const absent: string[] = [];
   for (const [sha, holders] of [...bySha].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const loaded = await deps.readObject(blobKey(sha));
+    const loaded = await readObject(blobKey(sha));
     if (loaded === null || sha256Hex(loaded) !== sha) absent.push(...holders);
     else bytes.set(sha, loaded);
   }
@@ -89,20 +92,29 @@ async function readOriginals(deps: ExportDeps, records: readonly ItemRecord[]): 
   return bytes;
 }
 
-/** The execution of `items.export`: the type's own result is the number of items packed. */
-export async function runItemExport(deps: ExportDeps, io: ExportIo, gameId: string, params: ExportParams) {
-  if (params.model_export) return exportModels(deps, io, gameId, params.item_ids, params.model_export);
-  const ids = [...new Set(params.item_ids.map((id) => id.toLowerCase()))];
-  const records = await deps.database.transaction((tx) => deps.items.records(tx, gameId, ids));
+/** Job 执行时读取原件引用。已回收的件仍可导出，永久清除的件会拒绝。 */
+export async function readItemExport(
+  tx: Tx,
+  items: Pick<ItemStore, "records">,
+  gameId: string,
+  itemIds: readonly string[],
+) {
+  const ids = [...new Set(itemIds.map((id) => id.toLowerCase()))];
+  const records = await items.records(tx, gameId, ids);
   const found = new Set(records.map((r) => r.id.toLowerCase()));
   const purged = ids.filter((id) => !found.has(id));
   if (purged.length > 0) throw missing(purged);
+  return records;
+}
+
+/** 根据已读取的原件引用打包，返回导出件数。 */
+export async function runItemExport(readObject: ReadExportObject, io: ExportIo, records: readonly ItemRecord[]) {
   const total = exportBytes(records.map((r) => r.content));
   if (total > ITEM_EXPORT_MAX_BYTES)
     throw new AppError("ITEM_EXPORT_TOO_LARGE", {
       detail: `所选件的原件共 ${total} 字节，上限 ${ITEM_EXPORT_MAX_BYTES} 字节`,
     });
-  const originals = await readOriginals(deps, records);
+  const originals = await readOriginals(readObject, records);
   const entries = records.map((r) => ({
     // The file convention's canonical extension, `bin` for a media type outside its list.
     path: entryPath(r.id, EXPORT_FILE_TYPES[r.content.media_type]?.[0] ?? "bin"),

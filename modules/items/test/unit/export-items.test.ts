@@ -2,12 +2,14 @@
 // same items give the same bytes whatever their order (deterministic ZIP), the 512 MB bound judged on stored sizes
 // before any byte is read, every missing or corrupted original listed at once, purged ids fail the Job, and an abort
 // after packing writes nothing.
-import { blobKey, deterministicZip, sha256Hex, type Tx } from "@erp4/platform";
+import type { FilesLeafContext } from "@erp4/jobs";
+import { blobKey, deterministicZip, sha256Hex, type Tx, ZIP_TASK, type ZipTaskInput } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
-import { runItemExport } from "../../application/export-items.ts";
-import type { ExportIo, ItemRecord } from "../../application/ports.ts";
+import { EXPORT_JOB_TYPE, type ExportParams } from "../../application/export-items.ts";
+import type { BlobLedger, ExportIo, ItemRecord } from "../../application/ports.ts";
 import type { ModelRender } from "../../contract/index.ts";
 import { entryPath, exportBytes, ITEM_EXPORT_MAX_BYTES, levelOf } from "../../domain/export.ts";
+import { itemsJobTypes } from "../../interface/jobs.ts";
 
 const A = "0193a000-0000-7000-8000-00000000000a";
 const B = "0193a000-0000-7000-8000-00000000000b";
@@ -39,27 +41,67 @@ function setup(
 ) {
   const reads: string[] = [];
   const written: { name: string; bytes: Uint8Array }[] = [];
-  const deps = {
-    database: { transaction: <T>(work: (tx: Tx) => Promise<T>) => work({} as Tx) },
+  const tx = {} as Tx;
+  let insideTransaction = false;
+  const { types } = itemsJobTypes({
+    database: {
+      async transaction<T>(work: (current: Tx) => Promise<T>) {
+        expect(insideTransaction).toBe(false);
+        insideTransaction = true;
+        try {
+          return await work(tx);
+        } finally {
+          insideTransaction = false;
+        }
+      },
+    },
     items: {
-      rendersByIds: async () => renders,
-      records: async (_tx: Tx, _game: string, ids: readonly string[]) => records.filter((r) => ids.includes(r.id)),
+      rendersByIds: async (current) => {
+        expect(insideTransaction).toBe(true);
+        expect(current).toBe(tx);
+        return renders;
+      },
+      records: async (current, _game, ids) => {
+        expect(insideTransaction).toBe(true);
+        expect(current).toBe(tx);
+        return records.filter((r) => ids.includes(r.id));
+      },
+    },
+    ledger: {} as BlobLedger,
+    storage: {
+      delete: async () => {
+        throw new Error("Unexpected object deletion");
+      },
     },
     readObject: async (key: string) => {
+      expect(insideTransaction).toBe(false);
       reads.push(key);
       return objects.get(key) ?? null;
     },
-  };
+  });
+  const job = types.find((type) => type.type === EXPORT_JOB_TYPE);
+  if (job?.execution !== "LEAF") throw new Error("Item export job missing");
+  const execute = job.execute as (ctx: FilesLeafContext<ExportParams>, params: ExportParams) => Promise<unknown>;
   const controller = new AbortController();
-  const io: ExportIo = {
-    writeFile: async (name, mediaType, bytes) => {
-      written.push({ name, bytes });
-      return { name, media_type: mediaType, size_bytes: bytes.byteLength };
-    },
-    zip: async (entries) => deterministicZip(entries),
-    signal: controller.signal,
-  };
-  return { deps, io, reads, written, controller };
+  const run = (params: ExportParams, zip: ExportIo["zip"] = async (entries) => deterministicZip(entries)) =>
+    execute(
+      {
+        game_id: "g",
+        signal: controller.signal,
+        compute: (task: unknown, input: ZipTaskInput) => {
+          expect(insideTransaction).toBe(false);
+          expect(task).toBe(ZIP_TASK);
+          return zip(input.entries.map((entry) => ({ ...entry, bytes: new Uint8Array(entry.bytes) })));
+        },
+        writeFile: async (name: string, mediaType: string, bytes: Uint8Array) => {
+          expect(insideTransaction).toBe(false);
+          written.push({ name, bytes });
+          return { name, media_type: mediaType, size_bytes: bytes.byteLength };
+        },
+      } as unknown as FilesLeafContext<ExportParams>,
+      params,
+    );
+  return { run, reads, written, controller };
 }
 
 const png = text("png-bytes");
@@ -72,7 +114,7 @@ const objects = new Map(
 describe("runItemExport", () => {
   test("one entry per item at the root, each original read once; the same items give the same bytes", async () => {
     const first = setup(items, objects);
-    const result = await runItemExport(first.deps, first.io, "g", { item_ids: [A, B, C] });
+    const result = await first.run({ item_ids: [A, B, C] });
     expect(result).toEqual({
       value: { item_count: 3 },
       files: [{ name: "items.zip", media_type: "application/zip", size_bytes: first.written[0]?.bytes.byteLength }],
@@ -88,21 +130,21 @@ describe("runItemExport", () => {
     );
 
     const second = setup(items, objects);
-    await runItemExport(second.deps, second.io, "g", { item_ids: [C, B, A, A.toUpperCase()] });
+    await second.run({ item_ids: [C, B, A, A.toUpperCase()] });
     expect(second.written[0]?.bytes).toEqual(first.written[0]?.bytes);
   });
 
   test("a media type outside the file convention's list gets the extension bin", async () => {
     const odd = record(A, note, "application/x-unknown");
     const run = setup([odd], new Map([[blobKey(odd.content.sha256), note]]));
-    await runItemExport(run.deps, run.io, "g", { item_ids: [A] });
+    await run.run({ item_ids: [A] });
     expect(run.written[0]?.bytes).toEqual(deterministicZip([{ path: `${A}.bin`, bytes: note, level: 6 }]));
   });
 
   test("over 512 MB of stored files fails before any byte is read", async () => {
     const big = [record(A, png, "image/png", ITEM_EXPORT_MAX_BYTES), record(B, note, "text/plain")];
     const run = setup(big, objects);
-    await expect(runItemExport(run.deps, run.io, "g", { item_ids: [A, B] })).rejects.toMatchObject({
+    await expect(run.run({ item_ids: [A, B] })).rejects.toMatchObject({
       code: "ITEM_EXPORT_TOO_LARGE",
     });
     expect(run.reads).toEqual([]);
@@ -111,12 +153,12 @@ describe("runItemExport", () => {
   test("missing or corrupted originals and purged ids fail with ITEM_CONTENT_MISSING listing every item", async () => {
     const broken = new Map([[blobKey(sha256Hex(png)), text("tampered")]]);
     const run = setup(items, broken);
-    await expect(runItemExport(run.deps, run.io, "g", { item_ids: [A, B, C] })).rejects.toMatchObject({
+    await expect(run.run({ item_ids: [A, B, C] })).rejects.toMatchObject({
       code: "ITEM_CONTENT_MISSING",
       detail: `件的原件不可用：${[A, B, C].join("、")}`,
     });
     const purged = setup(items.slice(0, 1), objects);
-    await expect(runItemExport(purged.deps, purged.io, "g", { item_ids: [A, B] })).rejects.toMatchObject({
+    await expect(purged.run({ item_ids: [A, B] })).rejects.toMatchObject({
       code: "ITEM_CONTENT_MISSING",
       detail: `件的原件不可用：${B}`,
     });
@@ -126,7 +168,7 @@ describe("runItemExport", () => {
   test("aborted after packing: nothing is written", async () => {
     const run = setup(items, objects);
     run.controller.abort(new Error("canceled"));
-    await expect(runItemExport(run.deps, run.io, "g", { item_ids: [A] })).rejects.toThrow("canceled");
+    await expect(run.run({ item_ids: [A] })).rejects.toThrow("canceled");
     expect(run.written).toEqual([]);
   });
 });
@@ -187,7 +229,7 @@ describe("model handoff and render downloads", () => {
     );
   test("only selected images are fetched for renders; handoff includes model and parameters", async () => {
     const first = env();
-    await runItemExport(first.deps, first.io, "g", {
+    await first.run({
       item_ids: [A],
       model_export: { kind: "RENDERS", render_ids: [B], include_recipes: false },
     });
@@ -197,18 +239,10 @@ describe("model handoff and render downloads", () => {
     );
     const second = env();
     const files = new Map<string, Uint8Array>();
-    await runItemExport(
-      second.deps,
-      {
-        ...second.io,
-        zip: async (entries) => {
-          for (const e of entries) files.set(e.path, e.bytes);
-          return deterministicZip(entries);
-        },
-      },
-      "g",
-      selection,
-    );
+    await second.run(selection, async (entries) => {
+      for (const e of entries) files.set(e.path, e.bytes);
+      return deterministicZip(entries);
+    });
     expect([...files.keys()].sort()).toEqual([
       `${A}/model.glb`,
       `${A}/recipes/${B}.json`,
@@ -226,14 +260,14 @@ describe("model handoff and render downloads", () => {
       const files = new Map([[blobKey(model.content.sha256), raw]]);
       if (content) files.set(blobKey(render.content.sha256), content);
       const s = setup([model], files, [render]);
-      await expect(runItemExport(s.deps, s.io, "g", selection)).rejects.toMatchObject({ code: "ITEM_CONTENT_MISSING" });
+      await expect(s.run(selection)).rejects.toMatchObject({ code: "ITEM_CONTENT_MISSING" });
       expect(s.written).toEqual([]);
     }
   });
   test("the expanded size counts identical GLBs separately before downloading any bytes", async () => {
     const large = { ...model, content: { ...model.content, size_bytes: Math.floor(ITEM_EXPORT_MAX_BYTES / 2) + 1 } };
     const s = setup([large, { ...large, id: C }], new Map(), [render]);
-    await expect(runItemExport(s.deps, s.io, "g", { ...selection, item_ids: [C, A] })).rejects.toMatchObject({
+    await expect(s.run({ ...selection, item_ids: [C, A] })).rejects.toMatchObject({
       code: "ITEM_EXPORT_TOO_LARGE",
     });
     expect(s.reads).toEqual([]);
@@ -242,13 +276,13 @@ describe("model handoff and render downloads", () => {
   test("wrong owners, missing images and duplicates never produce a partial file", async () => {
     for (const rows of [[], [{ ...render, model_id: C }], [{ ...render, model_sha256: "0".repeat(64) }]]) {
       const s = setup([model], objects, rows);
-      await expect(runItemExport(s.deps, s.io, "g", selection)).rejects.toThrow();
+      await expect(s.run(selection)).rejects.toThrow();
       expect(s.reads).toEqual([]);
       expect(s.written).toEqual([]);
     }
     const s = env();
     await expect(
-      runItemExport(s.deps, s.io, "g", {
+      s.run({
         ...selection,
         model_export: { ...selection.model_export, render_ids: [B, B] },
       }),

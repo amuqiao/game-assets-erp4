@@ -17,7 +17,14 @@ import { z } from "zod";
 import { ALLOCATE_JOB_TYPE, type AllocationBasis, admitAllocation, runAllocation } from "../application/allocation.ts";
 import type { ImageEncoder } from "../application/asset-pack.ts";
 import type { AlbumsDeps } from "../application/deps.ts";
-import { admitExport, EXPORT_JOB_TYPE, type ExportBasis, type PackEntry, runExport } from "../application/export.ts";
+import {
+  admitExport,
+  EXPORT_JOB_TYPE,
+  type ExportBasis,
+  type PackEntry,
+  readExport,
+  runExport,
+} from "../application/export.ts";
 import { AllocationModeSchema, AllocationResult, ImageExport } from "../contract/schemas.ts";
 
 export const ALLOCATE_QUEUE = defineQueue({ name: "albums.allocate", partitionConcurrency: 1 });
@@ -111,22 +118,25 @@ export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDe
     admit: async (tx, request) => ({
       basis: { ...(await admitExport(tx, deps, gameOf(request.game_id), request.params)) },
     }),
-    execute: (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) =>
-      runExport(
-        { ...deps, database },
+    execute: async (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) => {
+      const gameId = gameOf(ctx.game_id);
+      const basis: ExportBasis = {
+        album_revision: ctx.basis.album_revision as number,
+        format: ctx.basis.format as string,
+      };
+      const snapshot = await database.transaction((tx) => readExport(tx, deps, gameId, params.album_id, basis));
+      return runExport(
+        deps,
         {
           encodeImage,
           writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
           zip: (entries) => zip((task, input) => ctx.compute(task, input), entries),
           signal: ctx.signal,
         },
-        gameOf(ctx.game_id),
-        params,
-        {
-          album_revision: ctx.basis.album_revision as number,
-          format: ctx.basis.format as string,
-        } satisfies ExportBasis,
-      ),
+        snapshot,
+        params.image_export,
+      );
+    },
   });
   return { types: [allocate, exportType], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE] };
 }

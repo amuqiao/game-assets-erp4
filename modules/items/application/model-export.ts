@@ -3,7 +3,7 @@ import { AppError, type BlobRef, blobKey, sha256Hex, type Tx } from "@erp4/platf
 import { zipEntryProblems } from "@erp4/sdk";
 import type { ModelRender } from "../contract/index.ts";
 import { ITEM_EXPORT_MAX_BYTES } from "../domain/export.ts";
-import type { ExportDeps, ExportIo, ItemRecord, ItemStore, PackEntry } from "./ports.ts";
+import type { ExportIo, ItemRecord, ItemStore, PackEntry, ReadExportObject } from "./ports.ts";
 
 export interface ModelExport {
   readonly kind: "RENDERS" | "HANDOFF";
@@ -62,13 +62,12 @@ export async function selectModels(
 
 const json = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`);
 export async function exportModels(
-  deps: ExportDeps,
+  readObject: ReadExportObject,
   io: ExportIo,
   game: string,
-  ids: readonly string[],
+  groups: readonly Selected[],
   options: ModelExport,
 ) {
-  const groups = await deps.database.transaction((tx) => selectModels(tx, deps.items, game, ids, options, "", false));
   const handoff = options.kind === "HANDOFF";
   const entries: PackEntry[] = [];
   const files: { path: string; ref: BlobRef }[] = [];
@@ -114,7 +113,7 @@ export async function exportModels(
     throw new AppError("EXPORT_OUTPUT_INVALID", { detail: "模型包条目路径无效" });
   for (const { path, ref } of files) {
     io.signal.throwIfAborted();
-    const bytes = await deps.readObject(blobKey(ref.sha256));
+    const bytes = await readObject(blobKey(ref.sha256));
     if (!bytes || bytes.byteLength !== ref.size_bytes || sha256Hex(bytes) !== ref.sha256)
       throw new AppError("ITEM_CONTENT_MISSING", { detail: "模型或渲染图缺失，或与登记摘要不符" });
     entries.push({ path, bytes, level: 0 });

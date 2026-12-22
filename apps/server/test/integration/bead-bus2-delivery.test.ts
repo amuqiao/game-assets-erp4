@@ -230,7 +230,7 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   expect((sfx.pack.entries[0] as { audio?: { sample_frames: number } }).audio?.sample_frames).toBeGreaterThan(0);
 });
 
-test("home focus: only a framed illustration fills the slot, and the published PNG carries both corners", async () => {
+test("home illustration keeps its pack, manifest and anchors through an explicit JPEG projection", async () => {
   await put("/image-settings", { provider: "FAKE", default_model: "fake-flat" });
   const generated = await run("bead_bus2.home_image_generate", { theme: "湖泊" });
   const framed = await run("bead_bus2.home_image_focus", {
@@ -247,10 +247,17 @@ test("home focus: only a framed illustration fills the slot, and the published P
     alpha: false,
     anchors: ["focus_min", "focus_max"],
   });
-  const album = await apply("asset-pack", manifest("home.scene", [slot]));
+  const home = manifest("home.island.portrait", [{ ...slot, title: "首页插画" }]);
+  const album = await apply("asset-pack", home);
   expect(album.status, JSON.stringify(album.body)).toBe(201);
   await allocateAndPublish(album.body.album.id);
   const { pack } = await exportPack(album.body.album.id);
+  expect(pack).toMatchObject({
+    delivery: true,
+    projection: false,
+    pack: home.pack,
+    manifest_digest: album.body.digest,
+  });
   expect(pack.entries).toMatchObject([
     {
       item_id: framed.result.items[0].item_id,
@@ -266,7 +273,15 @@ test("home focus: only a framed illustration fills the slot, and the published P
     format: "asset-pack",
     image_export: { slot_id: slotId, format: "JPEG", quality: 85 },
   });
-  expect(compressed.pack).toMatchObject({ delivery: false, projection: true, album: pack.album });
+  expect(compressed.pack).toMatchObject({
+    delivery: false,
+    projection: true,
+    album: pack.album,
+    game_id: GAME,
+    pack: home.pack,
+    manifest_digest: pack.manifest_digest,
+  });
+  expect(() => readAssetPack(compressed.entries)).toThrow(expect.objectContaining({ code: "NOT_A_DELIVERY" }));
   expect(compressed.pack.entries).toMatchObject([
     {
       ...pack.entries[0],
