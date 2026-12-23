@@ -180,6 +180,8 @@ export function ExportDialog({
   albumId,
   exporter,
   contract,
+  releaseFormats,
+  archiveFormats,
   slots,
   onExport,
   onClose,
@@ -189,6 +191,8 @@ export function ExportDialog({
   /** The album's own exporter, the default format (ADR-0042 §10); other formats are projections. */
   readonly exporter: string;
   readonly contract: boolean;
+  readonly releaseFormats: readonly string[];
+  readonly archiveFormats: readonly string[];
   readonly slots: readonly Slot[];
   /** Watches the export Job. */
   readonly onExport: (jobId: string) => void;
@@ -207,7 +211,14 @@ export function ExportDialog({
   const compress = Form.useWatch("compress", form);
   const exporters = useExporters(gameId);
   const start = useExportAlbum(gameId, albumId);
-  const first = exporters.data?.items.find((e) => e.format === exporter)?.format ?? exporters.data?.items[0]?.format;
+  const released = releaseFormats.length > 0;
+  const choices = released
+    ? archiveFormats.map((format) => ({
+        format,
+        title: exporters.data?.items.find((entry) => entry.format === format)?.title ?? format,
+      }))
+    : (exporters.data?.items ?? []).filter((entry) => entry.release_formats === undefined);
+  const first = choices.find((entry) => entry.format === exporter)?.format ?? choices[0]?.format;
 
   const submit = async () => {
     if (first === undefined) return;
@@ -215,7 +226,7 @@ export function ExportDialog({
     if (values === undefined) return;
     const { format, slot, codec, quality } = values;
     const imageExport =
-      format === "asset-pack" && values.compress ? { slot_id: slot, format: codec, quality } : undefined;
+      !released && format === "asset-pack" && values.compress ? { slot_id: slot, format: codec, quality } : undefined;
     const body = JSON.stringify({ format, imageExport });
     const key = request.current?.body === body ? request.current.key : crypto.randomUUID();
     request.current = { body, key };
@@ -237,12 +248,15 @@ export function ExportDialog({
       title="导出"
       okText="开始导出"
       confirmLoading={start.isPending}
+      okButtonProps={{ disabled: first === undefined }}
       onOk={() => void submit()}
       onCancel={onClose}
       destroyOnHidden
     >
-      {exporters.isError ? (
+      {exporters.isError && !released ? (
         <Alert type="error" showIcon title={errorTitle(exporters.error)} />
+      ) : released && archiveFormats.length === 0 ? (
+        <Alert type="warning" showIcon title="此旧发布没有固定归档，请复制为草稿后重新发布" />
       ) : first === undefined ? (
         <Skeleton active paragraph={{ rows: 1 }} />
       ) : (
@@ -251,21 +265,22 @@ export function ExportDialog({
           layout="vertical"
           initialValues={{ format: first, compress: false, codec: "JPEG", quality: 85 }}
         >
-          {contract && (
+          {released && (
             <Alert
               type="info"
               showIcon
-              title="按游戏合同导出完整素材包"
-              description="包含已登记素材和储备槽。图片编码由合同指定。"
+              title={contract ? "下载按游戏合同固定的素材包" : "下载发布时固定的归档包"}
+              description={
+                contract
+                  ? "登记素材与图片编码已在发布时按合同固定，重复下载返回同一份文件。"
+                  : "重复下载返回同一份文件。格式与编码已经在发布时确定。"
+              }
             />
           )}
           <Form.Item hidden={contract} label="格式" name="format" rules={[{ required: true, message: "请选择格式" }]}>
-            <Select
-              aria-label="格式"
-              options={(exporters.data?.items ?? []).map((entry) => ({ value: entry.format, label: entry.title }))}
-            />
+            <Select aria-label="格式" options={choices.map((entry) => ({ value: entry.format, label: entry.title }))} />
           </Form.Item>
-          {!contract && useAssetPack && slots.length > 0 && (
+          {!released && !contract && useAssetPack && slots.length > 0 && (
             <Form.Item label="压缩指定图片册位" name="compress" valuePropName="checked">
               <Switch aria-label="压缩指定图片册位" />
             </Form.Item>

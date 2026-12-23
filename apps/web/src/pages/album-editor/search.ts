@@ -8,6 +8,7 @@ export const albumEditorSearch = z.strictObject({
   cell: uuid.optional(),
   plan: uuid.optional(),
   export: uuid.optional(),
+  publish: uuid.optional(),
 });
 
 export type AlbumEditorSearch = z.output<typeof albumEditorSearch>;

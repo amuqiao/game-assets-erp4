@@ -163,6 +163,7 @@ export interface JobEngine {
   /**
    * J12: a temporary file's bytes (ADR-0018 §2). JOB_FILE_NOT_FOUND when the Job has no file of that name,
    * JOB_FILE_EXPIRED once `expires_at` passed (also after its physical deletion).
+   * 每次读取都先执行当前注册类型的 authorizeFile；类型不存在时拒绝下载。
    */
   openFile(tx: Tx, jobId: string, name: string): Promise<OpenedFile>;
   /**

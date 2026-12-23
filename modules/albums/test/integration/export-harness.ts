@@ -56,6 +56,8 @@ const game = { id: GAME, exporters: [filesExporter] } as unknown as GameDeclarat
 
 /** ITEM_CONTENT_MISSING is the items module's code; its registry is not reachable from here, so it is restated. */
 const ITEM_ERRORS = defineErrors([
+  { code: "PRODUCT_NOT_FOUND", status: 422, title: "产品不存在", retryable: false },
+  { code: "PRODUCT_FROZEN", status: 422, title: "产品已冻结", retryable: false },
   { code: "ITEM_CONTENT_MISSING", status: 404, title: "原件不存在", retryable: false },
 ]);
 
@@ -140,7 +142,7 @@ export async function openExportHarness(): Promise<ExportHarness> {
     queuePollingMs: 50,
     computeThreads: 2,
   });
-  const { types, queues } = albumsJobTypes({ deps, database, zip, encodeImage });
+  const { types, queues } = albumsJobTypes({ deps, database, storage, zip, encodeImage });
   engine.register({ types, queues });
   engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...ALBUMS_ERRORS, ...ITEM_ERRORS]));
   await engine.launchWorker();

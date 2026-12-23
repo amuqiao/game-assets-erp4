@@ -1,8 +1,9 @@
 // 一格选成品，经真实册发布与导出展开叶子；换展示图复用动作图，第二游戏可直接选择单图。
+import { createHash } from "node:crypto";
 import { defineAssetContract, defineGame, defineProduct, defineSlotSpec, z } from "@erp4/sdk";
 import { readAssetPack } from "@erp4/sdk/asset-pack";
 import { encodePng } from "@erp4/sdk/png";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { type AlbumsHarness, call, HOST, openAlbumsHarness, readZip, settled } from "./albums-harness.ts";
 
 const image = defineProduct({
@@ -175,12 +176,23 @@ async function head(game: string, album: string) {
 async function cells(game: string, album: string) {
   return (await call(h, "GET", `/albums/${album}/cells`, { game })).body.cells;
 }
+async function reviewTag(game: string, album: string) {
+  const view = await call(h, "GET", `/albums/${album}/cells`, { game });
+  expect(view.status, JSON.stringify(view.body)).toBe(200);
+  return JSON.stringify(view.body.review_digest);
+}
 async function publish(game: string, album: string) {
   const result = await call(h, "POST", `/albums/${album}:publish`, {
     game,
-    ifMatch: (await head(game, album)).etag as string,
+    ifMatch: await reviewTag(game, album),
   });
-  expect(result.status, JSON.stringify(result.body)).toBe(200);
+  expect(result.status, JSON.stringify(result.body)).toBe(202);
+  const job = await settled(h, result.body.id, game);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const current = (await head(game, album)).body;
+  expect(current.state).toBe("PUBLISHED");
+  expect(current.archives).toEqual(job.result.archives);
+  expect(current.revision).toBe(job.result.album_revision);
 }
 async function exported(game: string, album: string) {
   const submitted = await call(h, "POST", `/albums/${album}:export`, { game, body: {} });
@@ -193,6 +205,12 @@ async function exported(game: string, album: string) {
     headers: HOST,
   });
   expect(response.statusCode).toBe(200);
+  const archive = (await head(game, album)).body.archives[0];
+  expect(archive).toEqual({
+    format: "asset-pack",
+    size: response.rawPayload.length,
+    sha256: createHash("sha256").update(response.rawPayload).digest("hex"),
+  });
   const files = readZip(new Uint8Array(response.rawPayload));
   const pack = readAssetPack(files);
   expect(pack.rejected).toEqual([]);
@@ -243,10 +261,15 @@ test("one chosen appearance expands fixed sources; portrait revision preserves d
   const copy = await call(h, "POST", `/albums/${a}:copy`, { body: { name: "修订册" } });
   expect(copy.status).toBe(201);
   const b = copy.body.id as string;
+  const stale = await reviewTag("shelf", b);
   const replacement = await call(h, "POST", `/albums/${b}:set-cells`, {
     body: { changes: [{ cell_id: (await cells("shelf", b))[0].id, expected_item_id: first, item_id: second }] },
   });
   expect(replacement.status, JSON.stringify(replacement.body)).toBe(200);
+  for (const ifMatch of [stale, "*", (await head("shelf", b)).etag as string]) {
+    const conflict = await call(h, "POST", `/albums/${b}:publish`, { ifMatch });
+    expect(conflict.status, JSON.stringify(conflict.body)).toBe(412);
+  }
   await publish("shelf", b);
   const revised = await exported("shelf", b);
   expect(revised.entries.find((e: { key: string }) => e.key === "vehicle.drive").sha256).toBe(
@@ -254,6 +277,30 @@ test("one chosen appearance expands fixed sources; portrait revision preserves d
   );
   expect(revised.entries.find((e: { key: string }) => e.key === "vehicle.portrait").item_id).toBe(revisedPortrait);
   expect(await exported("shelf", a)).toEqual(original);
+  const replay = () => call(h, "POST", `/albums/${b}:export`, { body: {}, idempotencyKey: "export-exact-release" });
+  const queued = await replay();
+  expect(queued.status, JSON.stringify(queued.body)).toBe(202);
+  expect((await replay()).body.id).toBe(queued.body.id);
+  const task = await settled(h, queued.body.id);
+  const read = () =>
+    h.app.inject({
+      method: "GET",
+      url: `/api/games/shelf/jobs/${task.id}/files/${task.result.files[0].name}`,
+      headers: HOST,
+    });
+  expect((await read()).statusCode).toBe(200);
+  const old = await head("shelf", b);
+  expect((await call(h, "POST", `/albums/${b}:withdraw`, { ifMatch: "*" })).status).toBe(412);
+  const withdrawn = await call(h, "POST", `/albums/${b}:withdraw`, { ifMatch: old.etag as string });
+  expect(withdrawn.status).toBe(200);
+  expect(withdrawn.body.archives).toEqual([]);
+  expect((await read()).statusCode).toBe(409);
+  expect((await replay()).body.code).toBe("ALBUM_CHANGED");
+  await publish("shelf", b);
+  expect((await head("shelf", b)).body.revision).toBe(old.body.revision + 2);
+  expect((await read()).statusCode).toBe(409);
+  expect((await replay()).body.code).toBe("ALBUM_CHANGED");
+  expect((await exported("shelf", b)).entries).toEqual(revised.entries);
   const deletion = await call(h, "DELETE", `/items/${drive}`);
   expect(deletion.status).toBe(409);
   expect(deletion.body.code).toBe("ITEM_HAS_HOLDERS");
@@ -343,4 +390,107 @@ test("A12 validates the projected shared output before preview and write, includ
   expect((await set(change)).status).toBe(200);
   await publish("shelf", id);
   expect((await exported("shelf", id)).entries).toHaveLength(3);
+});
+
+test("publish refuses an ABA edit during packing, a corrupt candidate and corrupt archive reads", async () => {
+  const game = "single-image";
+  const a = await imported(game, "release-a"),
+    b = await imported(game, "release-b");
+  const draft = await call(h, "POST", "/albums", {
+    game,
+    body: { name: "审核与归档", exporter: "asset-pack", contract_digest: single.digest },
+  });
+  const id = draft.body.id;
+  const cell_id = (await cells(game, id))[0].id;
+  const place = async (expected_item_id: string | null, item_id: string | null) => {
+    const r = await call(h, "POST", `/albums/${id}:set-cells`, {
+      game,
+      body: { changes: [{ cell_id, expected_item_id, item_id }] },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  };
+  await place(null, a);
+  const attempt = async () => {
+    const submitted = await call(h, "POST", `/albums/${id}:publish`, { game, ifMatch: await reviewTag(game, id) });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
+    const job = await settled(h, submitted.body.id, game);
+    expect(job.state, JSON.stringify(job)).toBe("FAILED");
+    expect((await head(game, id)).body).toMatchObject({ state: "DRAFT", archives: [], revision: 0 });
+    return job.failure.code;
+  };
+  const put = h.storage.putIfAbsent.bind(h.storage);
+  const spy = vi.spyOn(h.storage, "putIfAbsent").mockImplementationOnce(async (...args) => {
+    const outcome = await put(...args);
+    await place(a, b);
+    await place(b, a);
+    return outcome;
+  });
+  try {
+    expect(await attempt()).toBe("ALBUM_CHANGED");
+  } finally {
+    spy.mockRestore();
+  }
+  const corrupt = () => vi.spyOn(h.storage, "readBytes").mockResolvedValueOnce(new Uint8Array([0]));
+  const candidate = corrupt();
+  try {
+    expect(await attempt()).toBe("EXPORT_OUTPUT_INVALID");
+  } finally {
+    candidate.mockRestore();
+  }
+  await publish(game, id);
+  const archive = corrupt();
+  try {
+    const submitted = await call(h, "POST", `/albums/${id}:export`, { game, body: {} });
+    const job = await settled(h, submitted.body.id, game);
+    expect(job.failure?.code).toBe("EXPORT_OUTPUT_INVALID");
+  } finally {
+    archive.mockRestore();
+  }
+  await exported(game, id);
+  const released = await head(game, id);
+  const withdraw = await call(h, "POST", `/albums/${id}:withdraw`, { game, ifMatch: released.etag as string });
+  expect(withdraw.status).toBe(200);
+  await place(a, null);
+  const deletion = await call(h, "DELETE", `/items/${a}`, { game });
+  expect(deletion.body.code).toBe("ITEM_HAS_HOLDERS");
+});
+
+test("a pre-archive release stays frozen but can be trashed by exact revision and restored as a draft", async () => {
+  const game = "single-image";
+  const created = await call(h, "POST", "/albums", {
+    game,
+    body: { name: "旧发布", exporter: "asset-pack", contract_digest: single.digest },
+  });
+  const id = created.body.id;
+  const cell = (await cells(game, id))[0];
+  const item = await imported(game, "frozen");
+  const placed = await call(h, "POST", `/albums/${id}:set-cells`, {
+    game,
+    body: { changes: [{ cell_id: cell.id, expected_item_id: null, item_id: item }] },
+  });
+  expect(placed.status).toBe(200);
+  // 在临时测试库还原迁移前的册头。旧修订没有归档记录。
+  await h.sql.query("UPDATE albums.albums SET state='PUBLISHED', published_at=now(),revision=1 WHERE id=$1", [id]);
+  const old = await head(game, id);
+  expect(old.body).toMatchObject({
+    archives: [],
+    actions: { copy: { allowed: true }, withdraw: { allowed: false }, delete: { allowed: true } },
+  });
+  const ifMatch = old.etag as string;
+  expect((await call(h, "POST", `/albums/${id}:export`, { game, body: {} })).body.code).toBe("ALBUM_CHANGED");
+  expect((await call(h, "POST", `/albums/${id}:withdraw`, { game, ifMatch })).body.code).toBe("ALBUM_CHANGED");
+  expect((await call(h, "DELETE", `/albums/${id}`, { game, ifMatch: "*" })).status).toBe(412);
+  const copy = await call(h, "POST", `/albums/${id}:copy`, { game, body: { name: "新草稿" } });
+  expect(copy.body).toMatchObject({ state: "DRAFT", archives: [] });
+  await publish(game, copy.body.id);
+  expect((await head(game, id)).body).toEqual(old.body);
+  expect((await call(h, "DELETE", `/albums/${id}`, { game, ifMatch })).status).toBe(204);
+  const restored = await call(h, "POST", "/trash-entries:batch-restore", {
+    game,
+    body: { entries: [{ kind: "ALBUM", id, deletion_generation: 1 }] },
+  });
+  expect(restored.status).toBe(207);
+  expect(restored.body.results).toEqual([{ id, status: 200, output: { cleared_cells: [] } }]);
+  expect((await head(game, id)).body).toMatchObject({ state: "DRAFT", archives: [] });
+  expect((await cells(game, id))[0].item.id).toBe(item);
 });

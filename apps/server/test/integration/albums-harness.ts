@@ -269,9 +269,10 @@ export async function call(
   h: AlbumsHarness,
   method: Method,
   path: string,
-  options: { body?: unknown; ifMatch?: string; game?: string } = {},
+  options: { body?: unknown; ifMatch?: string; game?: string; idempotencyKey?: string } = {},
 ) {
   const headers: Record<string, string> = { ...(method === "GET" ? HOST : WRITE) };
+  if (options.idempotencyKey !== undefined) headers["idempotency-key"] = options.idempotencyKey;
   if (options.ifMatch !== undefined) headers["if-match"] = options.ifMatch;
   if (method === "PATCH") headers["content-type"] = "application/merge-patch+json";
   const response = await h.app.inject({

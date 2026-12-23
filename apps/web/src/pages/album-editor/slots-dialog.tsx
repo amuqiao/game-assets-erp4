@@ -16,6 +16,7 @@ import {
   useSetAlbumSlots,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
+import { ContractPosition } from "../albums/contract-position.tsx";
 import { STALE_MESSAGE } from "./feedback.ts";
 
 export const MAX_SLOTS = 1000;
@@ -44,6 +45,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
   const [form] = Form.useForm<FormValues>();
   const exporters = useExporters(gameId);
   const exporter = exporters.data?.items.find((e) => e.format === album.exporter);
+  const levels = exporter?.album_kind === "LEVELS";
   const contract = exporter?.contracts?.find((c) => c.digest === album.manifest?.contract_digest);
   const eligible = products.filter((p) => !exporter?.products || exporter.products.includes(p.id));
   const required = new Set(contract?.slots.map((s) => s.name));
@@ -110,7 +112,13 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
           <Button key="cancel" onClick={onClose}>
             取消
           </Button>,
-          <Button key="check" type="primary" loading={checking} onClick={() => void check()}>
+          <Button
+            key="check"
+            type="primary"
+            loading={checking}
+            disabled={!exporter || exporters.isError}
+            onClick={() => void check()}
+          >
             检查
           </Button>,
         ]
@@ -125,6 +133,14 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
 
   return (
     <Modal open title="设置册位" width={720} onCancel={onClose} footer={footer} destroyOnHidden>
+      {exporters.isError && (
+        <Alert
+          type="error"
+          showIcon
+          title={errorTitle(exporters.error)}
+          action={<Button onClick={() => void exporters.refetch()}>重新加载</Button>}
+        />
+      )}
       {problem === null ? null : (
         <Alert
           type="error"
@@ -166,7 +182,11 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
       >
         {contract ? (
           <Typography.Paragraph type="secondary">
-            {contract.id} v{contract.version} · 必需槽由游戏登记，储备槽随册导出，游戏暂不使用。
+            {contract.id} v{contract.version} · 必需位置及规格由游戏登记。储备位置独立配置，不替换游戏已登记的输出。
+          </Typography.Paragraph>
+        ) : levels ? (
+          <Typography.Paragraph type="secondary">
+            各阶段按顺序编排，每阶段配置产品和关卡数量。保存前会列出移出的件。
           </Typography.Paragraph>
         ) : (
           <Form.Item label="册位数" name="count" rules={[{ required: true }]}>
@@ -182,16 +202,12 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
                     #{field.name + 1}
                   </Typography.Text>
                   {contract && required.has(form.getFieldValue(["slots", field.name, "name"])) ? (
-                    <Flex flex={1} align="center" justify="space-between" style={{ paddingTop: 5 }}>
-                      <Typography.Text code>{form.getFieldValue(["slots", field.name, "name"])}</Typography.Text>
-                      <span>
-                        {
-                          products.find(
-                            (p) => p.id === form.getFieldValue(["slots", field.name, "requirements", 0, "product_id"]),
-                          )?.title
-                        }{" "}
-                        · 必需
-                      </span>
+                    <Flex flex={1}>
+                      {contract.slots
+                        .filter((position) => position.name === form.getFieldValue(["slots", field.name, "name"]))
+                        .map((position) => (
+                          <ContractPosition key={position.name} position={position} products={products} />
+                        ))}
                     </Flex>
                   ) : (
                     <>
@@ -219,16 +235,33 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
                           <Button onClick={() => remove(field.name)}>移除</Button>
                         </>
                       ) : (
-                        <Requirements slotField={field.name} products={eligible} />
+                        <>
+                          <Requirements slotField={field.name} products={eligible} levels={levels} />
+                          {levels && <Button onClick={() => remove(field.name)}>移除阶段</Button>}
+                        </>
                       )}
                     </>
                   )}
                 </Flex>
               ))}
+              {levels && (
+                <Button
+                  type="dashed"
+                  disabled={fields.length >= MAX_SLOTS || !eligible.some((p) => p.pending === null)}
+                  onClick={() =>
+                    add({
+                      name: `阶段 ${fields.length + 1}`,
+                      requirements: [{ product_id: eligible.find((p) => p.pending === null)?.id, count: 1 }],
+                    })
+                  }
+                >
+                  添加阶段
+                </Button>
+              )}
               {contract && (
                 <Button
                   type="dashed"
-                  disabled={fields.length >= MAX_SLOTS}
+                  disabled={fields.length >= MAX_SLOTS || !eligible.some((p) => p.pending === null)}
                   onClick={() =>
                     add({
                       name: "",
@@ -248,10 +281,19 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
 }
 
 /** One slot's requirements: product × count rows. */
-function Requirements({ slotField, products }: { readonly slotField: number; readonly products: readonly Product[] }) {
+function Requirements({
+  slotField,
+  products,
+  levels,
+}: {
+  readonly slotField: number;
+  readonly products: readonly Product[];
+  readonly levels: boolean;
+}) {
   const options = products.map((product) => ({
     value: product.id,
     label: product.pending === null ? product.title : `${product.title}（待确认）`,
+    disabled: product.pending !== null,
   }));
   return (
     <Form.List name={[slotField, "requirements"]}>
@@ -267,7 +309,12 @@ function Requirements({ slotField, products }: { readonly slotField: number; rea
                 <Select aria-label={`#${slotField + 1} 产品`} options={options} />
               </Form.Item>
               <Form.Item name={[field.name, "count"]} rules={[{ required: true }]} style={{ marginBottom: 0 }}>
-                <InputNumber aria-label={`#${slotField + 1} 数量`} min={1} precision={0} suffix="格" />
+                <InputNumber
+                  aria-label={`#${slotField + 1} 数量`}
+                  min={1}
+                  precision={0}
+                  suffix={levels ? "关" : "格"}
+                />
               </Form.Item>
               <Button type="text" onClick={() => remove(field.name)}>
                 删除
@@ -275,7 +322,12 @@ function Requirements({ slotField, products }: { readonly slotField: number; rea
             </Flex>
           ))}
           <div>
-            <Button size="small" type="dashed" onClick={() => add({ product_id: products[0]?.id, count: 1 })}>
+            <Button
+              size="small"
+              type="dashed"
+              disabled={!products.some((p) => p.pending === null)}
+              onClick={() => add({ product_id: products.find((p) => p.pending === null)?.id, count: 1 })}
+            >
               添加产品
             </Button>
           </div>

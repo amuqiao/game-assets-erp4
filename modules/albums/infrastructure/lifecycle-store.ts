@@ -22,7 +22,11 @@ async function lockAffected(tx: Tx, gameId: string, productId: string): Promise<
 }
 
 const bump = (tx: Tx, ids: readonly string[]) =>
-  query(tx, "UPDATE albums.albums SET revision = revision + 1, updated_at = now() WHERE id = ANY($1::uuid[])", [ids]);
+  query(
+    tx,
+    "UPDATE albums.albums SET content_version = content_version + 1, revision = revision + 1, updated_at = now() WHERE id = ANY($1::uuid[])",
+    [ids],
+  );
 
 export function productLifecycleStore(): ProductLifecycleStore {
   return {

@@ -134,6 +134,8 @@ test("opening an album in the editor records it for 继续上次的册", async (
           name: "新手册",
           exporter: "zip",
           manifest: null,
+          release_formats: [],
+          archives: [],
           state: "DRAFT",
           revision: 1,
           slots: [],
@@ -156,6 +158,8 @@ test("opening an album in the editor records it for 继续上次的册", async (
         cells: [],
         actions: { publish: { allowed: false }, export: { allowed: false } },
         problems: [],
+        review_digest: "review-fixture",
+        review_album: { name: "新手册", slots: [] },
       } satisfies Schemas["AlbumCells"]),
     ),
   );

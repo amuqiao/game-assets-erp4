@@ -49,7 +49,7 @@ const cellsKey = (gameId: string, albumId: string) => [gameId, "album-cells", al
 export const isStale = (error: unknown): boolean => error instanceof ApiError && error.status === 412;
 
 /** Rereads what a write changed: the head (new revision and `ETag`), the cells, the candidates and the lists. */
-const refresh = (client: QueryClient, gameId: string, albumId: string) =>
+export const refreshAlbum = (client: QueryClient, gameId: string, albumId: string) =>
   Promise.all([
     client.invalidateQueries({ queryKey: headKey(gameId, albumId) }),
     client.invalidateQueries({ queryKey: cellsKey(gameId, albumId) }),
@@ -69,10 +69,10 @@ function useHeadWrite<V, R>(gameId: string, albumId: string, write: (variables: 
       if (head === undefined) throw new Error("册头还没有读到，不能修改");
       return write(variables, head.etag);
     },
-    onSuccess: () => refresh(client, gameId, albumId),
+    onSuccess: () => refreshAlbum(client, gameId, albumId),
     onError: (error) =>
       isStale(error) || (error instanceof ApiError && error.status === 409)
-        ? refresh(client, gameId, albumId)
+        ? refreshAlbum(client, gameId, albumId)
         : undefined,
   });
 }
@@ -181,12 +181,23 @@ export const useDeleteAlbum = (gameId: string, albumId: string) =>
     ),
   );
 
-/** A8: publishes the full draft. */
+/** 发布审核内容必须由调用方显式传入，避免查询刷新后悄悄改成新版。 */
+export type PublishAlbumInput =
+  | { readonly kind: "RELEASE"; readonly reviewDigest: string; readonly key: string }
+  | { readonly kind: "GENERIC" };
+
 export const usePublishAlbum = (gameId: string, albumId: string) =>
-  useHeadWrite(gameId, albumId, async (_: undefined, etag) =>
+  useHeadWrite(gameId, albumId, async (input: PublishAlbumInput, etag) =>
     unwrap(
       await api.POST("/api/games/{game_id}/albums/{album_id}:publish", {
-        params: { path: albumPath(gameId, albumId), header: { ...CLIENT, "if-match": etag } },
+        params: {
+          path: albumPath(gameId, albumId),
+          header: {
+            ...CLIENT,
+            "if-match": input.kind === "RELEASE" ? `"${input.reviewDigest}"` : etag,
+            ...(input.kind === "RELEASE" ? { "idempotency-key": input.key } : {}),
+          },
+        },
       }),
     ),
   );
@@ -241,9 +252,9 @@ export function useSetAlbumCells(gameId: string, albumId: string, validateOnly =
           body: { changes },
         }),
       ),
-    onSuccess: () => (validateOnly ? undefined : refresh(client, gameId, albumId)),
+    onSuccess: () => (validateOnly ? undefined : refreshAlbum(client, gameId, albumId)),
     onError: (error) =>
-      error instanceof ApiError && error.status === 409 ? refresh(client, gameId, albumId) : undefined,
+      error instanceof ApiError && error.status === 409 ? refreshAlbum(client, gameId, albumId) : undefined,
   });
 }
 

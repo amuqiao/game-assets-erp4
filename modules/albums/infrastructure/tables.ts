@@ -32,6 +32,7 @@ export const albums = albumsSchema.table(
     name: text("name").notNull(),
     state: text("state").notNull(),
     /** +1 on rename, structure change, publish, withdraw, delete, restore and plan application; not on placements. */
+    content_version: bigint("content_version", { mode: "number" }).notNull().default(0),
     revision: bigint("revision", { mode: "number" }).notNull().default(0),
     published_at: at("published_at"),
     created_at: at("created_at").notNull(),
@@ -54,6 +55,24 @@ export const albums = albumsSchema.table(
     check("albums_revision", sql`${t.revision} >= 0`),
     index("albums_game_updated_idx").on(t.game_id, t.updated_at),
   ],
+);
+
+// 撤回后仍保护所引用的件。独立于草稿的删除、还原和清理。
+export const releases = albumsSchema.table(
+  "releases",
+  {
+    album_id: uuid("album_id").notNull(),
+    game_id: text("game_id").notNull(),
+    album_name: text("album_name").notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    review_digest: text("review_digest").notNull(),
+    rule_version: text("rule_version").notNull(),
+    archives: jsonb("archives").notNull(),
+    item_ids: uuid("item_ids").array().notNull(),
+    published_at: at("published_at").notNull(),
+    withdrawn_at: at("withdrawn_at"),
+  },
+  (t) => [unique("release_revision").on(t.album_id, t.revision), index("release_items_idx").using("gin", t.item_ids)],
 );
 
 export const slots = albumsSchema.table(

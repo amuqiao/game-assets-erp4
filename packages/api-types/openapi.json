@@ -6663,6 +6663,38 @@
           "exporter": {
             "type": "string"
           },
+          "release_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "archives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "size": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "format",
+                "sha256",
+                "size"
+              ],
+              "additionalProperties": false
+            }
+          },
           "manifest": {
             "anyOf": [
               {
@@ -6746,6 +6778,8 @@
           "id",
           "name",
           "exporter",
+          "release_formats",
+          "archives",
           "manifest",
           "state",
           "revision",
@@ -7112,6 +7146,41 @@
       "AlbumCells": {
         "type": "object",
         "properties": {
+          "review_digest": {
+            "type": "string"
+          },
+          "review_album": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "slots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "name",
+              "slots"
+            ],
+            "additionalProperties": false
+          },
           "cells": {
             "type": "array",
             "items": {
@@ -7142,6 +7211,8 @@
           }
         },
         "required": [
+          "review_digest",
+          "review_album",
           "cells",
           "actions",
           "problems"
@@ -7481,6 +7552,21 @@
       "Exporter": {
         "type": "object",
         "properties": {
+          "album_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "LEVELS",
+                  "ASSETS",
+                  "GENERAL"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "format": {
             "type": "string"
           },
@@ -7494,6 +7580,12 @@
             "$ref": "#/components/schemas/Origin"
           },
           "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "release_formats": {
             "type": "array",
             "items": {
               "type": "string"
@@ -7525,11 +7617,43 @@
                       },
                       "product_id": {
                         "type": "string"
+                      },
+                      "outputs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "role": {
+                              "type": "string"
+                            },
+                            "key": {
+                              "type": "string"
+                            },
+                            "product_id": {
+                              "type": "string"
+                            },
+                            "spec": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "role",
+                            "key",
+                            "product_id",
+                            "spec"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": [
                       "name",
-                      "product_id"
+                      "product_id",
+                      "outputs"
                     ],
                     "additionalProperties": false
                   }
@@ -7546,6 +7670,7 @@
           }
         },
         "required": [
+          "album_kind",
           "format",
           "title",
           "description",
@@ -9820,7 +9945,7 @@
     "/api/games/{game_id}/jobs/{job_id}/files/{name}": {
       "get": {
         "operationId": "getJobFile",
-        "summary": "下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件",
+        "summary": "下载 Job 产出的临时文件（每次重新授权，过期返回 410）",
         "tags": [
           "jobs"
         ],
@@ -9882,8 +10007,28 @@
               }
             }
           },
+          "409": {
+            "description": "状态不允许",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "410": {
             "description": "对象已删除或已过期",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15474,7 +15619,7 @@
     "/api/games/{game_id}/albums/{album_id}:publish": {
       "post": {
         "operationId": "publishAlbum",
-        "summary": "发布（只有填满的草稿；需 If-Match；修订号 +1）",
+        "summary": "发布草稿。正式册 If-Match 必须为已审 /cells 的 review_digest（双引号包裹），返回发布任务。通用册使用册头 ETag",
         "tags": [
           "albums"
         ],
@@ -15513,6 +15658,16 @@
             },
             "in": "header",
             "name": "if-match"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^(?!schedule:)"
+            },
+            "in": "header",
+            "name": "idempotency-key"
           }
         ],
         "responses": {
@@ -15522,6 +15677,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Album"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
                 }
               }
             }
@@ -15558,6 +15723,16 @@
           },
           "412": {
             "description": "If-Match 不符",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
             "content": {
               "application/problem+json": {
                 "schema": {

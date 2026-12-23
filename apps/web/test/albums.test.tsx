@@ -92,7 +92,7 @@ test("新建 builds N slots from the product × count template, then opens the n
   server.use(
     http.get("/api/games/:gameId/exporters", () =>
       HttpResponse.json({
-        items: [{ format: "zip", title: "通用 ZIP", description: "d", origin: "PLATFORM" }],
+        items: [{ album_kind: "GENERAL", format: "zip", title: "通用 ZIP", description: "d", origin: "PLATFORM" }],
         page: 1,
         page_size: 100,
         total: 1,
@@ -108,6 +108,9 @@ test("新建 builds N slots from the product × count template, then opens the n
   fireEvent.click(screen.getByRole("button", { name: "新建册" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByRole("textbox"), { target: { value: " 第三册 " } });
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "册用途" }));
+  fireEvent.click(await screen.findByText("通用册", { selector: ".ant-select-item-option-content" }));
+  await dialog.findByRole("spinbutton", { name: "册位数" });
   fireEvent.change(dialog.getByRole("spinbutton", { name: "数量" }), { target: { value: "2" } });
   fireEvent.click(dialog.getByRole("button", { name: "添加产品" }));
   const counts = dialog.getAllByRole("spinbutton", { name: "数量" });
@@ -155,6 +158,9 @@ test("a refused creation shows the problem with its field messages", async () =>
   fireEvent.click(screen.getByRole("button", { name: "新建册" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByRole("textbox"), { target: { value: "x" } });
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "册用途" }));
+  fireEvent.click(await screen.findByText("通用册", { selector: ".ant-select-item-option-content" }));
+  await dialog.findByRole("spinbutton", { name: "册位数" });
   fireEvent.click(dialog.getByRole("button", { name: /新\s?建/ }));
   expect(await dialog.findByText("请求不符合要求")).toBeDefined();
   expect(dialog.getByText("同一册位内产品不能重复")).toBeDefined();

@@ -129,7 +129,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件 */
+        /** 下载 Job 产出的临时文件（每次重新授权，过期返回 410） */
         get: operations["getJobFile"];
         put?: never;
         post?: never;
@@ -857,7 +857,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发布（只有填满的草稿；需 If-Match；修订号 +1） */
+        /** 发布草稿。正式册 If-Match 必须为已审 /cells 的 review_digest（双引号包裹），返回发布任务。通用册使用册头 ETag */
         post: operations["publishAlbum"];
         delete?: never;
         options?: never;
@@ -2863,6 +2863,13 @@ export interface components {
             id: string;
             name: string;
             exporter: string;
+            release_formats: string[];
+            archives: {
+                format: string;
+                sha256: string;
+                /** Format: int64 */
+                size: number;
+            }[];
             manifest: components["schemas"]["AlbumManifest"] | null;
             state: components["schemas"]["AlbumState"];
             /** Format: int64 */
@@ -2963,6 +2970,14 @@ export interface components {
             diff: components["schemas"]["ManifestDiff"];
         };
         AlbumCells: {
+            review_digest: string;
+            review_album: {
+                name: string;
+                slots: {
+                    id: string;
+                    name: string;
+                }[];
+            };
             cells: components["schemas"]["Cell"][];
             actions: {
                 publish: components["schemas"]["ActionState"];
@@ -3048,11 +3063,13 @@ export interface components {
             page_size: number;
         };
         Exporter: {
+            album_kind: ("LEVELS" | "ASSETS" | "GENERAL") | null;
             format: string;
             title: string;
             description: string;
             origin: components["schemas"]["Origin"];
             products?: string[];
+            release_formats?: string[];
             contracts?: {
                 id: string;
                 /** Format: int64 */
@@ -3061,6 +3078,14 @@ export interface components {
                 slots: {
                     name: string;
                     product_id: string;
+                    outputs: {
+                        role: string;
+                        key: string;
+                        product_id: string;
+                        spec: {
+                            [key: string]: unknown;
+                        };
+                    }[];
                 }[];
             }[];
         };
@@ -3958,8 +3983,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description 对象已删除或已过期 */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7514,6 +7557,7 @@ export interface operations {
             header: {
                 "x-client": "WORKBENCH" | "CLI";
                 "if-match"?: string;
+                "idempotency-key"?: string;
             };
             path: {
                 game_id: string;
@@ -7530,6 +7574,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description Default Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description 请求不合法（INVALID_REQUEST） */
@@ -7561,6 +7614,15 @@ export interface operations {
             };
             /** @description If-Match 不符 */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

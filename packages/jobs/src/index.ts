@@ -18,6 +18,7 @@ export {
   type Cost,
   defineJob,
   defineQueue,
+  type FileReadRequest,
   type FilesLeafContext,
   type FilesLeafJobType,
   type InputRef,

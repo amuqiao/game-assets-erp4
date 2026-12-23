@@ -16,7 +16,7 @@ type ExportProblem = components["schemas"]["ExportProblem"];
 
 /** Whether the Job is an action on an album (allocate, export) whose result this file shows. */
 export const isAlbumAction = (job: Job): boolean =>
-  job.target?.kind === "ALBUM" && (job.target.action === "allocate" || job.target.action === "export");
+  job.target?.kind === "ALBUM" && ["allocate", "publish", "export"].includes(job.target.action);
 
 function AllocationSummary({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
   const allocators = useAllocators(gameId);
@@ -90,6 +90,19 @@ function ExportFiles({ gameId, job }: { readonly gameId: string; readonly job: J
 export function AlbumActionResult({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
   if (job.state !== "SUCCEEDED")
     return <Typography.Text type="secondary">{job.state === "FAILED" ? "没有结果" : "完成后显示结果"}</Typography.Text>;
+  if (job.target?.action === "publish")
+    return (
+      <Flex vertical gap="small">
+        <Alert type="success" showIcon title="发布成功，归档包已固定" />
+        <Link
+          to="/games/$gameId/albums/$albumId"
+          params={{ gameId, albumId: job.target.id }}
+          search={{ publish: job.id }}
+        >
+          查看册与发布结果
+        </Link>
+      </Flex>
+    );
   return job.target?.action === "allocate" ? (
     <AllocationSummary gameId={gameId} job={job} />
   ) : (

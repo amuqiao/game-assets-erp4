@@ -14,11 +14,19 @@ export async function publishAlbum(
   ifMatch: string | undefined,
 ): Promise<AlbumRecord> {
   const album = await lockForWrite(tx, deps, gameId, albumId, ifMatch);
+  await checkDraft(tx, deps, album);
+  return markPublished(tx, deps, album, true);
+}
+
+export async function checkDraft(tx: Tx, deps: AlbumsDeps, album: AlbumRecord) {
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
   const checks = await publishChecks(tx, deps, album, slots, cells);
-  const refusal = publishRefusal({ state: album.state, deleted: false }, cells, checks);
+  const refusal = publishRefusal({ state: album.state, deleted: album.deleted_at !== null }, cells, checks);
   if (refusal !== null) throw refusalError(refusal);
-  const published = await deps.store.update(tx, album.id, { state: "PUBLISHED", published: true });
+}
+
+export async function markPublished(tx: Tx, deps: AlbumsDeps, album: AlbumRecord, at: Date | true) {
+  const published = await deps.store.update(tx, album.id, { state: "PUBLISHED", published: at });
   await deps.audit.record(tx, {
     object: albumRef(published),
     action: "ALBUM_PUBLISH",

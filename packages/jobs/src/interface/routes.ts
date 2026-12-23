@@ -512,14 +512,14 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "getJobFile",
         tags: [TAG],
-        summary: "下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件",
+        summary: "下载 Job 产出的临时文件（每次重新授权，过期返回 410）",
         params: fileParams,
         response: {
           200: {
             description: "文件字节（Content-Disposition 用 RFC 5987 filename*）",
             content: { "*/*": { schema: Binary } },
           },
-          ...problemResponses(404, 410),
+          ...problemResponses(404, 409, 410, 422),
         },
       },
       handler: async (request, reply) => {

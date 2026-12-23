@@ -196,6 +196,10 @@ export type ExportOutput = { readonly files: readonly ExportFile[] } | { readonl
 
 /** A delivery format for published albums: collects every problem before refusing. */
 export interface ExporterDeclaration {
+  /** 建册用途。正式交付组只有主出口声明用途，其余成员只用于取包。 */
+  readonly album_kind?: "LEVELS" | "GENERAL" | null;
+  /** 声明正式交付组。规则变化须提升版本，同组格式在发布时一次性固化。 */
+  readonly release?: { readonly version: string; readonly formats: readonly string[] };
   /** 声明后，建册、设置册位和发布均限定在这些产品。 */
   readonly products?: readonly string[];
   readonly format: string;

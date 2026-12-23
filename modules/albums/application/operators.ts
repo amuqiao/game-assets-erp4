@@ -88,11 +88,26 @@ export function allocatorRows(game: GameDeclaration): Allocator[] {
   }));
 }
 
+/** 从游戏登记投影用途。正式组成员只有显式声明的主出口可以创建册。 */
+export function albumKind(game: GameDeclaration, format: string): Exporter["album_kind"] {
+  if (format === GENERIC_FORMAT) return "GENERAL";
+  if (format === ASSET_PACK)
+    return game.asset_contracts?.length
+      ? "ASSETS"
+      : game.products.some((p) => p.delivery || p.delivery_roles)
+        ? "GENERAL"
+        : null;
+  const exporter = exporterOf(game, format);
+  if (exporter === null) throw Error("Generic exporter resolved unexpectedly");
+  return exporter.album_kind === undefined ? (exporter.release ? null : "GENERAL") : exporter.album_kind;
+}
+
 export function exporterRows(game: GameDeclaration): Exporter[] {
   return [
-    { ...GENERIC_EXPORTER, origin: "PLATFORM" as const },
+    { ...GENERIC_EXPORTER, album_kind: albumKind(game, GENERIC_FORMAT), origin: "PLATFORM" as const },
     {
       ...ASSET_PACK_EXPORTER,
+      album_kind: albumKind(game, ASSET_PACK),
       origin: "PLATFORM" as const,
       products: game.products.filter((p) => p.delivery || p.delivery_roles).map((p) => p.id),
       ...(game.asset_contracts?.length
@@ -101,13 +116,27 @@ export function exporterRows(game: GameDeclaration): Exporter[] {
               digest: contract.digest,
               id: contract.definition.id,
               version: contract.definition.version,
-              slots: contractAlbumSlots(contract).map(({ name, product_id }) => ({ name, product_id })),
+              slots: contractAlbumSlots(contract).map(({ name, product_id }) => {
+                const selection = contract.definition.selections.find((s) => s.position === name);
+                if (!selection) throw Error("Missing contract selection");
+                return {
+                  name,
+                  product_id,
+                  outputs: Object.entries(selection.outputs).map(([role, key]) => {
+                    const leaf = contract.definition.slots.find((s) => s.name === key);
+                    if (!leaf) throw Error("Missing contract output");
+                    return { role, key, product_id: leaf.product_id, spec: { ...leaf.spec } };
+                  }),
+                };
+              }),
             })),
           }
         : {}),
     },
     ...(game.exporters ?? []).map((e) => ({
       format: e.format,
+      album_kind: albumKind(game, e.format),
+      ...(e.release ? { release_formats: [...e.release.formats] } : {}),
       ...(e.products ? { products: [...e.products] } : {}),
       title: e.title,
       description: e.description,
@@ -122,6 +151,40 @@ export function exporterRows(game: GameDeclaration): Exporter[] {
  */
 export function reservedNameProblems(games: readonly GameDeclaration[]): string[] {
   return games.flatMap((game) => [
+    ...(game.exporters ?? []).flatMap((e) => {
+      if (e.album_kind === "LEVELS" && (!e.release || !e.products?.length))
+        return [`game ${game.id} exporter "${e.format}": level albums need an explicit release group and products`];
+      if (e.release && e.album_kind === "GENERAL")
+        return [`game ${game.id} exporter "${e.format}": released albums cannot be general`];
+      if (e.release) {
+        const primary = e.release.formats.filter(
+          (format) => game.exporters?.find((p) => p.format === format)?.album_kind === "LEVELS",
+        );
+        if (primary.length === 0)
+          return [`game ${game.id} exporter "${e.format}": a release group has no album entry point`];
+        if (primary.length > 1)
+          return [`game ${game.id} exporter "${e.format}": a release group has multiple album entry points`];
+      }
+      return [];
+    }),
+    ...(game.exporters ?? []).flatMap((e) => {
+      const group = e.release;
+      if (!group) return [];
+      const formats = group.formats;
+      const valid =
+        group.version.trim().length > 0 &&
+        formats.includes(e.format) &&
+        new Set(formats).size === formats.length &&
+        formats.every((format) => {
+          const peer = game.exporters?.find((f) => f.format === format);
+          return (
+            peer?.release?.version === group.version &&
+            JSON.stringify(peer.release.formats) === JSON.stringify(formats) &&
+            JSON.stringify(peer.products) === JSON.stringify(e.products)
+          );
+        });
+      return valid ? [] : [`game ${game.id} exporter "${e.format}": inconsistent release group`];
+    }),
     ...(game.allocators ?? [])
       .filter((a) => a.id === RECOMMENDED_FIRST)
       .map((a) => `game ${game.id} allocator "${a.id}": the id is the platform's`),

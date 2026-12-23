@@ -232,6 +232,13 @@
       "when": 1797964942573,
       "tag": "0032_product_bake_output",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797999513122,
+      "tag": "0033_album_releases",
+      "breakpoints": true
     }
   ]
 }

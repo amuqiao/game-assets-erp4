@@ -1,12 +1,4 @@
-// A17, the export object-action Job (ADR-0026 §5). Admission: the endpoint's precheck (album published, not deleted),
-// then the type's hook checks the format and freezes the album's revision into the basis. Execution: one `REPEATABLE
-// READ READ ONLY` transaction is the snapshot — the frozen revision must still be the published one (else
-// ALBUM_CHANGED) — and reads the cells' items and their direct sources; the stored sizes are judged against 512 MB
-// before any byte is read; then the originals are read and checked against their digests (ITEM_CONTENT_MISSING), the
-// exporter runs (the platform's generic manifest + originals, or the game's, whose refusal lists every problem), the
-// output is checked against the file convention (EXPORT_OUTPUT_INVALID) and packed into one deterministic ZIP on the
-// thread pool (cancel and the deadline abort the packing; an aborted export writes nothing), the Job's temporary file.
-// A game exporter is a closure over the game's code, so it runs here in the leaf step, not on a thread.
+// 正式导出只读有效修订的归档。通用册导出与正式册的发布任务共用下方原件读取、编码和打包。
 import { AppError, sha256Hex, type Tx } from "@erp4/platform";
 import {
   type AttributeValues,
@@ -36,6 +28,7 @@ import { type AlbumsDeps, issuesError, notFound, refusalError, requireGame } fro
 import { mediaOf } from "./media.ts";
 import { exporterOf } from "./operators.ts";
 import type { AlbumRecord, SlotRecord } from "./ports.ts";
+import { releasePolicy } from "./release-formats.ts";
 
 export const EXPORT_JOB_TYPE = "albums.export";
 
@@ -105,7 +98,7 @@ export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, a
   if (album === undefined) throw notFound(albumId);
   const refusal =
     exportRefusal({ state: album.state, deleted: album.deleted_at !== null }) ??
-    contractExportRefusal(requireGame(deps, gameId), album);
+    (album.archives.length ? null : contractExportRefusal(requireGame(deps, gameId), album));
   if (refusal !== null) throw refusalError(refusal);
 }
 
@@ -113,13 +106,21 @@ export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, a
 export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams) {
   const album = await deps.store.find(tx, gameId, params.album_id);
   if (album === undefined) throw notFound(params.album_id);
-  const retired = contractExportRefusal(requireGame(deps, gameId), album);
+  const retired = album.archives.length ? null : contractExportRefusal(requireGame(deps, gameId), album);
   if (retired) throw refusalError(retired);
   const format = params.format ?? album.exporter;
   if (album.manifest?.contract_digest && (format !== ASSET_PACK || params.image_export))
     throw issuesError("VALIDATION_FAILED", [
       { path: ["format"], code: "NOT_ALLOWED", message: "合同册统一按登记规格整册导出" },
     ]);
+  const archived = archiveFor(requireGame(deps, gameId), album, format);
+  if (archived) {
+    if (params.image_export)
+      throw issuesError("VALIDATION_FAILED", [
+        { path: ["image_export"], code: "NOT_ALLOWED", message: "正式发布包不可重新编码" },
+      ]);
+    return { album_revision: album.revision, format } satisfies ExportBasis;
+  }
   exporterOf(requireGame(deps, gameId), format);
   if (params.image_export) {
     if (format !== ASSET_PACK) {
@@ -157,18 +158,43 @@ const missing = (ids: readonly string[]) =>
 const needsSources = (exporter: ExporterDeclaration | null) =>
   exporter === null || exporter.needs_source_bytes !== false;
 
-/** 在 Job 的只读快照事务内读取册修订、册格及原件引用。 */
+/** 正式交付只能取对应修订已登记的实物。已冻结的旧册也不得改走通用导出。 */
+export function archiveFor(game: GameDeclaration, album: AlbumRecord, format: string) {
+  const archive = album.archives.find((a) => a.format === format);
+  if (archive) return archive;
+  if (
+    album.archives.length ||
+    releasePolicy(game, album) ||
+    game.exporters?.some((e) => e.format === format && e.release)
+  )
+    throw new AppError("ALBUM_CHANGED", { detail: "该修订没有此格式的有效发布包，请复制到正式册并重新审核发布" });
+  return undefined;
+}
+
+export async function authorizeExport(tx: Tx, deps: ExportDeps, gameId: string, albumId: string, basis: ExportBasis) {
+  const album = await deps.store.lock(tx, gameId, albumId, "SHARE");
+  if (!album || album.deleted_at || album.state !== "PUBLISHED" || album.revision !== basis.album_revision)
+    throw new AppError("ALBUM_CHANGED", { detail: "原发布修订已失效，请从当前发布重新导出" });
+  return archiveFor(requireGame(deps, gameId), album, basis.format);
+}
+
 export async function readExport(tx: Tx, deps: ExportDeps, gameId: string, albumId: string, basis: ExportBasis) {
-  const game = requireGame(deps, gameId);
-  const exporter = exporterOf(game, basis.format);
   await deps.store.snapshot(tx);
   const album = await deps.store.find(tx, gameId, albumId);
-  // Purged since admission: no row to read (ADR-0020 §3).
-  if (album === undefined) throw new AppError("ALBUM_DELETED", { detail: `册 ${albumId} 已永久清除` });
-  if (album.deleted_at !== null || album.state !== "PUBLISHED" || album.revision !== basis.album_revision)
+  if (!album) throw new AppError("ALBUM_DELETED", { detail: `册 ${albumId} 已永久清除` });
+  if (album.deleted_at || album.state !== "PUBLISHED" || album.revision !== basis.album_revision)
     throw new AppError("ALBUM_CHANGED", {
       detail: `受理时修订号 ${basis.album_revision}，现在修订号 ${album.revision}、${album.deleted_at === null ? album.state : "已删除"}`,
     });
+  const archive = archiveFor(requireGame(deps, gameId), album, basis.format);
+  if (archive) return { archive, album };
+  return readContents(tx, deps, album, basis.format);
+}
+
+export async function readContents(tx: Tx, deps: ExportDeps, album: AlbumRecord, format: string) {
+  const gameId = album.game_id;
+  const game = requireGame(deps, gameId);
+  const exporter = exporterOf(game, format);
   const slots = await deps.store.slots(tx, album.id);
   const cells = orderCells(slots, await deps.store.cells(tx, album.id)).map((c) => {
     if (c.item_id === null) throw new Error(`Published album ${album.id} has an empty cell ${c.id}`);
@@ -195,7 +221,7 @@ export async function readExport(tx: Tx, deps: ExportDeps, gameId: string, album
       ...(sources.get(r.item_id) ?? []),
       { role: r.role, position: r.position, item_id: r.source_item_id },
     ]);
-  return { game, exporter, format: basis.format, album, slots, cells, items, sources, sourceIds } satisfies ExportRead;
+  return { game, exporter, format, album, slots, cells, items, sources, sourceIds } satisfies ExportRead;
 }
 
 /** Reads every distinct original once and checks it against its digest; every missing one is listed at once. */

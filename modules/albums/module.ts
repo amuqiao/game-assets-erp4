@@ -32,7 +32,7 @@ import { setSlots } from "./application/commands/set-slots.ts";
 import { withdrawAlbum } from "./application/commands/withdraw-album.ts";
 import { exporterGoneChecker, publishedSpecChecker } from "./application/config-checks.ts";
 import { type AlbumsDeps, requireGame } from "./application/deps.ts";
-import { EXPORT_JOB_TYPE, exportPrecheck } from "./application/export.ts";
+import { authorizeExport, EXPORT_JOB_TYPE, exportPrecheck } from "./application/export.ts";
 import { allocatorRows, exporterRows, reservedNameProblems } from "./application/operators.ts";
 import { publishedHolders, releaseItems, removeProduct, renameProduct } from "./application/product-lifecycle.ts";
 import {
@@ -44,6 +44,8 @@ import {
   listPlacements,
   searchAlbumCandidates,
 } from "./application/queries.ts";
+import { PUBLISH_JOB_TYPE, reviewTag } from "./application/release.ts";
+import { releasePolicy } from "./application/release-formats.ts";
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID, type AlbumsService } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
@@ -69,6 +71,7 @@ export interface AlbumsPartsOptions {
   readonly items: AlbumsDeps["items"];
   readonly games: AlbumsDeps["games"];
   readonly jobs: AlbumsJobs;
+  readonly storage: Pick<import("@erp4/platform").ObjectStorage, "putIfAbsent" | "readBytes">;
 }
 
 /** The wired parts: store, use-case dependencies, use cases, routes and the reference checker (tests use the same). */
@@ -97,8 +100,23 @@ export function albumsParts(options: AlbumsPartsOptions) {
         ? outcome
         : { kind: "WRITTEN" as const, head: await headOf(tx, deps, outcome.album) };
     },
-    publish: async (tx, gameId, albumId, ifMatch) =>
-      headOf(tx, deps, await publishAlbum(tx, deps, gameId, albumId, ifMatch)),
+    publish: async (tx, gameId, albumId, ifMatch, idempotencyKey) => {
+      const album = await store.find(tx, gameId, albumId);
+      if (!album || !releasePolicy(requireGame(deps, gameId), album))
+        return headOf(tx, deps, await publishAlbum(tx, deps, gameId, albumId, ifMatch));
+      const outcome = await submitObjectAction(tx, options.jobs, {
+        gameId,
+        albumId,
+        action: "publish",
+        type: PUBLISH_JOB_TYPE,
+        params: { album_id: albumId, review_digest: reviewTag(ifMatch) },
+        idempotencyKey,
+        validateOnly: false,
+        precheck: async () => {},
+      });
+      if (outcome.kind !== "ADMITTED") throw new Error("Publication requires a job");
+      return outcome;
+    },
     withdraw: async (tx, gameId, albumId, ifMatch) =>
       headOf(tx, deps, await withdrawAlbum(tx, deps, gameId, albumId, ifMatch)),
     copy: async (tx, gameId, albumId, name) => headOf(tx, deps, await copyAlbum(tx, deps, gameId, albumId, name)),
@@ -132,8 +150,8 @@ export function albumsParts(options: AlbumsPartsOptions) {
         ? outcome
         : { kind: "WRITTEN" as const, head: await headOf(tx, deps, outcome.album) };
     },
-    exportAlbum: (tx, gameId, albumId, input) =>
-      submitObjectAction(tx, options.jobs, {
+    exportAlbum: async (tx, gameId, albumId, input) => {
+      const outcome = await submitObjectAction(tx, options.jobs, {
         gameId,
         albumId,
         action: "export",
@@ -146,12 +164,27 @@ export function albumsParts(options: AlbumsPartsOptions) {
         idempotencyKey: input.idempotencyKey,
         validateOnly: false,
         precheck: (checkTx) => exportPrecheck(checkTx, deps, gameId, albumId),
-      }),
+      });
+      if (outcome.kind === "ADMITTED" && outcome.replayed) {
+        const { basis } = outcome.job;
+        await authorizeExport(tx, deps, gameId, albumId, {
+          album_revision: basis.album_revision as number,
+          format: basis.format as string,
+        });
+      }
+      return outcome;
+    },
     allocators: (gameId, page) => pageOfAll(allocatorRows(requireGame(deps, gameId)), page),
     exporters: (gameId, page) => pageOfAll(exporterRows(requireGame(deps, gameId)), page),
   };
   const routes = albumsRoutes({ registry: options.registry, database: options.database, useCases });
-  const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool, encodeImage });
+  const jobs = albumsJobTypes({
+    deps,
+    storage: options.storage,
+    database: options.database,
+    zip: zipInPool,
+    encodeImage,
+  });
   const trashKind = albumTrashKind({ ...deps, trash: albumTrashStore() });
   const configCheckers = [exporterGoneChecker(deps), publishedSpecChecker(deps)];
   return { store, deps, useCases, routes, jobs, trashKind, configCheckers };
@@ -184,6 +217,7 @@ export const albumsModule = defineModule<undefined, AlbumsService>({
     const { routes, jobs, trashKind, configCheckers } = albumsParts({
       registry: ctx.registry,
       database: ctx.platform.database,
+      storage: ctx.platform.storage,
       audit: ctx.platform.audit,
       items: ctx.use<ItemsService>("items"),
       games: ctx.use<GamesService>("games"),

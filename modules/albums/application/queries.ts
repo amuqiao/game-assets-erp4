@@ -30,8 +30,9 @@ export async function headOf(tx: Tx, deps: AlbumsDeps, album: AlbumRecord) {
   return { view: await readAlbumView(tx, deps, album), etag: albumEtag(album) };
 }
 
-/** A11: every cell in order and the actions that depend on the filling. */
+/** A11 在同一只读快照内返回审核标识、格与操作资格。 */
 export async function getAlbumCells(tx: Tx, deps: AlbumsDeps, gameId: string, albumId: string): Promise<AlbumCells> {
+  await deps.store.snapshot(tx);
   return albumCellsView(tx, deps, await findAlbum(tx, deps, gameId, albumId));
 }
 

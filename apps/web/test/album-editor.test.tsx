@@ -418,3 +418,107 @@ test("the editor previews a replacement without applying it", async () => {
     changes: [{ cell_id: cellId(2, 1), expected_item_id: itemId(11), item_id: itemId(1) }],
   });
 });
+
+test("contract slot configuration shows every output role and spec while preserving required positions", async () => {
+  const digest = "c".repeat(64);
+  head.album = albumHead(2, { exporter: "art.delivery", manifest: { pack: "art", digest, contract_digest: digest } });
+  head.album.slots[0]!.name = "vehicle";
+  head.album.slots[1]!.name = "reserve";
+  cells = albumCells(head.album);
+  server.use(
+    http.get("/api/games/:gameId/exporters", () =>
+      HttpResponse.json(
+        page([
+          {
+            album_kind: "ASSETS",
+            format: "art.delivery",
+            title: "游戏美术",
+            origin: "PLATFORM",
+            description: "正式素材",
+            contracts: [
+              {
+                id: "art",
+                version: 2,
+                digest,
+                slots: [
+                  {
+                    name: "vehicle",
+                    product_id: "card",
+                    outputs: [
+                      { role: "drive", key: "vehicle.drive", product_id: "card", spec: { width: 64, height: 64 } },
+                      {
+                        role: "portrait",
+                        key: "vehicle.portrait",
+                        product_id: "card",
+                        spec: { width: 256, height: 256 },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      ),
+    ),
+  );
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: "设置册位" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const required = within(await dialog.findByRole("group", { name: "必需位置 vehicle" }));
+  expect(required.getByText("vehicle.drive")).toBeDefined();
+  expect(required.getByText("vehicle.portrait")).toBeDefined();
+  expect(required.getByText(/256/)).toBeDefined();
+  expect(required.queryByRole("textbox")).toBeNull();
+  expect(dialog.getAllByRole("button", { name: "移除" })).toHaveLength(1);
+  expect(dialog.getByText(/储备位置独立配置/)).toBeDefined();
+});
+
+test("level stages add independent names and quantities and retain the server's change preview", async () => {
+  head.album = albumHead(2, { exporter: "campaign.play" });
+  cells = albumCells(head.album);
+  server.use(
+    http.get("/api/games/:gameId/exporters", () =>
+      HttpResponse.json(
+        page([
+          {
+            album_kind: "LEVELS",
+            format: "campaign.play",
+            title: "运行包",
+            description: "关卡",
+            origin: "GAME",
+            products: ["card"],
+            release_formats: ["campaign.play", "campaign.proof"],
+          },
+        ]),
+      ),
+    ),
+    http.post(action("set-slots"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({ ok: true, removed: [] });
+    }),
+  );
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: "设置册位" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(await dialog.findByRole("button", { name: "添加阶段" }));
+  fireEvent.change(dialog.getByRole("textbox", { name: "#3 名称" }), { target: { value: "挑战阶段" } });
+  fireEvent.change(dialog.getByRole("spinbutton", { name: "#3 数量" }), { target: { value: "7" } });
+  fireEvent.click(dialog.getByRole("button", { name: /检\s*查/ }));
+  expect(await dialog.findByText("不会移出任何件")).toBeDefined();
+  expect(writes).toEqual([
+    {
+      url: expect.stringContaining("validate_only=true"),
+      ifMatch: null,
+      body: {
+        slots: [
+          ...head.album.slots.map(({ id, name, requirements }) => ({ id, name, requirements })),
+          { name: "挑战阶段", requirements: [{ product_id: "card", count: 7 }] },
+        ],
+      },
+    },
+  ]);
+  expect(dialog.getByRole("button", { name: "确认保存" })).toBeDefined();
+});

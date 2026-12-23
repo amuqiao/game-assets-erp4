@@ -210,3 +210,41 @@ pnpm --silent erp4 api listModelRenders --param "game_id=$game" --param "item_id
 pnpm --silent erp4 api getAlbum --param game_id=bead-bus2 --param album_id=<册 id> --with-etag --json --timeout 30
 pnpm --silent erp4 job wait bead-bus2 <原任务 id> --json --timeout 120
 ```
+
+## 按用途新建册
+
+用 `listExporters` 查看游戏声明。只选 `album_kind` 非空的入口，同组其他格式随正式发布一起生成。若有多页，继续按 `page` 取全。以下以 Pixel Bus 为例，两条新建命令各生成一本草稿。
+
+```sh
+game=bead-bus2
+pnpm --silent erp4 api listExporters --param game_id="$game" --json > exporters.json
+jq '.items[] | select(.album_kind != null) | {format,album_kind,products,contracts}' exporters.json
+pnpm --silent erp4 api createAlbum --param game_id="$game" --json \
+  --body '{"name":"关卡样册","exporter":"bead-bus2.client","slots":[{"name":"简单","requirements":[{"product_id":"level","count":2}]}]}'
+pnpm --silent erp4 api createAlbum --param game_id="$game" --json \
+  --body "$(jq -nc --arg digest "$contract_digest" '{name:"素材样册", exporter:"asset-pack", contract_digest:$digest}')"
+```
+
+素材册的 `contract_digest` 取自选定合同的 `digest`。先核对 `slots[].outputs` 的角色、输出键和规格，必需位置由服务端生成。通用册可选 `zip` 组合多种产品。
+
+## 审核并发布正式册
+
+先通过 `getAlbum` 确认 `release_formats`。正式册使用下列流程。通用册用册头 ETag 同步发布，不承担正式格式交付。以下命令要求设置 `game` 和 `album`。
+
+```sh
+pnpm --silent erp4 api getAlbumCells --param game_id="$game" --param album_id="$album" --json > reviewed.json
+jq '{review_album,cells,problems,actions}' reviewed.json
+```
+
+检查册位、选件及校验结果后，从**这份已审文件**取摘要。重试同一次提交须复用幂等键。收到 412 应停止并重新审核。
+
+```sh
+digest=$(jq -ec 'select(.actions.publish.allowed) | .review_digest' reviewed.json)
+key=$(node -p 'crypto.randomUUID()')
+job=$(pnpm --silent erp4 api publishAlbum --param game_id="$game" --param album_id="$album" \
+  --param if-match="$digest" --param idempotency-key="$key" --json | jq -er '.id')
+pnpm --silent erp4 job wait "$game" "$job" --json
+pnpm --silent erp4 api getAlbum --param game_id="$game" --param album_id="$album" --json
+```
+
+确认发布任务成功并且册头含本次修订的 `archives` 后，才能用 `exportAlbum` 和 `getJobFile` 下载。逐个格式比对修订、字节数和 SHA-256。撤回使用最新已发布册头的 ETag。旧任务、旧幂等键都不能恢复下载资格。

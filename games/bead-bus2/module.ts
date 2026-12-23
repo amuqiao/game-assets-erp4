@@ -1008,6 +1008,8 @@ export const levelCurveAllocator = curveAllocator({
 export const levelExporters = EXPORT_PROFILES.map((profile) =>
   defineExporter({
     format: `bead-bus2.${profile.key}`,
+    album_kind: profile.key === "client" ? "LEVELS" : null,
+    release: { version: "1", formats: EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`) },
     products: ["level"],
     title: profile.title,
     description: profile.description,

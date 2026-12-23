@@ -17,6 +17,8 @@ import { orderCells, requirementsOf } from "../domain/structure.ts";
 import { contractExportRefusal } from "./asset-pack.ts";
 import { type AlbumsDeps, requireGame } from "./deps.ts";
 import type { AlbumListRecord, AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
+import { frozenRelease, releaseFormats } from "./release-formats.ts";
+import { reviewAlbum } from "./review.ts";
 import { publishChecks, slotConditions } from "./spec.ts";
 
 export function actionState(errors: ErrorRegistry, refusal: Refusal | null): ActionState {
@@ -44,6 +46,8 @@ export function albumView(
     manifest: album.manifest,
     state: album.state,
     revision: album.revision,
+    release_formats: releaseFormats(game, album),
+    archives: album.archives,
     slots: slots.map((s) => ({
       id: s.id,
       name: s.name,
@@ -62,7 +66,7 @@ export function albumView(
     deleted_at: album.deleted_at?.toISOString() ?? null,
     actions: {
       edit: actionState(errors, editRefusal(facts)),
-      withdraw: actionState(errors, withdrawRefusal(facts)),
+      withdraw: actionState(errors, withdrawRefusal(facts) ?? frozenRelease(game, album)),
       allocate: actionState(errors, allocateRefusal(facts, cells.length)),
       copy: actionState(errors, copyRefusal(facts)),
       delete: actionState(errors, deleteRefusal(facts)),
@@ -93,22 +97,22 @@ export async function cellViews(
   }));
 }
 
-export async function albumCellsView(
-  tx: Tx,
-  deps: Pick<AlbumsDeps, "store" | "items" | "registry">,
-  album: AlbumRecord,
-): Promise<AlbumCells> {
+export async function albumCellsView(tx: Tx, deps: AlbumsDeps, album: AlbumRecord): Promise<AlbumCells> {
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
   const ordered = orderCells(slots, cells);
   const facts = factsOf(album);
   const checks = await publishChecks(tx, deps, album, slots, ordered);
   return {
+    review_album: { name: album.name, slots: slots.map(({ id, name }) => ({ id, name })) },
+    review_digest: (await reviewAlbum(tx, deps, album)).digest,
     cells: await cellViews(tx, deps, album.game_id, ordered),
     actions: {
       publish: actionState(deps.registry.errors, publishRefusal(facts, ordered, checks)),
       export: actionState(
         deps.registry.errors,
-        exportRefusal(facts) ?? contractExportRefusal(requireGame(deps, album.game_id), album),
+        exportRefusal(facts) ??
+          frozenRelease(requireGame(deps, album.game_id), album) ??
+          (album.archives.length ? null : contractExportRefusal(requireGame(deps, album.game_id), album)),
       ),
     },
     problems: [
@@ -145,6 +149,9 @@ export function albumRowView(errors: ErrorRegistry, row: AlbumListRecord): Album
     cover: row.cover_item_id === null ? null : { item_id: row.cover_item_id },
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
-    actions: { copy: actionState(errors, copyRefusal(facts)), delete: actionState(errors, deleteRefusal(facts)) },
+    actions: {
+      copy: actionState(errors, copyRefusal(facts)),
+      delete: actionState(errors, deleteRefusal(facts)),
+    },
   };
 }

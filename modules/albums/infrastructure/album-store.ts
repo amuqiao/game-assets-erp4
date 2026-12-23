@@ -32,8 +32,8 @@ async function query(tx: Tx, text: string, values: readonly unknown[] = []): Pro
   return result.rows as Row[];
 }
 
-const ALBUM_COLUMNS =
-  "a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at";
+const ALBUM_COLUMNS = `a.content_version, COALESCE((SELECT r.archives FROM albums.releases r
+    WHERE r.album_id=a.id AND r.revision=a.revision AND r.withdrawn_at IS NULL), '[]'::jsonb) AS archives, a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at`;
 
 function albumOf(row: Row): AlbumRecord {
   return {
@@ -50,6 +50,8 @@ function albumOf(row: Row): AlbumRecord {
             ...(row.contract_digest ? { contract_digest: row.contract_digest as string } : {}),
           },
     state: row.state as AlbumStateValue,
+    content_version: Number(row.content_version),
+    archives: row.archives as AlbumRecord["archives"],
     revision: Number(row.revision),
     published_at: (row.published_at as Date | null) ?? null,
     created_at: row.created_at as Date,
@@ -225,8 +227,36 @@ export function albumStore(): AlbumStore {
       return albumOf(row as Row);
     },
 
+    async recordRelease(tx, album, release) {
+      await query(
+        tx,
+        `INSERT INTO albums.releases
+       (album_id,game_id,album_name,revision,review_digest,rule_version,archives,item_ids,published_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [
+          album.id,
+          album.game_id,
+          album.name,
+          album.revision + 1,
+          release.review_digest,
+          release.rule_version,
+          JSON.stringify(release.archives),
+          release.item_ids,
+          release.published_at,
+        ],
+      );
+    },
+    async withdrawRelease(tx, album) {
+      const rows = await query(
+        tx,
+        `UPDATE albums.releases SET withdrawn_at=now()
+        WHERE album_id=$1 AND revision=$2 AND withdrawn_at IS NULL RETURNING revision`,
+        [album.id, album.revision],
+      );
+      if (rows.length !== 1) throw new Error("Missing active release");
+    },
     async update(tx, albumId, change: AlbumChange) {
-      const sets = ["revision = a.revision + 1", "updated_at = now()"];
+      const sets = ["content_version = a.content_version + 1", "revision = a.revision + 1", "updated_at = now()"];
       const values: unknown[] = [albumId];
       if (change.name !== undefined) {
         values.push(change.name);
@@ -240,7 +270,11 @@ export function albumStore(): AlbumStore {
         values.push(change.manifest_digest);
         sets.push(`manifest_digest = $${values.length}`);
       }
-      if (change.published !== undefined) sets.push(change.published ? "published_at = now()" : "published_at = NULL");
+      if (change.published instanceof Date) {
+        values.push(change.published);
+        sets.push(`published_at = $${values.length}`);
+      } else if (change.published !== undefined)
+        sets.push(change.published ? "published_at = now()" : "published_at = NULL");
       if (change.deleted === true) sets.push("deleted_at = now()", "deletion_generation = a.deletion_generation + 1");
       const [row] = await query(
         tx,
@@ -252,7 +286,9 @@ export function albumStore(): AlbumStore {
     },
 
     async touch(tx, albumId) {
-      await query(tx, "UPDATE albums.albums SET updated_at = now() WHERE id = $1", [albumId]);
+      await query(tx, "UPDATE albums.albums SET content_version=content_version+1, updated_at = now() WHERE id = $1", [
+        albumId,
+      ]);
     },
 
     async writeStructure(tx, albumId, plan) {
@@ -493,7 +529,10 @@ export function albumStore(): AlbumStore {
         tx,
         `SELECT c.item_id, a.id AS album_id, a.name AS album_name FROM albums.cells c
          JOIN albums.albums a ON a.id = c.album_id
-         WHERE c.item_id = ANY($1::uuid[]) AND a.deleted_at IS NULL ORDER BY c.item_id, a.id`,
+         WHERE c.item_id = ANY($1::uuid[]) AND a.deleted_at IS NULL
+         UNION SELECT i.item_id, r.album_id,r.album_name FROM albums.releases r
+         CROSS JOIN LATERAL unnest(r.item_ids) AS i(item_id)
+         WHERE r.item_ids && $1::uuid[] AND i.item_id=ANY($1::uuid[]) ORDER BY 1,2`,
         [wanted],
       );
       return rows.map((r) => ({

@@ -4,7 +4,21 @@ import type { Tx } from "@erp4/platform";
 import type { AlbumStateValue } from "../domain/rules.ts";
 import type { CellState, SlotState } from "../domain/structure.ts";
 
+export interface Archive {
+  readonly format: string;
+  readonly sha256: string;
+  readonly size: number;
+}
+export interface Release {
+  readonly review_digest: string;
+  readonly rule_version: string;
+  readonly archives: Archive[];
+  readonly item_ids: string[];
+  readonly published_at: Date;
+}
 export interface AlbumRecord {
+  readonly content_version: number;
+  readonly archives: Archive[];
   readonly id: string;
   readonly game_id: string;
   readonly name: string;
@@ -53,7 +67,7 @@ export interface AlbumChange {
   readonly name?: string;
   readonly state?: AlbumStateValue;
   /** `true` sets now, `false` clears it. */
-  readonly published?: boolean;
+  readonly published?: boolean | Date;
   /** Soft deletion: sets `deleted_at` and a new deletion generation. */
   readonly deleted?: true;
   /** The digest of the manifest just applied. */
@@ -123,6 +137,8 @@ export interface PlacementRecord {
 }
 
 export interface AlbumStore {
+  recordRelease(tx: Tx, album: AlbumRecord, release: Release): Promise<void>;
+  withdrawRelease(tx: Tx, album: AlbumRecord): Promise<void>;
   /**
    * Makes the caller's fresh transaction a consistent read-only snapshot (`REPEATABLE READ READ ONLY`): every later read
    * sees the same committed state. Must be the transaction's first statement (allocation and export executions).

@@ -1,12 +1,10 @@
-// The albums object-action Job types (ADR-0026 §3, §5, ADR-0014 §2): allocation (`albums.allocate`, the result is
-// the plan) and export (`albums.export`, one ZIP as the Job's temporary file). Both are leaves on their own queue,
-// partitioned by album with one Job at a time per album; their parameters are the album id from the path plus the
-// request body as is, and what admission resolves goes into the basis. Also the submission both endpoints share.
+// 三类册对象动作各有独立队列，按册分区。发布任务固化实物，导出任务交付临时文件。
 import {
   type Basis,
   type CallerPrecheck,
   defineJob,
   defineQueue,
+  type FileReadRequest,
   type FilesLeafContext,
   type JobEngine,
   type JobSchema,
@@ -19,15 +17,27 @@ import type { ImageEncoder } from "../application/asset-pack.ts";
 import type { AlbumsDeps } from "../application/deps.ts";
 import {
   admitExport,
+  authorizeExport,
   EXPORT_JOB_TYPE,
   type ExportBasis,
   type PackEntry,
   readExport,
   runExport,
 } from "../application/export.ts";
+import {
+  type ArchiveStorage,
+  admitPublish,
+  archiveBytes,
+  commitRelease,
+  PUBLISH_JOB_TYPE,
+  prepareRelease,
+  readCandidate,
+} from "../application/release.ts";
 import { AllocationModeSchema, AllocationResult, ImageExport } from "../contract/schemas.ts";
+import { fileBase } from "../domain/export.ts";
 
 export const ALLOCATE_QUEUE = defineQueue({ name: "albums.allocate", partitionConcurrency: 1 });
+export const PUBLISH_QUEUE = defineQueue({ name: PUBLISH_JOB_TYPE, partitionConcurrency: 1 });
 export const EXPORT_QUEUE = defineQueue({ name: "albums.export", partitionConcurrency: 1 });
 
 const AllocationParams = z.strictObject({
@@ -76,6 +86,7 @@ const allocationBasis = (basis: Basis): AllocationBasis => ({
 });
 
 export interface AlbumsJobDeps {
+  readonly storage: ArchiveStorage;
   readonly deps: AlbumsDeps;
   readonly database: Pick<Database, "transaction">;
   readonly encodeImage: ImageEncoder;
@@ -83,7 +94,7 @@ export interface AlbumsJobDeps {
   readonly zip: (compute: FilesLeafContext<unknown>["compute"], entries: readonly PackEntry[]) => Promise<Uint8Array>;
 }
 
-export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDeps) {
+export function albumsJobTypes({ deps, database, zip, encodeImage, storage }: AlbumsJobDeps) {
   const allocate = defineJob({
     type: ALLOCATE_JOB_TYPE,
     title: "自动分配",
@@ -102,6 +113,47 @@ export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDe
     execute: (ctx, params) =>
       runAllocation({ ...deps, database }, gameOf(ctx.game_id), params, allocationBasis(ctx.basis)),
   });
+  const publishType = defineJob({
+    type: PUBLISH_JOB_TYPE,
+    title: "发布交付册",
+    description: "按审核快照生成并固定全部正式交付包，提交前重新核对依赖",
+    visibility: "PUBLIC",
+    kind: "OBJECT_ACTION",
+    execution: "LEAF",
+    params: z.strictObject({
+      album_id: z.string().meta({ title: "册" }),
+      review_digest: z.string().meta({ title: "审核摘要" }),
+    }),
+    result: z.strictObject({
+      album_revision: z.int().positive(),
+      archives: z.array(z.strictObject({ format: z.string(), size: z.int().positive(), sha256: z.string() })),
+    }),
+    errors: [
+      ...EXPORT_CODES,
+      "ALBUM_PUBLISHED",
+      "ALBUM_NOT_FULL",
+      "ALBUM_SLOTS_STALE",
+      "ALBUM_SPEC_UNMET",
+      "ALBUM_DELIVERY_UNMET",
+      "PRODUCT_NOT_FOUND",
+      "PRODUCT_FROZEN",
+    ],
+    queue: PUBLISH_QUEUE.name,
+    partitionKey: (p) => p.album_id,
+    admit: async (tx, request) => ({ basis: await admitPublish(tx, deps, gameOf(request.game_id), request.params) }),
+    execute: async (ctx, p) => {
+      const candidate = await database.transaction((tx) => readCandidate(tx, deps, gameOf(ctx.game_id), p, ctx.basis));
+      return prepareRelease(
+        deps,
+        storage,
+        { signal: ctx.signal, encodeImage, zip: (entries) => zip((task, input) => ctx.compute(task, input), entries) },
+        candidate,
+      );
+    },
+    commit: async (tx, s) => ({
+      result: await commitRelease(tx, deps, gameOf(s.game_id), s.params, s.basis, s.result),
+    }),
+  });
   const exportType = defineJob({
     type: EXPORT_JOB_TYPE,
     title: "导出",
@@ -118,6 +170,12 @@ export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDe
     admit: async (tx, request) => ({
       basis: { ...(await admitExport(tx, deps, gameOf(request.game_id), request.params)) },
     }),
+    authorizeFile: async (tx: Tx, r: FileReadRequest<z.output<typeof ExportParams>>) => {
+      await authorizeExport(tx, deps, gameOf(r.game_id), r.params.album_id, {
+        album_revision: r.basis.album_revision as number,
+        format: r.basis.format as string,
+      });
+    },
     execute: async (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) => {
       const gameId = gameOf(ctx.game_id);
       const basis: ExportBasis = {
@@ -125,6 +183,17 @@ export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDe
         format: ctx.basis.format as string,
       };
       const snapshot = await database.transaction((tx) => readExport(tx, deps, gameId, params.album_id, basis));
+
+      if ("archive" in snapshot) {
+        const bytes = await archiveBytes(storage, snapshot.archive);
+        ctx.signal.throwIfAborted();
+        const file = await ctx.writeFile(
+          `${fileBase(snapshot.album.name)}.${basis.format}.zip`,
+          "application/zip",
+          bytes,
+        );
+        return { value: { ...basis }, files: [file] };
+      }
       return runExport(
         deps,
         {
@@ -138,7 +207,7 @@ export function albumsJobTypes({ deps, database, zip, encodeImage }: AlbumsJobDe
       );
     },
   });
-  return { types: [allocate, exportType], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE] };
+  return { types: [allocate, exportType, publishType], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE, PUBLISH_QUEUE] };
 }
 
 export type JobBody = z.output<typeof JobSchema>;
@@ -147,7 +216,7 @@ export type JobBody = z.output<typeof JobSchema>;
 export interface ObjectActionSubmission {
   readonly gameId: string;
   readonly albumId: string;
-  readonly action: "allocate" | "export";
+  readonly action: "allocate" | "export" | "publish";
   readonly type: string;
   readonly params: Readonly<Record<string, unknown>>;
   readonly idempotencyKey: string | undefined;

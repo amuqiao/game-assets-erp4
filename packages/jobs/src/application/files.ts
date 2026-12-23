@@ -6,7 +6,7 @@
 import type { Readable } from "node:stream";
 import { AppError, type ObjectStorage, type Tx } from "@erp4/platform";
 import { exportFileProblems } from "@erp4/sdk";
-import type { JobFile } from "../contract/define.ts";
+import { type JobFile, writesFiles } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
 import * as store from "../infrastructure/store.ts";
 import type { EngineCore } from "./core.ts";
@@ -107,6 +107,18 @@ export async function openFile(core: EngineCore, tx: Tx, jobId: string, name: st
     throw new AppError("JOB_FILE_NOT_FOUND", { detail: name });
   }
   if (row.expires_at.getTime() <= now.getTime()) throw new AppError("JOB_FILE_EXPIRED", { detail: name });
+  const job = await store.readJob(tx, jobId);
+  if (job === undefined) throw new AppError("JOB_FILE_NOT_FOUND", { detail: name });
+  const type = core.types.get(job.type);
+  if (type === undefined) throw new AppError("JOB_TYPE_NOT_FOUND", { detail: job.type });
+  if (!writesFiles(type)) throw new AppError("JOB_FILE_NOT_FOUND", { detail: name });
+  await type.authorizeFile?.(tx, {
+    job_id: job.id,
+    game_id: job.game_id,
+    params: type.params.parse(job.params),
+    basis: job.basis,
+    file: { name: row.name, media_type: row.media_type, size_bytes: row.size_bytes },
+  });
   const object = await core.storage.openStream(row.storage_key);
   if (object === null) throw new Error(`Registered file ${row.storage_key} is missing from object storage`);
   return { name: row.name, media_type: row.media_type, size_bytes: row.size_bytes, body: object.body };

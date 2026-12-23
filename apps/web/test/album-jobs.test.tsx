@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ROW_HEIGHT } from "../src/pages/album-editor/slot-rows.tsx";
-import { ALBUM_ID, albumCells, albumHead, cellId, MIXED_FILL } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead, cellId, EXPORTERS, MIXED_FILL } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, cardRow, itemId } from "./item-fixtures.ts";
 import { job, jobId } from "./job-fixtures.ts";
@@ -555,4 +555,209 @@ test("ALBUM_CHANGED asks for a new export", async () => {
   ];
   renderApp(`${EDITOR}?export="${EXPORT_JOB}"`);
   expect(await (await exportPanel()).findByText("册在导出期间被修改，请重新导出")).toBeDefined();
+});
+
+test("release publishing keeps the reviewed digest after a background refresh and never submits the new content", async () => {
+  head.album = albumHead(1, { release_formats: ["card.levels"] });
+  cells = { ...albumCells(head.album, () => 1, { publish: { allowed: true } }), review_digest: "review-original" };
+  server.use(
+    http.post(action("publish"), async ({ request }) => {
+      await record(request);
+      return problem(412, "ALBUM_CHANGED", "审核内容已变化");
+    }),
+  );
+  const router = renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /发\s?布$/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("发布前审核")).toBeDefined();
+  cells = { ...cells, review_digest: "review-new" };
+  await act(async () => {
+    router.options.context.queryClient.setQueryData(["card-lab", "album-cells", ALBUM_ID], cells);
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "确认并生成发布包" }));
+  await screen.findByText("册已被修改，已刷新");
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.ifMatch).toBe('"review-original"');
+  expect(writes[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByText("发布成功")).toBeNull();
+});
+
+test("release admission shows a persistent job and completion refreshes the album", async () => {
+  const publishId = jobId(72);
+  head.album = albumHead(1, { release_formats: ["card.levels"] });
+  cells = albumCells(head.album, () => 1, { publish: { allowed: true } });
+  const pending = job(72, {
+    type: "albums.publish",
+    state: "RUNNING",
+    target: { kind: "ALBUM", id: ALBUM_ID, action: "publish" },
+    finished_at: null,
+  });
+  jobAnswers[publishId] = [pending];
+  server.use(
+    http.post(action("publish"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json(pending, { status: 202 });
+    }),
+  );
+  const router = renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /发\s?布$/ }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "确认并生成发布包" }));
+  expect(await screen.findByText("正在生成发布包…")).toBeDefined();
+  expect(screen.queryByText("发布成功")).toBeNull();
+  await waitFor(() => expect(router.state.location.search).toEqual({ publish: publishId }));
+  head.album = albumHead(1, {
+    release_formats: ["card.levels"],
+    archives: [{ format: "card.levels", sha256: "a".repeat(64), size: 100 }],
+    state: "PUBLISHED",
+  });
+  const reads = cellReads;
+  await act(async () => {
+    router.options.context.queryClient.setQueryData(["card-lab", "job", publishId], { ...pending, state: "SUCCEEDED" });
+  });
+  expect(await screen.findByText("发布成功")).toBeDefined();
+  await waitFor(() => expect(cellReads).toBeGreaterThan(reads));
+  expect(screen.getByRole("link", { name: "查看任务详情" }).getAttribute("href")).toBe(
+    `/games/card-lab/jobs/${publishId}`,
+  );
+});
+
+test("released exports offer only archived formats and no recoding controls", async () => {
+  head.album = albumHead(1, {
+    release_formats: ["card.levels"],
+    archives: [{ format: "card.levels", sha256: "b".repeat(64), size: 256 }],
+    state: "PUBLISHED",
+  });
+  cells = albumCells(head.album, () => 1, { export: { allowed: true } });
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /导\s?出$/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("下载发布时固定的归档包")).toBeDefined();
+  expect(dialog.queryByRole("switch", { name: "压缩指定图片册位" })).toBeNull();
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "格式" }));
+  const dropdown = await waitFor(() => {
+    const element = document.querySelector<HTMLElement>(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
+    if (element === null) throw new Error("No export format dropdown");
+    return within(element);
+  });
+  expect(dropdown.getByTitle("关卡包")).toBeDefined();
+  expect(dropdown.queryByTitle("通用 ZIP")).toBeNull();
+});
+
+test("frozen releases expose a copy action and explain why a fresh release is needed", async () => {
+  head.album = albumHead(1, { release_formats: ["card.levels"], state: "PUBLISHED" });
+  cells = albumCells(head.album, () => 1);
+  renderApp(EDITOR);
+  expect(await screen.findByText("此册为已冻结的旧发布")).toBeDefined();
+  expect(screen.getByRole("button", { name: "复制为草稿" })).toHaveProperty("disabled", false);
+});
+
+test("a failed release remains actionable as a draft and shows the job failure", async () => {
+  const publishId = jobId(73);
+  head.album = albumHead(1, { release_formats: ["card.levels"] });
+  cells = albumCells(head.album, () => 1, { publish: { allowed: true } });
+  jobAnswers[publishId] = [
+    job(73, {
+      type: "albums.publish",
+      state: "FAILED",
+      target: { kind: "ALBUM", id: ALBUM_ID, action: "publish" },
+      failure: { code: "ALBUM_CHANGED", title: "发布前内容已变化", hint: "请重新审核草稿", retryable: false },
+    }),
+  ];
+  renderApp(`${EDITOR}?publish=${publishId}`);
+  const panel = within(await screen.findByRole("region", { name: "发布任务" }));
+  expect(await panel.findByText("发布前内容已变化")).toBeDefined();
+  expect(panel.getByText("请重新审核草稿")).toBeDefined();
+  expect(screen.getByRole("button", { name: /发\s?布$/ })).toHaveProperty("disabled", false);
+  expect(screen.queryByText("发布成功")).toBeNull();
+});
+
+test.each(["HEAD_FIRST", "CELLS_FIRST"])(
+  "release review uses the A11 names and digest when requests interleave (%s)",
+  async (order) => {
+    const original = albumHead(1, { name: "旧册名", release_formats: ["card.levels"] });
+    const changed = {
+      ...original,
+      name: "新册名",
+      slots: original.slots.map((slot) => ({ ...slot, name: "新册位名" })),
+    };
+    head.album = order === "HEAD_FIRST" ? changed : original;
+    const reviewed = order === "HEAD_FIRST" ? original : changed;
+    cells = { ...albumCells(reviewed, () => 1, { publish: { allowed: true } }), review_digest: `review-${order}` };
+    server.use(
+      http.post(action("publish"), async ({ request }) => {
+        await record(request);
+        return problem(412, "ALBUM_CHANGED", "审核内容已变化");
+      }),
+    );
+    const router = renderApp(EDITOR);
+    await map();
+    fireEvent.click(screen.getByRole("button", { name: /发\s?布$/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(`审核「${reviewed.name}」的 3 个位置`)).toBeDefined();
+    expect(dialog.getAllByText(reviewed.slots[0]?.name ?? "")).toHaveLength(3);
+    const reviewedDigest = cells.review_digest;
+    await act(async () => {
+      router.options.context.queryClient.setQueryData(["card-lab", "album", ALBUM_ID], {
+        album: changed,
+        etag: '"changed"',
+      });
+      router.options.context.queryClient.setQueryData(["card-lab", "album-cells", ALBUM_ID], {
+        ...albumCells(changed, () => 1, { publish: { allowed: true } }),
+        review_digest: "background",
+      });
+    });
+    expect(dialog.getByText(`审核「${reviewed.name}」的 3 个位置`)).toBeDefined();
+    fireEvent.click(dialog.getByRole("button", { name: "确认并生成发布包" }));
+    await screen.findByText("册已被修改，已刷新");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.ifMatch).toBe(`"${reviewedDigest}"`);
+  },
+);
+
+test("generic albums do not offer exporters declared for release delivery", async () => {
+  server.use(
+    http.get("/api/games/card-lab/exporters", () =>
+      HttpResponse.json({
+        ...EXPORTERS,
+        items: EXPORTERS.items.map((entry) =>
+          entry.format === "card.levels" ? { ...entry, release_formats: ["card.levels"] } : entry,
+        ),
+      }),
+    ),
+  );
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /导\s?出$/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "格式" }));
+  const dropdown = await waitFor(() => {
+    const element = document.querySelector<HTMLElement>(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
+    if (element === null) throw new Error("No export format dropdown");
+    return within(element);
+  });
+  expect(dropdown.getByTitle("通用 ZIP")).toBeDefined();
+  expect(dropdown.queryByTitle("关卡包")).toBeNull();
+});
+
+test("a released asset contract displays one accurate archive notice", async () => {
+  head.album = albumHead(1, {
+    exporter: "asset-pack",
+    manifest: { pack: "fixture", digest: "a".repeat(64), contract_digest: "b".repeat(64) },
+    release_formats: ["asset-pack"],
+    archives: [{ format: "asset-pack", sha256: "c".repeat(64), size: 512 }],
+    state: "PUBLISHED",
+  });
+  cells = albumCells(head.album, () => 1, { export: { allowed: true } });
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /导\s?出$/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getAllByRole("alert")).toHaveLength(1);
+  expect(dialog.getByText("下载按游戏合同固定的素材包")).toBeDefined();
+  expect(dialog.getByText("登记素材与图片编码已在发布时按合同固定，重复下载返回同一份文件。")).toBeDefined();
+  expect(dialog.queryByText(/储备槽/)).toBeNull();
 });

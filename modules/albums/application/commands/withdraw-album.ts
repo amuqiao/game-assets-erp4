@@ -1,8 +1,10 @@
 // A9 (ADR-0026 §2): a published album back to a draft; revision +1.
+
 import type { Tx } from "@erp4/platform";
 import { withdrawRefusal } from "../../domain/rules.ts";
 import { type AlbumsDeps, albumRef, auditHead, lockForWrite, refusalError } from "../deps.ts";
 import type { AlbumRecord } from "../ports.ts";
+import { revokeRelease } from "../release.ts";
 
 export async function withdrawAlbum(
   tx: Tx,
@@ -14,6 +16,7 @@ export async function withdrawAlbum(
   const album = await lockForWrite(tx, deps, gameId, albumId, ifMatch);
   const refusal = withdrawRefusal({ state: album.state, deleted: false });
   if (refusal !== null) throw refusalError(refusal);
+  await revokeRelease(tx, deps, album, ifMatch, "withdraw");
   const withdrawn = await deps.store.update(tx, album.id, { state: "DRAFT", published: false });
   await deps.audit.record(tx, {
     object: albumRef(withdrawn),

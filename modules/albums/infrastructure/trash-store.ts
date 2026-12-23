@@ -16,7 +16,7 @@ async function query(tx: Tx, text: string, values: readonly unknown[] = []): Pro
 }
 
 const COLUMNS =
-  "a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at, " +
+  "a.content_version, a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at, " +
   "a.deletion_generation";
 
 function recordOf(row: Row): TrashAlbumRecord {
@@ -34,6 +34,8 @@ function recordOf(row: Row): TrashAlbumRecord {
             ...(row.contract_digest ? { contract_digest: row.contract_digest as string } : {}),
           },
     state: row.state as AlbumStateValue,
+    content_version: Number(row.content_version),
+    archives: [],
     revision: Number(row.revision),
     published_at: (row.published_at as Date | null) ?? null,
     created_at: row.created_at as Date,
@@ -83,7 +85,7 @@ export function albumTrashStore(): AlbumTrashStore {
       const [row] = await query(
         tx,
         `UPDATE albums.albums AS a SET deleted_at = NULL, state = 'DRAFT', published_at = NULL,
-           revision = a.revision + 1, updated_at = now()
+           content_version=a.content_version+1,revision = a.revision + 1, updated_at = now()
          WHERE a.id = $1 RETURNING ${COLUMNS}`,
         [albumId],
       );

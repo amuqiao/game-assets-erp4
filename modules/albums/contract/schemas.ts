@@ -73,6 +73,10 @@ export const Album = z
     id: z.string(),
     name: z.string(),
     exporter: z.string(),
+    release_formats: z.array(z.string()),
+    archives: z.array(
+      z.strictObject({ format: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.int().positive() }),
+    ),
     manifest: AlbumManifest.nullable(),
     state: AlbumStateSchema,
     revision: z.int().min(0),
@@ -131,6 +135,11 @@ export const AlbumCellProblem = z
 /** Every cell of the album in order (A11, ≤5000, no paging, no `ETag`) and the actions that depend on the filling. */
 export const AlbumCells = z
   .strictObject({
+    review_digest: z.string(),
+    review_album: z.strictObject({
+      name: z.string(),
+      slots: z.array(z.strictObject({ id: z.string(), name: z.string() })),
+    }),
     cells: z.array(Cell),
     actions: z.strictObject({ publish: ActionState, export: ActionState }),
     /** Slots gone from the manifest and cells whose item no longer meets the slot's conditions (ADR-0042 §9). */
@@ -170,18 +179,33 @@ export const Allocator = z
 /** An export format (G7): the platform's generic ZIP first, then the game's exporters. */
 export const Exporter = z
   .strictObject({
+    album_kind: z.enum(["LEVELS", "ASSETS", "GENERAL"]).nullable(),
     format: z.string(),
     title: z.string(),
     description: z.string(),
     origin: OriginSchema,
     products: z.array(z.string()).optional(),
+    release_formats: z.array(z.string()).optional(),
     contracts: z
       .array(
         z.strictObject({
           id: z.string(),
           version: z.int().positive(),
           digest: z.string(),
-          slots: z.array(z.strictObject({ name: z.string(), product_id: z.string() })),
+          slots: z.array(
+            z.strictObject({
+              name: z.string(),
+              product_id: z.string(),
+              outputs: z.array(
+                z.strictObject({
+                  role: z.string(),
+                  key: z.string(),
+                  product_id: z.string(),
+                  spec: z.record(z.string(), z.unknown()),
+                }),
+              ),
+            }),
+          ),
         }),
       )
       .optional(),

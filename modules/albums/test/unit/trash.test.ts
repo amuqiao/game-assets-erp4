@@ -18,6 +18,8 @@ const album: TrashAlbumRecord = {
   manifest: null,
   state: "PUBLISHED",
   revision: 4,
+  content_version: 0,
+  archives: [],
   published_at: at,
   created_at: at,
   updated_at: at,

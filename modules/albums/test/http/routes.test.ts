@@ -47,6 +47,8 @@ const album: Album = {
       variant: 1,
     },
   ],
+  archives: [],
+  release_formats: [],
   published_at: null,
   created_at: "2026-11-29T00:00:00.000Z",
   deleted_at: null,
@@ -143,6 +145,8 @@ const useCases: AlbumsUseCases = {
     etag: '"c"',
   }),
   cells: async () => ({
+    review_digest: "a".repeat(64),
+    review_album: { name: album.name, slots: album.slots.map(({ id, name }) => ({ id, name })) },
     cells: [{ id: "c1", slot_id: "s1", product_id: "note", item: null }],
     actions: {
       publish: { allowed: false, reason_code: "ALBUM_NOT_FULL", reason: "还有 1 格未填" },
@@ -204,7 +208,16 @@ const useCases: AlbumsUseCases = {
         default: false,
       },
     ]),
-  exporters: () => page([{ format: "zip", title: "通用 ZIP", description: "d", origin: "PLATFORM" as const }]),
+  exporters: () =>
+    page([
+      {
+        album_kind: "GENERAL" as const,
+        format: "zip",
+        title: "通用 ZIP",
+        description: "d",
+        origin: "PLATFORM" as const,
+      },
+    ]),
 };
 
 let app: HttpServer;

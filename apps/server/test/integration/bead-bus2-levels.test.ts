@@ -284,7 +284,7 @@ describe("curve allocation and export", () => {
     expect(grades).toContain("intro");
     const created = await call("POST", "/albums", {
       name: "小房子",
-      exporter: "zip",
+      exporter: "bead-bus2.client",
       slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -309,8 +309,14 @@ describe("curve allocation and export", () => {
     const cells = (await call("GET", `/albums/${albumId}/cells`)).body.cells as Json[];
     const placed = await itemOf(cells[0]?.item.id);
     expect([placed.grade, placed.attributes.size]).toEqual(["intro", "s17x18"]);
-    const published = await call("POST", `/albums/${albumId}:publish`, undefined, { "if-match": await etag() });
-    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    const review = await call("GET", `/albums/${albumId}/cells`);
+    const published = await call("POST", `/albums/${albumId}:publish`, undefined, {
+      "if-match": JSON.stringify(review.body.review_digest),
+    });
+    expect(published.status, JSON.stringify(published.body)).toBe(202);
+    const release = await settled(published.body.id);
+    expect(release.state, JSON.stringify(release.failure)).toBe("SUCCEEDED");
+    expect(release.result.archives.map((a: Json) => a.format)).toEqual(["bead-bus2.client", "bead-bus2.port"]);
   });
 
   test("the delivery packages: one export format per profile; two exports are byte-identical", {

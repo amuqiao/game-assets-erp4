@@ -20,7 +20,7 @@ import {
 } from "../../domain/manifest.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
-import { hasExporter, unsupportedProduct } from "../operators.ts";
+import { albumKind, hasExporter, unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
 import { unmetCells } from "../spec.ts";
 
@@ -176,6 +176,10 @@ export async function applyManifest(
     throw new AppError("ALBUM_LIMIT_EXCEEDED", {
       detail: `清单有 ${manifest.slots.length} 个槽，上限 ${ALBUM_LIMITS.slots}`,
     });
+  if (request.exporter !== ASSET_PACK && albumKind(game, request.exporter) === null)
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["exporter"], code: "NOT_ALLOWED", message: "该格式只用于下载交付包，请选择册的主交付用途" },
+    ]);
   const unsupported = unsupportedProduct(
     game,
     request.exporter,

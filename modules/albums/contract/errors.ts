@@ -89,9 +89,9 @@ export const ALBUMS_ERRORS = defineErrors([
   },
   {
     code: "ALBUM_CHANGED",
-    status: null,
-    title: "导出受理后册已变化",
-    hint: "重新导出",
+    status: 409,
+    title: "册内容或发布资格已变更",
+    hint: "刷新后重新审核，下载时请选择当前有效发布",
     retryable: false,
   },
   {

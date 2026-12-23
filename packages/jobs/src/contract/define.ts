@@ -305,6 +305,15 @@ export interface JobFile {
   readonly size_bytes: number;
 }
 
+/** 文件读取依据全部来自入库的 Job 与文件登记，业务授权不得信任下载请求自报的参数。 */
+export interface FileReadRequest<P> {
+  readonly job_id: string;
+  readonly game_id: string | null;
+  readonly params: P;
+  readonly basis: Basis;
+  readonly file: JobFile;
+}
+
 /**
  * What a leaf execution of a file-producing type returns (ADR-0014 §6): `value` is the type's own result (checked
  * against `result`, or handed to `commit`), `files` the files it wrote. The engine fills the shell's `result.files[]`
@@ -333,6 +342,8 @@ export interface FilesLeafJobType<P extends z.ZodObject = z.ZodObject, R extends
   extends JobTypeBase<P, R, S> {
   readonly execution: "LEAF";
   readonly files: true;
+  /** 每次读取前在调用者事务中重新授权。抛错立即拒绝，取得的锁持有到文件流打开。 */
+  authorizeFile?(tx: Tx, request: FileReadRequest<z.output<P>>): Promise<void>;
   /** One step; must be safe to run again. */
   execute(ctx: FilesLeafContext<z.output<P>>, params: z.output<P>): Promise<LeafFilesOutput<S>>;
   readonly retry?: RetryPolicy;

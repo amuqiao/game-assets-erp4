@@ -37,6 +37,8 @@ export const albumHead = (slotCount: number, extra: Partial<Schemas["Album"]> = 
   name: "新手册",
   exporter: "zip",
   manifest: null,
+  release_formats: [],
+  archives: [],
   state: "DRAFT",
   revision: 1,
   slots: Array.from({ length: slotCount }, (_, index) => ({
@@ -82,6 +84,8 @@ export const albumCells = (
   problems: Schemas["AlbumCells"]["problems"] = [],
 ): Schemas["AlbumCells"] => ({
   problems,
+  review_digest: "review-fixture",
+  review_album: { name: album.name, slots: album.slots.map(({ id, name }) => ({ id, name })) },
   cells: album.slots.flatMap((slot, index) =>
     Array.from({ length: CELLS_PER_SLOT }, (_, position) => {
       const n = fill(index, position);
@@ -155,8 +159,8 @@ export const ALLOCATORS = {
 /** The platform's generic ZIP first, then card-lab's exporter. */
 export const EXPORTERS = {
   items: [
-    { format: "zip", title: "通用 ZIP", description: "清单与原件", origin: "PLATFORM" },
-    { format: "card.levels", title: "关卡包", description: "card-lab 的关卡包", origin: "GAME" },
+    { album_kind: "GENERAL", format: "zip", title: "通用 ZIP", description: "清单与原件", origin: "PLATFORM" },
+    { album_kind: "LEVELS", format: "card.levels", title: "关卡包", description: "card-lab 的关卡包", origin: "GAME" },
   ],
   total: 2,
   page: 1,

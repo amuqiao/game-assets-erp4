@@ -34,7 +34,7 @@ export interface AlbumsDeps {
     | "directSources"
     | "readBlob"
   >;
-  readonly games: Pick<GamesService, "leftProducts" | "readPlan">;
+  readonly games: Pick<GamesService, "leftProducts" | "readPlan" | "lockProducts" | "declaredProduct">;
   /** Reads the allocation Job whose result `:apply-plan` applies. */
   readonly jobs: Pick<JobEngine, "readJob">;
   readonly registry: Pick<FrozenRegistry, "game" | "errors">;

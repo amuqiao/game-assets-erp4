@@ -19,6 +19,7 @@ import { ExportPanel } from "./export-panel.tsx";
 import { HeaderActions } from "./header-actions.tsx";
 import { findCell, slotRows } from "./model.ts";
 import { PlanPanel, usePlanPreview } from "./plan-panel.tsx";
+import { PublishPanel } from "./publish-panel.tsx";
 import type { AlbumEditorSearch } from "./search.ts";
 import { SlotMap } from "./slot-map.tsx";
 import { SlotRows, type SlotRowsHandle } from "./slot-rows.tsx";
@@ -139,9 +140,18 @@ export function AlbumEditorPage() {
           products={products.data.items}
           onPlan={(jobId) => patch({ plan: jobId })}
           onExport={(jobId) => patch({ export: jobId })}
+          onPublish={(jobId) => patch({ publish: jobId })}
         />
       }
     >
+      {album.state === "PUBLISHED" && album.release_formats.length > 0 && album.archives.length === 0 ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="此册为已冻结的旧发布"
+          description="旧发布没有固定归档。可复制为草稿，重新审核并发布后导出。已替代的旧册可移入回收站，恢复后为草稿。"
+        />
+      ) : null}
       <div
         style={{
           display: "grid",
@@ -163,6 +173,15 @@ export function AlbumEditorPage() {
           ghostOf={search.plan === undefined ? undefined : plan.ghostOf}
         />
         <aside style={{ ...sticky, paddingTop: token.paddingXS, display: "flex", flexDirection: "column", gap: 12 }}>
+          {search.publish === undefined ? null : (
+            <PublishPanel
+              key={search.publish}
+              gameId={gameId}
+              albumId={albumId}
+              jobId={search.publish}
+              onClose={() => patch({ publish: undefined })}
+            />
+          )}
           {search.plan === undefined ? null : (
             <PlanPanel
               key={search.plan}

@@ -100,8 +100,15 @@ test("motion: import, restore, publish a single selected config and recover orig
   const changes = [{ cell_id: cells[0].id, expected_item_id: null, item_id: id }];
   const placed = await api("POST", `${path}:set-cells`, { changes });
   expect(placed.status, JSON.stringify(placed.body)).toBe(200);
-  const published = await api("POST", `${path}:publish`, undefined, (await api("GET", path)).etag);
-  expect(published.status, JSON.stringify(published.body)).toBe(200);
+  const published = await api(
+    "POST",
+    `${path}:publish`,
+    undefined,
+    JSON.stringify((await api("GET", path + "/cells")).body.review_digest),
+  );
+  expect(published.status, JSON.stringify(published.body)).toBe(202);
+  const publication = await settled(h, published.body.id, game);
+  expect(publication.state, JSON.stringify(publication.failure)).toBe("SUCCEEDED");
   const task = await api("POST", `${path}:export`, {});
   expect(task.status, JSON.stringify(task.body)).toBe(202);
   const job = await settled(h, task.body.id, game);
@@ -122,7 +129,7 @@ test("motion: import, restore, publish a single selected config and recover orig
     game_id: game,
     asset_contract: { id: "unit", version: 1, digest: contract.digest },
     manifest_digest: applied.body.digest,
-    album: { id: applied.body.album.id, revision: published.body.revision },
+    album: { id: applied.body.album.id, revision: publication.result.album_revision },
     entries: [
       {
         product_id: "procedural_motion",
@@ -168,7 +175,12 @@ test("motion: import, restore, publish a single selected config and recover orig
   const other = "/albums/" + incomplete.body.album.id;
   const target = (await api("GET", other + "/cells")).body.cells[0].id;
   expect((await api("POST", other + ":set-cells", { changes: [{ ...changes[0], cell_id: target }] })).status).toBe(200);
-  const denied = await api("POST", other + ":publish", undefined, (await api("GET", other)).etag);
+  const denied = await api(
+    "POST",
+    other + ":publish",
+    undefined,
+    JSON.stringify((await api("GET", other + "/cells")).body.review_digest),
+  );
   expect(denied.status).toBe(409);
   expect(denied.body.code).toBe("ALBUM_DELIVERY_UNMET");
   const missing = visual.definition.selections.filter((s) => !slots.some((slot) => slot.name === s.position));

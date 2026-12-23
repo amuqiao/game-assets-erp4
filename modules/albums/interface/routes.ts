@@ -85,7 +85,13 @@ export interface AlbumsUseCases {
     albumId: string,
     input: { ifMatch: string | undefined; validateOnly: boolean; slots: z.output<typeof SlotsUpdate>["slots"] },
   ): Promise<{ kind: "CHECKED"; removed: RemovedCell[] } | { kind: "WRITTEN"; head: Head }>;
-  publish(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
+  publish(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    ifMatch: string | undefined,
+    key: string | undefined,
+  ): Promise<Head | Extract<SubmissionOutcome, { kind: "ADMITTED" }>>;
   withdraw(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
   copy(tx: Tx, gameId: string, albumId: string, name: string | undefined): Promise<Head>;
   applyManifest(
@@ -327,14 +333,21 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "publishAlbum",
         tags: [TAG],
-        summary: "发布（只有填满的草稿；需 If-Match；修订号 +1）",
+        summary:
+          "发布草稿。正式册 If-Match 必须为已审 /cells 的 review_digest（双引号包裹），返回发布任务。通用册使用册头 ETag",
         params: albumParams,
-        headers: ifMatchHeaders,
-        response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
+        headers: allocateHeaders,
+        response: { 200: Album, 202: JobSchema, ...problemResponses(404, 409, 412, 422, 428) },
       },
       handler: async (request, reply) => {
         const { game_id, album_id } = request.params;
-        const head = await run(game_id, (tx) => useCases.publish(tx, game_id, album_id, request.headers["if-match"]));
+        const head = await run(game_id, (tx) =>
+          useCases.publish(tx, game_id, album_id, request.headers["if-match"], request.headers["idempotency-key"]),
+        );
+        if ("kind" in head) {
+          if (head.replayed) reply.header("idempotency-replayed", "true");
+          return reply.code(202).send(head.job);
+        }
         return reply.header("etag", head.etag).send(head.view);
       },
     }),
