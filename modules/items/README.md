@@ -2,6 +2,8 @@
 
 件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
 
+**烘焙件交付**　导入时将游戏定义的交付参数写入渲染记录。按选件读取 `snapshotItems` 时返回对应原件的 `bake_output`，同一原件的凭据冲突会阻止交付。历史来源的归属检查见迁移 `0032_product_bake_output.sql`。
+
 > 状态：M5 完成（2026-11-30）。I2–I11、L1–L5、D1 全部实现。M2：表、用例、服务与 I2–I7、I11、L2。M5：件删除 I8 / I9 与回收站种类 `ITEM`（2B，见下「回收站种类」）；档位阶梯编辑 L1、L3–L5、墓碑与配置检查器 `GRADE_LADDER_INVALID`（2C；阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`，迁移 `0012_grade_ladders_runtime.sql`；判档一条语句、关 JIT，十万件 L3 / L5 达标）；服务方法 `countStock`（2A：`application/stock.ts` 判定、`infrastructure/stock-query.ts` 一条语句读件数与 PENDING）；I10（`items:export`：`items.export` Job，见下「Job 类型」）、D1（`erp4 dev clear-items`）与原件回收的维护 Job `items.reclaim_blobs`（2E，系统定时由 api 启动同步）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
 ## 模型渲染记录与预设

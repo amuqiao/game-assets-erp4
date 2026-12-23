@@ -1,0 +1,1 @@
+ALTER TABLE "albums"."albums" ADD COLUMN "contract_digest" text;

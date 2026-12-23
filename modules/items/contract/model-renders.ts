@@ -15,6 +15,7 @@ export const BakeRecipe = z.strictObject({
   pixel_width: z.int().min(1).max(4096),
   pixel_height: z.int().min(1).max(4096),
   original_item_id: z.uuid().optional(),
+  delivery: z.record(z.string(), z.unknown()).optional(),
 });
 export interface ModelRender {
   readonly id: string;

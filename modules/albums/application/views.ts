@@ -120,7 +120,7 @@ export async function albumCellsView(
         message: `册位「${c.slot_name}」的格里的件不满足条件`,
       })),
       ...checks.delivery.map((p) => ({
-        slot_index: p.slot_index as number,
+        ...(p.slot_index === undefined ? {} : { slot_index: p.slot_index }),
         ...(p.cell_id === undefined ? {} : { cell_id: p.cell_id }),
         code: p.code,
         message: p.message,

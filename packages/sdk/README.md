@@ -2,6 +2,8 @@
 
 游戏 SDK（细节层，ADR-0027）：游戏唯一依赖的平台包，只有声明函数与类型，不依赖平台实现。
 
+**素材合同**　将 `defineAssetContract` 的结果登记到游戏的 `asset_contracts`。合同列出必需的交付键与规格。产品声明 `delivery` 将件映射到图片、音频或 JSON。跨槽规则放在合同的 `check` 回调。示例见 [Pixel Bus 合同](../../games/bead-bus2/src/server/export/contract.ts)。
+
 | 子路径 | 内容 | 谁用 |
 | --- | --- | --- |
 | `@erp4/sdk` | `defineGame`、`defineProduct`、`defineJob`、`definePreset` / `definePreference` / `defineAllocator` / `defineExporter` / `definePlayer` / `defineSchedule`、`defineErrors`、`GameFailure`；工具（ADR-0027 §8，`src/tools.ts`）：`defineTool`（同步纯函数，字段对齐 MCP 工具规范，带 `examples`）、`invokeTool`（入参解析 → `run` → 出参解析，G11 与测试共用的唯一调用实现）、`toolExternalName`（对外名 `<游戏 id>_<工具名>`）与其长度上限 `TOOL_EXTERNAL_NAME_MAX`；`itemRef` / `gradeRef` / `evidenceRef`（生成 `x-ref`）、`choice`（带中文标题的枚举）、`jsonSchemaOf`（zod → JSON Schema 2020-12）；`GameContext` 等类型；封闭枚举（属性类型、外观、`RefKind`……）；重导出 `z` | 游戏 `module.ts`、`src/server` |

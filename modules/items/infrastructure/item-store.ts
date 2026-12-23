@@ -368,6 +368,20 @@ export function itemStore(): ItemStore {
       return found as unknown as ImageCandidateRow[];
     },
 
+    async bakeOutputs(tx, game, ids) {
+      const wanted = wellFormed(ids);
+      if (!wanted.length) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT i.id AS item,r.model_id AS model,r.id AS bake,
+          r.recipe->>'source_sha256' AS source,r.content_sha256 AS sha256,r.recipe->'delivery' AS details
+        FROM items.model_renders r JOIN items.items i ON i.id::text=r.recipe->>'original_item_id'
+        JOIN items.items m ON m.id=r.model_id AND m.game_id=i.game_id AND m.content_sha256=r.model_sha256
+        WHERE r.recipe->>'purpose'='BAKE' AND r.recipe ? 'delivery' AND i.content_sha256=r.content_sha256
+          AND i.game_id=${game} AND i.id=ANY(${arrayOf(wanted, "uuid")})`,
+      );
+      return found.map(({ item, ...rest }) => ({ item: item as string, output: { ...rest, item } }));
+    },
     async bakedOriginals(tx, ids) {
       const wanted = wellFormed(ids);
       if (wanted.length === 0) return [];

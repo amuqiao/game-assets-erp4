@@ -142,6 +142,7 @@ export interface ItemMedia {
 
 /** An item as a delivery mapping sees it (ADR-0044 §7): its attributes and what the platform read from its file. */
 export interface DeliveryItem {
+  readonly bake_output?: Readonly<Record<string, unknown>>;
   readonly item_id: string;
   readonly product: string;
   readonly title: string;
@@ -183,6 +184,12 @@ type DeliveryCommon = Pick<
 
 /** What a mapping gives for one item: the standard blocks of the entry kind (the platform adds the identity and file fields). */
 export type DeliveryOutput =
+  | {
+      readonly kind: "json";
+      readonly group?: null;
+      readonly blocks: Record<string, never>;
+      readonly extensions?: DeliveryExtensions;
+    }
   | {
       readonly kind: "image";
       /** The assembly id of a set of parts drawn together (ADR-0044 §4); absent: none. */

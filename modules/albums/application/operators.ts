@@ -90,9 +90,24 @@ export function allocatorRows(game: GameDeclaration): Allocator[] {
 export function exporterRows(game: GameDeclaration): Exporter[] {
   return [
     { ...GENERIC_EXPORTER, origin: "PLATFORM" as const },
-    { ...ASSET_PACK_EXPORTER, origin: "PLATFORM" as const },
+    {
+      ...ASSET_PACK_EXPORTER,
+      origin: "PLATFORM" as const,
+      products: game.products.filter((p) => p.delivery).map((p) => p.id),
+      ...(game.asset_contracts?.length
+        ? {
+            contracts: game.asset_contracts.map(({ definition, digest }) => ({
+              digest,
+              id: definition.id,
+              version: definition.version,
+              slots: definition.slots.map(({ name, product_id }) => ({ name, product_id })),
+            })),
+          }
+        : {}),
+    },
     ...(game.exporters ?? []).map((e) => ({
       format: e.format,
+      ...(e.products ? { products: [...e.products] } : {}),
       title: e.title,
       description: e.description,
       origin: "GAME" as const,
@@ -113,4 +128,9 @@ export function reservedNameProblems(games: readonly GameDeclaration[]): string[
       .filter((e) => e.format === GENERIC_FORMAT || e.format === ASSET_PACK)
       .map((e) => `game ${game.id} exporter "${e.format}": the format is the platform's`),
   ]);
+}
+
+export function unsupportedProduct(game: GameDeclaration, format: string, products: readonly string[]) {
+  const allowed = game.exporters?.find((e) => e.format === format)?.products;
+  return allowed ? products.find((id) => !allowed.includes(id)) : undefined;
 }

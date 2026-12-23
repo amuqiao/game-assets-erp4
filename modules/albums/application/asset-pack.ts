@@ -11,6 +11,7 @@ import type {
   ExportSnapshot,
   GameDeclaration,
 } from "@erp4/sdk";
+import { type AssetContract, contractProblems } from "@erp4/sdk";
 import {
   ASSET_PACK_FILE_NAME,
   assetPackDocument,
@@ -35,7 +36,7 @@ export const ASSET_PACK_EXPORTER = {
   format: ASSET_PACK,
   title: "素材包",
   description:
-    "引擎无关的素材交付包（erp4.asset-pack）：索引 asset-pack.json 加图片与音频文件，条目由各产品声明的交付映射生成",
+    "引擎无关的素材交付包（erp4.asset-pack）：索引 asset-pack.json 加图片、音频与参数 JSON，条目由各产品声明的交付映射生成",
 } as const;
 
 /** The contract milestone written into pack headers for tracing only (a test keeps it equal to the delivered one). */
@@ -54,6 +55,13 @@ export function assetPackExporter(game: GameDeclaration): ExporterDeclaration {
     needs_source_bytes: false,
     export: (snapshot) => exportAssetPack(snapshot, game),
   };
+}
+
+function checkContract(game: GameDeclaration, digest: string | undefined, cells: PackCell[]) {
+  if (!digest) return { problems: [] };
+  const contract = game.asset_contracts?.find((c) => c.digest === digest);
+  if (!contract) return { problems: [{ code: "CONTRACT_UNKNOWN", message: "当前游戏未登记此版本的合同" }] };
+  return { contract, problems: contractProblems(contract, cells) };
 }
 
 // 发布和导出使用相同的产品校验器。这里仅负责读原件与定位问题。
@@ -88,6 +96,7 @@ function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
         },
         item: {
           item_id: c.item.item_id,
+          ...(c.item.bake_output ? { bake_output: c.item.bake_output } : {}),
           product: c.item.product,
           title: c.item.title,
           attributes: c.item.attributes,
@@ -100,6 +109,8 @@ function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
       }),
     ),
   );
+  const checked = checkContract(game, snapshot.album.manifest?.contract_digest, cells);
+  if (checked.problems.length) return { problems: checked.problems };
   const built = buildEntries(cells, mappingOf(game));
   if ("problems" in built) return { problems: built.problems };
   const contents = new Map(
@@ -109,7 +120,11 @@ function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
     (cell) => deliveryCheck(game, cell)?.(contents.get(cell.item.item_id) as Uint8Array) ?? [],
   );
   if (problems.length) return { problems };
-  return { entries: built.entries, contents, cells };
+  const products = new Map(cells.map((c) => [c.slot.name, c.item.product]));
+  const entries = checked.contract
+    ? built.entries.map((e) => ({ ...e, product_id: products.get(e.key) }))
+    : built.entries;
+  return { entries, contents, cells, contract: checked.contract };
 }
 
 function assetPackOutput(
@@ -118,6 +133,7 @@ function assetPackOutput(
   contents: ReadonlyMap<string, Uint8Array>,
   encoded: ReadonlyMap<string, Uint8Array>,
   projection: boolean,
+  contract: AssetContract | undefined,
 ): ExportOutput {
   const document = assetPackDocument(
     {
@@ -130,6 +146,12 @@ function assetPackOutput(
     },
     entries,
   );
+  if (contract)
+    document.asset_contract = {
+      id: contract.definition.id,
+      version: contract.definition.version,
+      digest: contract.digest,
+    };
   const files: ExportFile[] = [
     { name: ASSET_PACK_FILE_NAME, bytes: assetPackIndexBytes(document), media_type: "application/json" },
     ...entries.map((e) => ({
@@ -144,7 +166,9 @@ function assetPackOutput(
 export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration): ExportOutput {
   const pack = prepareAssetPack(snapshot, game);
   if ("problems" in pack) return { problems: pack.problems };
-  return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false);
+  if (pack.contract?.definition.jpeg)
+    return { problems: [{ code: "ENCODER_REQUIRED", message: "合同要求正式交付编码" }] };
+  return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract);
 }
 
 export type ImageEncoder = (
@@ -157,13 +181,21 @@ export type ImageEncoder = (
 export async function exportImageAssetPack(
   snapshot: ExportSnapshot,
   game: GameDeclaration,
-  options: ImageExport,
+  options: ImageExport | undefined,
   encode: ImageEncoder,
   signal: AbortSignal,
 ): Promise<ExportOutput> {
   const pack = prepareAssetPack(snapshot, game);
   if ("problems" in pack) return { problems: pack.problems };
-  const selected = pack.entries.filter((entry) => entry.slot_id === options.slot_id);
+  const jpeg = pack.contract?.definition.jpeg;
+  let encoding = options;
+  if (!encoding) {
+    if (!jpeg) return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract);
+    const target = pack.entries.find((e) => e.key === jpeg.key);
+    if (!target) throw Error("Missing contract image");
+    encoding = { format: "JPEG", quality: jpeg.quality, slot_id: target.slot_id };
+  }
+  const selected = pack.entries.filter((entry) => entry.slot_id === encoding.slot_id);
   const problems = selected.flatMap((entry): PackProblem[] => {
     const allowed =
       entry.kind === "image" &&
@@ -171,7 +203,7 @@ export async function exportImageAssetPack(
       entry.grid.frames === 1 &&
       !entry.layers &&
       !entry.nine_slice &&
-      (options.format !== "JPEG" || entry.image.alpha === "none");
+      (encoding.format !== "JPEG" || entry.image.alpha === "none");
     if (allowed) return [];
     const cell = pack.cells.find((c) => c.slot.slot_id === entry.slot_id && c.item.item_id === entry.item_id);
     return [
@@ -186,11 +218,11 @@ export async function exportImageAssetPack(
     return { problems: [{ code: "DELIVERY_CONTENT_INVALID", message: "选中的册位没有交付文件" }] };
   if (problems.length) return { problems };
 
-  const media_type = options.format === "JPEG" ? "image/jpeg" : "image/webp";
+  const media_type = encoding.format === "JPEG" ? "image/jpeg" : "image/webp";
   const encoded = new Map<string, Uint8Array>();
   const entries: ResolvedEntry[] = [];
   for (const entry of pack.entries) {
-    if (entry.slot_id !== options.slot_id || entry.kind !== "image") {
+    if (entry.slot_id !== encoding.slot_id || entry.kind !== "image") {
       entries.push(entry);
       continue;
     }
@@ -199,7 +231,7 @@ export async function exportImageAssetPack(
     if (original === undefined) throw new Error(`找不到图片原件 ${entry.item_id}`);
     let bytes: Uint8Array;
     try {
-      bytes = await encode(original, entry.image, options);
+      bytes = await encode(original, entry.image, encoding);
     } catch (error) {
       signal.throwIfAborted();
       return {
@@ -222,13 +254,17 @@ export async function exportImageAssetPack(
         ...entry.extensions,
         erp4: {
           ...entry.extensions.erp4,
-          image_export: { format: options.format.toLowerCase(), quality: options.quality, source_sha256: entry.sha256 },
+          image_export: {
+            format: encoding.format.toLowerCase(),
+            quality: encoding.quality,
+            source_sha256: entry.sha256,
+          },
         },
       },
     });
   }
   signal.throwIfAborted();
-  return assetPackOutput(snapshot, entries, pack.contents, encoded, true);
+  return assetPackOutput(snapshot, entries, pack.contents, encoded, options !== undefined, pack.contract);
 }
 
 // ---- early rejection (ADR-0044 §7) ------------------------------------------------------------------------------
@@ -272,11 +308,18 @@ export async function deliveryProblems(
   tx: Tx,
   deps: Pick<AlbumsDeps, "items">,
   game: GameDeclaration,
-  album: Pick<AlbumRecord, "game_id" | "exporter">,
+  album: Pick<AlbumRecord, "game_id" | "exporter" | "manifest">,
   slots: readonly SlotRecord[],
   cells: readonly CellRecord[],
 ): Promise<PackProblem[]> {
-  if (album.exporter !== ASSET_PACK) return [];
+  if (album.exporter !== ASSET_PACK) {
+    const allowed = game.exporters?.find((e) => e.format === album.exporter)?.products;
+    return allowed
+      ? cells
+          .filter((c) => !allowed.includes(c.product_id))
+          .map((c) => ({ cell_id: c.id, code: "PRODUCT_NOT_ALLOWED", message: "该册无法交付产品 " + c.product_id }))
+      : [];
+  }
   const placed = cells.flatMap((c) => (c.item_id === null ? [] : [{ ...c, item_id: c.item_id }]));
   const found = new Map(
     (await deps.items.snapshotItems(tx, album.game_id, [...new Set(placed.map((c) => c.item_id))])).map((i) => [
@@ -310,6 +353,7 @@ export async function deliveryProblems(
       },
       item: {
         item_id: item.id,
+        ...(item.bake_output ? { bake_output: item.bake_output } : {}),
         product: item.product_id,
         title: item.title,
         attributes: item.attributes as never,
@@ -324,6 +368,8 @@ export async function deliveryProblems(
     const check = deliveryCheck(game, placedCell);
     if (check) problems.push(...check(await deps.items.readBlob(item.content)));
   }
+  if (placed.length === cells.length)
+    problems.push(...checkContract(game, album.manifest?.contract_digest, packCells).problems);
   const built = buildEntries(packCells, mappingOf(game));
   return "problems" in built ? [...built.problems, ...problems] : problems;
 }

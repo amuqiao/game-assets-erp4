@@ -23,7 +23,12 @@ const DEFAULT_MODEL_PREVIEW: RenderRecipeContent = {
 type Bake = NonNullable<ModelBuilderDeclaration["bake"]>;
 export interface BuildOutput extends StoredOutput {
   readonly preview?: { content: StoredItem["content"]; created_at: string };
-  readonly baked?: { model: StoredItem; width: number; height: number };
+  readonly baked?: {
+    delivery?: ReturnType<NonNullable<Bake["delivery"]>>;
+    model: StoredItem;
+    width: number;
+    height: number;
+  };
 }
 
 function invalid(): never {
@@ -40,13 +45,28 @@ export function splitBake(bytes: Uint8Array, image_id: string) {
   try {
     const { width, height, data } = decodePng(png, { max_dimension: 4096 });
     let visible = false;
+    let left = width,
+      top = height,
+      right = 0,
+      bottom = 0;
     for (let i = 0; i < width * height; i++) {
       if (!data[i * 4 + 3]) continue;
       if (i < width || i >= width * (height - 1) || i % width === 0 || i % width === width - 1) invalid();
       visible = true;
+      const x = i % width,
+        y = Math.floor(i / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + 1);
     }
     if (!visible) invalid();
-    return { model: bytes.subarray(0, size), render: { png, width, height, image_id }, digest: sha256Hex(png) };
+    return {
+      bounds: [left, top, right, bottom],
+      model: bytes.subarray(0, size),
+      render: { png, width, height, image_id },
+      digest: sha256Hex(png),
+    };
   } catch (e) {
     if (e instanceof PngError) invalid();
     throw e;
@@ -70,7 +90,15 @@ export async function storeBake(
   });
   const model = stored.items[0];
   if (!model) invalid();
-  return { ...image, baked: { model, width: pair.render.width, height: pair.render.height } };
+  return {
+    ...image,
+    baked: {
+      ...(bake.delivery ? { delivery: bake.delivery(params, pair.bounds) } : {}),
+      model,
+      width: pair.render.width,
+      height: pair.render.height,
+    },
+  };
 }
 
 export async function commitBake(
@@ -110,6 +138,7 @@ export async function commitBake(
       pixel_width: width,
       pixel_height: height,
       original_item_id: original,
+      ...(pair.delivery ? { delivery: pair.delivery } : {}),
     },
   });
   return { ...result, outputs: [...(result.outputs ?? []), { ref_kind: "ITEM" as const, ref_id: id }] };

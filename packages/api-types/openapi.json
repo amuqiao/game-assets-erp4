@@ -1170,6 +1170,13 @@
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
+              "delivery": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
               "receipt": {
                 "type": "object",
                 "properties": {
@@ -1258,6 +1265,10 @@
           },
           "exporter": {
             "type": "string"
+          },
+          "contract_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           },
           "slots": {
             "type": "array",
@@ -1387,6 +1398,10 @@
               },
               "pack": {
                 "type": "string"
+              },
+              "contract_digest": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
               },
               "slots": {
                 "type": "array",
@@ -6331,6 +6346,13 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "delivery": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -6743,6 +6765,10 @@
           },
           "digest": {
             "type": "string"
+          },
+          "contract_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           }
         },
         "required": [
@@ -7174,7 +7200,6 @@
           }
         },
         "required": [
-          "slot_index",
           "code",
           "message"
         ],
@@ -7419,6 +7444,57 @@
           },
           "origin": {
             "$ref": "#/components/schemas/Origin"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "format": "int64"
+                },
+                "digest": {
+                  "type": "string"
+                },
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "product_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "product_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "digest",
+                "slots"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

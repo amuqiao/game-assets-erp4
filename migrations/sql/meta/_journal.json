@@ -218,6 +218,20 @@
       "when": 1797609173796,
       "tag": "0030_daffy_toro",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797963909150,
+      "tag": "0031_album_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797964942573,
+      "tag": "0032_product_bake_output",
+      "breakpoints": true
     }
   ]
 }

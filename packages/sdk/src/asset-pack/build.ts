@@ -10,6 +10,7 @@ import {
   type AssetPackDocument,
   AudioEntry,
   ImageEntry,
+  JsonEntry,
   type ResolvedEntry,
   resolveEntry,
 } from "./schema.ts";
@@ -95,7 +96,9 @@ export function buildEntries(
       ...mapped.blocks,
       extensions: mapped.extensions ?? {},
     };
-    const parsed = (mapped.kind === "audio" ? AudioEntry : ImageEntry).safeParse(raw);
+    const parsed = (mapped.kind === "audio" ? AudioEntry : mapped.kind === "json" ? JsonEntry : ImageEntry).safeParse(
+      raw,
+    );
     if (!parsed.success) {
       for (const issue of parsed.error.issues) at("ENTRY_INVALID", issueText(issue));
       continue;

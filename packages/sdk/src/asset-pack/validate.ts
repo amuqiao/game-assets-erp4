@@ -88,6 +88,7 @@ function entryProblems(entry: ResolvedEntry): AssetPackProblem[] {
   const add = (code: string, message: string) => problems.push({ code, key: entry.key, message });
   const path = pathProblem(entry.path);
   if (path !== null) add("PATH_INVALID", path);
+  if (entry.kind === "json") return problems;
   if (entry.kind === "audio") {
     const { loop, sample_frames } = entry.audio;
     if (loop !== null && !(loop.start_sample < loop.end_sample && loop.end_sample <= sample_frames))

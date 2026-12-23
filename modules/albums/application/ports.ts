@@ -11,7 +11,7 @@ export interface AlbumRecord {
   /** The delivery exporter's format, fixed at creation (`zip` is the platform's). */
   readonly exporter: string;
   /** The slot manifest the album is bound to: its pack key and the digest of the last application; null: not bound. */
-  readonly manifest: { readonly pack: string; readonly digest: string } | null;
+  readonly manifest: { readonly pack: string; readonly contract_digest?: string; readonly digest: string } | null;
   readonly state: AlbumStateValue;
   readonly revision: number;
   readonly published_at: Date | null;
@@ -79,7 +79,7 @@ export interface NewAlbum {
   readonly name: string;
   readonly exporter: string;
   /** Binds the album to a slot manifest (only A20 creates bound albums). */
-  readonly manifest?: { readonly pack: string; readonly digest: string };
+  readonly manifest?: { readonly pack: string; readonly contract_digest?: string; readonly digest: string };
   readonly slots: readonly (NewSlot & { readonly state?: SlotStateValue })[];
   readonly cells: readonly CellRecord[];
 }

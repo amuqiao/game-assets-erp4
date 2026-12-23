@@ -1,5 +1,5 @@
 import { choice, defineJob, z } from "@erp4/sdk";
-import { TITLE_SOURCE_SHA256 } from "./title-release.ts";
+import { TITLE_FONT_SHA256, TITLE_SOURCE_SHA256 } from "./title-release.ts";
 
 export const TitleParams = z.strictObject({
   text: z
@@ -33,6 +33,13 @@ export const homeTitleJob = defineJob({
     params: ({ text, style, palette, width, height }) => ({ text, style, palette, width, height }),
     bake: {
       operation: "TITLE",
+      delivery: ({ text, style, width, height }, bounds) => ({
+        text,
+        style,
+        size: [width, height],
+        bounds: [...bounds],
+        font: TITLE_FONT_SHA256,
+      }),
       modelAttributes: ({ text }) => ({
         name: `${text}标题`,
         origin: `bead-bus2/home_title@1 sha256:${TITLE_SOURCE_SHA256}`,

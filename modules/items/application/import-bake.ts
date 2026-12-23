@@ -12,6 +12,7 @@ export const BakeMetadata = z.strictObject({
   name: z.string().trim().min(1).max(120),
   operation: BakeRecipe.shape.operation,
   original_item_id: BakeRecipe.shape.original_item_id,
+  delivery: BakeRecipe.shape.delivery,
   receipt: z.strictObject({
     game_id: z.string().min(1).max(100),
     builder_id: BakeRecipe.shape.builder_id,
@@ -58,6 +59,8 @@ async function checkBake(tx: Tx, deps: ItemsDeps, game: string, r: Prepared, com
       reject("相同烘焙结果已登记，名称或原图件编号冲突");
     return prior;
   }
+  if (original && r.recipe.delivery && (await deps.items.bakeOutputs(tx, game, [original])).length)
+    reject("该原图已有烘焙交付，变更需生产新件");
   if (original) {
     const [item] = await deps.items.records(tx, game, [original]);
     if (
@@ -81,6 +84,7 @@ export async function prepareBake(
 ): Promise<Prepared | ModelRender> {
   deps.catalogs.game(game);
   const { receipt, operation, name, original_item_id } = metadata;
+  if (metadata.delivery && !original_item_id) reject("烘焙交付必须关联原图件");
   const { builder_id, version, source_sha256, image_id, model_sha256 } = receipt;
   const sha256 = sha256Hex(file.bytes);
   if (receipt.game_id !== game || receipt.files[`${operation.toLowerCase()}.png`] !== sha256)
@@ -98,6 +102,7 @@ export async function prepareBake(
       source_sha256,
       operation,
       ...dimensions(file),
+      ...(metadata.delivery ? { delivery: metadata.delivery } : {}),
       ...(original_item_id ? { original_item_id: original_item_id.toLowerCase() } : {}),
     },
   };

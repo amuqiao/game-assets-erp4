@@ -112,6 +112,10 @@ export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, para
   const album = await deps.store.find(tx, gameId, params.album_id);
   if (album === undefined) throw notFound(params.album_id);
   const format = params.format ?? album.exporter;
+  if (album.manifest?.contract_digest && (format !== ASSET_PACK || params.image_export))
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["format"], code: "NOT_ALLOWED", message: "合同册统一按登记规格整册导出" },
+    ]);
   exporterOf(requireGame(deps, gameId), format);
   if (params.image_export) {
     if (format !== ASSET_PACK) {
@@ -215,6 +219,7 @@ function snapshotOf(
     if (item === undefined) throw new Error(`Item ${id} is not in the export snapshot`);
     return {
       item_id: item.id,
+      ...(item.bake_output ? { bake_output: item.bake_output } : {}),
       product: item.product_id,
       title: item.title,
       attributes: item.attributes as AttributeValues,
@@ -236,10 +241,7 @@ function snapshotOf(
       published_at: (read.album.published_at as Date).toISOString(),
       exporter: read.album.exporter,
       format,
-      manifest:
-        read.album.manifest === null
-          ? null
-          : { game_id: gameId, pack: read.album.manifest.pack, digest: read.album.manifest.digest },
+      manifest: read.album.manifest === null ? null : { game_id: gameId, ...read.album.manifest },
     },
     slots: read.slots.map((slot) => ({
       slot_id: slot.id,
@@ -336,9 +338,10 @@ export async function runExport(
 ) {
   const { game, exporter, format } = read;
   const snapshot = snapshotOf(read, await readBytes(deps, read), game.id, format);
-  const output = imageExport
-    ? await exportImageAssetPack(snapshot, game, imageExport, io.encodeImage, io.signal)
-    : exporter?.export(snapshot);
+  const output =
+    format === ASSET_PACK
+      ? await exportImageAssetPack(snapshot, game, imageExport, io.encodeImage, io.signal)
+      : exporter?.export(snapshot);
   const entries = output === undefined ? genericEntries(snapshot) : gameEntries(format, output);
   const paths = entryPathProblems(entries);
   if (paths.length > 0) throw outputInvalid(format, paths);

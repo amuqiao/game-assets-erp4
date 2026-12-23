@@ -12,7 +12,7 @@
 
 模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。界面图保留九宫格规则，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
 
-Pixel Bus 的首页标题和画作边框还需要文字范围或裁切参数。使用下方对应发布命令创建单图册。游戏只取正式册的 `asset-pack.zip`，其中 `entries[0].extensions["bead-bus2"].model_image` 保存来源和专用参数。制作目录的 `delivery.json` 仅供额外核对。普通素材册、模型资料 ZIP 和单张 PNG 不能代替这两种专用交付。游戏端可先执行 `npm run models:import -- <asset-pack.zip> --check`，去掉 `--check` 才会写入。
+标题和画框各有原图件。烘焙输出记录保存模型、原件、摘要与标题可见范围或画框几何。换件时按选中的原图取得凭据。册位只管用途和规格，未发布的生产结果可以直接选入草稿。
 
 ## 向 Pixel Bus 交付首页标题
 
@@ -20,10 +20,10 @@ Pixel Bus 的首页标题和画作边框还需要文字范围或裁切参数。�
 
 在「珠车 2 → 新建生产 → 界面图 → 游戏标题生产」输入名称。默认选中「棉花糖粗边（E 版）」和造型原色，画布为 768 × 320。可单独选择造型、薄荷柠檬配色和画布尺寸。点击立即生产后，在生产记录查看进度和原图。打开 `home.title` 的来源可查看三维模型及烘焙记录。改名可点「以此参数再生产」。每次生产生成新件，已有素材、册和游戏首页保持不变。
 
-审图后，从 ERP4 根目录执行下列命令，核对生产记录、模型和原图后，直接用已有件发布本机独立册。使用新输出目录。将导出的 ZIP 交给 Pixel Bus。
+在线任务成功后，直接在草稿的 `home.title` 槽选择原图。需要复查时，从 ERP4 根目录运行下列命令，核对任务、模型和原图，不创建册。
 
 ```sh
-node games/bead-bus2/builders/title-release.mjs --job <生产记录ID> <新目录> --publish
+node games/bead-bus2/builders/title-register.mjs --job <生产记录ID>
 ```
 
 **部署**　先按下文准备字体及授权文件，按 [Blender 操作手册](../../tooling/blender/README.md) 准备 ARM64 基础镜像。在 ERP4 根目录运行 `node games/bead-bus2/builders/title-image.mjs`。脚本从显式本地快照构建，核对输出的源码摘要与 `src/server/title-release.ts`。审查后将完整镜像 ID 配给 `ERP4_PRODUCTION_BAKE_IMAGE`，排空在途任务后运行 `./run.sh up`。容器使用 Blender 4.3.2 和保留透明通道的双边滤波，Mac 原生工程使用 Blender 5.2.2 和 OIDN。两者共享轮廓与材质，采样和降噪有差异。容器任务只保留 GLB 和原图，需要可编辑场景时使用下方离线工具。
@@ -51,7 +51,7 @@ node "$tool" --replay var/titles/home var/titles/home-check
 
 [轮廓生成](builders/title-v1/shape.py)负责笔画增重、字距与实体网格。玩具字沿笔画边缘倒圆角，糖果字按轮廓内的压力分布计算整面起伏。[Blender 场景](builders/title-v1/entry.py)负责釉面高光、尾字强调色、灯光和透明取景。保留封存源码、网格、原生场景 `scene.blend` 和 `model.glb`。GLB 使用核心材质，最终外观以原生场景和 `art/title.png` 为准。将整个输出目录传给 Pixel Bus 的 `npm run titles:proof -- <目录> …`，先检查手机尺寸下的可读性和按钮净空。最后的重放命令核对原生场景重渲染前后的 RGBA。
 
-**审图后发布**　在本机 ERP4 服务及任务执行器运行时执行 `node games/bead-bus2/builders/title-release.mjs var/titles/home --publish`。校验封存文件、模型名称、原生工程与成图后，登记模型、界面图和 TITLE 烘焙记录。沿用画框的单图册交付流程，固定槽为 `home.title`，九宫格边距全零。相同目录重试复用已发布修订。在 Pixel Bus 执行 `npm run models:import -- <asset-pack.zip>`。原生工程和字体留在制作端。
+**登记本机成图**　运行 `node games/bead-bus2/builders/title-register.mjs var/titles/home --register`。核对封存文件、模型和可见像素范围后，登记界面图与烘焙输出。
 
 ## 向 Pixel Bus 交付开口画框
 
@@ -75,9 +75,9 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 
 **归档与复验**　整目录一起备份，包括 `archive/`、工程、模型、成图、`source.json` 与 `art/receipt.json`。素材库保存 GLB、出图记录和 PNG，原生工程及封存源码留在制作目录。离线 `open_frame_macos` 收据的 `image_id` 标识本机应用环境，由系统、架构、Blender 可执行文件与签名资源清单的摘要计算。使用上面的 `--replay` 核对环境、重开工程并校验逐像素一致性。平台 Docker 的 `rebake.mjs` 仅适用于容器制作包。美术还需同尺寸对照角色体量、明暗、接缝及伸缩区。
 
-**本机成册**　启动本机 ERP4 服务和任务执行器。执行 `node games/bead-bus2/builders/frame-release.mjs var/frames/winter --publish`，复用已登记原图时在末尾追加原图件 UUID，脚本会核实其所属主题、槽与文件摘要。只允许回环地址，可用 `ERP4_API_URL` 指定本机服务。登记模型、成图和关联记录后发布独立的 `art.border` 单槽册并导出。同一输出目录可重试，册位或规格冲突时停止。
+**登记画框**　启动本机 ERP4，执行 `node games/bead-bus2/builders/frame-register.mjs var/frames/winter --register`。复用已登记的原图时在末尾追加件 UUID。脚本核对原件、模型和烘焙图，只登记生产结果。
 
-**交付校样**　在 Pixel Bus 执行 `npm run models:import -- <asset-pack.zip>` 创建草稿。重导已有主题追加 `--refresh <主题ID>`，保持原上下架状态。执行 `npm run frames:proof -- <主题ID>` 检查短屏、常规屏和长屏。
+**交付**　在册编辑器选择画框位与原图，核对预览。发布后按合同整册导出。程序绘制的默认画框归游戏维护。
 
 ## 目录
 
@@ -222,7 +222,7 @@ node games/bead-bus2/scripts/motion-sample.ts --out var/motion-example-white \
 
 **验收一件**　执行打印的 `importItem` 命令后，到「珠车 2 → 素材库 → 程序动效」查找。详情的「图」看固定代表帧，「试玩」检查暂停、缩放、重播和模拟就绪。切换倍速时沿用当前画面位置，重播沿用所选倍速。用 `getItemContent` 取回原件核对字节和摘要。回收派生件后才能回收来源，恢复时顺序相反。
 
-**交给游戏**　使用 Pixel Bus 的 `tools/motion-manifest.json`。首次建册或变更清单先用 `applyManifest` 的 `validate_only=true` 预检，检查仅涉及 `home.motion`。在草稿用 `setAlbumCells` 选定唯一的 `departure` 件，经授权后按最新 ETag 用 `publishAlbum` 发布。运行 `exportAlbum`，等待任务成功后用 `getJobFile` 下载 ZIP。向游戏交付 ZIP 及核对所需的册 ID、已发布修订、件 ID 和原件 SHA-256。ZIP 只含 `departure.json`，其中保存原件原文和交付身份。游戏在构建前离线校验。单件原件下载用于复查，不能代替正式册。
+**交给游戏**　将符合目标模板和版本的动效参数件选入素材册的 `departure` 槽。交付使用资产包中的原始 JSON，禁止脚本。
 
 ## 工具
 
@@ -251,16 +251,18 @@ v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规
 在 ERP4 根目录启动本机服务后，按需运行下列命令。打开「生产 → 游戏工作台」，或访问 `/games/bead-bus2/studios`。预览与正式生产分开，只有正式发布册可以交给游戏。
 
 - `pnpm --filter @erp4/game-bead-bus2 studio:passengers` 构建[乘客工作台](studios/passengers/README.md)。依赖本地烘焙原件和收据。用 `studio:check` 检查交互。
-- `pnpm --filter @erp4/game-bead-bus2 studio:artwork` 读取当前已发布的美术册，生成车辆、乘客、标题和画框的校样索引。发布新册后重跑，图片按原件 ID 从本机服务加载。
+
 
 ### 从已发布册交付
 
-- 「生产 → 游戏工作台 → 美术交付册」按用途列出已发布册。选车辆烘焙或乘客烘焙，核对同册的商店图和关卡图集，点「前往已发布册导出」。在册页选择「导出 → 开始导出」。也可以从三维模型的离线烘焙记录按原图件进入已发布册，或在「编排 → 册」搜索册键。
-- 车型 `fleet.launch` 和乘客 `passengers.rings` 均按整册导出。登记模型本身不产生游戏交付。单图 PNG、原始 GLB 和模型资源包只做预览或美术交接。离线烘焙按对应原图件反查册位，任何未删除的册仍使用该原图时，禁止删除关联模型。
+- 打开「编排 → 册 → 新建册」，选择「素材包」和游戏合同。填写名称后自动生成必需槽。也可复制已有册，在新草稿内换件。点击「设置册位」增减储备槽。每个键选择一件，车辆和乘客的展示图与关卡图要成套。发布时会检查完整性、成组关系和原图凭据。发布后按合同导出整册 ZIP。
+- [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。 已发布册保持原合同。仍需重导时保留对应版本登记，撤掉登记后拒绝导出。
+- 关卡只放独立关卡册，走关卡导出档案。程序动效以参数 JSON 参与素材册。未登记的音频不随本轮合同更新。
+- 原件可以跨册共用。模型交接包、预览图、单件下载仅用于生产或复查。原图被册引用时，源模型也受保护。
 - 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。规整试样须独立审阅。
 
 ### 注册工作台和子页
 
-各游戏维护自己的 `games/<game>/studios/<id>/`。在 [studio.json](studios/artwork/studio.json) 声明 title、description 和 pages，每页一个唯一的 id 和 title。使用小写字母、数字、短横线或下划线，首字符为字母或数字。构建到 `apps/web/studios/<game>/<id>/`，输出 index.html 和每个子页的 `<id>.html`，最后复制 studio.json。开发服务自动发现，游戏和工作台标识取自目录。无需新增产品、Job、菜单或数据库表。仅限本仓受信代码，生成物不提交、不进入发布包。
+各游戏维护自己的 `games/<game>/studios/<id>/`。在 [studio.json](studios/passengers/studio.json) 声明 title、description 和 pages，每页一个唯一的 id 和 title。使用小写字母、数字、短横线或下划线，首字符为字母或数字。构建到 `apps/web/studios/<game>/<id>/`，输出 index.html 和每个子页的 `<id>.html`，最后复制 studio.json。开发服务自动发现，游戏和工作台标识取自目录。无需新增产品、Job、菜单或数据库表。仅限本仓受信代码，生成物不提交、不进入发布包。
 
-车辆与乘客的多图册仍走 asset-pack。册键以 `fleet.` 或 `passengers.` 开头。每款交付同前缀与款式 ID 的 drive、portrait，乘客可另交 shine。drive 槽指向 car.body 或 bead.body，同册 assembly 等于册键、变体号唯一。独立图使用自身键作目标，声明分组、变体号 1。游戏先验收整册，商品 ID 和共用高光由游戏端决定。
+车辆与乘客的 drive 和 portrait 分别占用一个稳定交付键，乘客可共用单独登记的 shine。drive 槽指向 car.body 或 bead.body，变体号唯一。商品身份由游戏维护。

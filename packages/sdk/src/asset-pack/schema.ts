@@ -14,7 +14,7 @@ export const ENTRY_KEY = /^[a-z0-9][a-z0-9._-]*$/;
 export const ENTRY_KEY_MAX = 80;
 
 /** 已知的条目种类；别的种类读取时跳过并告警。 */
-export const ENTRY_KINDS = ["image", "audio"] as const;
+export const ENTRY_KINDS = ["image", "audio", "json"] as const;
 export const BLEND_MODES = ["normal", "multiply", "screen"] as const;
 export const ALPHA_MODES = ["straight", "none"] as const;
 export const AUDIO_TYPES = ["SFX", "MUSIC", "VOICE"] as const;
@@ -90,6 +90,7 @@ export const ExtensionsMap = z.record(z.string().min(1), z.looseObject({}));
 const entryFields = {
   key: z.string().min(1).max(ENTRY_KEY_MAX).regex(ENTRY_KEY),
   slot_id: z.string().min(1),
+  product_id: z.string().min(1).optional(),
   /** 缺省等于 `key`。 */
   target: z.string().min(1).optional(),
   /** 缺省为 null。 */
@@ -117,6 +118,12 @@ export const ImageEntry = z.looseObject({
   nine_slice: NineSliceBlock.optional(),
 });
 
+export const JsonEntry = z.looseObject({
+  ...entryFields,
+  kind: z.literal("json"),
+  media_type: z.literal("application/json"),
+});
+export type AssetPackJsonEntry = z.output<typeof JsonEntry>;
 export const AudioEntry = z.looseObject({
   ...entryFields,
   kind: z.literal("audio"),
@@ -132,7 +139,7 @@ export const OtherEntry = z.looseObject({
     .meta({ not: { enum: [...ENTRY_KINDS] } }),
 });
 
-export const AssetPackEntry = z.union([ImageEntry, AudioEntry, OtherEntry]);
+export const AssetPackEntry = z.union([ImageEntry, AudioEntry, JsonEntry, OtherEntry]);
 
 // ---- 包头 ---------------------------------------------------------------------------------------------------------
 
@@ -149,6 +156,7 @@ const headerFields = {
   format: z.literal(ASSET_PACK_FORMAT),
   version: z.string().regex(new RegExp(`^${ASSET_PACK_MAJOR}\\.(0|[1-9][0-9]*)$`)),
   generator: GeneratorBlock,
+  asset_contract: z.object({ id: z.string().min(1), version: int(1), digest: sha256 }).optional(),
   game_id: z.string().min(1),
   pack: z.string().min(1).nullable(),
   album: AlbumBlock,
@@ -175,17 +183,22 @@ export type AssetPackDocument = z.output<typeof AssetPackSchema>;
 export type AssetPackLayer = z.output<typeof LayerBlock>;
 
 /** 条目补全缺省值之后的样子：读取器与导出器内部都用它（写出时也显式写全）。 */
-export type ResolvedKnownEntry<E extends AssetPackImageEntry | AssetPackAudioEntry> = E & {
+export type ResolvedKnownEntry<E extends AssetPackImageEntry | AssetPackAudioEntry | AssetPackJsonEntry> = E & {
   readonly target: string;
   readonly part: string | null;
   readonly variant: number;
   readonly group: string | null;
   readonly extensions: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 };
-export type ResolvedEntry = ResolvedKnownEntry<AssetPackImageEntry> | ResolvedKnownEntry<AssetPackAudioEntry>;
+export type ResolvedEntry =
+  | ResolvedKnownEntry<AssetPackImageEntry>
+  | ResolvedKnownEntry<AssetPackAudioEntry>
+  | ResolvedKnownEntry<AssetPackJsonEntry>;
 
 /** 补全缺省值：`target` = `key`、`part` = null、`variant` = 1、`group` = null、`extensions` = {}。 */
-export function resolveEntry<E extends AssetPackImageEntry | AssetPackAudioEntry>(entry: E): ResolvedKnownEntry<E> {
+export function resolveEntry<E extends AssetPackImageEntry | AssetPackAudioEntry | AssetPackJsonEntry>(
+  entry: E,
+): ResolvedKnownEntry<E> {
   return {
     ...entry,
     target: entry.target ?? entry.key,

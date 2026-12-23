@@ -52,9 +52,13 @@ const stringList = (value: unknown): string[] | null =>
   Array.isArray(value) && value.every((v) => typeof v === "string") ? (value as string[]) : null;
 
 /** 状态通道与状态名进扩展（件有的才带）。 */
-function extensionOf(attributes: Attributes, slot: DeliverySlot, face = false): DeliveryExtensions {
+export function modelOutput(item: DeliveryItem) {
+  return item.bake_output && { ...item.bake_output, product: item.product, slot: item.attributes.target_slot };
+}
+function extensionOf(item: DeliveryItem, face = false): DeliveryExtensions {
+  const attributes = item.attributes;
   const body: Record<string, unknown> = {};
-  if (slot.spec?.model_image !== undefined) body.model_image = slot.spec.model_image;
+  if (item.bake_output) body.model_image = modelOutput(item);
   if (face) body.palette_face = PALETTE_FACE;
   if (typeof attributes.channel === "string") body.channel = attributes.channel;
   const states = stringList(attributes.states);
@@ -63,15 +67,16 @@ function extensionOf(attributes: Attributes, slot: DeliverySlot, face = false): 
 }
 
 function pngOnly(item: DeliveryItem, slot: DeliverySlot): { problems: DeliveryProblem[] }["problems"] {
-  if (slot.spec?.model_image !== undefined) {
-    const result = ModelImage.safeParse(slot.spec.model_image);
+  if (item.bake_output) {
+    const result = ModelImage.safeParse(modelOutput(item));
     if (
       !result.success ||
       result.data.item !== item.item_id ||
       result.data.product !== item.product ||
-      result.data.slot !== slot.target ||
+      (result.data.slot !== slot.target &&
+        !(result.data.slot === "art.border" && /^frame\.[a-z0-9-]+\.border$/.test(slot.name))) ||
       slot.target !== slot.name ||
-      item.attributes.target_slot !== slot.target ||
+      item.attributes.target_slot !== result.data.slot ||
       item.attributes.frames !== 1
     )
       return [{ code: "MODEL_IMAGE_MISMATCH", message: "模型交付凭据与原图件、产品或槽位不一致" }];
@@ -132,7 +137,7 @@ export const skinDelivery: DeliveryMapping = (item, slot) => {
         ? {}
         : { anchors: anchors.map((a) => ({ name: a?.name as string, x: a?.x as number, y: a?.y as number })) }),
     },
-    extensions: extensionOf(item.attributes, slot, slot.part === null && hasPaletteFace(slot.target)),
+    extensions: extensionOf(item, slot.part === null && hasPaletteFace(slot.target)),
   };
   return out;
 };
@@ -174,7 +179,7 @@ export const uiDelivery: DeliveryMapping = (item, slot) => {
         bottom: v.slice_bottom,
       },
     },
-    extensions: extensionOf(item.attributes, slot),
+    extensions: extensionOf(item),
   };
 };
 

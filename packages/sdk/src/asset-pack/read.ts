@@ -11,6 +11,7 @@ import {
   AudioEntry,
   ENTRY_KINDS,
   ImageEntry,
+  JsonEntry,
   type ResolvedEntry,
   resolveEntry,
 } from "./schema.ts";
@@ -148,7 +149,7 @@ export function readAssetPack(files: PackFiles, options: ReadOptions = {}): Read
       warnings.push(`条目「${key ?? `#${index}`}」的种类「${kind}」不认识，已跳过`);
       continue;
     }
-    const parsed = (kind === "audio" ? AudioEntry : ImageEntry).safeParse(raw);
+    const parsed = (kind === "audio" ? AudioEntry : kind === "json" ? JsonEntry : ImageEntry).safeParse(raw);
     if (!parsed.success) {
       const problems = parsed.error.issues.map((i) => ({
         code: "ENTRY_INVALID",

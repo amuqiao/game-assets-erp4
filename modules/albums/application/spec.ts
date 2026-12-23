@@ -77,7 +77,7 @@ export async function unmetCells(
 export async function publishChecks(
   tx: Tx,
   deps: Pick<AlbumsDeps, "items" | "registry">,
-  album: Pick<AlbumRecord, "game_id" | "exporter">,
+  album: Pick<AlbumRecord, "game_id" | "exporter" | "manifest">,
   slots: readonly SlotRecord[],
   cells: readonly CellRecord[],
 ): Promise<PublishChecks> {

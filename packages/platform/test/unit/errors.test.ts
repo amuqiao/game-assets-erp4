@@ -154,6 +154,7 @@ describe("problems", () => {
     const problems = [{ slot_index: 2, cell_id: "c1", code: "CELL_SPEC_MISMATCH", message: "高不符" }];
     expect(checkedExtensions("ALBUM_SPEC_UNMET", { problems })).toEqual({ problems });
     expect(checkedExtensions("ALBUM_SLOTS_STALE", { problems })).toEqual({ problems });
+    expect(checkedExtensions("ALBUM_DELIVERY_UNMET", { problems })).toEqual({ problems });
     expect(() => checkedExtensions("ALBUM_SPEC_UNMET", { problems }, FAILURE_EXTENSIONS)).toThrow(ProblemMappingError);
   });
 

@@ -113,6 +113,7 @@ export interface ExportSnapshotSource {
 }
 
 export interface ExportSnapshotItem {
+  readonly bake_output?: Readonly<Record<string, unknown>>;
   readonly item_id: string;
   readonly product: string;
   /** The value of the product's title attribute. */
@@ -143,7 +144,12 @@ export interface ExportSnapshot {
     /** The format of this export: the delivery exporter, or another one as a projection. */
     readonly format: string;
     /** The slot manifest the album is bound to and its digest (ERP4 computes it); null: not bound. */
-    readonly manifest: { readonly game_id: string; readonly pack: string; readonly digest: string } | null;
+    readonly manifest: {
+      readonly game_id: string;
+      readonly pack: string;
+      readonly contract_digest?: string;
+      readonly digest: string;
+    } | null;
   };
   readonly slots: readonly {
     readonly slot_id: string;
@@ -190,6 +196,8 @@ export type ExportOutput = { readonly files: readonly ExportFile[] } | { readonl
 
 /** A delivery format for published albums: collects every problem before refusing. */
 export interface ExporterDeclaration {
+  /** 声明后，建册、设置册位和发布均限定在这些产品。 */
+  readonly products?: readonly string[];
   readonly format: string;
   readonly title: string;
   readonly description: string;

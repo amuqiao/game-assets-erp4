@@ -5,13 +5,15 @@ import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { checkStructure, expandStructure, type SlotInput } from "../../domain/structure.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
-import { exporterOf } from "../operators.ts";
+import { exporterOf, unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord } from "../ports.ts";
+import { applyManifest } from "./apply-manifest.ts";
 
 export interface CreateAlbumInput {
   readonly name: string;
   /** The delivery exporter's format (`zip` is the platform's). */
   readonly exporter: string;
+  readonly contract_digest?: string | undefined;
   readonly slots?: readonly Omit<SlotInput, "id">[] | undefined;
 }
 
@@ -23,7 +25,41 @@ export async function createAlbum(
 ): Promise<AlbumRecord> {
   const game = requireGame(deps, gameId);
   exporterOf(game, input.exporter);
+  if (input.contract_digest) {
+    const contract = game.asset_contracts?.find((c) => c.digest === input.contract_digest);
+    if (!contract || input.exporter !== ASSET_PACK || input.slots !== undefined)
+      throw issuesError("VALIDATION_FAILED", [
+        { path: ["contract_digest"], code: "NOT_ALLOWED", message: "请选择本游戏的素材合同，由合同创建必需册位" },
+      ]);
+    const result = await applyManifest(
+      tx,
+      deps,
+      gameId,
+      {
+        exporter: ASSET_PACK,
+        manifest: {
+          game_id: gameId,
+          format: "erp4.slot-manifest/1",
+          pack: "assets." + deps.newId(),
+          contract_digest: contract.digest,
+          slots: contract.definition.slots.map((s) => ({ ...s, spec: { ...s.spec } })),
+        },
+      },
+      { validateOnly: false, name: input.name },
+    );
+    if (result.kind !== "WRITTEN" || !result.created) throw Error("Expected a new contract album");
+    return result.album;
+  }
   const slots = input.slots ?? [];
+  const unsupported = unsupportedProduct(
+    game,
+    input.exporter,
+    slots.flatMap((s) => s.requirements.map((r) => r.product_id)),
+  );
+  if (unsupported)
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["slots"], code: "NOT_ALLOWED", message: "该册无法交付产品 " + unsupported },
+    ]);
   const refusal = checkStructure(
     slots,
     { slotIds: new Set(), cells: [] },

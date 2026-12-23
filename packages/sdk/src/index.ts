@@ -1,6 +1,12 @@
 // @erp4/sdk: the only platform package games depend on. Pure declarations and types; no platform implementation.
 export { z } from "zod";
 export { allocateByCurve, allocationSelectors, curveAllocator, curveSelectors, EMPTY_REASONS } from "./allocation.ts";
+export {
+  type AssetContract,
+  type ContractDefinition,
+  contractProblems,
+  defineAssetContract,
+} from "./asset-contract.ts";
 export type {
   AttributeConstraints,
   AttributeDeclaration,

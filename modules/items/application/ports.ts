@@ -125,6 +125,11 @@ export interface ItemStore extends ModelRenderStore {
   /** Images reachable from each root (itself, or up through non-image sources), one query for the batch. */
   imageCandidates(tx: Tx, roots: readonly string[]): Promise<ImageCandidateRow[]>;
   /** 已核验的离线烘焙记录绑定的原图件，允许多个模型复用同一张图。 */
+  bakeOutputs(
+    tx: Tx,
+    game: string,
+    ids: readonly string[],
+  ): Promise<{ item: string; output: Readonly<Record<string, unknown>> }[]>;
   bakedOriginals(tx: Tx, ids: readonly string[]): Promise<{ model_id: string; item_id: string }[]>;
   /** Which of `ids` are sources of some live item (the items module's own holders). */
   withLiveDerived(tx: Tx, ids: readonly string[]): Promise<ReadonlySet<string>>;

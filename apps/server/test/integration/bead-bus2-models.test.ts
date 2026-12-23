@@ -417,7 +417,13 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
     model_sha256: hash(model.bytes),
     files: { "drive.png": hash(skin.bytes) },
   };
-  const metadata = { name: "关卡图集", operation: "DRIVE", receipt, original_item_id: image };
+  const metadata = {
+    name: "关卡图集",
+    operation: "DRIVE",
+    receipt,
+    original_item_id: image,
+    delivery: { theme: "autumn" },
+  };
   const path = `/items/${id}/renders`;
   async function post(data: unknown, bytes = skin.bytes, target = game) {
     const form = new FormData();
@@ -452,6 +458,7 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
     pixel_width: 2,
     pixel_height: 1,
     original_item_id: image,
+    delivery: metadata.delivery,
   });
   expect((await call(h, "GET", path, { game })).body).toMatchObject({ items: [r], total: 1 });
   expect((await call(h, "GET", `/items/${image}`, { game })).body.sources).toEqual([]);
@@ -463,6 +470,7 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
     { ...metadata, receipt: { ...receipt, game_id: "studio" } },
     { ...metadata, operation: "PORTRAIT" },
     { ...metadata, name: "冲突" },
+    { ...metadata, delivery: { theme: "wrong" } },
   ])
     expect((await post(data)).status).toBe(422);
   const broken = skin.bytes.subarray(0, 40);
@@ -535,6 +543,22 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
   const head = await call(h, "GET", pathAlbum, { game });
   const pub = await call(h, "POST", pathAlbum + ":publish", { game, ifMatch: head.etag as string });
   expect(pub.status, JSON.stringify(pub.body)).toBeLessThan(300);
+  const accepted = await call(h, "POST", pathAlbum + ":export", { game, body: {} });
+  const exported = await settled(h, accepted.body.id, game);
+  expect(exported.state, JSON.stringify(exported.failure)).toBe("SUCCEEDED");
+  const downloaded = await h.app.inject({
+    method: "GET",
+    url: `/api/games/${game}/jobs/${exported.id}/files/${encodeURIComponent(exported.result.files[0].name)}`,
+    headers: HOST,
+  });
+  const index = JSON.parse(new TextDecoder().decode(readZip(downloaded.rawPayload)["asset-pack.json"]));
+  expect(index.entries[0].extensions[game].model_image).toMatchObject({
+    model: id,
+    bake: r.id,
+    item: image,
+    details: metadata.delivery,
+    sha256: hash(skin.bytes),
+  });
   for (const protectedId of [image, id]) {
     const detail = await call(h, "GET", `/items/${protectedId}`, { game });
     expect(detail.body.actions.delete.allowed).toBe(false);

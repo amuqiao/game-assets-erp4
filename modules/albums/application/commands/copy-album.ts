@@ -3,8 +3,10 @@
 // the same revision (structure) and no item that was not locked. If something moved, the attempt's savepoint is rolled
 // back (its locks with it) and the copy starts over, so locks are never taken out of order. A cell whose item is no
 // longer live (deleted meanwhile) is copied empty.
+
 import { AppError, savepoint, type Tx } from "@erp4/platform";
 import { copyRefusal } from "../../domain/rules.ts";
+import { contractManifest } from "../contract-manifest.ts";
 import { type AlbumsDeps, albumRef, notFound, refusalError, requireGame } from "../deps.ts";
 import type { AlbumRecord } from "../ports.ts";
 
@@ -59,8 +61,13 @@ async function copyOnce(
   if (cells.some((c) => c.item_id !== null && !seenItems.has(c.item_id))) throw new SourceMoved();
 
   const slotIds = new Map(slots.map((s) => [s.id, deps.newId()]));
+  const id = deps.newId();
+  const contract_digest = source.manifest?.contract_digest;
+  const pack = "copy." + id;
+  const manifest = contractManifest(gameId, pack, contract_digest, slots, cells);
   const copy = await deps.store.insert(tx, {
-    id: deps.newId(),
+    id,
+    ...(manifest ? { manifest } : {}),
     game_id: gameId,
     name: name ?? `${source.name}${COPY_SUFFIX}`.slice(0, NAME_MAX),
     exporter: source.exporter,

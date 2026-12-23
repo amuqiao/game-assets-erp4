@@ -137,6 +137,7 @@ export interface CandidateFacts {
 
 /** What an export snapshot reads of an item (a cell's item or a direct source of one), deleted ones included. */
 export interface SnapshotItem {
+  readonly bake_output?: Readonly<Record<string, unknown>>;
   readonly id: string;
   readonly product_id: string;
   /** The value of the product's title attribute. */

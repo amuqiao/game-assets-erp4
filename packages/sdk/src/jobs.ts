@@ -35,6 +35,7 @@ export interface ModelBuilderDeclaration<P extends z.ZodObject = z.ZodObject> {
   /** 同次建模烘焙一张 PNG 时，模型作为原图的生产来源随成功事务保存。 */
   readonly bake?: {
     readonly operation: string;
+    delivery?(params: z.output<P>, bounds: readonly number[]): Record<string, unknown>;
     modelAttributes(params: z.output<P>): { name: string; origin: string; license: string };
   };
   params(params: z.output<P>): Readonly<Record<string, unknown>>;

@@ -13,7 +13,6 @@
     "art:sheet": "node --env-file=../../.env scripts/art-sheet.ts",
     "golden:attempt": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/bead-bus2/test/unit/attempt-vectors.test.ts",
     "golden:cues": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/bead-bus2/test/unit/play-cues-golden.test.ts",
-    "studio:artwork": "node studios/artwork/build.mjs",
     "studio:passengers": "node studios/passengers/build.mjs",
     "studio:check": "node studios/passengers/check.mjs"
   },

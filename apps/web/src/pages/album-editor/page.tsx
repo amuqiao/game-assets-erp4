@@ -8,7 +8,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Flex, Skeleton, Tag, Tooltip, Typography, theme } from "antd";
 import { useEffect, useMemo, useRef } from "react";
 import { errorTitle } from "../../api/client.ts";
-import { useAlbum, useAlbumCells } from "../../api/queries/albums.ts";
+import { useAlbum, useAlbumCells, useExporters } from "../../api/queries/albums.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { rememberAlbum } from "../../app/recent-albums.ts";
 import { PageContainer } from "../../components/page-container.tsx";
@@ -37,9 +37,13 @@ export function AlbumEditorPage() {
   const head = useAlbum(gameId, albumId);
   const cells = useAlbumCells(gameId, albumId);
   const products = useProducts(gameId);
+  const exporters = useExporters(gameId);
   const rowsRef = useRef<SlotRowsHandle>(null);
 
   const album = head.data?.album;
+  const contract = exporters.data?.items
+    .find((e) => e.format === album?.exporter)
+    ?.contracts?.find((c) => c.digest === album?.manifest?.contract_digest);
   const rows = useMemo(
     () => (album && cells.data ? slotRows(album, cells.data.cells) : undefined),
     [album, cells.data],
@@ -94,7 +98,8 @@ export function AlbumEditorPage() {
     return place ? `#${place.row.index + 1} ${place.row.slot.name} · 第 ${place.position + 1} 格` : "已不存在的格";
   };
   const unsatisfied = unsatisfiedPlaces(rows, cells.data.problems);
-  const locatePlace = (place: { readonly slotIndex: number; readonly cellId: string | undefined }) =>
+  const locatePlace = (place: { readonly slotIndex: number | undefined; readonly cellId: string | undefined }) =>
+    place.slotIndex !== undefined &&
     locateProblem({ slot_index: place.slotIndex, ...(place.cellId === undefined ? {} : { cell_id: place.cellId }) });
   const selectedGhost = selected === undefined ? undefined : plan.ghostOf?.(selected.cell);
   const planSelection =
@@ -111,7 +116,17 @@ export function AlbumEditorPage() {
           <DictTag dict={ALBUM_STATE} value={album.state} />
           {album.manifest === null ? null : (
             <Tooltip title={`清单摘要 ${album.manifest.digest}`}>
-              <Tag>包 {album.manifest.pack}</Tag>
+              <Tag>
+                {contract
+                  ? contract.id +
+                    " v" +
+                    contract.version +
+                    " · 已填 " +
+                    cells.data.cells.filter((c) => c.item !== null).length +
+                    "/" +
+                    cells.data.cells.length
+                  : "包 " + album.manifest.pack}
+              </Tag>
             </Tooltip>
           )}
         </Flex>

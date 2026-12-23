@@ -16,7 +16,7 @@ async function query(tx: Tx, text: string, values: readonly unknown[] = []): Pro
 }
 
 const COLUMNS =
-  "a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at, " +
+  "a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at, " +
   "a.deletion_generation";
 
 function recordOf(row: Row): TrashAlbumRecord {
@@ -28,7 +28,11 @@ function recordOf(row: Row): TrashAlbumRecord {
     manifest:
       row.manifest_pack === null || row.manifest_pack === undefined
         ? null
-        : { pack: row.manifest_pack as string, digest: row.manifest_digest as string },
+        : {
+            pack: row.manifest_pack as string,
+            digest: row.manifest_digest as string,
+            ...(row.contract_digest ? { contract_digest: row.contract_digest as string } : {}),
+          },
     state: row.state as AlbumStateValue,
     revision: Number(row.revision),
     published_at: (row.published_at as Date | null) ?? null,

@@ -12,6 +12,7 @@ import {
   isStale,
   type RemovedCell,
   type SlotInput,
+  useExporters,
   useSetAlbumSlots,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
@@ -41,6 +42,11 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
   const { token } = theme.useToken();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
+  const exporters = useExporters(gameId);
+  const exporter = exporters.data?.items.find((e) => e.format === album.exporter);
+  const contract = exporter?.contracts?.find((c) => c.digest === album.manifest?.contract_digest);
+  const eligible = products.filter((p) => !exporter?.products || exporter.products.includes(p.id));
+  const required = new Set(contract?.slots.map((s) => s.name));
   const save = useSetAlbumSlots(gameId, album.id);
   const [checking, setChecking] = useState(false);
   const [removed, setRemoved] = useState<readonly RemovedCell[] | null>(null);
@@ -158,27 +164,81 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
           slots: album.slots.map((slot) => ({ id: slot.id, name: slot.name, requirements: slot.requirements })),
         }}
       >
-        <Form.Item label="册位数" name="count" rules={[{ required: true }]}>
-          <InputNumber min={1} max={MAX_SLOTS} precision={0} onChange={resize} />
-        </Form.Item>
+        {contract ? (
+          <Typography.Paragraph type="secondary">
+            {contract.id} v{contract.version} · 必需槽由游戏登记，储备槽随册导出，游戏暂不使用。
+          </Typography.Paragraph>
+        ) : (
+          <Form.Item label="册位数" name="count" rules={[{ required: true }]}>
+            <InputNumber min={1} max={MAX_SLOTS} precision={0} onChange={resize} />
+          </Form.Item>
+        )}
         <Form.List name="slots">
-          {(fields) => (
+          {(fields, { add, remove }) => (
             <Flex vertical gap="small">
               {fields.map((field) => (
                 <Flex key={field.key} gap="small" align="start" role="group" aria-label={`第 ${field.name + 1} 个册位`}>
                   <Typography.Text type="secondary" style={{ width: 40, paddingTop: 5 }}>
                     #{field.name + 1}
                   </Typography.Text>
-                  <Form.Item
-                    name={[field.name, "name"]}
-                    rules={[{ required: true, whitespace: true, message: "请填写名称" }]}
-                    style={{ width: 180, marginBottom: 0 }}
-                  >
-                    <Input aria-label={`#${field.name + 1} 名称`} maxLength={80} />
-                  </Form.Item>
-                  <Requirements slotField={field.name} products={products} />
+                  {contract && required.has(form.getFieldValue(["slots", field.name, "name"])) ? (
+                    <Flex flex={1} align="center" justify="space-between" style={{ paddingTop: 5 }}>
+                      <Typography.Text code>{form.getFieldValue(["slots", field.name, "name"])}</Typography.Text>
+                      <span>
+                        {
+                          products.find(
+                            (p) => p.id === form.getFieldValue(["slots", field.name, "requirements", 0, "product_id"]),
+                          )?.title
+                        }{" "}
+                        · 必需
+                      </span>
+                    </Flex>
+                  ) : (
+                    <>
+                      <Form.Item
+                        name={[field.name, "name"]}
+                        rules={[{ required: true, whitespace: true, message: "请填写名称" }]}
+                        style={{ width: 180, marginBottom: 0 }}
+                      >
+                        <Input aria-label={`#${field.name + 1} 名称`} maxLength={80} />
+                      </Form.Item>
+                      {contract ? (
+                        <>
+                          <Form.Item
+                            name={[field.name, "requirements", 0, "product_id"]}
+                            rules={[{ required: true, message: "请选择产品" }]}
+                            style={{ flex: 1, marginBottom: 0 }}
+                          >
+                            <Select
+                              aria-label="储备产品"
+                              options={eligible
+                                .filter((p) => p.pending === null)
+                                .map((p) => ({ value: p.id, label: p.title }))}
+                            />
+                          </Form.Item>
+                          <Button onClick={() => remove(field.name)}>移除</Button>
+                        </>
+                      ) : (
+                        <Requirements slotField={field.name} products={eligible} />
+                      )}
+                    </>
+                  )}
                 </Flex>
               ))}
+              {contract && (
+                <Button
+                  type="dashed"
+                  disabled={fields.length >= MAX_SLOTS}
+                  onClick={() =>
+                    add({
+                      name: "",
+                      requirements: [{ product_id: eligible.find((p) => p.pending === null)?.id, count: 1 }],
+                    })
+                  }
+                >
+                  添加储备槽
+                </Button>
+              )}
             </Flex>
           )}
         </Form.List>

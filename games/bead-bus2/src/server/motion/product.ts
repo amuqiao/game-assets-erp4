@@ -109,5 +109,18 @@ export const proceduralMotion = defineProduct({
   validate_content: validateMotionContent,
   measure_content: measureMotionContent,
   slot_spec: MOTION_SLOT_SPEC,
+  delivery: () => ({ kind: "json", blocks: {} }),
+  delivery_check:
+    ({ spec }) =>
+    (bytes) => {
+      const problems = validateMotionContent(bytes);
+      if (problems.length) return problems;
+      const parsed = MOTION_SLOT_SPEC.schema.safeParse(spec);
+      if (!parsed.success || !parsed.data || typeof parsed.data !== "object") return ["缺少有效的动效模板规格"];
+      const measured = measureMotionContent(bytes);
+      return Object.entries(parsed.data).every(([key, value]) => measured[key] === value)
+        ? []
+        : ["动效内容与槽位要求的模板、版本或源码摘要不符"];
+    },
   appearance: { icon: "PICTURE", color: "CYAN" },
 });

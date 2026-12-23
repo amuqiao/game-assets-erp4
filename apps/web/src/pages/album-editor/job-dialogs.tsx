@@ -179,6 +179,7 @@ export function ExportDialog({
   gameId,
   albumId,
   exporter,
+  contract,
   slots,
   onExport,
   onClose,
@@ -187,6 +188,7 @@ export function ExportDialog({
   readonly albumId: string;
   /** The album's own exporter, the default format (ADR-0042 §10); other formats are projections. */
   readonly exporter: string;
+  readonly contract: boolean;
   readonly slots: readonly Slot[];
   /** Watches the export Job. */
   readonly onExport: (jobId: string) => void;
@@ -249,13 +251,21 @@ export function ExportDialog({
           layout="vertical"
           initialValues={{ format: first, compress: false, codec: "JPEG", quality: 85 }}
         >
-          <Form.Item label="格式" name="format" rules={[{ required: true, message: "请选择格式" }]}>
+          {contract && (
+            <Alert
+              type="info"
+              showIcon
+              title="按游戏合同导出完整素材包"
+              description="包含已登记素材和储备槽。图片编码由合同指定。"
+            />
+          )}
+          <Form.Item hidden={contract} label="格式" name="format" rules={[{ required: true, message: "请选择格式" }]}>
             <Select
               aria-label="格式"
               options={(exporters.data?.items ?? []).map((entry) => ({ value: entry.format, label: entry.title }))}
             />
           </Form.Item>
-          {useAssetPack && slots.length > 0 && (
+          {!contract && useAssetPack && slots.length > 0 && (
             <Form.Item label="压缩指定图片册位" name="compress" valuePropName="checked">
               <Switch aria-label="压缩指定图片册位" />
             </Form.Item>

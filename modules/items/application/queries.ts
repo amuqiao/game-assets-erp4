@@ -390,13 +390,22 @@ export async function snapshotItems(
   deps.catalogs.game(gameId);
   const catalog = await deps.catalogs.load(tx, gameId);
   const byId = new Map((await deps.items.records(tx, gameId, ids.filter(isItemId))).map((r) => [r.id, r]));
+  const images = [...byId.values()].filter((r) => r.content.media_type === "image/png").map((r) => r.id);
+  const outputs = new Map<string, Readonly<Record<string, unknown>>>();
+  if (images.length)
+    for (const row of await deps.items.bakeOutputs(tx, gameId, images)) {
+      if (outputs.has(row.item)) throw Error("Ambiguous product output: " + row.item);
+      outputs.set(row.item, row.output);
+    }
   return ids.flatMap((id) => {
     const r = byId.get(id.toLowerCase());
+    const output = r && outputs.get(r.id);
     return r === undefined
       ? []
       : [
           {
             id: r.id,
+            ...(output ? { bake_output: output } : {}),
             product_id: r.product_id,
             title: titleOf(catalog, r),
             grade: r.grade,

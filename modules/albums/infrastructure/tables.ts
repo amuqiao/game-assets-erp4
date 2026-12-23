@@ -44,6 +44,7 @@ export const albums = albumsSchema.table(
     /** The slot manifest the album is bound to: its pack key and the digest ERP4 computed at the last application. */
     manifest_pack: text("manifest_pack"),
     manifest_digest: text("manifest_digest"),
+    contract_digest: text("contract_digest"),
   },
   (t) => [
     check("albums_state", sql`${t.state} IN ('DRAFT', 'PUBLISHED')`),

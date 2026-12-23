@@ -56,7 +56,16 @@ export const ImageExport = z
 export type ImageExport = z.infer<typeof ImageExport>;
 
 /** The slot manifest an album is bound to: its pack key and the digest of the manifest last applied. */
-export const AlbumManifest = z.strictObject({ pack: z.string(), digest: z.string() }).meta({ id: "AlbumManifest" });
+export const AlbumManifest = z
+  .strictObject({
+    pack: z.string(),
+    digest: z.string(),
+    contract_digest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  })
+  .meta({ id: "AlbumManifest" });
 
 /** The album head (A3, with `ETag`): no field that depends on how the cells are filled. */
 export const Album = z
@@ -110,7 +119,7 @@ export const Cell = z
 /** Why a slot or a cell stops the publishing: `cell_id` is absent for a slot problem. */
 export const AlbumCellProblem = z
   .strictObject({
-    slot_index: z.int32().min(0),
+    slot_index: z.int32().min(0).optional(),
     cell_id: z.string().optional(),
     code: z
       .string()
@@ -160,7 +169,23 @@ export const Allocator = z
 
 /** An export format (G7): the platform's generic ZIP first, then the game's exporters. */
 export const Exporter = z
-  .strictObject({ format: z.string(), title: z.string(), description: z.string(), origin: OriginSchema })
+  .strictObject({
+    format: z.string(),
+    title: z.string(),
+    description: z.string(),
+    origin: OriginSchema,
+    products: z.array(z.string()).optional(),
+    contracts: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          version: z.int().positive(),
+          digest: z.string(),
+          slots: z.array(z.strictObject({ name: z.string(), product_id: z.string() })),
+        }),
+      )
+      .optional(),
+  })
   .meta({ id: "Exporter" });
 
 /** Why a cell of the plan stays empty: business wording shown as is (ADR-0041 准入第 3 条例外). */

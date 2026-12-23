@@ -1629,6 +1629,9 @@ export interface components {
                 operation: string;
                 /** Format: uuid */
                 original_item_id?: string;
+                delivery?: {
+                    [key: string]: unknown;
+                };
                 receipt: {
                     game_id: string;
                     builder_id: string;
@@ -1650,6 +1653,7 @@ export interface components {
         AlbumCreation: {
             name: string;
             exporter: string;
+            contract_digest?: string;
             slots?: components["schemas"]["SlotDraft"][];
         };
         SlotDraft: {
@@ -1681,6 +1685,7 @@ export interface components {
                 format: "erp4.slot-manifest/1";
                 game_id: string;
                 pack: string;
+                contract_digest?: string;
                 slots: {
                     name: string;
                     renamed_from?: string;
@@ -2776,6 +2781,9 @@ export interface components {
                 pixel_height: number;
                 /** Format: uuid */
                 original_item_id?: string;
+                delivery?: {
+                    [key: string]: unknown;
+                };
             };
             model_sha256: string;
             image_id: string;
@@ -2875,6 +2883,7 @@ export interface components {
         AlbumManifest: {
             pack: string;
             digest: string;
+            contract_digest?: string;
         };
         Slot: {
             id: string;
@@ -2969,7 +2978,7 @@ export interface components {
         };
         AlbumCellProblem: {
             /** Format: int32 */
-            slot_index: number;
+            slot_index?: number;
             cell_id?: string;
             /** @description SLOT_STALE、CELL_SPEC_MISMATCH，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL） */
             code: string;
@@ -3036,6 +3045,17 @@ export interface components {
             title: string;
             description: string;
             origin: components["schemas"]["Origin"];
+            products?: string[];
+            contracts?: {
+                id: string;
+                /** Format: int64 */
+                version: number;
+                digest: string;
+                slots: {
+                    name: string;
+                    product_id: string;
+                }[];
+            }[];
         };
         PlayerPage: {
             items: components["schemas"]["Player"][];

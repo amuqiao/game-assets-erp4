@@ -51,6 +51,13 @@ test("the deployed title builder matches its sealed scripts and default canvas",
   for (const palette of spec.params.palette)
     for (const style of spec.params.style) {
       const params = job.params.parse({ text: "一起去旅行吧", palette, style });
+      expect(job.model_builder?.bake?.delivery?.(params, [1, 2, 500, 100])).toEqual({
+        text: "一起去旅行吧",
+        style,
+        size: [width, height],
+        bounds: [1, 2, 500, 100],
+        font: spec.font_sha256,
+      });
       expect(job.model_builder?.params(params)).toEqual({ text: "一起去旅行吧", palette, style, width, height });
     }
 });

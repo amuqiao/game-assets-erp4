@@ -1,11 +1,11 @@
 // 标题为单帧界面原图，禁止九宫格拉伸。画布与可见区域分别交给素材库和客户端。
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { modelAsset } from "@erp4/sdk";
 import { TITLE_SOURCE_SHA256 } from "../src/server/title-release.ts";
 import { hash } from "./local-blender.mjs";
-import { api, releaseImage } from "./release-image.mjs";
+import { api, registerImage } from "./register-image.mjs";
 import { checkTitle, readTitle } from "./title.mjs";
 
 export function reviewTitle(root) {
@@ -85,7 +85,7 @@ async function reviewJob(id) {
 
 function delivery(details, receipt, license) {
   const { text, size } = details;
-  const [width, height] = size;
+  const [width] = size;
   const slot = "home.title";
   return {
     product: "ui_image",
@@ -97,7 +97,6 @@ function delivery(details, receipt, license) {
     operation: "TITLE",
     label: `${text}标题`,
     license,
-    spec: { width, height, frames: 1, alpha: true, slice: { top: 0, right: 0, bottom: 0, left: 0 } },
     attributes: {
       target_slot: slot,
       frames: 1,
@@ -113,11 +112,10 @@ function delivery(details, receipt, license) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (args.length === 4 && args[0] === "--job" && args[3] === "--publish") {
+  if (args.length === 2 && args[0] === "--job") {
     const output = await reviewJob(args[1]);
-    mkdirSync(args[2]);
-    await releaseImage(args[2], output);
-  } else if (args.length === 2 && args[1] === "--publish") {
-    await releaseImage(args[0], reviewTitle(args[0]));
-  } else throw Error("Expected <reviewed-folder> --publish or --job <job-id> <new-folder> --publish");
+    await registerImage(undefined, output);
+  } else if (args.length === 2 && args[1] === "--register") {
+    await registerImage(args[0], reviewTitle(args[0]));
+  } else throw Error("Expected <reviewed-folder> --register or --job <job-id>");
 }

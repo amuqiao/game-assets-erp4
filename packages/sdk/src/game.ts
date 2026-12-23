@@ -1,6 +1,8 @@
 // defineGame (ADR-0027 §2): a game is one value of declarations; the host lists games explicitly and validates them
 // all at assembly, reporting every problem at once.
+
 import type { z } from "zod";
+import type { AssetContract } from "./asset-contract.ts";
 import type { GameErrorDeclaration } from "./errors.ts";
 import type { JobDeclaration } from "./jobs.ts";
 import type {
@@ -23,6 +25,7 @@ export interface GameDeclaration {
   readonly title: string;
   /** The id upper-cased with `-` → `_` (`BEAD_BUS`); every game error code starts with `<errorPrefix>_`. */
   readonly errorPrefix: string;
+  readonly asset_contracts?: readonly AssetContract[];
   readonly products: readonly ProductDeclaration[];
   readonly jobs: readonly AnyJobDeclaration[];
   readonly presets?: readonly PresetDeclaration[];
@@ -39,5 +42,16 @@ export interface GameDeclaration {
 }
 
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
+  const keys = new Set<string>();
+  for (const { definition: d } of declaration.asset_contracts ?? []) {
+    const key = d.id + "@" + d.version;
+    if (
+      d.game_id !== declaration.id ||
+      keys.has(key) ||
+      d.slots.some((s) => !declaration.products.some((p) => p.id === s.product_id && p.delivery && p.slot_spec))
+    )
+      throw Error("Invalid asset contract: " + key);
+    keys.add(key);
+  }
   return declaration;
 }

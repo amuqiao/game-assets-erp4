@@ -49,7 +49,15 @@ export const SlotInput = SlotDraft.extend({ id: z.string().optional() }).meta({ 
 
 /** A2: a name and optionally the slots (templates are expanded by the client). */
 export const AlbumCreation = z
-  .strictObject({ name: AlbumName, exporter: z.string(), slots: z.array(SlotDraft).optional() })
+  .strictObject({
+    name: AlbumName,
+    exporter: z.string(),
+    contract_digest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    slots: z.array(SlotDraft).optional(),
+  })
   .meta({ id: "AlbumCreation" });
 
 /** A4: JSON Merge Patch of the only flat field. */
@@ -150,6 +158,10 @@ export const ManifestApplication = z
       format: z.literal(SLOT_MANIFEST_FORMAT),
       game_id: z.string(),
       pack: z.string(),
+      contract_digest: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
       slots: z.array(ManifestSlotInput),
     }),
   })

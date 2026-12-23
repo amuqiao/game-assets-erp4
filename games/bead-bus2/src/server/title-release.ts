@@ -1,1 +1,2 @@
 export const TITLE_SOURCE_SHA256 = "067f9220c25c9beb690b2a61ad7a8d47ba0a51aef6713d1b5f434a38e8f38cb1";
+export const TITLE_FONT_SHA256 = "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d";

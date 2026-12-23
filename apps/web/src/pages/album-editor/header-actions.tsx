@@ -84,6 +84,7 @@ export function HeaderActions({ gameId, album, cells, products, onPlan, onExport
           gameId={gameId}
           albumId={album.id}
           exporter={album.exporter}
+          contract={Boolean(album.manifest?.contract_digest)}
           slots={album.slots}
           onExport={onExport}
           onClose={() => setDialog(null)}

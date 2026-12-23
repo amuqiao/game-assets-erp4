@@ -32,16 +32,19 @@ test("model metadata follows only the declared single image, product and slot", 
     sha256: "b".repeat(64),
     details: { theme: "forest" },
   };
-  const binding = { ...slot, spec: { model_image } };
+  const binding = slot;
+  const { product, slot: role, ...bake_output } = model_image;
   const image = {
     ...item({ target_slot: "a", frames: 1, frame_width: 8, width: 8, height: 8 }),
     item_id: id,
-    product: "skin_image",
+    bake_output,
+    product,
   };
   expect(skinDelivery(image, binding)).toMatchObject({ extensions: { "bead-bus2": { model_image } } });
   for (const change of [
     { item_id: "wrong" },
-    { product: "ui_image" },
+    { product: "audio" },
+    { attributes: { ...image.attributes, target_slot: role + "x" } },
     { attributes: { ...image.attributes, frames: 2 } },
   ])
     expect(problems(skinDelivery({ ...image, ...change }, binding))).toEqual(["MODEL_IMAGE_MISMATCH"]);

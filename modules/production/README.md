@@ -2,6 +2,8 @@
 
 游戏 Job 类型的执行侧（细节层）：产件、批量、选交、偏好排名，以及组合与普通类型的游戏代码运行；证据的绑定与读取、编排里的停止购买。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0014](../../docs/adr/0014-job-engine-core.md)、[ADR-0015](../../docs/adr/0015-job-tree-retry-cancel.md)、[ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0025](../../docs/adr/0025-production-batch-preference.md) 为准。本模块没有表、没有路由：Job 的接口归平台 `packages/jobs`（ADR-0012 §2），结果在 Job 与件上。
 
+**建模产件**　游戏在 `model_builder.bake.delivery` 中用制作参数和成图边界生成交付信息，由生产流程随模型渲染记录登记。该步骤不建册。见 `application/model-bake.ts` 和珠车 2 的 `title-job.ts`。
+
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |

@@ -4,7 +4,7 @@
 // first applications meet) → the album's state and the client's `base_digest` → the diff → write (revision +1) or
 // nothing at all when there is no difference.
 import { AppError, type Tx } from "@erp4/platform";
-import { PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
+import { canonicalJson, PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
 import type { z } from "zod";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import type { Issue } from "../../domain/issues.ts";
@@ -20,7 +20,7 @@ import {
 } from "../../domain/manifest.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
-import { hasExporter } from "../operators.ts";
+import { hasExporter, unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
 import { unmetCells } from "../spec.ts";
 
@@ -32,6 +32,7 @@ export interface ManifestRequest {
     readonly format: string;
     readonly game_id: string;
     readonly pack: string;
+    readonly contract_digest?: string | undefined;
     readonly slots: readonly {
       readonly name: string;
       readonly renamed_from?: string | undefined;
@@ -77,6 +78,8 @@ function incomingSlots(deps: AlbumsDeps, gameId: string, request: ManifestReques
   const game = requireGame(deps, gameId);
   const issues: Issue[] = [];
   const slots: IncomingSlot[] = [];
+  const contract = game.asset_contracts?.find((c) => c.digest === request.manifest.contract_digest);
+  const declared = new Map(contract?.definition.slots.map((s) => [s.name, s]));
   for (const [i, slot] of request.manifest.slots.entries()) {
     const product = game.products.find((p) => p.id === slot.product_id);
     if (product === undefined || status(slot.product_id) === "MISSING")
@@ -87,6 +90,23 @@ function incomingSlots(deps: AlbumsDeps, gameId: string, request: ManifestReques
         path: ["manifest", "slots", i, "product_id"],
         code: "NOT_ALLOWED",
         message: `产品 ${slot.product_id} 没有声明槽位规格`,
+      });
+      continue;
+    }
+    // A20 与界面一致，登记槽的规格由游戏决定，不能借清单夹带具体选件的属性。
+    const expected = declared.get(slot.name);
+    if (
+      expected &&
+      (slot.product_id !== expected.product_id ||
+        (slot.target ?? slot.name) !== (expected.target ?? expected.name) ||
+        (slot.variant ?? 1) !== (expected.variant ?? 1) ||
+        (slot.part ?? null) !== (expected.part ?? null) ||
+        canonicalJson(slot.spec) !== canonicalJson(expected.spec))
+    ) {
+      issues.push({
+        path: ["manifest", "slots", i],
+        code: "NOT_ALLOWED",
+        message: "登记槽的产品、目标与规格必须与合同一致",
       });
       continue;
     }
@@ -139,7 +159,7 @@ export async function applyManifest(
   deps: AlbumsDeps,
   gameId: string,
   request: ManifestRequest,
-  options: { readonly validateOnly: boolean },
+  options: { readonly validateOnly: boolean; readonly name?: string },
 ): Promise<ManifestOutcome> {
   const game = requireGame(deps, gameId);
   const { manifest } = request;
@@ -156,6 +176,15 @@ export async function applyManifest(
     throw new AppError("ALBUM_LIMIT_EXCEEDED", {
       detail: `清单有 ${manifest.slots.length} 个槽，上限 ${ALBUM_LIMITS.slots}`,
     });
+  const unsupported = unsupportedProduct(
+    game,
+    request.exporter,
+    manifest.slots.map((s) => s.product_id),
+  );
+  if (unsupported)
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["slots"], code: "NOT_ALLOWED", message: "该册无法交付产品 " + unsupported },
+    ]);
   const shape: Issue[] = [];
   if (!PACK_KEY.test(manifest.pack))
     shape.push({
@@ -183,6 +212,18 @@ export async function applyManifest(
 
   const computed = slotManifestDigest(manifest as SlotManifest);
   const album = await deps.store.lockPack(tx, gameId, manifest.pack);
+  if (
+    (manifest.contract_digest !== undefined &&
+      (request.exporter !== ASSET_PACK || !game.asset_contracts?.some((c) => c.digest === manifest.contract_digest))) ||
+    (album && album.manifest?.contract_digest !== manifest.contract_digest)
+  )
+    throw issuesError("VALIDATION_FAILED", [
+      {
+        path: ["manifest", "contract_digest"],
+        code: "NOT_ALLOWED",
+        message: "合同未登记或与原册不符，请按游戏合同新建素材册",
+      },
+    ]);
   if (album !== undefined) {
     if (album.deleted_at !== null) throw new AppError("ALBUM_DELETED");
     if (album.state === "PUBLISHED") throw new AppError("ALBUM_PUBLISHED");
@@ -195,7 +236,8 @@ export async function applyManifest(
   } else if (request.base_digest !== undefined)
     throw new AppError("ALBUM_MANIFEST_DIGEST_MISMATCH", { detail: "这个包还没有册" });
 
-  if (album === undefined) return createBound(tx, deps, gameId, request, incoming, computed, options.validateOnly);
+  if (album === undefined)
+    return createBound(tx, deps, gameId, request, incoming, computed, options.validateOnly, options.name);
   return updateBound(tx, deps, album, incoming, computed, options.validateOnly);
 }
 
@@ -207,15 +249,20 @@ async function createBound(
   incoming: readonly IncomingSlot[],
   digest: string,
   validateOnly: boolean,
+  name?: string,
 ): Promise<ManifestOutcome> {
   const plan = planManifest([], pairSlots([], incoming), new Set(), deps.newId);
   if (validateOnly) return { kind: "CHECKED", digest, diff: plan.diff };
   const album = await deps.store.insert(tx, {
     id: deps.newId(),
     game_id: gameId,
-    name: request.manifest.pack,
+    name: name ?? request.manifest.pack,
     exporter: request.exporter,
-    manifest: { pack: request.manifest.pack, digest },
+    manifest: {
+      pack: request.manifest.pack,
+      digest,
+      ...(request.manifest.contract_digest ? { contract_digest: request.manifest.contract_digest } : {}),
+    },
     slots: plan.addedSlots,
     cells: plan.addedCells.map((c) => ({ ...c, item_id: null })),
   });

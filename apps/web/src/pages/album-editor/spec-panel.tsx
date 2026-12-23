@@ -11,7 +11,7 @@ import type { SlotRow } from "./model.ts";
 
 export interface UnsatisfiedPlace {
   readonly key: string;
-  readonly slotIndex: number;
+  readonly slotIndex: number | undefined;
   readonly cellId: string | undefined;
   readonly where: string;
   readonly reason: string;
@@ -20,6 +20,8 @@ export interface UnsatisfiedPlace {
 /** The unsatisfied places in album order: server problems first for a slot, then its empty cells. */
 export function unsatisfiedPlaces(rows: readonly SlotRow[], problems: AlbumCells["problems"]): UnsatisfiedPlace[] {
   const problemRows = problems.map((problem, at) => {
+    if (problem.slot_index === undefined)
+      return { key: "p" + at, slotIndex: undefined, cellId: undefined, where: "整册", reason: problem.message };
     const row = rows[problem.slot_index];
     if (row === undefined) throw new Error(`problem points at slot ${problem.slot_index}, which the album lacks`);
     const position = problem.cell_id === undefined ? -1 : row.cells.findIndex((c) => c.id === problem.cell_id);
@@ -46,7 +48,7 @@ export function unsatisfiedPlaces(rows: readonly SlotRow[], problems: AlbumCells
         : [],
     ),
   );
-  return [...problemRows, ...empties].sort((a, b) => a.slotIndex - b.slotIndex);
+  return [...problemRows, ...empties].sort((a, b) => (a.slotIndex ?? -1) - (b.slotIndex ?? -1));
 }
 
 export function SlotSpec({
@@ -114,9 +116,13 @@ export function UnsatisfiedList({
       <ul style={{ margin: 0, padding: 0, listStyle: "none", maxHeight: 240, overflowY: "auto" }}>
         {places.map((place) => (
           <li key={place.key} style={{ padding: `${token.paddingXXS}px 0` }}>
-            <Button type="link" size="small" style={{ padding: 0, height: "auto" }} onClick={() => onLocate(place)}>
-              {place.where}
-            </Button>
+            {place.slotIndex === undefined ? (
+              <Typography.Text>{place.where}</Typography.Text>
+            ) : (
+              <Button type="link" size="small" style={{ padding: 0, height: "auto" }} onClick={() => onLocate(place)}>
+                {place.where}
+              </Button>
+            )}
             <Typography.Text type="secondary"> {place.reason}</Typography.Text>
           </li>
         ))}

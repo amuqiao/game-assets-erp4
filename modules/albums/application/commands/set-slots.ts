@@ -7,6 +7,7 @@ import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { editRefusal } from "../../domain/rules.ts";
 import { checkStructure, reconcileStructure, requirementsOf, type SlotInput } from "../../domain/structure.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
+import { contractManifest } from "../contract-manifest.ts";
 import {
   type AlbumsDeps,
   albumRef,
@@ -16,6 +17,7 @@ import {
   refusalError,
   requireGame,
 } from "../deps.ts";
+import { unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
 
 export interface SetSlotsInput {
@@ -56,13 +58,43 @@ export async function setSlots(
   albumId: string,
   input: SetSlotsInput,
 ): Promise<SetSlotsOutcome> {
-  requireGame(deps, gameId);
+  const game = requireGame(deps, gameId);
   const album = await lockForWrite(tx, deps, gameId, albumId, input.ifMatch, { optional: input.validateOnly });
   const refusal = editRefusal({ state: album.state, deleted: false });
   if (refusal !== null) throw refusalError(refusal);
 
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
-  if (album.manifest !== null) checkBoundEdit(input.slots, slots, cells);
+  const bound = album.manifest;
+  if (bound?.contract_digest) {
+    const contract = game.asset_contracts?.find((c) => c.digest === bound.contract_digest);
+    if (!contract) throw new AppError("ALBUM_MANIFEST_BOUND");
+    const required = new Set(contract.definition.slots.map((s) => s.name));
+    const mandatory = slots.filter((s) => required.has(s.name));
+    checkBoundEdit(
+      input.slots.filter((s) => required.has(s.name)),
+      mandatory,
+      cells,
+    );
+    for (const [i, s] of input.slots.entries()) {
+      if (
+        s.requirements.length !== 1 ||
+        s.requirements[0]?.count !== 1 ||
+        (s.id && mandatory.some((m) => m.id === s.id && m.name !== s.name))
+      )
+        throw issuesError("VALIDATION_FAILED", [
+          { path: ["slots", i], code: "NOT_ALLOWED", message: "每个素材键对应一个产品的一件输出，必需槽不可替换" },
+        ]);
+    }
+  } else if (bound) checkBoundEdit(input.slots, slots, cells);
+  const unsupported = unsupportedProduct(
+    game,
+    album.exporter,
+    input.slots.flatMap((s) => s.requirements.map((r) => r.product_id)),
+  );
+  if (unsupported)
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["slots"], code: "NOT_ALLOWED", message: "该册无法交付产品 " + unsupported },
+    ]);
   const structureRefusal = checkStructure(
     input.slots,
     { slotIds: new Set(slots.map((s) => s.id)), cells },
@@ -83,7 +115,7 @@ export async function setSlots(
       ...deliveryProductIssues(
         requireGame(deps, gameId),
         input.slots.flatMap((s, i) =>
-          changed[i] === true
+          bound?.contract_digest || changed[i] === true
             ? s.requirements.map((r, j) => ({
                 product_id: r.product_id,
                 path: ["slots", i, "requirements", j, "product_id"],
@@ -121,7 +153,16 @@ export async function setSlots(
     renumbered: plan.renumbered,
     added: plan.added,
   });
-  const written = await deps.store.update(tx, album.id, {});
+  const next = bound?.contract_digest
+    ? contractManifest(
+        gameId,
+        bound.pack,
+        bound.contract_digest,
+        await deps.store.slots(tx, album.id),
+        await deps.store.cells(tx, album.id),
+      )
+    : undefined;
+  const written = await deps.store.update(tx, album.id, next ? { manifest_digest: next.digest } : {});
   const before = requirementsOf(cells);
   await deps.audit.record(tx, {
     object: albumRef(written),

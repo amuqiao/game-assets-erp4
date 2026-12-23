@@ -1,13 +1,25 @@
 // 隔离库验证真实导入、回收恢复、单槽发布与交付，不触碰本机素材。
 import { createHash } from "node:crypto";
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
+import { defineAssetContract } from "@erp4/sdk";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type AlbumsHarness, call, HOST, openAlbumsHarness, readZip, settled } from "./albums-harness.ts";
 
 const game = "bead-bus2";
+const spec = {
+  template: "cat_pixel",
+  version: 1,
+  source_sha256: "4401cac7e4abbce494ff95361b73c2ff72a0b686570af7ec4b9a1e18d5c53db1",
+  use: "departure",
+};
+const slots = [{ name: "departure", product_id: "procedural_motion", spec }];
+const contract = defineAssetContract({ game_id: game, id: "unit", version: 1, slots });
 let h: AlbumsHarness;
 beforeAll(async () => {
-  h = await openAlbumsHarness({ games: [beadBus2Game], worker: true });
+  h = await openAlbumsHarness({
+    games: [{ ...beadBus2Game, asset_contracts: [contract, ...(beadBus2Game.asset_contracts ?? [])] }],
+    worker: true,
+  });
 });
 afterAll(async () => {
   await h?.close();
@@ -46,8 +58,7 @@ async function putItem(content: string, key: string, source?: string) {
 }
 
 test("motion: import, restore, publish a single selected config and recover original bytes", async () => {
-  const source_sha256 = "4401cac7e4abbce494ff95361b73c2ff72a0b686570af7ec4b9a1e18d5c53db1";
-  const spec = { template: "cat_pixel", version: 1, source_sha256, use: "departure" };
+  const { source_sha256 } = spec;
   const config = { params: { ink: "#ffffff" }, format: "bead-bus2.motion@1", ...spec };
   const raw = `${JSON.stringify(config, null, 2)}\n`;
   const bad = await putItem(raw.replace(source_sha256, "a".repeat(64)), "bad");
@@ -67,12 +78,13 @@ test("motion: import, restore, publish a single selected config and recover orig
   expect(restored.body.results[0].status).toBe(200);
   expect((await api("GET", `/items/${child}`)).body.attributes.ink).toBe("#faceaa");
   const applied = await api("POST", "/albums:apply-manifest", {
-    exporter: "bead-bus2.motion",
+    exporter: "asset-pack",
     manifest: {
       format: "erp4.slot-manifest/1",
       game_id: game,
       pack: "home.motion",
-      slots: [{ name: "departure", product_id: "procedural_motion", spec }],
+      contract_digest: contract.digest,
+      slots,
     },
   });
   expect(applied.status, JSON.stringify(applied.body)).toBe(201);
@@ -95,18 +107,67 @@ test("motion: import, restore, publish a single selected config and recover orig
   });
   expect(response.statusCode).toBe(200);
   const entries = readZip(response.rawPayload);
-  expect(Object.keys(entries)).toEqual(["departure.json"]);
-  const delivery = JSON.parse(new TextDecoder().decode(entries["departure.json"]));
-  expect(delivery).toMatchObject({
-    format: "bead-bus2.motion-pack@1",
+  expect(Object.keys(entries).sort()).toEqual(["asset-pack.json", "departure.json"]);
+  expect(new TextDecoder().decode(entries["departure.json"])).toBe(raw);
+  expect(JSON.parse(new TextDecoder().decode(entries["asset-pack.json"]))).toMatchObject({
+    format: "erp4.asset-pack",
+    delivery: true,
+    projection: false,
     game_id: game,
-    manifest_sha256: applied.body.digest,
-    album_id: applied.body.album.id,
-    revision: published.body.revision,
-    item_id: id,
-    original: raw,
-    original_sha256: createHash("sha256").update(raw).digest("hex"),
+    asset_contract: { id: "unit", version: 1, digest: contract.digest },
+    manifest_digest: applied.body.digest,
+    album: { id: applied.body.album.id, revision: published.body.revision },
+    entries: [
+      {
+        product_id: "procedural_motion",
+        kind: "json",
+        item_id: id,
+        sha256: createHash("sha256").update(raw).digest("hex"),
+      },
+    ],
   });
+  const manifest = { format: "erp4.slot-manifest/1", game_id: game, pack: "test.incomplete", slots };
+  const create = (digest: string) =>
+    api("POST", "/albums:apply-manifest", {
+      exporter: "asset-pack",
+      manifest: { ...manifest, contract_digest: digest },
+    });
+  expect((await create("0".repeat(64))).body.code).toBe("VALIDATION_FAILED");
+  const visual = beadBus2Game.asset_contracts?.[0];
+  if (!visual) throw Error("Missing game contract");
+  const title = visual.definition.slots.find((s) => s.name === "home.title");
+  if (!title) throw Error("Missing title slot");
+  const idRef = "10000000-0000-4000-8000-000000000001";
+  const model_image = {
+    model: idRef,
+    bake: idRef,
+    item: idRef,
+    source: "a".repeat(64),
+    sha256: "b".repeat(64),
+    product: title.product_id,
+    slot: title.name,
+    details: {},
+  };
+  const forged = await api("POST", "/albums:apply-manifest", {
+    exporter: "asset-pack",
+    manifest: {
+      ...manifest,
+      contract_digest: visual.digest,
+      slots: [{ ...title, spec: { ...title.spec, model_image } }],
+    },
+  });
+  expect(forged.body.code).toBe("VALIDATION_FAILED");
+  const incomplete = await create(visual.digest);
+  expect(incomplete.status).toBe(201);
+  const other = "/albums/" + incomplete.body.album.id;
+  const target = (await api("GET", other + "/cells")).body.cells[0].id;
+  expect((await api("POST", other + ":set-cells", { changes: [{ ...changes[0], cell_id: target }] })).status).toBe(200);
+  const denied = await api("POST", other + ":publish", undefined, (await api("GET", other)).etag);
+  expect(denied.status).toBe(409);
+  expect(denied.body.code).toBe("ALBUM_DELIVERY_UNMET");
+  expect(JSON.stringify(denied.body)).toContain("CONTRACT_SLOT_INVALID");
+  expect((await api("GET", other)).body.state).toBe("DRAFT");
+  expect((await api("GET", path)).body.state).toBe("PUBLISHED");
 });
 
 test("motion production creates one tuned original, retaining its source and rejecting invalid settings", async () => {
@@ -146,4 +207,44 @@ test("motion production creates one tuned original, retaining its source and rej
     params: { ink: params.ink, speed: 85, stroke: 110, amplitude: 120 },
   });
   expect((await api("DELETE", `/items/${source}`)).body.code).toBe("ITEM_HAS_HOLDERS");
+});
+
+test("native contract albums lock required roles, allow extras and copy independently", async () => {
+  const mixed = await api("POST", "/albums", {
+    name: "错误类型",
+    exporter: "bead-bus2.client",
+    slots: [{ name: "x", requirements: [{ product_id: "skin_image", count: 1 }] }],
+  });
+  expect(mixed.status).toBe(422);
+  const formats = (await api("GET", "/exporters")).body.items;
+  expect(formats.find((e: { format: string }) => e.format === "asset-pack").contracts).toContainEqual(
+    expect.objectContaining({ id: "unit", digest: contract.digest }),
+  );
+  const created = await api("POST", "/albums", {
+    name: "季节素材",
+    exporter: "asset-pack",
+    contract_digest: contract.digest,
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const a = created.body;
+  expect(a.name).toBe("季节素材");
+  expect(a.slots).toHaveLength(1);
+  const path = "/albums/" + a.id;
+  const update = async (slots: object[]) => api("POST", path + ":set-slots", { slots }, (await api("GET", path)).etag);
+  const required = {
+    id: a.slots[0].id,
+    name: "departure",
+    requirements: [{ product_id: "procedural_motion", count: 1 }],
+  };
+  const extra = { name: "reserve", requirements: [{ product_id: "ui_image", count: 1 }] };
+  expect((await update([extra])).status).toBe(409);
+  expect((await update([required, { ...extra, requirements: [{ product_id: "level", count: 1 }] }])).status).toBe(422);
+  const added = await update([required, extra]);
+  expect(added.status, JSON.stringify(added.body)).toBe(200);
+  const b = (await api("POST", path + ":copy", { name: "新组合" })).body;
+  expect(b.manifest.contract_digest).toBe(contract.digest);
+  expect(b.manifest.pack).not.toBe(a.manifest.pack);
+  expect(b.slots).toHaveLength(2);
+  expect((await update([required])).status).toBe(200);
+  expect((await api("GET", "/albums/" + b.id)).body.slots).toHaveLength(2);
 });

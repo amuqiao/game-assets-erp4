@@ -15,6 +15,7 @@ import {
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
+import { visualContract } from "./src/server/export/contract.ts";
 import {
   ART_CELLS_MAX,
   ART_PREFERENCES,
@@ -60,7 +61,6 @@ import {
 } from "./src/server/index.ts";
 import { orchardCoachJob } from "./src/server/model-builder.ts";
 import { modelSkinJob, modelUiJob } from "./src/server/model-render.ts";
-import { motionExporter } from "./src/server/motion/export.ts";
 import { motionGenerate } from "./src/server/motion/job.ts";
 import { proceduralMotion } from "./src/server/motion/product.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
@@ -1006,6 +1006,7 @@ export const levelCurveAllocator = curveAllocator({
 export const levelExporters = EXPORT_PROFILES.map((profile) =>
   defineExporter({
     format: `bead-bus2.${profile.key}`,
+    products: ["level"],
     title: profile.title,
     description: profile.description,
     export: (snapshot) => exportPack(snapshot, profile),
@@ -1083,7 +1084,8 @@ export const beadBus2Game = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
-  exporters: [...levelExporters, motionExporter],
+  asset_contracts: [visualContract],
+  exporters: levelExporters,
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,

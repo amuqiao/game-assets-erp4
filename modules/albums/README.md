@@ -21,11 +21,15 @@
 
 点击格内缩略图可打开大图预览，点击格名可选中该格。「选中的格」显示完整资源 ID，可复制或点击进入素材详情。资源 ID 对应格内的件，缩略图可使用另一件素材作为封面。
 
+## 从合同组册
+
+在 G7 查询游戏的素材合同。用 A2 选择合同建册时，服务端用 A20 的规格校验生成必需槽。A6 只能增减储备槽，每个键对应一个产品输出。A10 复制选件和结构，分配独立包键。A8、A17 共同检查覆盖、配套和烘焙凭据，按合同确定图片编码。错误包含册位和格号，缺槽错误在册级展示。见 [ADR-0042 §9.1](../../docs/adr/0042-content-products-and-delivery-albums.md#91-同一游戏合同下的独立素材册)。
+
 ## 导出指定图片格式
 
 导出 Job 的执行入口用只读一致性快照读取册修订、册格和原件引用。原件读取、转码、打包及写文件均在快照事务结束后执行。
 
-已发布册选择「素材包」，开启「压缩指定图片册位」，再选择册位、JPEG 或 WebP 以及质量。生成的 ZIP 保留同一册修订、图片尺寸和锚点，源件仍由该册追溯。JPEG 只接收不透明 PNG。此入口用于单帧图片，帧网格、分层和九宫格沿用原件交付。用 A17 的 `image_export: { slot_id, format, quality }` 可执行同一操作。
+未绑定合同的已发布册选择「素材包」，开启「压缩指定图片册位」，再选择册位、JPEG 或 WebP 以及质量。生成的 ZIP 保留同一册修订、图片尺寸和锚点，源件仍由该册追溯。JPEG 只接收不透明 PNG。此入口用于单帧图片，帧网格、分层和九宫格沿用原件交付。用 A17 的 `image_export: { slot_id, format, quality }` 可执行同一操作。
 
 ## 目录
 
@@ -93,6 +97,7 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | `state` | `text` | `DRAFT` / `PUBLISHED`（`CHECK`） |
 | `revision` | `bigint` 默认 0 | 改名、改结构、发布、撤回、删除、恢复、应用方案 +1；放置不加；`CHECK >= 0` |
 | `published_at` | `timestamptz` 可空 | |
+| `contract_digest` | `text` 可空 | 迁移 0031，锁定游戏注册的素材合同，与每册自己的清单摘要分开 |
 | `created_at`、`updated_at` | `timestamptz` | `updated_at` 含放置（列表排序用） |
 | `deleted_at` | `timestamptz` 可空 | 软删除 |
 | `deletion_generation` | `integer` 默认 0 | 删除代次（回收站，M5） |

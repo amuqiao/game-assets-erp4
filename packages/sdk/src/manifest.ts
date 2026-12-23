@@ -34,6 +34,7 @@ export interface SlotManifest {
   readonly format: typeof SLOT_MANIFEST_FORMAT;
   readonly game_id: string;
   readonly pack: string;
+  readonly contract_digest?: string;
   readonly slots: readonly ManifestSlot[];
 }
 
@@ -56,6 +57,14 @@ function withoutDefaults(slot: ManifestSlot): ManifestSlot {
 export function slotManifestDigest(manifest: SlotManifest): string {
   const { format, game_id, pack, slots } = manifest;
   return createHash("sha256")
-    .update(canonicalJson({ format, game_id, pack, slots: slots.map(withoutDefaults) }))
+    .update(
+      canonicalJson({
+        format,
+        game_id,
+        pack,
+        contract_digest: manifest.contract_digest,
+        slots: slots.map(withoutDefaults),
+      }),
+    )
     .digest("hex");
 }
