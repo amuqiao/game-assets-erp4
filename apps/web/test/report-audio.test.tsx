@@ -28,7 +28,7 @@ const doc: Doc = {
 test("each clip has its label and caption and a play button over the game's audio evidence; the chosen one is starred", () => {
   const { container } = render(
     <AudioListenProvider>
-      <ReportGame.Provider value="bead-bus2">
+      <ReportGame.Provider value="pixel-bus">
         <ReportView document={doc} />
       </ReportGame.Provider>
     </AudioListenProvider>,
@@ -39,7 +39,7 @@ test("each clip has its label and caption and a play button over the game's audi
   // 点了才载入：没点之前共用的 <audio> 没有 src。
   expect(container.querySelector("audio")?.getAttribute("src")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "播放 候选 2" }));
-  expect(container.querySelector("audio")?.getAttribute("src")).toBe("/api/games/bead-bus2/audio-evidence/a-2/content");
+  expect(container.querySelector("audio")?.getAttribute("src")).toBe("/api/games/pixel-bus/audio-evidence/a-2/content");
 });
 
 test("a clip outside a game's report is a wiring error, not a dead player", () => {

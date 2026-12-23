@@ -9,7 +9,7 @@ import {
   pageResult,
   type Tx,
 } from "@erp4/platform";
-import type { GameDeclaration } from "@erp4/sdk";
+import { type GameDeclaration, gameErrorPrefix } from "@erp4/sdk";
 import type { LeftProduct, PlanEntryView } from "../contract/index.ts";
 import { publicDecl } from "./diff.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
@@ -129,7 +129,7 @@ export function listPresets(registry: FrozenRegistry, gameId: string, query: Pag
  */
 export function listErrorCodes(registry: FrozenRegistry, gameId: string, query: PageQuery): Page<ErrorCodeView> {
   const game = requireGame(registry, gameId);
-  const prefixOf = (g: GameDeclaration) => `${g.errorPrefix}_`;
+  const prefixOf = (g: GameDeclaration) => `${gameErrorPrefix(g.id)}_`;
   const others = registry.games.filter((g) => g.id !== game.id).map(prefixOf);
   const own = prefixOf(game);
   const codes = registry.errors

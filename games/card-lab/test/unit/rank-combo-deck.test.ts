@@ -53,15 +53,15 @@ test("a candidate that is not a card fails loudly", () => {
   expect(() => strongest.rank([{ index: 0, attributes: { title: "x" } }])).toThrow(/not a card/);
 });
 
-test("card.draw allows exactly the declared preferences, defaults to strongest and recommends one", () => {
-  if (drawCard.kind !== "PRODUCTION") throw new Error("card.draw is a production");
+test("card_lab.card_draw allows exactly the declared preferences, defaults to strongest and recommends one", () => {
+  if (drawCard.kind !== "PRODUCTION") throw new Error("card_lab.card_draw is a production");
   expect(drawCard.preferences).toEqual({ allowed: ["strongest", "cheapest"], default: "strongest" });
   expect(drawCard.recommend).toBe(1);
   const ids = cardLabGame.preferences?.map((p) => p.id);
   expect(ids).toEqual(drawCard.preferences?.allowed);
 });
 
-test("combo.make: synergy is both cards' power, plus 20 for a shared element", async () => {
+test("card_lab.combo_make: synergy is both cards' power, plus 20 for a shared element", async () => {
   const same = await runLeaf(
     makeCombo,
     { title: "FF" },
@@ -77,7 +77,7 @@ test("combo.make: synergy is both cards' power, plus 20 for a shared element", a
   expect(new TextDecoder().decode(same.items[0]?.content.bytes)).toBe("FF synergy=45");
 });
 
-test("combo.make: the synergy stays inside the declared range at its extremes", async () => {
+test("card_lab.combo_make: the synergy stays inside the declared range at its extremes", async () => {
   const run = (a: string, b: string, pa: number, pb: number) =>
     runLeaf(makeCombo, { title: "x" }, { inputs: { lead: [card(a, pa)], support: [card(b, pb)] } });
   for (const output of [
@@ -91,7 +91,7 @@ test("combo.make: the synergy stays inside the declared range at its extremes", 
   expect((await run("air", "air", 20, 20)).items[0]?.attributes.synergy).toBe(60);
 });
 
-test("combo.make reads both declared inputs and rejects a source that is not a card", async () => {
+test("card_lab.combo_make reads both declared inputs and rejects a source that is not a card", async () => {
   expect(makeCombo.kind === "PRODUCTION" && makeCombo.inputs).toEqual(["lead", "support"]);
   const notACard = input("combo", { title: "t", synergy: 1 });
   await expect(
@@ -102,7 +102,7 @@ test("combo.make reads both declared inputs and rejects a source that is not a c
   expect(() => makeCombo.params.parse({ title: "" })).toThrow();
 });
 
-test("deck.make runs the two checkpoints in order and orders elements canonically without duplicates", async () => {
+test("card_lab.deck_make runs the two checkpoints in order and orders elements canonically without duplicates", async () => {
   const { output, steps } = await runOrchestrated(
     makeDeck,
     { title: "混合", themes: ["water", "fire", "water"] },
@@ -113,7 +113,7 @@ test("deck.make runs the two checkpoints in order and orders elements canonicall
   expect(new TextDecoder().decode(output.items[0]?.content.bytes)).toBe("混合 [fire,water]");
 });
 
-test("deck.make adds the optional extra card's element when one is bound, and works without it", async () => {
+test("card_lab.deck_make adds the optional extra card's element when one is bound, and works without it", async () => {
   const withExtra = await runOrchestrated(
     makeDeck,
     { title: "d", themes: ["water", "fire"] },
@@ -128,7 +128,7 @@ test("deck.make adds the optional extra card's element when one is bound, and wo
   expect(without.output.items[0]?.attributes.elements).toEqual(["fire"]);
 });
 
-test("deck.make output satisfies the deck product, and its params bound the themes", async () => {
+test("card_lab.deck_make output satisfies the deck product, and its params bound the themes", async () => {
   const { output } = await runOrchestrated(
     makeDeck,
     { title: "all", themes: ["air", "earth", "water", "fire"] },
@@ -143,9 +143,9 @@ test("deck.make output satisfies the deck product, and its params bound the them
   expect(makeDeck.kind === "PRODUCTION" && makeDeck.execution === "ORCHESTRATED" && makeDeck.child_types).toEqual([]);
 });
 
-test("card.draw_batch plans one card.draw per entry with consecutive seeds, and keeps only matched cards", () => {
+test("card_lab.card_draw_batch plans one card_lab.card_draw per entry with consecutive seeds, and keeps only matched cards", () => {
   if (drawBatch.kind !== "BATCH") throw new Error("batch expected");
-  expect([drawBatch.entry_type, drawBatch.select]).toEqual(["card.draw", "MATCHED"]);
+  expect([drawBatch.entry_type, drawBatch.select]).toEqual(["card_lab.card_draw", "MATCHED"]);
   const params = drawBatch.params.parse({
     seed: 10,
     draws: [
@@ -158,11 +158,11 @@ test("card.draw_batch plans one card.draw per entry with consecutive seeds, and 
     { seed: 10, count: 3, element: "fire" },
     { seed: 11, count: 2, element: "water" },
   ]);
-  // Every planned entry is itself a valid card.draw submission.
+  // Every planned entry is itself a valid card_lab.card_draw submission.
   for (const entry of entries) expect(() => drawCard.params.parse(entry)).not.toThrow();
 });
 
-test("card.draw_batch plan is pure, wraps the seed range, and stays within 1..50 entries", () => {
+test("card_lab.card_draw_batch plan is pure, wraps the seed range, and stays within 1..50 entries", () => {
   if (drawBatch.kind !== "BATCH") throw new Error("batch expected");
   const params = drawBatch.params.parse({
     seed: 2 ** 32 - 1,

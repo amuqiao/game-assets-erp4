@@ -106,7 +106,6 @@ const chipsRanked = defineJob({
 export const labGame = defineGame({
   id: "lab",
   title: "实验",
-  errorPrefix: "LAB",
   products: [chip],
   jobs: [chipsMake, chipsBatch, chipsRanked],
   preferences: [strongest],

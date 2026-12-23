@@ -18,7 +18,7 @@ test("the Job types tab lists G3 with the game in the header", async () => {
 test("a Job type row opens its manual with the input field table", async () => {
   const router = renderApp("/games/example/integration");
   fireEvent.click(await screen.findByText("合计分数"));
-  await waitFor(() => expect(router.state.location.search).toEqual({ open: "job-type:notes.tally" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: "job-type:example.notes_tally" }));
   const manual = await drawer();
   expect(manual.getByText("scores")).toBeDefined();
   expect(manual.getByText("整数列表")).toBeDefined();
@@ -40,7 +40,7 @@ test("links browse inside the drawer with a way back, and closing leaves the pag
   expect(product.getByText("实测")).toBeDefined();
 
   fireEvent.click(product.getByRole("button", { name: "← 返回：写便签" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({ open: "job-type:notes.write" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: "job-type:example.notes_write" }));
   expect((await drawer()).queryByRole("button", { name: /← 返回/ })).toBeNull();
 
   fireEvent.click((await drawer()).getByText("便签"));

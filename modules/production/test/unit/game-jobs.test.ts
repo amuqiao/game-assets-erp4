@@ -30,7 +30,7 @@ const card = defineProduct({
 
 const noItems = async () => ({ items: [] });
 const draw = defineJob({
-  type: "card.draw",
+  type: "card_lab.card_draw",
   title: "抽卡",
   description: "抽",
   kind: "PRODUCTION",
@@ -45,11 +45,11 @@ const draw = defineJob({
   execute: noItems,
 });
 const drawMany = defineJob({
-  type: "card.draw_many",
+  type: "card_lab.card_draw_many",
   title: "批量抽卡",
   description: "批量",
   kind: "BATCH",
-  entry_type: "card.draw",
+  entry_type: "card_lab.card_draw",
   select: "MATCHED",
   params: z.strictObject({ counts: z.array(z.int()).min(1).meta({ title: "各次张数" }) }),
   plan: (params) => params.counts.map((count) => ({ count })),
@@ -60,12 +60,12 @@ const combo = defineJob({
   description: "组合",
   kind: "COMPOSITE",
   execution: "ORCHESTRATED",
-  child_types: ["card.draw"],
+  child_types: ["card_lab.card_draw"],
   params: z.strictObject({}),
   result: z.unknown(),
   async run(ctx) {
     const before = await ctx.step("count", async () => 2);
-    await ctx.submitChild("a", "card.draw", { count: 1 }, { required: false });
+    await ctx.submitChild("a", "card_lab.card_draw", { count: 1 }, { required: false });
     const waited = await ctx.awaitChildren(["a"]);
     const child = waited.children.a;
     if (child?.state !== "SUCCEEDED") ctx.fail("LAB_BROKEN", child?.code);
@@ -146,7 +146,6 @@ const reserved = defineJob({
 const game: GameDeclaration = defineGame({
   id: "lab",
   title: "实验",
-  errorPrefix: "LAB",
   products: [card],
   jobs: [draw, drawMany, combo, rounds, sounds, reserved],
 });
@@ -202,9 +201,25 @@ describe("game Job types", () => {
         typeof t.commit,
       ]),
     ).toEqual([
-      ["card.draw", "PRODUCTION", "LEAF", "jobs.default", null, "function", "function"],
-      ["card.draw_many", "BATCH", "ORCHESTRATED", "production.batch", ["card.draw"], "function", "function"],
-      ["card.combo", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "function", "undefined"],
+      ["card_lab.card_draw", "PRODUCTION", "LEAF", "jobs.default", null, "function", "function"],
+      [
+        "card_lab.card_draw_many",
+        "BATCH",
+        "ORCHESTRATED",
+        "production.batch",
+        ["card_lab.card_draw"],
+        "function",
+        "function",
+      ],
+      [
+        "card.combo",
+        "COMPOSITE",
+        "ORCHESTRATED",
+        "jobs.orchestration",
+        ["card_lab.card_draw"],
+        "function",
+        "undefined",
+      ],
       ["card.rounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["images.generate"], "function", "undefined"],
       ["card.sounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["audio.generate"], "function", "undefined"],
       ["card.reserved", "PLAIN", "ORCHESTRATED", "jobs.orchestration", [], "function", "undefined"],
@@ -215,12 +230,12 @@ describe("game Job types", () => {
     const cpu = { ...draw, queue: "jobs.compute" } as typeof draw;
     const only = { ...game, jobs: [cpu] };
     const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [only], game: () => only } });
-    expect(adapted.map((t) => [t.type, t.queue])).toEqual([["card.draw", "jobs.compute"]]);
+    expect(adapted.map((t) => [t.type, t.queue])).toEqual([["card_lab.card_draw", "jobs.compute"]]);
   });
 
   test("a production type may end with its output and item codes; a batch also with its entry's and its own", () => {
     const all = types();
-    expect(all.get("card.draw")?.errors).toEqual([
+    expect(all.get("card_lab.card_draw")?.errors).toEqual([
       "PRODUCTION_OUTPUT_INVALID",
       "PRODUCT_FROZEN",
       "ITEM_ATTRIBUTE_INVALID",
@@ -229,7 +244,7 @@ describe("game Job types", () => {
       "ITEM_DELETED",
       "EVIDENCE_EXPIRED",
     ]);
-    expect(all.get("card.draw_many")?.errors).toContain("JOB_BATCH_ENTRY_FAILED");
+    expect(all.get("card_lab.card_draw_many")?.errors).toContain("JOB_BATCH_ENTRY_FAILED");
     // Orchestrations may also stop buying, or have an images.generate child refused (ADR-0042 §6).
     expect(all.get("card.combo")?.errors).toEqual([
       "EVIDENCE_EXPIRED",
@@ -247,12 +262,12 @@ describe("game Job types", () => {
 
   test("a production type takes target_grade; a MATCHED batch requires it", () => {
     const all = types();
-    const production = all.get("card.draw") as AnyJobType;
+    const production = all.get("card_lab.card_draw") as AnyJobType;
     expect(z.toJSONSchema(production.params, { io: "input" })).toMatchObject({
       properties: { target_grade: { type: "string", "x-ref": { kind: "GRADE", product: "card" } } },
       required: ["count"],
     });
-    const batch = all.get("card.draw_many") as AnyJobType;
+    const batch = all.get("card_lab.card_draw_many") as AnyJobType;
     expect(batch.params.safeParse({ counts: [1] }).success).toBe(false);
     expect(batch.params.parse({ counts: [1], target_grade: "top" })).toEqual({ counts: [1], target_grade: "top" });
   });
@@ -300,7 +315,7 @@ describe("game Job types", () => {
       before: 2,
       waited: outcome("SUCCEEDED"),
     });
-    expect(submitted).toEqual([["a", "card.draw", { count: 1 }, { required: false }]]);
+    expect(submitted).toEqual([["a", "card_lab.card_draw", { count: 1 }, { required: false }]]);
     await expect(type.run(engineContext("FAILED"), {})).rejects.toMatchObject({
       name: "AppError",
       code: "LAB_BROKEN",
@@ -330,7 +345,7 @@ describe("failures a game may not write", () => {
 describe("a batch's failure takes its entries' retryability, not their codes' defaults (ADR-0015 §4)", () => {
   type Failed = { state: "FAILED"; job_id: string; code: string; retryable: boolean };
   const runBatch = (outcomes: readonly Failed[]) => {
-    const type = types().get("card.draw_many");
+    const type = types().get("card_lab.card_draw_many");
     if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
     const plan = outcomes.map(() => ({ count: 1 }));
     const ctx = {

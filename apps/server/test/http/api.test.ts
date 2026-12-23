@@ -3,6 +3,7 @@
 // document always lists it).
 import { exampleGame } from "@erp4/game-example/module";
 import type { HttpServer } from "@erp4/platform";
+import { gameErrorPrefix } from "@erp4/sdk";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { GAMES } from "../../host/index.ts";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -28,7 +29,7 @@ test("G1 lists the registered games", async () => {
   expect(response.headers["x-request-id"]).toBeTruthy();
   // 期望从 host 的 GAMES 推出：注册哪些游戏、各自的标题与错误前缀是装配的事，不在这里写死。
   expect(response.json()).toEqual({
-    items: GAMES.map((g) => ({ id: g.id, title: g.title, error_prefix: g.errorPrefix })),
+    items: GAMES.map((g) => ({ id: g.id, title: g.title, error_prefix: gameErrorPrefix(g.id) })),
     total: GAMES.length,
     page: 1,
     page_size: 50,
@@ -38,7 +39,7 @@ test("G1 lists the registered games", async () => {
 test("G3 reads the frozen engine's types in the offline app, without database or DBOS", async () => {
   const response = await app.inject({ method: "GET", url: "/api/games/example/job-types", headers: HOST });
   expect(response.statusCode).toBe(200);
-  expect(response.json().items.map((t: { type: string }) => t.type)).toContain("notes.tally");
+  expect(response.json().items.map((t: { type: string }) => t.type)).toContain("example.notes_tally");
 });
 
 test("Y1 reports components with 200 even when one is down", async () => {
@@ -66,7 +67,7 @@ test("G4 lists the example's presets and G9 its error codes", async () => {
     key: "calm_note",
     title: "写一张平静的便签",
     description: "三行、平静",
-    job_type: "notes.write",
+    job_type: "example.notes_write",
     params: { title: "今天", lines: 3, mood: "CALM" },
     fill: [],
   });
@@ -90,7 +91,7 @@ test("G4 lists the example's presets and G9 its error codes", async () => {
 // The Job routes are the platform's (packages/jobs): an unknown game is refused before any transaction opens.
 test.each([
   ["GET", "/api/games/nope/jobs", undefined],
-  ["POST", "/api/games/nope/jobs?validate_only=true", { type: "notes.tally", params: {} }],
+  ["POST", "/api/games/nope/jobs?validate_only=true", { type: "example.notes_tally", params: {} }],
   ["GET", "/api/games/nope/jobs/j1", undefined],
   ["POST", "/api/games/nope/jobs/j1:retry", {}],
   ["POST", "/api/games/nope/jobs/j1:cancel", undefined],

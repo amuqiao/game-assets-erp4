@@ -21,9 +21,9 @@
         }
       ],
       "extensions": {
-        "bead-bus2": {
+        "pixel-bus": {
           "channel": "door",
-          "palette_face": "bead-bus2.palette-face@1",
+          "palette_face": "pixel-bus.palette-face@1",
           "states": [
             "closed"
           ]
@@ -82,10 +82,10 @@
   ],
   "extensions_required": [],
   "extensions_used": [
-    "bead-bus2"
+    "pixel-bus"
   ],
   "format": "erp4.asset-pack",
-  "game_id": "bead-bus2",
+  "game_id": "pixel-bus",
   "generator": {
     "contract": "M13",
     "name": "erp4"

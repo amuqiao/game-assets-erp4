@@ -20,7 +20,6 @@ const game = (delivery?: DeliveryMapping) =>
   defineGame({
     id: "g",
     title: "g",
-    errorPrefix: "G",
     products: [
       { id: "p", title: "p", attributes: [], title_attribute: "t", ...(delivery ? { delivery } : {}) } as never,
     ],

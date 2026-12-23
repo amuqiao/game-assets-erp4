@@ -10,13 +10,13 @@ function game(id: string, jobs: { type: string; child_types?: string[] }[]): Gam
 }
 
 const painter = game("painter", [
-  { type: "art.batch", child_types: ["art.draw"] },
-  { type: "art.draw", child_types: ["images.generate"] },
+  { type: "art.batch", child_types: ["example.art_draw"] },
+  { type: "example.art_draw", child_types: ["images.generate"] },
   { type: "art.loop", child_types: ["art.loop"] },
 ]);
 const counter = game("counter", [
-  { type: "card.draw" },
-  { type: "card.loop", child_types: ["card.loop", "card.draw"] },
+  { type: "card_lab.card_draw" },
+  { type: "card.loop", child_types: ["card.loop", "card_lab.card_draw"] },
 ]);
 
 test("a game buys images when any Job type reaches images.generate, however deep; cycles end", () => {

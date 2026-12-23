@@ -73,7 +73,6 @@ const binder = defineProduct({
 const vault = defineGame({
   id: GAME,
   title: "书架",
-  errorPrefix: "SHELF",
   products: [card, deck, binder],
   jobs: [],
 });
@@ -157,7 +156,7 @@ async function albumWith(name: string, items: readonly string[]): Promise<string
   return album.id;
 }
 
-/** A queued notes.write Job (no worker runs) holding a note as its `previous` input. */
+/** A queued example.notes_write Job (no worker runs) holding a note as its `previous` input. */
 async function heldNote(): Promise<{ note: string; job: string }> {
   const [note] = await make(
     "example",
@@ -169,7 +168,7 @@ async function heldNote(): Promise<{ note: string; job: string }> {
     method: "POST",
     url: "/api/games/example/jobs",
     headers: WRITE,
-    payload: { type: "notes.write", params: { title: "接着写", lines: 1, previous: note } },
+    payload: { type: "example.notes_write", params: { title: "接着写", lines: 1, previous: note } },
   });
   expect(submitted.statusCode).toBe(202);
   return { note: note as string, job: submitted.json().id };
@@ -439,7 +438,7 @@ describe("races", () => {
           method: "POST",
           url: "/api/games/example/jobs",
           headers: WRITE,
-          payload: { type: "notes.write", params: { title: "接", lines: 1, previous: note } },
+          payload: { type: "example.notes_write", params: { title: "接", lines: 1, previous: note } },
         }),
       ]);
       expect(deleted.statusCode === 204).toBe(admitted.statusCode !== 202);

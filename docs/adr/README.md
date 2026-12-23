@@ -77,7 +77,7 @@ ERP4 动工前先写完全部 ADR：逐组撰写 → 需要用户决定的点交
 | [0027](0027-game-sdk.md) | 游戏 SDK 与声明 | `defineGame`、声明内容、装配校验、错误码、游戏上下文、SDK 导出面（含曲线纯函数） | 已采纳 |
 | [0028](0028-shared-rules-determinism.md) | 规则两端共用与确定性 | `src/shared` 与 `src/server`、tsconfig 与全局限制、确定性要求、游戏测试 harness | 已采纳 |
 | [0029](0029-players-and-play-gateway.md) | 试玩器、预览器与试玩网关 | Phaser 试玩器构建与入口、sandbox iframe 消息协议、预览用途、本机与局域网只读网关、分享令牌 | 已采纳 |
-| [0030](0030-first-games.md) | 首批游戏 | example（测试与模板）、card-lab、bead-bus2 的范围与验收 | 已采纳 |
+| [0030](0030-first-games.md) | 首批游戏 | example（测试与模板）、card-lab、pixel-bus 的范围与验收 | 已采纳 |
 
 ## F. 前端
 

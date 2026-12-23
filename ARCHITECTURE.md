@@ -41,7 +41,7 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 全栈 TypeScript、模块化单体（api 与 worker 两个进程共用代码，工作台独立）、合同先行于实现（合同即由 zod 生成的 OpenAPI，ADR-0041 §1）、按限界上下文切模块、模块内分层按需创建、值声明 + 工厂函数注册（Pure DI，两段装配）、组装优先。不采用微服务、事件溯源、DI 容器、运行时目录旁路、前端运行时页面引擎、自定义查询语言。见 [ADR-0001](docs/adr/0001-positioning-and-paradigm.md)、[ADR-0013](docs/adr/0013-layering-and-assembly.md)。
 
-**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验（含登记表：工艺与尺子的单一机制，准入门槛见 [ADR-0027 §9–§10](docs/adr/0027-game-sdk.md)）、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）；图文匹配的像素画预处理（[ADR-0019 §16](docs/adr/0019-images-and-cost.md)）。游戏自己的算法（如 bead-bus2 的求解器与画作管线）不在此登记，自研说明写在该游戏的游戏内 ADR。
+**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验（含登记表：工艺与尺子的单一机制，准入门槛见 [ADR-0027 §9–§10](docs/adr/0027-game-sdk.md)）、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）；图文匹配的像素画预处理（[ADR-0019 §16](docs/adr/0019-images-and-cost.md)）。游戏自己的算法（如 pixel-bus 的求解器与画作管线）不在此登记，自研说明写在该游戏的游戏内 ADR。
 
 ## 3. 仓库结构与依赖
 
@@ -96,9 +96,9 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
   | --- | --- |
   | `example` | 夹具与 `erp4 dev new-game` 的模板 |
   | `card-lab` | 卡牌实验：产件、批量、册与导出 |
-  | `bead-bus2`（珠车 2） | 正式游戏：设计包 D2 规则、真实生图画作、编排出关（编排根 + `jobs.compute` 上的搜索与精测子 Job）；Job 类型在 `bead_bus2.*` 命名空间 |
+  | `pixel-bus`（Pixel Bus） | 正式游戏：设计包 D2 规则、真实生图画作、编排出关（编排根 + `jobs.compute` 上的搜索与精测子 Job）；Job 类型在 `pixel_bus.*` 命名空间 |
 
-- 游戏内 ADR：游戏自己的设计决定写在 `games/<游戏>/docs/adr/`，编号游戏内独立（如 bead-bus2 的 B2-0001–0018），不得改平台合同，冲突以平台 ADR 为准（[ADR-0002](docs/adr/0002-docs-and-decision-flow.md) §1）。
+- 游戏内 ADR：游戏自己的设计决定写在 `games/<游戏>/docs/adr/`，编号游戏内独立（如 pixel-bus 的 B2-0001–0018），不得改平台合同，冲突以平台 ADR 为准（[ADR-0002](docs/adr/0002-docs-and-decision-flow.md) §1）。
 
 ## 8. 数据
 

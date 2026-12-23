@@ -49,7 +49,7 @@
 | 供应商 | 模型（首个为默认） | 说明 |
 | --- | --- | --- |
 | `OPENAI` | `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `infrastructure/openai-provider.ts`，客户端由 `@erp4/platform/openai` 的 `createOpenAIClient` 构造：显式 `apiKey` / `baseURL` / `logLevel: "off"`，`organization`、`project`、`webhookSecret`、`adminAPIKey` 为 `null`；`OPENAI_CUSTOM_HEADERS` 设着时构造即抛错；`fetch: (u, i) => globalThis.fetch(u, i)`；`maxRetries: 0`；`timeout` 180 s；响应 zod 解析（`data[0].b64_json`、`usage` 分开解析：收到响应即算已花钱，没有用量 → PENDING）；4xx（408 除外）为拒绝，408 / 5xx / 连接错误 / 超时 / 调用方中止 / 响应不是 JSON 为结果未知（超时与中止分开归类与记日志）。原始响应（去掉图片数据）另存为对象 |
-| `FAKE` | `fake-flat` | 免费、确定性：请求尺寸的平涂「图标」PNG——白底，中间 80% 见方分三条横带，三种颜色的色相取提示词 sha256 的前 2 字节、彼此相差 120°（饱和度、明度固定，低于白底阈值），使要像素化准入的游戏（珠车要求至少 2 色）能用假供应商跑通整条链路（M4 第 4 步，原为纯色图，珠车准入必然拒绝）；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
+| `FAKE` | `fake-flat` | 免费、确定性：请求尺寸的平涂「图标」PNG——白底，中间 80% 见方分三条横带，三种颜色的色相取提示词 sha256 的前 2 字节、彼此相差 120°（饱和度、明度固定，低于白底阈值），使要像素化准入的游戏（Pixel Bus 要求至少 2 色）能用假供应商跑通整条链路（M4 第 4 步，原为纯色图，Pixel Bus 准入必然拒绝）；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
 | `FAKE` | `fake-multi` | 免费、确定性：纯白背景 + 居中椭圆主体，按扇形等分成 N 色（N 读提示词里的「N colors」，夹到 1–12，没写取哈希 3–8），主体占比取哈希（30%–60%），供多色画作的端到端测试用（ADR-0019 §2，agent 裁决，B2） |
 
 价格表 `domain/pricing.ts`（USD / 百万 token = USD micros / token，整数运算）：文本输入 5、图片输入 8、输出 30（两个模型相同，2026-11-24 核对官方模型页，与 ERP3 同表）。价格变动单独提交。
@@ -131,7 +131,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 
 - 预处理（`application/match.ts`，纯函数）：透明处按 `#808080` 合成 → 最近邻整数倍放大到最长边不超过 448 → 灰底补成正方形，再交给匹配器（模型处理器缩到 224）。
 - 本机 CLIP（`infrastructure/clip-matcher.ts`）：Transformers.js 官方零样本图像分类 pipeline + `Xenova/clip-vit-base-patch32` 固定修订号的合并模型（q8），按绝对目录加载、不联网、单线程；标签超过 77 个 token 判不合法，不截断。模型由 `./run.sh models`（`scripts/fetch-clip.ts`）下载到 `var/models/`，`up` 不下载；`pnpm --filter @erp4/mod-images clip:check` 用真模型做冒烟检查。
-- 用途与边界：开发期的内部参考读数（如 bead-bus2 的画作可读性评审：只记录，不参与准入与挑选）；模型卡把部署用途列为范围外，不用于拦截或对外结论（ADR-0019 §16）。
+- 用途与边界：开发期的内部参考读数（如 pixel-bus 的画作可读性评审：只记录，不参与准入与挑选）；模型卡把部署用途列为范围外，不用于拦截或对外结论（ADR-0019 §16）。
 
 ## 测试
 

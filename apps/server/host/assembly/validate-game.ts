@@ -11,9 +11,11 @@ import {
   GAME_JOB_KINDS,
   GAME_QUEUES,
   type GameDeclaration,
+  gameErrorPrefix,
   isRegistry,
   JOB_EXECUTIONS,
   JOB_VISIBILITIES,
+  jobNamespace,
   jsonSchemaOf,
   PLAYER_USES,
   productionParams,
@@ -37,11 +39,6 @@ const PLAYER_ENTRY = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\.html$/;
 export interface GameCheckContext {
   readonly moduleNames: ReadonlySet<string>;
   readonly errorCodes: ReadonlySet<string>;
-}
-
-/** `bead-bus` → `BEAD_BUS`. */
-export function expectedErrorPrefix(gameId: string): string {
-  return gameId.toUpperCase().replaceAll("-", "_");
 }
 
 /** Every `x-ref` object in a JSON Schema. */
@@ -132,8 +129,8 @@ function walkEnums(schema: unknown, report: (where: string) => void, where = "")
 function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclaration, context: GameCheckContext): void {
   const at = `game ${game.id} job "${job.type}"`;
   if (!JOB_TYPE.test(job.type)) problems.add(at, "type must be <namespace>.<name> in lower snake segments");
-  else if (context.moduleNames.has(job.type.split(".")[0] as string))
-    problems.add(at, `namespace "${job.type.split(".")[0]}" is a platform module name`);
+  else if (job.type.split(".")[0] !== jobNamespace(game.id))
+    problems.add(at, `namespace must be the game's "${jobNamespace(game.id)}"`);
   if (!isNonEmptyText(job.title)) problems.add(at, "has no title");
   if (!isNonEmptyText(job.description)) problems.add(at, "has no description");
   if (!(GAME_JOB_KINDS as readonly string[]).includes(job.kind))
@@ -432,8 +429,8 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   const where = `game ${game.id}`;
   if (!KEBAB.test(game.id)) problems.add(where, "id must be kebab-case");
   if (!isNonEmptyText(game.title)) problems.add(where, "has no title");
-  const prefix = expectedErrorPrefix(game.id);
-  if (game.errorPrefix !== prefix) problems.add(where, `errorPrefix must be "${prefix}"`);
+  if (context.moduleNames.has(jobNamespace(game.id)))
+    problems.add(where, `job namespace "${jobNamespace(game.id)}" is a platform module name`);
 
   const lists = {
     products: game.products,
@@ -468,6 +465,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   problems.duplicates(where, "schedule key", game.schedules ?? [], (s) => s.key);
   problems.duplicates(where, "tool name", lists.tools, (t) => t.name);
 
+  const prefix = gameErrorPrefix(game.id);
   for (const error of lists.errors) {
     for (const problem of errorDefinitionProblems(error)) problems.add(where, problem);
     if (!error.code.startsWith(`${prefix}_`))

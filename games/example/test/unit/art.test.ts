@@ -22,12 +22,12 @@ const evidence: Evidence[] = [
 const bought = (id: string): StubOutcome => ({ result: { evidence_id: id } });
 const failed = (code: string): StubOutcome => ({ failed: code });
 
-/** 跑 `art.draw`，两个候选子 Job（调用键 a、b）的结局按调用键给。 */
+/** 跑 `example.art_draw`，两个候选子 Job（调用键 a、b）的结局按调用键给。 */
 function draw(children: Readonly<Record<"a" | "b", StubOutcome>>) {
   const images = (call: ChildCall) => children[call.callKey as "a" | "b"];
   return runProduction(
     exampleGame,
-    "art.draw",
+    "example.art_draw",
     { title: "海", prompt: "大海" },
     { evidence, stubs: { "images.generate": images } },
   );
@@ -45,7 +45,7 @@ test("brightness is the mean R + G + B; the brightest wins, the earlier on a tie
   ).toEqual({ id: "y", brightness: 9 });
 });
 
-describe("art.draw", () => {
+describe("example.art_draw", () => {
   test("submits two optional image children with their own prompts and keeps the brighter image", async () => {
     const run = await draw({ a: bought("e-dark"), b: bought("e-light") });
     // 只看行为：两个可选的生图子任务、各自的提示词；尺寸与质量是可调的请求参数，不在这里锁。
@@ -81,9 +81,14 @@ describe("art.draw", () => {
   });
 });
 
-describe("art.pick", () => {
+describe("example.art_pick", () => {
   test("makes the picture from the evidence alone, submitting nothing", async () => {
-    const run = await runProduction(exampleGame, "art.pick", { title: "暗海", evidence: "e-dark" }, { evidence });
+    const run = await runProduction(
+      exampleGame,
+      "example.art_pick",
+      { title: "暗海", evidence: "e-dark" },
+      { evidence },
+    );
     expect(run.submitted).toEqual([]);
     expect(run.output.items).toEqual([
       { attributes: { title: "暗海", brightness: 60 }, content: { bytes: dark, media_type: "image/png" } },
@@ -92,14 +97,14 @@ describe("art.pick", () => {
 
   test("evidence that is gone ends it with EVIDENCE_EXPIRED", async () => {
     await expect(
-      runProduction(exampleGame, "art.pick", { title: "无", evidence: "e-gone" }, { evidence }),
+      runProduction(exampleGame, "example.art_pick", { title: "无", evidence: "e-gone" }, { evidence }),
     ).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });
   });
 });
 
-test("arts.draw plans one art.draw per title, each with its own prompt", () => {
+test("example.arts_draw plans one example.art_draw per title, each with its own prompt", () => {
   if (artsDraw.kind !== "BATCH") throw new Error("batch expected");
-  expect(artsDraw.entry_type).toBe("art.draw");
+  expect(artsDraw.entry_type).toBe("example.art_draw");
   expect(artsDraw.plan(artsDraw.params.parse({ titles: ["春", "秋"], prompt: "山" }))).toEqual([
     { title: "春", prompt: "山·春" },
     { title: "秋", prompt: "山·秋" },

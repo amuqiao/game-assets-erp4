@@ -220,7 +220,7 @@ const elementParam = choice(ELEMENT_TITLES);
 const titleParam = z.string().min(1).max(TITLE_MAX).meta({ title: "名称" });
 
 export const drawCard = defineJob({
-  type: "card.draw",
+  type: "card_lab.card_draw",
   title: "抽卡",
   description: `按种子抽 1～${DRAW_MAX} 张卡，可限定元素；按偏好排序并推荐第一张。`,
   kind: "PRODUCTION",
@@ -242,7 +242,7 @@ export const drawCard = defineJob({
 });
 
 export const makeCombo = defineJob({
-  type: "combo.make",
+  type: "card_lab.combo_make",
   title: "组合两张卡",
   description: "用主卡与辅卡做一个组合；协同 = 两张卡攻击之和，同元素再加成。",
   kind: "PRODUCTION",
@@ -266,7 +266,7 @@ export const makeCombo = defineJob({
 });
 
 export const makeDeck = defineJob({
-  type: "deck.make",
+  type: "card_lab.deck_make",
   title: "组卡组",
   description: "以一个组合为核心，按主题元素（可加补充卡的元素）组成卡组；分「草拟」「定稿」两步。",
   kind: "PRODUCTION",
@@ -294,11 +294,11 @@ export const makeDeck = defineJob({
 });
 
 export const drawBatch = defineJob({
-  type: "card.draw_batch",
+  type: "card_lab.card_draw_batch",
   title: "批量抽卡",
   description: "按元素分几次抽卡，只留下达到目标档位的卡；每次的种子在起始种子上依次加一。",
   kind: "BATCH",
-  entry_type: "card.draw",
+  entry_type: "card_lab.card_draw",
   select: "MATCHED",
   params: z.strictObject({
     seed: seedParam.meta({ title: "起始种子" }),
@@ -323,7 +323,7 @@ export const drawFivePreset = definePreset({
   key: "draw_five",
   title: "抽 5 张卡",
   description: "固定种子 1 抽 5 张，不限元素：每次得到同样的五张，便于试册与档位。",
-  job_type: "card.draw",
+  job_type: "card_lab.card_draw",
   params: { seed: 1, count: 5 },
 });
 
@@ -331,7 +331,7 @@ export const drawElementPreset = definePreset({
   key: "draw_element",
   title: "按元素抽卡",
   description: "抽 5 张卡，元素由你填。",
-  job_type: "card.draw",
+  job_type: "card_lab.card_draw",
   params: { count: 5 },
   fill: ["element"],
 });
@@ -363,7 +363,6 @@ export const cardCurveAllocator = curveAllocator({
 export const cardLabGame = defineGame({
   id: "card-lab",
   title: "卡牌实验",
-  errorPrefix: "CARD_LAB",
   products: [card, combo, deck],
   jobs: [drawCard, makeCombo, makeDeck, drawBatch],
   presets: [drawFivePreset, drawElementPreset],

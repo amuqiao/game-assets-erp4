@@ -192,7 +192,7 @@ const Mood = choice({ CALM: "平静", BRIGHT: "明快" });
 
 /** Leaf production: 1–3 notes, optionally continuing an earlier note. */
 export const notesWrite = defineJob({
-  type: "notes.write",
+  type: "example.notes_write",
   title: "写便签",
   description: "写 1–3 张便签；给了上一张时接着写",
   kind: "PRODUCTION",
@@ -229,7 +229,7 @@ export const notesWrite = defineJob({
 
 /** Orchestrated production: an outline step, then the note. */
 export const notesCompose = defineJob({
-  type: "notes.compose",
+  type: "example.notes_compose",
   title: "分步写便签",
   description: "先拟提纲（一个检查点），再写成一张便签",
   kind: "PRODUCTION",
@@ -254,7 +254,7 @@ export const notesCompose = defineJob({
 
 /** Leaf production reading a many-role: 2–3 notes into one collection. */
 export const notesCollect = defineJob({
-  type: "notes.collect",
+  type: "example.notes_collect",
   title: "合成合集",
   description: "按顺序读 2–3 张便签，合成一份合集",
   kind: "PRODUCTION",
@@ -281,25 +281,25 @@ export const notesCollect = defineJob({
 
 /** Composite: two notes written concurrently, both required; produces nothing itself. */
 export const notesMake = defineJob({
-  type: "notes.make",
+  type: "example.notes_make",
   title: "写一对便签",
   description: "同时写一张平静的、一张明快的便签（两个必需子任务）",
   kind: "COMPOSITE",
   execution: "ORCHESTRATED",
-  child_types: ["notes.write"],
+  child_types: ["example.notes_write"],
   params: z.strictObject({ title: Title, lines: Lines }),
   result: z.strictObject({ item_ids: z.array(z.string()) }),
   timeout_ms: 120_000,
   async run(ctx, params) {
     await ctx.submitChild(
       "calm",
-      "notes.write",
+      "example.notes_write",
       { title: `${params.title}·静`, lines: params.lines },
       { required: true },
     );
     await ctx.submitChild(
       "bright",
-      "notes.write",
+      "example.notes_write",
       { title: `${params.title}·明`, lines: params.lines, mood: "BRIGHT" },
       { required: true },
     );
@@ -316,11 +316,11 @@ export const notesMake = defineJob({
 
 /** Batch: one note per title; selects the notes that met the target grade. */
 export const notesBatch = defineJob({
-  type: "notes.batch",
+  type: "example.notes_batch",
   title: "批量写便签",
   description: "每个标题写一张便签，只选交达到目标档位的",
   kind: "BATCH",
-  entry_type: "notes.write",
+  entry_type: "example.notes_write",
   select: "MATCHED",
   params: z.strictObject({
     titles: z.array(Title).min(1).max(50).meta({ title: "各张标题" }),
@@ -332,7 +332,7 @@ export const notesBatch = defineJob({
 
 /** The fixture leaf Job: sums scores in one step (deterministic, no IO). */
 export const notesTally = defineJob({
-  type: "notes.tally",
+  type: "example.notes_tally",
   title: "合计分数",
   description: "把一组分数加起来；合计超过上限时失败",
   kind: "PLAIN",
@@ -359,7 +359,7 @@ const artItem = (title: string, png: Uint8Array) => ({
 
 /** Buy 2 pick 1: two optional image children at once; the brighter image becomes the picture. */
 export const artDraw = defineJob({
-  type: "art.draw",
+  type: "example.art_draw",
   title: "画一幅画",
   description: "按提示词同时买两张候选图（两个可选的生图子任务），挑亮的一张入库；一张失败也照样产出",
   kind: "PRODUCTION",
@@ -407,7 +407,7 @@ export const artDraw = defineJob({
 
 /** Picks again from evidence already bought: free, nothing is generated. */
 export const artPick = defineJob({
-  type: "art.pick",
+  type: "example.art_pick",
   title: "凭证据挑图",
   description: "用已买的候选图证据重新入库一幅画（免费，不再买图）",
   kind: "PRODUCTION",
@@ -424,13 +424,13 @@ export const artPick = defineJob({
   },
 });
 
-/** A batch of drawings: batch → art.draw → images.generate (the three-level tree). */
+/** A batch of drawings: batch → example.art_draw → images.generate (the three-level tree). */
 export const artsDraw = defineJob({
-  type: "arts.draw",
+  type: "example.arts_draw",
   title: "批量画画",
   description: "每个标题画一幅（每条一个「画一幅画」），产出全部选交",
   kind: "BATCH",
-  entry_type: "art.draw",
+  entry_type: "example.art_draw",
   select: "ALL",
   paid: true,
   params: z.strictObject({
@@ -445,14 +445,14 @@ export const examplePresets = [
     key: "calm_note",
     title: "写一张平静的便签",
     description: "三行、平静",
-    job_type: "notes.write",
+    job_type: "example.notes_write",
     params: { title: "今天", lines: 3, mood: "CALM" },
   }),
   definePreset({
     key: "titled_note",
     title: "按标题写五行便签",
     description: "标题由你填",
-    job_type: "notes.write",
+    job_type: "example.notes_write",
     params: { lines: 5 },
     fill: ["title"],
   }),
@@ -460,7 +460,7 @@ export const examplePresets = [
     key: "long_notes",
     title: "批量写长便签",
     description: "三个标题各写一张十二行的便签，只选交长便签",
-    job_type: "notes.batch",
+    job_type: "example.notes_batch",
     params: { titles: ["一", "二", "三"], lines: 12, target_grade: "long" },
   }),
 ];
@@ -484,7 +484,6 @@ export const notePlayer = definePlayer({
 export const exampleGame = defineGame({
   id: "example",
   title: "示例游戏",
-  errorPrefix: "EXAMPLE",
   products: [note, collection, art],
   jobs: [notesTally, notesWrite, notesCompose, notesCollect, notesMake, notesBatch, artDraw, artPick, artsDraw],
   presets: examplePresets,

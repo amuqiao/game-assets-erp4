@@ -3,23 +3,23 @@ import { expect, test } from "vitest";
 import { addServerDependency, registerInHost } from "../../drill/edits.ts";
 
 const HOST = [
-  'import { beadBusGame } from "@erp4/game-bead-bus/module";',
   'import { exampleGame } from "@erp4/game-example/module";',
+  'import { spaceCatsGame } from "@erp4/game-space-cats/module";',
   'import { jobsModule } from "@erp4/jobs";',
   "",
-  "export const GAMES: readonly GameDeclaration[] = [exampleGame, beadBusGame];",
+  "export const GAMES: readonly GameDeclaration[] = [exampleGame, spaceCatsGame];",
   "",
 ].join("\n");
 
 test("registerInHost 按模块路径序插入 import 并追加到 GAMES", () => {
   const out = registerInHost(HOST, "drillDemoGame", "@erp4/game-drill-demo/module");
   expect(out.split("\n").slice(0, 4)).toEqual([
-    'import { beadBusGame } from "@erp4/game-bead-bus/module";',
     'import { drillDemoGame } from "@erp4/game-drill-demo/module";',
     'import { exampleGame } from "@erp4/game-example/module";',
+    'import { spaceCatsGame } from "@erp4/game-space-cats/module";',
     'import { jobsModule } from "@erp4/jobs";',
   ]);
-  expect(out).toContain("= [exampleGame, beadBusGame, drillDemoGame];");
+  expect(out).toContain("= [exampleGame, spaceCatsGame, drillDemoGame];");
 });
 
 test("registerInHost 排在最后时接在最后一条 import 之后；写法对不上直接抛错", () => {

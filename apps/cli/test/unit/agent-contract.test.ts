@@ -164,7 +164,7 @@ test("a write accepted before its response body stalls is reported as unknown an
       "--param",
       "Idempotency-Key=one-write",
       "--body",
-      '{"type":"notes.write","params":{}}',
+      '{"type":"example.notes_write","params":{}}',
       "--json",
       "--timeout",
       "1",

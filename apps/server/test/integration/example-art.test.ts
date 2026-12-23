@@ -1,6 +1,6 @@
 // Image production on the assembled host (PostgreSQL + MinIO, worker in this process; M4 step 3): the example's buy 2
-// pick 1 (`art.draw`, two optional `images.generate` children), picking again from evidence (`art.pick`) and the batch
-// of drawings (`arts.draw`: batch → production → images.generate, the three-level tree), plus a test game for buying in
+// pick 1 (`example.art_draw`, two optional `images.generate` children), picking again from evidence (`example.art_pick`) and the batch
+// of drawings (`example.arts_draw`: batch → production → images.generate, the three-level tree), plus a test game for buying in
 // rounds and for a manual retry after the evidence was cleaned up. The provider is a scripted stand-in (no request
 // leaves the process): a solid PNG of the asked size colored by the prompt, at a stated price, a refusal or an unknown
 // outcome per prompt. Covered: IMAGE_PROVIDER_NOT_SET at root admission (validate_only too); the provider and model
@@ -70,7 +70,6 @@ const sketch = defineProduct({
 const sketchGame = defineGame({
   id: "sketch",
   title: "草图",
-  errorPrefix: "SKETCH",
   products: [sketch],
   errors: defineErrors([{ code: "SKETCH_FLAKY", status: null, title: "偶发失败", retryable: true }]),
   jobs: [
@@ -222,8 +221,8 @@ async function chooseFakeProvider(game: string) {
 test("IMAGE_PROVIDER_NOT_SET answers 422 at root admission, validate_only included, wherever the closure buys", async () => {
   const before = await query<{ n: number }>("SELECT count(*)::int AS n FROM jobs.jobs");
   for (const [type, params] of [
-    ["arts.draw", { titles: ["一"], prompt: "山" }],
-    ["art.draw", { title: "一", prompt: "山" }],
+    ["example.arts_draw", { titles: ["一"], prompt: "山" }],
+    ["example.art_draw", { title: "一", prompt: "山" }],
   ] as const)
     for (const suffix of ["?validate_only=true", ""]) {
       const refused = await submit("example", type, params, suffix);
@@ -231,7 +230,9 @@ test("IMAGE_PROVIDER_NOT_SET answers 422 at root admission, validate_only includ
       expect(refused.body).toMatchObject({ code: "IMAGE_PROVIDER_NOT_SET" });
     }
   // A root whose closure buys nothing is not asked for a provider.
-  expect(await submit("example", "notes.write", { title: "好", lines: 1 }, "?validate_only=true")).toMatchObject({
+  expect(
+    await submit("example", "example.notes_write", { title: "好", lines: 1 }, "?validate_only=true"),
+  ).toMatchObject({
     status: 200,
     body: { ok: true },
   });
@@ -244,17 +245,17 @@ test("IMAGE_PROVIDER_NOT_SET answers 422 at root admission, validate_only includ
 describe("the three-level tree", () => {
   let batch: Json;
 
-  test("a batch of drawings: batch → art.draw → images.generate, each image charged once, totals from the root", async () => {
+  test("a batch of drawings: batch → example.art_draw → images.generate, each image charged once, totals from the root", async () => {
     sent.length = 0;
-    batch = await run("example", "arts.draw", { titles: ["春", "秋"], prompt: "山" });
+    batch = await run("example", "example.arts_draw", { titles: ["春", "秋"], prompt: "山" });
     expect(batch.state, JSON.stringify(batch.failure)).toBe("SUCCEEDED");
     const nodes = await tree("example", batch.id);
     const depth = (n: Json): number =>
       n.parent_job_id === null ? 0 : 1 + depth(nodes.find((p) => p.id === n.parent_job_id) as Json);
     expect(nodes.map((n) => `${depth(n)} ${n.type} ${n.call_key} ${n.state}`).sort()).toEqual([
-      "0 arts.draw null SUCCEEDED",
-      "1 art.draw entry:0 SUCCEEDED",
-      "1 art.draw entry:1 SUCCEEDED",
+      "0 example.arts_draw null SUCCEEDED",
+      "1 example.art_draw entry:0 SUCCEEDED",
+      "1 example.art_draw entry:1 SUCCEEDED",
       "2 images.generate a SUCCEEDED",
       "2 images.generate a SUCCEEDED",
       "2 images.generate b SUCCEEDED",
@@ -266,7 +267,7 @@ describe("the three-level tree", () => {
     // Each image is charged once, on its own attempt; a parent's cost is its children's; the root's is the total.
     const generated = nodes.filter((n) => n.type === "images.generate");
     for (const node of generated) expect(node.cost).toEqual(usd(52_000));
-    for (const node of nodes.filter((n) => n.type === "art.draw")) expect(node.cost).toEqual(usd(104_000));
+    for (const node of nodes.filter((n) => n.type === "example.art_draw")) expect(node.cost).toEqual(usd(104_000));
     expect(batch.cost).toEqual(usd(208_000));
     const charged = await query<{ n: string; total: string }>(
       `SELECT count(*) AS n, sum((a.cost -> 'micros' ->> 'USD')::bigint) AS total
@@ -298,14 +299,14 @@ describe("the three-level tree", () => {
     );
     const calls = await query<{ n: number }>("SELECT count(*)::int AS n FROM images.calls");
     sent.length = 0;
-    const picked = await run("example", "art.pick", { title: "重选", evidence: evidence?.id });
+    const picked = await run("example", "example.art_pick", { title: "重选", evidence: evidence?.id });
     expect(picked.state, JSON.stringify(picked.failure)).toBe("SUCCEEDED");
     expect(picked.cost).toBeNull();
     expect(picked.inputs).toEqual([{ role: "evidence", ref_kind: "IMAGE_EVIDENCE", ref_id: evidence?.id }]);
     expect(sent).toEqual([]);
     expect(await query<{ n: number }>("SELECT count(*)::int AS n FROM images.calls")).toEqual(calls);
     // Evidence that does not exist is refused at admission, located to its parameter.
-    const unknown = await submit("example", "art.pick", {
+    const unknown = await submit("example", "example.art_pick", {
       title: "无",
       evidence: "0193a000-0000-7000-8000-000000000000",
     });
@@ -317,9 +318,9 @@ describe("the three-level tree", () => {
   });
 });
 
-test("an optional image child failing does not fail art.draw: the other image is the picture", async () => {
+test("an optional image child failing does not fail example.art_draw: the other image is the picture", async () => {
   script = (prompt) => (prompt.endsWith("（候选 a）") ? "REJECT" : "IMAGE");
-  const drawn = await run("example", "art.draw", { title: "一半", prompt: "湖" });
+  const drawn = await run("example", "example.art_draw", { title: "一半", prompt: "湖" });
   expect(drawn.state, JSON.stringify(drawn.failure)).toBe("SUCCEEDED");
   const children = (await tree("example", drawn.id)).filter((n) => n.type === "images.generate");
   expect(children.map((c) => [c.call_key, c.state, c.failure?.code ?? null]).sort()).toEqual([
@@ -346,7 +347,7 @@ test("COST_UNKNOWN makes every ancestor PENDING; the breaker stops the batch's l
   };
   script = () => "UNKNOWN";
   sent.length = 0;
-  const batch = await run("example", "arts.draw", { titles: ["甲", "乙", "丙"], prompt: "雾" });
+  const batch = await run("example", "example.arts_draw", { titles: ["甲", "乙", "丙"], prompt: "雾" });
   expect(batch.state).toBe("FAILED");
   expect(batch.failure).toMatchObject({ code: "IMAGE_PURCHASE_HALTED", retryable: false });
   // One request went out; the five other image Jobs were refused before sending.
@@ -363,13 +364,14 @@ test("COST_UNKNOWN makes every ancestor PENDING; the breaker stops the batch's l
   );
   // A refused decision rolls back: only the call that went out is on the ledger.
   expect(states).toEqual([{ state: "UNKNOWN", n: 1 }]);
-  // The unknown spending is PENDING on its attempt, on its art.draw and on the batch; the other entries spent nothing.
+  // The unknown spending is PENDING on its attempt, on its example.art_draw and on the batch; the other entries spent nothing.
   const unknown = generated.find((n) => n.failure?.code === "COST_UNKNOWN") as Json;
   expect(unknown.cost).toEqual({ status: "PENDING", micros: {} });
   const owner = nodes.find((n) => n.id === unknown.parent_job_id) as Json;
   expect(owner.cost).toEqual({ status: "PENDING", micros: {} });
   expect(owner.failure).toMatchObject({ code: "IMAGE_PURCHASE_HALTED" });
-  for (const entry of nodes.filter((n) => n.type === "art.draw" && n.id !== owner.id)) expect(entry.cost).toBeNull();
+  for (const entry of nodes.filter((n) => n.type === "example.art_draw" && n.id !== owner.id))
+    expect(entry.cost).toBeNull();
   expect(batch.cost).toEqual({ status: "PENDING", micros: {} });
 });
 

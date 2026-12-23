@@ -17,7 +17,7 @@ ERP3 已用 RFC 9457，标题中文，这一点保留。需求还要求：失败
   "title": "画作尺寸与关卡不符",
   "status": 422,
   "detail": "画作 34×36，曲线第 3 行要求 38×42",
-  "code": "BEAD_BUS_ARTWORK_SIZE_MISMATCH",
+  "code": "SPACE_CATS_ARTWORK_SIZE_MISMATCH",
   "errors": [ { "pointer": "/params/position", "code": "OUT_OF_RANGE", "message": "位置需在 1–9999 之间" } ],
   "request_id": "01J…"
 }

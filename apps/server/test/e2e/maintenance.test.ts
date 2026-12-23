@@ -30,7 +30,7 @@ test("schedule → trigger → held delete → album delete → item delete → 
   const created = await json("POST", "/schedules", {
     name: "e2e 补货",
     rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-    job: { type: "card.draw", params: { seed: 7, count: 3 } },
+    job: { type: "card_lab.card_draw", params: { seed: 7, count: 3 } },
     condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 10 },
   });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -45,7 +45,7 @@ test("schedule → trigger → held delete → album delete → item delete → 
   expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
   const job = await settled(accepted.body.id);
   expect(job.state, `${JSON.stringify(job.failure)}\n${backend.output()}`).toBe("SUCCEEDED");
-  expect(job).toMatchObject({ type: "card.draw", source: "SCHEDULE" });
+  expect(job).toMatchObject({ type: "card_lab.card_draw", source: "SCHEDULE" });
   const drawn = (job.result.items as Json[]).map((r) => r.item_id as string);
   expect(drawn).toHaveLength(3);
 
@@ -133,7 +133,7 @@ test("schedule → trigger → held delete → album delete → item delete → 
 
 test("items.export: accepted → run by the worker → the ZIP downloaded through J12 holds each original", async () => {
   const { call, json, settled, produce } = api;
-  const draw = await produce("card.draw", { seed: 41, count: 3 }, "e2e-m5-export-draw");
+  const draw = await produce("card_lab.card_draw", { seed: 41, count: 3 }, "e2e-m5-export-draw");
   const ids = (draw.result.items as Json[]).map((r) => r.item_id as string);
 
   const accepted = await json("POST", "/items:export", { item_ids: ids }, { "idempotency-key": "e2e-m5-export" });

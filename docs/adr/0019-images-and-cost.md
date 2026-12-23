@@ -17,14 +17,14 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 1. 生图子 Job
 
-- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, references?, model? }`（`size` 使用 `WIDTHxHEIGHT`。宽高均为 16 的正整数倍，最长边不超过 3840，宽高比在 1∶3 至 3∶1 之间，总像素为 655360 至 8294400。保留常用尺寸 `1024x1024` / `1536x1024` / `1024x1536` / `1536x1536`；`references: [{ sha256 }]` 是参考原件，只放行根 Job 受理时授予的摘要（依据 `image_references`），发送前按摘要从对象存储读并核对；证据记所用参考的件 id 与摘要；`images.custom` 不开放，ADR-0042 §6），结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 实测：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, references?, model? }`（`size` 使用 `WIDTHxHEIGHT`。宽高均为 16 的正整数倍，最长边不超过 3840，宽高比在 1∶3 至 3∶1 之间，总像素为 655360 至 8294400。保留常用尺寸 `1024x1024` / `1536x1024` / `1024x1536` / `1536x1536`；`references: [{ sha256 }]` 是参考原件，只放行根 Job 受理时授予的摘要（依据 `image_references`），发送前按摘要从对象存储读并核对；证据记所用参考的件 id 与摘要；`images.custom` 不开放，ADR-0042 §6），结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（pixel-bus 实测：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
 - 平台 Job 类型 `images.custom`「自定义生图」（公开、编排，用户 2026-12-05「先做一个通用生图job,支持自定义提示词,作为基建功能」「先不用做页面,作为 cli 命令支持即可」）：参数 `{ prompt, size, quality（不填为 low）, background?, count（1–4，不填为 1）}`；按 `count` 提交 `image_1` … `image_<n>` 必需子 Job `images.generate`（同一份请求，每张单独买、单独计费），结果 `{ images: [{ evidence_id, model }] }`，按调用键顺序。不入库、不经游戏管线，原图就是证据（保留期见 §5：默认永久，按模块环境变量设保留天数）。任一张失败，本 Job 以引擎的 `JOB_CHILD_FAILED` 失败，已买到的图仍可按根 Job 在证据列表（M1 `root_job_id`）里取到。用途是调研与试验（如按任意提示词对照出图），经 CLI `erp4 image generate` 提交、等待并下载原图（ADR-0038 §3）；工作台不另做页面（「新建生产」按参数 schema 通用渲染，自然可选）。不新增接口：提交走 J3，取图走 M1、M2。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
 
 ### 2. 供应商
 
-- 供应商是平台内置的适配器：`openai`（gpt-image 系列，模型字典参数化，默认 flare）、`fake`（免费、确定性，测试与开发用；模型 `fake-flat`：白底中央三条横带，三色色相由提示词哈希决定、彼此相差 120°，同参数同字节——纯色图过不了珠车「至少 2 种颜色」的准入，链路会断，agent 裁决，M4 第 4 步）；模型 `fake-multi`：纯白背景 + 居中的椭圆主体，从正上方顺时针等分成 N 个同面积扇形、一扇一色，N 读提示词里第一处「N colors」（`at most 6 distinct colors`、`5 colours` 都认，夹到 1–12），没写取提示词哈希（3–8）；色相从哈希起步按 360°/N 等分、奇数序号用暗色拉开；主体占画面面积取哈希，30%–60%；同模型、同提示词、同尺寸同字节（agent 裁决，B2：bead-bus2 休闲、挑战档要 4–7 色的画作，三色横带只能过入门档；不加 `images.generate` 参数，颜色数从提示词推出，因为真实供应商同样只从提示词得知颜色要求）。`fake-flat` 的画法与测试不变。两个假模型收到 `background: transparent` 时，同一张图的白色背景像素改成全透明（RGBA），主体不变；`opaque` 与 `auto` 同字节。
+- 供应商是平台内置的适配器：`openai`（gpt-image 系列，模型字典参数化，默认 flare）、`fake`（免费、确定性，测试与开发用；模型 `fake-flat`：白底中央三条横带，三色色相由提示词哈希决定、彼此相差 120°，同参数同字节——纯色图过不了 Pixel Bus「至少 2 种颜色」的准入，链路会断，agent 裁决，M4 第 4 步）；模型 `fake-multi`：纯白背景 + 居中的椭圆主体，从正上方顺时针等分成 N 个同面积扇形、一扇一色，N 读提示词里第一处「N colors」（`at most 6 distinct colors`、`5 colours` 都认，夹到 1–12），没写取提示词哈希（3–8）；色相从哈希起步按 360°/N 等分、奇数序号用暗色拉开；主体占画面面积取哈希，30%–60%；同模型、同提示词、同尺寸同字节（agent 裁决，B2：pixel-bus 休闲、挑战档要 4–7 色的画作，三色横带只能过入门档；不加 `images.generate` 参数，颜色数从提示词推出，因为真实供应商同样只从提示词得知颜色要求）。`fake-flat` 的画法与测试不变。两个假模型收到 `background: transparent` 时，同一张图的白色背景像素改成全透明（RGBA），主体不变；`opaque` 与 `auto` 同字节。
 - 模型字典带能力标记（支持参考、原生透明等），不支持的组合受理即 422，不静默降级（ADR-0042 §6）。
 - 每个游戏的供应商设置：`/image-settings`（`{ provider, default_model }`，带修订号与操作记录）；未设置 → `IMAGE_PROVIDER_NOT_SET`（§1）。
 - 根受理时冻结所选供应商与模型（§1）；台账行也冻结 `provider` / `model`。
@@ -113,7 +113,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - 证据绑定：游戏 Job（产件、批量、组合、普通）的受理钩子按参数里的 `x-ref EVIDENCE` 经 `ImagesService.lockEvidence` 加 `FOR SHARE`（与清理的 `FOR UPDATE SKIP LOCKED` 互斥），不存在或已过期 → 422 `VALIDATION_FAILED`（`REF_NOT_FOUND`，定位到参数），并登记 `job_inputs(ref_kind = EVIDENCE, role = 顶层参数名)`；批量把计划里的证据一并绑到根。锁序先件后证据。
 - `ctx.readEvidence` 经 `ImagesService.readEvidence`（按 Job 的游戏）；证据已清理 → `EVIDENCE_EXPIRED`（不可重试），每个游戏类型都允许以它结束。人工重试不重跑受理钩子，所以「失败后证据过期被清理、再人工重试」的结局是执行时的 `EVIDENCE_EXPIRED`，带注册表的标题与提示。
 - 停止购买（需求 C-images-03，agent 裁决，M4）：production 包装给游戏的编排上下文记下每个子的类型；等待返回某个付费子（`images.generate` 或本游戏声明 `paid` 的类型）以 `COST_UNKNOWN` 或 `IMAGE_PURCHASE_HALTED` 失败后，本次编排再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束，不提交。状态由同样的提交与检查点里的等待结果重建，重放一致；不改 SDK 公开面。明确拒绝（`IMAGE_PROVIDER_REJECTED`）、坏图（`IMAGE_CORRUPT`）的花费已知，不触发停止。批量一次提交全部条目，后续条目的发送由 §4 的同根熔断拦下（三层树的根是批量）。
-- 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `art.draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
+- 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `example.art_draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
 
 ### 7a. 音频：`audio` 模块（ADR-0042 §7，未实现，M11）
 
@@ -248,7 +248,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | unit | 参数 schema（未知键、`reasoning_effort` 取值、`temperature` / `top_p` 的条件能力）；`fake-schema` 实例生成（确定性、数组内 enum 尽量互异、`minItems`、`pattern` 报错）；OpenAI 适配器经 msw：请求体形状（`text.format`、`store: false`、`effort ≠ none` 时不带 `temperature`）、不读 `OPENAI_*`、拒绝 `OPENAI_CUSTOM_HEADERS`、只发一次、4xx / 408 / 5xx / 超时分类、`incomplete` / `refusal` / 非 JSON → `TEXT_OUTPUT_INVALID`、`usage` 解析（含缓存与推理 token）、日志里没有提示词原文（捕获 pino 输出断言） |
 | http | X1、X2 的校验、`428` / `412`、`ETag`、审计 |
 | integration | 真实引擎 + 假供应商：受理预检与冻结（含 `validate_only`）、受理时的参数能力校验、成功结果与 `usage`、拒绝后人工重试重新请求、截止门、取消中止在途请求 |
-| e2e | 由 bead-bus2 的主链路承担（[bead-bus2 ADR-0005](../../games/bead-bus2/docs/adr/0005-artwork-data.md) §3「采集」）：游戏 run → `texts.generate`（`FAKE`）→ `images.generate`（`FAKE`）→ 落件 |
+| e2e | 由 pixel-bus 的主链路承担（[pixel-bus ADR-0005](../../games/pixel-bus/docs/adr/0005-artwork-data.md) §3「采集」）：游戏 run → `texts.generate`（`FAKE`）→ `images.generate`（`FAKE`）→ 落件 |
 
 ### 15. 文本实现约定
 
@@ -261,7 +261,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 16. 图文匹配：`images.match`（用户 2026-12-04 采纳方案 B，放 `images`；开工前对抗审查修订）
 
-用途：判断一张小图更像哪段文字，供游戏给画作打可读性参考分（bead-bus2 B2-0005 §3.12）。本机模型，免费，不留证据，不计费。用户已知情：OpenAI 模型卡把「任何部署用途」列为超出范围。所以它只用作开发期内部的参考读数，类别集合固定，只记录、不拦截；用户 2026-12-04 确认在此范围内「继续做 B」。
+用途：判断一张小图更像哪段文字，供游戏给画作打可读性参考分（pixel-bus B2-0005 §3.12）。本机模型，免费，不留证据，不计费。用户已知情：OpenAI 模型卡把「任何部署用途」列为超出范围。所以它只用作开发期内部的参考读数，类别集合固定，只记录、不拦截；用户 2026-12-04 确认在此范围内「继续做 B」。
 
 | 项 | 值 |
 | --- | --- |

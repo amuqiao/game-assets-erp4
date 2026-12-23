@@ -26,7 +26,7 @@
 - 游戏的 Job 在 unit 层经 `@erp4/sdk/testing` 的 `runJob` 跑（与引擎同形的进程内夹具），并写 `job-contract.test.ts` 接入测试（`describeJobContract`）；做法见[新增游戏](new-game.md)第 9 步。
 - 时间用可注入时钟，等待用事件驱动断言，不按真实时间睡眠；不加 `skip` / `only`，不放宽断言或吞错。
 - 外部 HTTP 一律 msw（工作台、CLI、供应商测试都是；`onUnhandledFrame: "error"`，未处理的请求直接失败）。
-- 测行为与不变量，不断言可调的默认值（超参数、预算、区间、局数）；需要固定参数的测试自己注入。例：`pipeline-golden`（bead-bus2 integration 层）的出关用例用小画作与小上限，单例 5 秒内跑完，期望摘要按组件版本为键。
+- 测行为与不变量，不断言可调的默认值（超参数、预算、区间、局数）；需要固定参数的测试自己注入。例：`pipeline-golden`（pixel-bus integration 层）的出关用例用小画作与小上限，单例 5 秒内跑完，期望摘要按组件版本为键。
 - 竞态用 integration 用例锁住，不靠散文（受理与删件、册放置与删件、建件与保存阶梯、原件回收与建件）。
 - 不配置失败重试（`retry`）：偶发失败是缺陷，先单跑确认再找根因；负载导致的超时说明用例太重或放错层。
 - 超时放宽的唯一例外：integration、e2e 可以按用例放宽（游戏 harness 真实出关要几分钟），必须在紧邻处写中文注释说明理由，评审把关。unit、http、contract、web 不许放宽（见下表）。

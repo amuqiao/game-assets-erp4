@@ -112,9 +112,9 @@ describe("a broken game fails start-up with every problem at once", () => {
         'game card-lab: duplicate product id "deck"',
         'game card-lab product "card": duplicate attribute "power"',
         'game card-lab product "card" attribute "speed": type "undefined" is not one of STRING, INTEGER, DECIMAL, BOOLEAN, ENUM, LIST',
-        'game card-lab: duplicate job type "card.draw"',
-        'game card-lab job "card.draw": parameter "preference" is reserved by the platform',
-        'game card-lab job "card.draw": parameter "target_grade" is reserved by the platform',
+        'game card-lab: duplicate job type "card_lab.card_draw"',
+        'game card-lab job "card_lab.card_draw": parameter "preference" is reserved by the platform',
+        'game card-lab job "card_lab.card_draw": parameter "target_grade" is reserved by the platform',
       ]),
     );
     expect(problems).toHaveLength(7);
@@ -451,7 +451,6 @@ describe("a broken game fails start-up with every problem at once", () => {
     const broken: GameDeclaration = {
       ...game,
       id: "card-lab",
-      errorPrefix: "CARDLAB",
       jobs: [
         {
           ...cardDraw,
@@ -462,11 +461,11 @@ describe("a broken game fails start-up with every problem at once", () => {
         },
         { ...cardDraw, type: "items.draw", max_items: 30, recommend: 40, inputs: ["lead"] },
         {
-          type: "card.batch",
+          type: "card_lab.card_batch",
           title: "批量",
           description: "批量",
           kind: "BATCH",
-          entry_type: "card.stats_missing",
+          entry_type: "card_lab.card_stats_missing",
           select: "SOME" as never,
           params: z.strictObject({ at: z.date() }),
           plan: () => [],
@@ -501,22 +500,21 @@ describe("a broken game fails start-up with every problem at once", () => {
         },
       ],
       players: [{ id: "viewer", title: "看", products: ["card"], uses: [], entry: "../escape.html" }],
-      schedules: [{ key: "nightly", name: "每夜", cron: "0 3 * *", job: { type: "card.stats", params: {} } }],
+      schedules: [{ key: "nightly", name: "每夜", cron: "0 3 * *", job: { type: "card_lab.card_stats", params: {} } }],
     };
     expect(problemsOf(() => collect(input([broken])))).toEqual([
-      'game card-lab: errorPrefix must be "CARD_LAB"',
       'game card-lab job "Card-Draw": type must be <namespace>.<name> in lower snake segments',
       'game card-lab job "Card-Draw": error code NO_SUCH_CODE is not registered',
       'game card-lab job "Card-Draw": product "monster" is not a product of this game',
       'game card-lab job "Card-Draw": preference "luck" is not declared',
       'game card-lab job "Card-Draw": default preference "power_first" is not in allowed',
-      'game card-lab job "items.draw": namespace "items" is a platform module name',
+      `game card-lab job "items.draw": namespace must be the game's "card_lab"`,
       'game card-lab job "items.draw": input "lead" is not a source role of product card',
       'game card-lab job "items.draw": max_items must be 1–20',
       'game card-lab job "items.draw": recommend must be 0–max_items',
-      expect.stringMatching(/^game card-lab job "card.batch": params cannot be expressed as JSON Schema/),
-      'game card-lab job "card.batch": entry_type "card.stats_missing" is not a job of this game',
-      'game card-lab job "card.batch": select must be ALL or MATCHED',
+      expect.stringMatching(/^game card-lab job "card_lab.card_batch": params cannot be expressed as JSON Schema/),
+      'game card-lab job "card_lab.card_batch": entry_type "card_lab.card_stats_missing" is not a job of this game',
+      'game card-lab job "card_lab.card_batch": select must be ALL or MATCHED',
       'game card-lab preset "bad": fill key "nope" is not a parameter',
       expect.stringMatching(/^game card-lab preset "bad": params count: /),
       expect.stringMatching(/^game card-lab preset "bad": params theme: /),
@@ -525,7 +523,7 @@ describe("a broken game fails start-up with every problem at once", () => {
       'game card-lab player "viewer": uses must list PLAY and/or PREVIEW',
       'game card-lab player "viewer": entry "../escape.html" must be a relative .html path',
       'game card-lab schedule "nightly": cron must have five fields',
-      'game card-lab schedule "nightly": job type "card.stats" is not a job of this game',
+      'game card-lab schedule "nightly": job type "card_lab.card_stats" is not a job of this game',
     ]);
   });
 
@@ -573,7 +571,7 @@ describe("a broken game fails start-up with every problem at once", () => {
     const broken: GameDeclaration = {
       ...game,
       jobs: game.jobs.map((job) =>
-        job.type === "deck.build"
+        job.type === "card_lab.deck_build"
           ? {
               ...job,
               params: z.strictObject({
@@ -584,9 +582,17 @@ describe("a broken game fails start-up with every problem at once", () => {
       ),
     };
     expect(problemsOf(() => collect(input([broken])))).toEqual([
-      'game card-lab job "deck.build": params references unknown product "ghost"',
-      'game card-lab job "deck.build": parameter "lead" must be itemRef("card")',
+      'game card-lab job "card_lab.deck_build": params references unknown product "ghost"',
+      'game card-lab job "card_lab.deck_build": parameter "lead" must be itemRef("card")',
     ]);
+  });
+
+  test("a game's job namespace is its snake id, and may not be a platform module name", () => {
+    const game = validGame();
+    const named: GameDeclaration = { ...game, id: "items", jobs: [] };
+    expect(problemsOf(() => collect(input([named])))).toContain(
+      'game items: job namespace "items" is a platform module name',
+    );
   });
 });
 
@@ -686,85 +692,98 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
     [
       "a game parameter may not take a reserved key",
       (g) =>
-        jobs(g, "card.draw", () => ({
+        jobs(g, "card_lab.card_draw", () => ({
           params: cardDraw.params.extend({ target_grade: z.string().meta({ title: "目标档位" }) }),
         })),
-      ['game card-lab job "card.draw": parameter "target_grade" is reserved by the platform'],
+      ['game card-lab job "card_lab.card_draw": parameter "target_grade" is reserved by the platform'],
     ],
     [
       "max_items is 1–20",
-      (g) => jobs(g, "deck.build", () => ({ max_items: 21 })),
-      ['game card-lab job "deck.build": max_items must be 1–20'],
+      (g) => jobs(g, "card_lab.deck_build", () => ({ max_items: 21 })),
+      ['game card-lab job "card_lab.deck_build": max_items must be 1–20'],
     ],
     [
       "inputs are source roles of the product",
-      (g) => jobs(g, "deck.build", () => ({ inputs: ["lead", "cover"] })),
-      ['game card-lab job "deck.build": input "cover" is not a source role of product deck'],
+      (g) => jobs(g, "card_lab.deck_build", () => ({ inputs: ["lead", "cover"] })),
+      ['game card-lab job "card_lab.deck_build": input "cover" is not a source role of product deck'],
     ],
     [
       "an input role is the parameter of the same name, an item reference of the source's product",
-      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: z.string().meta({ title: "主卡" }) }) })),
-      ['game card-lab job "deck.build": parameter "lead" must be itemRef("card")'],
+      (g) =>
+        jobs(g, "card_lab.deck_build", () => ({
+          params: z.strictObject({ lead: z.string().meta({ title: "主卡" }) }),
+        })),
+      ['game card-lab job "card_lab.deck_build": parameter "lead" must be itemRef("card")'],
     ],
     [
       "the parameter of a required source role is required",
       (g) =>
-        jobs(g, "deck.build", () => ({
+        jobs(g, "card_lab.deck_build", () => ({
           params: z.strictObject({ lead: itemRef("card").optional().meta({ title: "主卡" }) }),
         })),
-      ['game card-lab job "deck.build": parameter "lead" must be required: the source role is required'],
+      ['game card-lab job "card_lab.deck_build": parameter "lead" must be required: the source role is required'],
     ],
     [
       "an input role needs its parameter",
-      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ other: z.string().meta({ title: "其他" }) }) })),
-      ['game card-lab job "deck.build": input "lead" needs a parameter "lead"'],
+      (g) =>
+        jobs(g, "card_lab.deck_build", () => ({
+          params: z.strictObject({ other: z.string().meta({ title: "其他" }) }),
+        })),
+      ['game card-lab job "card_lab.deck_build": input "lead" needs a parameter "lead"'],
     ],
     [
       "the default preference is one of the allowed",
-      (g) => jobs(g, "card.draw", () => ({ preferences: { allowed: ["power_first"], default: "luck" } })),
-      ['game card-lab job "card.draw": default preference "luck" is not in allowed'],
+      (g) => jobs(g, "card_lab.card_draw", () => ({ preferences: { allowed: ["power_first"], default: "luck" } })),
+      ['game card-lab job "card_lab.card_draw": default preference "luck" is not in allowed'],
     ],
     [
       "allowed preferences are declared by the game",
       (g) =>
-        jobs(g, "card.draw", () => ({ preferences: { allowed: ["power_first", "cheap"], default: "power_first" } })),
-      ['game card-lab job "card.draw": preference "cheap" is not declared'],
+        jobs(g, "card_lab.card_draw", () => ({
+          preferences: { allowed: ["power_first", "cheap"], default: "power_first" },
+        })),
+      ['game card-lab job "card_lab.card_draw": preference "cheap" is not declared'],
     ],
     [
       "a batch runs a production type of the same game",
-      (g) => jobs(g, "card.draw_many", () => ({ entry_type: "card.stats" })),
-      ['game card-lab job "card.draw_many": entry_type "card.stats" is not a PRODUCTION job'],
+      (g) => jobs(g, "card_lab.card_draw_many", () => ({ entry_type: "card_lab.card_stats" })),
+      ['game card-lab job "card_lab.card_draw_many": entry_type "card_lab.card_stats" is not a PRODUCTION job'],
     ],
     [
       "a ranking batch recommends 0–50 by declared preferences, selects ALL, and its entries rank nothing",
       (g) =>
-        jobs(g, "card.draw_many", () => ({
+        jobs(g, "card_lab.card_draw_many", () => ({
           select: "MATCHED",
           ranking: { recommend: 51, preferences: { allowed: ["power_first", "cheap"], default: "power_first" } },
         })),
       [
-        'game card-lab job "card.draw_many": ranking.recommend must be 0–50',
-        'game card-lab job "card.draw_many": preference "cheap" is not declared',
-        'game card-lab job "card.draw_many": a ranking batch must select ALL',
-        'game card-lab job "card.draw_many": entry_type "card.draw" of a ranking batch must declare no preferences and recommend 0',
+        'game card-lab job "card_lab.card_draw_many": ranking.recommend must be 0–50',
+        'game card-lab job "card_lab.card_draw_many": preference "cheap" is not declared',
+        'game card-lab job "card_lab.card_draw_many": a ranking batch must select ALL',
+        'game card-lab job "card_lab.card_draw_many": entry_type "card_lab.card_draw" of a ranking batch must declare no preferences and recommend 0',
       ],
     ],
     [
       "a game job's queue is one the platform offers games",
-      (g) => jobs(g, "card.stats", () => ({ queue: "images.generate" })),
-      ['game card-lab job "card.stats": queue must be one of jobs.compute, jobs.compute_orchestration'],
+      (g) => jobs(g, "card_lab.card_stats", () => ({ queue: "images.generate" })),
+      ['game card-lab job "card_lab.card_stats": queue must be one of jobs.compute, jobs.compute_orchestration'],
     ],
     [
       "a composite job is orchestrated",
-      (g) => jobs(g, "card.stats", () => ({ kind: "COMPOSITE" })),
-      ['game card-lab job "card.stats": a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED'],
+      (g) => jobs(g, "card_lab.card_stats", () => ({ kind: "COMPOSITE" })),
+      [
+        'game card-lab job "card_lab.card_stats": a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED',
+      ],
     ],
     [
       "child types are named job types, each listed once",
-      (g) => jobs(g, "deck.build", () => ({ child_types: ["Stats", "card.stats", "card.stats"] })),
+      (g) =>
+        jobs(g, "card_lab.deck_build", () => ({
+          child_types: ["Stats", "card_lab.card_stats", "card_lab.card_stats"],
+        })),
       [
-        'game card-lab job "deck.build": duplicate child type "card.stats"',
-        'game card-lab job "deck.build": child type "Stats" must be <namespace>.<name>',
+        'game card-lab job "card_lab.deck_build": duplicate child type "card_lab.card_stats"',
+        'game card-lab job "card_lab.deck_build": child type "Stats" must be <namespace>.<name>',
       ],
     ],
     [
@@ -784,7 +803,7 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
           key: "many",
           title: "多抽",
           description: "批量",
-          job_type: "card.draw_many",
+          job_type: "card_lab.card_draw_many",
           params: {},
           fill: ["rounds"],
         }),
@@ -794,12 +813,12 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       "an object action cannot be preset",
       (g) =>
         presets(
-          jobs(g, "card.stats", () => ({ kind: "OBJECT_ACTION" })),
-          { key: "act", title: "动作", description: "对象动作", job_type: "card.stats", params: {} },
+          jobs(g, "card_lab.card_stats", () => ({ kind: "OBJECT_ACTION" })),
+          { key: "act", title: "动作", description: "对象动作", job_type: "card_lab.card_stats", params: {} },
         ),
       [
-        'game card-lab job "card.stats": kind must be one of PRODUCTION, BATCH, COMPOSITE, PLAIN',
-        'game card-lab preset "act": job_type "card.stats" is an object action, which cannot be preset',
+        'game card-lab job "card_lab.card_stats": kind must be one of PRODUCTION, BATCH, COMPOSITE, PLAIN',
+        'game card-lab preset "act": job_type "card_lab.card_stats" is an object action, which cannot be preset',
       ],
     ],
   ];
@@ -835,14 +854,14 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
         key: "aim",
         title: "冲档",
         description: "抽到 S 档",
-        job_type: "card.draw",
+        job_type: "card_lab.card_draw",
         params: { count: 5, theme: "火", preference: "power_first", target_grade: "S" },
       },
       {
         key: "pick",
         title: "自选",
         description: "自己选档位",
-        job_type: "card.draw",
+        job_type: "card_lab.card_draw",
         params: { count: 5 },
         fill: ["theme", "target_grade"],
       },
@@ -851,9 +870,11 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
   });
 
   test("child types must be registered once modules are built", () => {
-    const game = jobs(validGame(), "deck.build", () => ({ child_types: ["card.stats", "images.generate"] }));
+    const game = jobs(validGame(), "card_lab.deck_build", () => ({
+      child_types: ["card_lab.card_stats", "images.generate"],
+    }));
     expect(problemsOf(() => assemble(input([game]), { platform, settings: {} }))).toEqual([
-      'game card-lab job "deck.build": child type images.generate is not registered',
+      'game card-lab job "card_lab.deck_build": child type images.generate is not registered',
     ]);
   });
 });
@@ -866,11 +887,13 @@ describe("parameters show game words, not keys (ADR-0011, ADR-0033)", () => {
     return {
       ...game,
       jobs: game.jobs.map((job) =>
-        job.type === "card.draw" ? ({ ...job, params: cardDraw.params.extend(optional) } as AnyJobDeclaration) : job,
+        job.type === "card_lab.card_draw"
+          ? ({ ...job, params: cardDraw.params.extend(optional) } as AnyJobDeclaration)
+          : job,
       ),
     };
   };
-  const at = 'game card-lab job "card.draw"';
+  const at = 'game card-lab job "card_lab.card_draw"';
 
   test.each<[string, Record<string, z.ZodType>, string]>([
     ["a parameter without a title", { mode: z.string() }, `${at}: parameter "mode" has no title`],
@@ -916,24 +939,24 @@ describe("Job schemas are strict (ADR-0027 §7)", () => {
   const titled = (schema: z.ZodType) => schema.meta({ title: "字段" });
 
   test("a loose object in the parameters, nested or in an array, is reported with type and path", () => {
-    const game = withJob("card.draw", (job) => ({
+    const game = withJob("card_lab.card_draw", (job) => ({
       params: job.params.extend({
         loose: titled(z.object({ a: z.string() })).optional(),
         list: titled(z.array(z.looseObject({ b: z.string() }))).optional(),
       }),
     }));
     expect(problemsOf(() => collect(input([game])))).toEqual([
-      'game card-lab job "card.draw": params object at /properties/loose is not strict: write it with z.strictObject (ADR-0027 §7)',
-      'game card-lab job "card.draw": params object at /properties/list/items is not strict: write it with z.strictObject (ADR-0027 §7)',
+      'game card-lab job "card_lab.card_draw": params object at /properties/loose is not strict: write it with z.strictObject (ADR-0027 §7)',
+      'game card-lab job "card_lab.card_draw": params object at /properties/list/items is not strict: write it with z.strictObject (ADR-0027 §7)',
     ]);
   });
 
   test("a loose object in a result is reported; a record is fine", () => {
-    const game = withJob("card.stats", () => ({
+    const game = withJob("card_lab.card_stats", () => ({
       result: z.strictObject({ ok: z.object({ n: z.int() }), counts: z.record(z.string(), z.int()) }),
     }));
     expect(problemsOf(() => collect(input([game])))).toEqual([
-      'game card-lab job "card.stats": result object at /properties/ok is not strict: write it with z.strictObject (ADR-0027 §7)',
+      'game card-lab job "card_lab.card_stats": result object at /properties/ok is not strict: write it with z.strictObject (ADR-0027 §7)',
     ]);
   });
 
@@ -942,7 +965,7 @@ describe("Job schemas are strict (ADR-0027 §7)", () => {
   });
 
   test("strict objects and records pass", () => {
-    const game = withJob("card.draw", (job) => ({
+    const game = withJob("card_lab.card_draw", (job) => ({
       params: job.params.extend({
         nested: titled(z.strictObject({ a: z.strictObject({ b: z.string() }) })).optional(),
         bag: titled(z.record(z.string(), z.int())).optional(),
@@ -1144,7 +1167,7 @@ describe("what modules build is validated too", () => {
     const game = validGame();
     const withQueue = {
       ...game,
-      jobs: game.jobs.map((j) => (j.type === "card.stats" ? { ...j, queue: "jobs.compute" as const } : j)),
+      jobs: game.jobs.map((j) => (j.type === "card_lab.card_stats" ? { ...j, queue: "jobs.compute" as const } : j)),
     };
     const collected = collect(input([withQueue], [itemsWithCycle, jobsModule(), albums]));
     expect(problemsOf(() => build(collected, { platform, settings: {} }))).toEqual([
@@ -1155,7 +1178,7 @@ describe("what modules build is validated too", () => {
       "module albums: job type albums.allocate uses undeclared queue albums_partitioned",
       "module albums: job type albums.allocate: error code NO_SUCH_CODE is not registered",
       "module albums: job type albums.allocate: child type albums.ghost is not registered",
-      'game card-lab job "card.stats": uses undeclared queue jobs.compute',
+      'game card-lab job "card_lab.card_stats": uses undeclared queue jobs.compute',
       "module albums: schedule key Purge must be snake_case",
       "module albums: schedule Purge: cron must have five fields",
       "module albums: schedule Purge: job type albums.ghost is not registered",

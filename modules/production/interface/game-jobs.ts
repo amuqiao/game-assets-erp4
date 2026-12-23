@@ -81,7 +81,7 @@ import { select } from "../domain/selection.ts";
 
 /**
  * The orchestration queue of batches (ADR-0015 §3): a waiting batch holds its slot, and its entries may orchestrate
- * themselves on `jobs.orchestration` (art.draw → images.generate), so batches wait on a queue of their own; no batch
+ * themselves on `jobs.orchestration` (example.art_draw → images.generate), so batches wait on a queue of their own; no batch
  * descendant runs on it (the engine's dead-lock check refuses one that would). Unlimited but per worker.
  */
 export const MODEL_RENDER_QUEUE = defineQueue({ name: "production.render", workerConcurrency: 1 });

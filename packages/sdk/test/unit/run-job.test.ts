@@ -215,7 +215,6 @@ const jobs = [
 const game = defineGame({
   id: "t-game",
   title: "测试",
-  errorPrefix: "T_GAME",
   products: [thing],
   jobs,
   preferences: ["big", "small"].map((id) =>
@@ -539,7 +538,6 @@ describe("随附输入按 <参数>.<来源角色> 读", () => {
   const paintGame = defineGame({
     id: "paint",
     title: "画",
-    errorPrefix: "PAINT",
     products: [picture, look],
     jobs: [make],
   });

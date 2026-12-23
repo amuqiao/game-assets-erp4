@@ -114,7 +114,7 @@ test("a worker dying before the success transaction commits leaves registered fi
       database.transaction((tx) =>
         host.engine.admit(tx, {
           game_id: "example",
-          type: "notes.write",
+          type: "example.notes_write",
           params: { title: "崩", lines: 2 },
           source: "CLI",
           request_id: "crash",

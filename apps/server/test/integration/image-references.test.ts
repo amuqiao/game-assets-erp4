@@ -127,7 +127,6 @@ const paintMany = defineJob({
 const stylesGame = defineGame({
   id: GAME,
   title: "画风",
-  errorPrefix: "STYLES",
   products: [pic, look, memo, board],
   jobs: [paint, paintMany],
   errors: defineErrors([{ code: "STYLES_IMAGE_FAILED", status: null, title: "画风：生图失败", retryable: false }]),

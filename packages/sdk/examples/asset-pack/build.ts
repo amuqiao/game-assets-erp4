@@ -154,7 +154,7 @@ function pack(options: PackOptions): AssetPackDocument {
     format: "erp4.asset-pack",
     version: "1.0",
     generator: GENERATOR,
-    game_id: "bead-bus2",
+    game_id: "pixel-bus",
     pack: "toy.art",
     album: ALBUM,
     manifest_digest: DIGEST,
@@ -251,14 +251,14 @@ export function buildExamples(): Example[] {
         },
         {
           extensions: {
-            "bead-bus2": { channel: "door", states: ["closed"], palette_face: "bead-bus2.palette-face@1" },
+            "pixel-bus": { channel: "door", states: ["closed"], palette_face: "pixel-bus.palette-face@1" },
           },
         },
         encodePng({ width: 12, height: 24, data: new Uint8Array(12 * 24 * 4).fill(255, 0, 12 * 8 * 4), channels: 4 }),
       ),
     ],
     ok(["car.body"]),
-    { extensions_used: ["bead-bus2"] },
+    { extensions_used: ["pixel-bus"] },
   );
 
   add(

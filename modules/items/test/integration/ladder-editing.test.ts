@@ -233,7 +233,6 @@ test("GRADE_REFERENCED_BY_CURVE: a ladder must keep the grades an allocator's cu
   const game: GameDeclaration = defineGame({
     id: GAME,
     title: base.title,
-    errorPrefix: "CARDS",
     products: [cardProduct(), deckProduct, boxProduct],
     jobs: [],
     allocators: [

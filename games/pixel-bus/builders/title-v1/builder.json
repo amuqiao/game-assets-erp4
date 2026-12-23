@@ -1,0 +1,13 @@
+{
+  "game_id": "pixel-bus",
+  "builder_id": "home_title",
+  "version": 1,
+  "license": "项目原创造型，字形源自 ZCOOL KuaiLe (SIL OFL 1.1)。",
+  "entry": "entry.py",
+  "font_sha256": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d",
+  "params": { "style": ["marshmallow", "toy", "candy"], "palette": ["original", "mint"] },
+  "outputs": {
+    "TITLE": { "size": [768, 320], "model": true }
+  },
+  "files": ["entry.py", "shape.py", "bake.py", "finish.py"]
+}

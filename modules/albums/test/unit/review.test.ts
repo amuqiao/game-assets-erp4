@@ -21,7 +21,6 @@ function fixture() {
   const game = {
     id: "test",
     title: "测试",
-    errorPrefix: "TEST",
     jobs: [],
     products: [
       {

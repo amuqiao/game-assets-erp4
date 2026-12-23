@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 
 async function openPicker() {
-  renderApp("/games/card-lab/production/new?type=%22combo.make%22");
+  renderApp("/games/card-lab/production/new?type=%22card_lab.combo_make%22");
   fireEvent.click(await screen.findByRole("button", { name: /主卡/ }));
   const dialog = within((await screen.findAllByRole("dialog")).at(-1) as HTMLElement);
   await dialog.findByRole("region", { name: "可选的件" });

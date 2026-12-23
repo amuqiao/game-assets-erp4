@@ -23,15 +23,15 @@
 
 | Job | 说明 |
 | --- | --- |
-| `notes.write` | 叶子产件：写 1–3 张便签，给了上一张就接着写；偏好最长 / 最短优先 |
-| `notes.compose` | 编排产件：先拟提纲（一个检查点），再写成一张便签 |
-| `notes.collect` | 叶子产件：读 2–3 张便签合成一份合集 |
-| `notes.make` | 组合：同时写一张平静、一张明快的便签（两个必需子任务） |
-| `notes.batch` | 批量：每个标题一张便签，只选交达到目标档位的 |
-| `notes.tally` | 普通叶子：合计分数，超过上限以 `EXAMPLE_SCORES_TOO_HIGH` 失败 |
-| `art.draw` | 编排产件（付费）：同时买两张候选图（两个可选的 `images.generate`），挑亮的一张 |
-| `art.pick` | 叶子产件：凭已买的证据重新入库，不再买图 |
-| `arts.draw` | 批量：每个标题画一幅（批量 → 产件 → 生图三层） |
+| `example.notes_write` | 叶子产件：写 1–3 张便签，给了上一张就接着写；偏好最长 / 最短优先 |
+| `example.notes_compose` | 编排产件：先拟提纲（一个检查点），再写成一张便签 |
+| `example.notes_collect` | 叶子产件：读 2–3 张便签合成一份合集 |
+| `example.notes_make` | 组合：同时写一张平静、一张明快的便签（两个必需子任务） |
+| `example.notes_batch` | 批量：每个标题一张便签，只选交达到目标档位的 |
+| `example.notes_tally` | 普通叶子：合计分数，超过上限以 `EXAMPLE_SCORES_TOO_HIGH` 失败 |
+| `example.art_draw` | 编排产件（付费）：同时买两张候选图（两个可选的 `images.generate`），挑亮的一张 |
+| `example.art_pick` | 叶子产件：凭已买的证据重新入库，不再买图 |
+| `example.arts_draw` | 批量：每个标题画一幅（批量 → 产件 → 生图三层） |
 
 ## 工具
 
@@ -39,7 +39,7 @@
 
 | 工具 | 做什么 |
 | --- | --- |
-| `tally` 合计分数 | 一组分数（1–50 个，每个 0–1000）的合计与一句话摘要；与 `notes.tally` 调同一个算法函数 |
+| `tally` 合计分数 | 一组分数（1–50 个，每个 0–1000）的合计与一句话摘要；与 `example.notes_tally` 调同一个算法函数 |
 
 调用：`pnpm erp4 api callTool --param game_id=example --param tool_name=tally --body '{"input":{"scores":[3,4,5]}}'`；agent 经 `erp4 mcp`，名为 `example_tally`。
 

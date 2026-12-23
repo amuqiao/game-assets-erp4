@@ -163,7 +163,6 @@ function lifeGame(v: Variant = {}): GameDeclaration {
   return defineGame({
     id: GAME,
     title: "书架",
-    errorPrefix: "SHELF",
     products: [card, ...(withRelic ? [relic, deck] : []), ...(v.sleeve === true ? [sleeve] : [])],
     jobs: [makeCard, ...(withRelic ? [makeRelic] : [])],
   });

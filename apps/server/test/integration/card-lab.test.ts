@@ -56,7 +56,7 @@ async function items(ids: readonly string[]): Promise<Json[]> {
 }
 
 test("a draw lands five ranked cards; one is recommended and matched agrees with the stored grade", async () => {
-  const draw = await produce("card.draw", { seed: 1, count: 5, target_grade: "challenge" });
+  const draw = await produce("card_lab.card_draw", { seed: 1, count: 5, target_grade: "challenge" });
   const results = draw.result.items as Json[];
   expect(results.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
   expect(results.filter((r) => r.recommended)).toHaveLength(1);
@@ -69,9 +69,9 @@ test("a draw lands five ranked cards; one is recommended and matched agrees with
 });
 
 test("a combo binds its two cards and is graded through the lead card's rarity", async () => {
-  const draw = await produce("card.draw", { seed: 7, count: 2 });
+  const draw = await produce("card_lab.card_draw", { seed: 7, count: 2 });
   const [lead, support] = (draw.result.items as Json[]).map((r) => r.item_id as string);
-  const combo = await produce("combo.make", { title: "双卡", lead, support });
+  const combo = await produce("card_lab.combo_make", { title: "双卡", lead, support });
   const comboId = combo.result.items[0].item_id as string;
   const lineage = (await call("GET", `/api/games/card-lab/items/${comboId}/lineage`)).body;
   expect(
@@ -90,8 +90,13 @@ test("a combo binds its two cards and is graded through the lead card's rarity",
   expect(comboRow?.grade).toBe(expected);
 
   // A deck works without its optional extra card and adds the extra card's element when one is bound.
-  const plain = await produce("deck.make", { title: "单核", themes: ["fire"], core: comboId });
-  const withExtra = await produce("deck.make", { title: "加卡", themes: ["fire"], core: comboId, extra: support });
+  const plain = await produce("card_lab.deck_make", { title: "单核", themes: ["fire"], core: comboId });
+  const withExtra = await produce("card_lab.deck_make", {
+    title: "加卡",
+    themes: ["fire"],
+    core: comboId,
+    extra: support,
+  });
   const [plainRow, extraRow] = await items([plain.result.items[0].item_id, withExtra.result.items[0].item_id]);
   const [supportRow] = await items([support as string]);
   expect(plainRow?.attributes.elements).toEqual(["fire"]);
@@ -99,7 +104,7 @@ test("a combo binds its two cards and is graded through the lead card's rarity",
 });
 
 test("a MATCHED batch selects exactly the target-grade cards of its entries", async () => {
-  const batch = await produce("card.draw_batch", {
+  const batch = await produce("card_lab.card_draw_batch", {
     seed: 3,
     draws: [
       { count: 5, element: "fire" },
@@ -147,7 +152,7 @@ async function settledJob(id: string): Promise<Json> {
 }
 
 test("albums: the grade curve allocator is the card default; entries cycle 入门 → 休闲 → 挑战; apply, publish, export", async () => {
-  for (const seed of [21, 22, 23, 24]) await produce("card.draw", { seed, count: 5 });
+  for (const seed of [21, 22, 23, 24]) await produce("card_lab.card_draw", { seed, count: 5 });
   const created = await albumCall("POST", "/albums", {
     name: "曲线册",
     exporter: "zip",

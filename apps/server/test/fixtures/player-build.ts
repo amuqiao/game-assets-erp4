@@ -36,7 +36,6 @@ export function toyGame(): GameDeclaration {
   return defineGame({
     id: TOY,
     title: "玩具",
-    errorPrefix: "TOY",
     products: [block, tower],
     jobs: [],
     players: [

@@ -32,11 +32,11 @@ const page = (items: unknown[]) => HttpResponse.json({ items, total: items.lengt
 const api = setupServer(
   http.get(`${API}/api/games`, () =>
     page([
-      { id: "bead-bus2", title: "珠车 2", error_prefix: "BEAD_BUS2" },
+      { id: "pixel-bus", title: "Pixel Bus", error_prefix: "PIXEL_BUS" },
       { id: "card-lab", title: "卡牌", error_prefix: "CARD_LAB" },
     ]),
   ),
-  http.get(`${API}/api/games/:game/tools`, ({ params }) => page(params.game === "bead-bus2" ? tools : [])),
+  http.get(`${API}/api/games/:game/tools`, ({ params }) => page(params.game === "pixel-bus" ? tools : [])),
   http.post(`${API}/api/games/:game/tools/:call`, async ({ request, params }) => {
     const body = await request.json();
     calls.push({ url: request.url, client: request.headers.get("x-client"), body });
@@ -72,8 +72,8 @@ test("tools/list asks the api every time: game-prefixed names, schemas passed th
   const listed = await client.listTools();
   expect(listed.tools).toEqual([
     {
-      name: "bead-bus2_picture_readings",
-      title: "珠车 2·画面读数",
+      name: "pixel-bus_picture_readings",
+      title: "Pixel Bus·画面读数",
       description: "量画",
       inputSchema: INPUT,
       outputSchema: OUTPUT,
@@ -89,11 +89,11 @@ test("tools/list asks the api every time: game-prefixed names, schemas passed th
 
 test("tools/call forwards to G11 with X-Client and returns the output as structured content and text", async () => {
   const client = await connect();
-  const result = await client.callTool({ name: "bead-bus2_picture_readings", arguments: { rows: ["jj"] } });
+  const result = await client.callTool({ name: "pixel-bus_picture_readings", arguments: { rows: ["jj"] } });
   expect(result).toEqual({ structuredContent: { choice: 4.5 }, content: [{ type: "text", text: '{"choice":4.5}' }] });
   expect(calls).toEqual([
     {
-      url: `${API}/api/games/bead-bus2/tools/picture_readings:call`,
+      url: `${API}/api/games/pixel-bus/tools/picture_readings:call`,
       client: "CLI",
       body: { input: { rows: ["jj"] } },
     },
@@ -102,7 +102,7 @@ test("tools/call forwards to G11 with X-Client and returns the output as structu
 
 test("a rejected input is an execution error the model can correct, pointers relative to the arguments", async () => {
   const client = await connect();
-  const result = await client.callTool({ name: "bead-bus2_picture_readings", arguments: {} });
+  const result = await client.callTool({ name: "pixel-bus_picture_readings", arguments: {} });
   expect(result).toEqual({
     isError: true,
     content: [{ type: "text", text: "参数不成立（VALIDATION_FAILED）\n/rows：必填" }],
@@ -111,7 +111,7 @@ test("a rejected input is an execution error the model can correct, pointers rel
 
 test("an unknown or removed tool, or a name that does not split, is the protocol error -32602", async () => {
   const client = await connect();
-  for (const name of ["bead-bus2_gone", "nounderscore"]) {
+  for (const name of ["pixel-bus_gone", "nounderscore"]) {
     const error = await client.callTool({ name, arguments: {} }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(McpError);
     expect((error as McpError).code).toBe(ErrorCode.InvalidParams);
@@ -126,7 +126,7 @@ test("an unreachable api is the server error -32603, and the process keeps servi
 });
 
 test("names split at the first underscore: game ids are kebab-case, tool names snake_case", () => {
-  expect(splitToolName("bead-bus2_picture_readings")).toEqual({ game: "bead-bus2", tool: "picture_readings" });
+  expect(splitToolName("pixel-bus_picture_readings")).toEqual({ game: "pixel-bus", tool: "picture_readings" });
   expect(splitToolName("_x")).toBeUndefined();
   expect(splitToolName("x_")).toBeUndefined();
 });

@@ -11,7 +11,7 @@
 
 ### 1. 试玩器
 
-- 游戏在 `defineGame.players` 声明：`{ id, title, products: [产品], uses: [PLAY | PREVIEW], entry: "level.html" }`；`entry` 是相对试玩器构建根的 html 路径（一个 Vite 根可有多个入口，如珠车的关卡试玩、关卡预览、画作查看）。
+- 游戏在 `defineGame.players` 声明：`{ id, title, products: [产品], uses: [PLAY | PREVIEW], entry: "level.html" }`；`entry` 是相对试玩器构建根的 html 路径（一个 Vite 根可有多个入口，如 Pixel Bus 的关卡试玩、关卡预览、画作查看）。
 - `player/` 是独立 Vite 根，Phaser 渲染（canvas 渲染器下画面一致，高分屏 2 倍）；构建产物输出到 `games/<游戏>/dist/player/`，由后端以静态文件托管在 `/players/<game_id>/`，入口地址 `/players/<game_id>/<entry>`。
 - 构建（agent 裁决，M4）：游戏声明了试玩器但缺构建产物（入口 html 不存在）时，api 启动直接失败并提示运行 `pnpm players:build`，不带着 404 的试玩器启动；`./run.sh up` 与 `pnpm verify:full` 都先构建试玩器；开发期 PM2 另跑 `vite build --watch`，改试玩器代码后产物自动更新（ADR-0038）。
 - 产物新鲜度（agent 裁决，M4 审查）：构建时把本游戏 `src/shared/` 与 `player/` 源码的哈希清单写进构建产物；api 启动时重算并比对，不一致（产物落后于源码）同样启动失败并提示 `pnpm players:build`。只查「入口 html 存在」防不了旧产物。

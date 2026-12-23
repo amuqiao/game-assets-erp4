@@ -5,6 +5,7 @@ import {
   type AnyJobDeclaration,
   type AttributeDeclaration,
   type GameDeclaration,
+  gameErrorPrefix,
   type JsonSchema,
   jsonSchemaOf,
   type ProductDeclaration,
@@ -16,7 +17,7 @@ import type { AttributeView, GameView, JobTypeView, JsonSchemaValue } from "./vi
 export type { AttributeView, GameView, JobTypeView, ProductView } from "./views.ts";
 
 export function gameView(game: GameDeclaration): GameView {
-  return { id: game.id, title: game.title, error_prefix: game.errorPrefix };
+  return { id: game.id, title: game.title, error_prefix: gameErrorPrefix(game.id) };
 }
 
 function attributeView(attribute: AttributeDeclaration): AttributeView {

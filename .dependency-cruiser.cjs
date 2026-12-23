@@ -10,6 +10,8 @@ const SDK = "^packages/sdk/";
 const CLI_PNG = "^apps/cli/(src/png/|test/unit/png\\.test\\.ts$)";
 // `erp4 audio` and its test: the only CLI code allowed to use @erp4/sdk/audio (ADR-0038 §3).
 const CLI_AUDIO = "^apps/cli/(src/audio/|test/unit/audio\\.test\\.ts$)";
+// `erp4 dev new-game` derives a new game's names like the platform does, only through @erp4/sdk/naming.
+const CLI_NAMING = "^apps/cli/src/new-game\\.ts$";
 const CONFIG = "^(apps|packages|modules|games)/[^/]+/[^/]+\\.config\\.ts$";
 const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
 const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
@@ -94,8 +96,9 @@ module.exports = {
     rule(
       "cli-only-contract",
       { path: "^apps/cli/", pathNot: [CLI_PNG, CLI_AUDIO] },
-      { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] },
+      { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/", "^packages/sdk/src/naming\\.ts$"] },
     ),
+    rule("cli-naming-only-new-game", { path: "^apps/cli/", pathNot: CLI_NAMING }, "^packages/sdk/src/naming\\.ts$"),
     // `erp4 png` (ADR-0038 §3): local PNG steps, only through @erp4/sdk/png.
     rule("cli-png-only-sdk-png", CLI_PNG, { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/png/"] }),
     // `erp4 audio` (ADR-0038 §3): local audio steps, only through @erp4/sdk/audio.

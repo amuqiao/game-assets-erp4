@@ -196,7 +196,6 @@ const cardDeclaration = defineProduct({
 const game = defineGame({
   id: "g",
   title: "游戏",
-  errorPrefix: "G",
   products: [cardDeclaration],
   jobs: [],
   allocators: [

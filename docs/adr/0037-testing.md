@@ -7,7 +7,7 @@
 
 ERP3 测试规模大（单元 + http + tooling + board 1300 余例，integration + e2e 500 余例），工具链（Vitest、Testcontainers、msw、testkit）有效；但前端页面层大测试随界面改版反复重写。Kiln：分层清楚、只在边界用替身、引擎只用夹具 Job 类型测；`verify-full` 留下证明（树哈希、各层数字、最慢用例），性能与压测不进 `verify-full`。项目规则：测行为不测实现；外部 HTTP 一律 msw；不按真实时间等待；不加 skip；不放宽断言。
 
-M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快测五个尺寸都超门槛，main 与分支同值，`verify:full` 因此每次必失败，「全部通过才提交」形同虚设；`verify:full` 只留一份原始日志，交付说明里的「unit 179 文件 1851 用例」要人工从日志里抄；没有人知道哪些用例在变慢（负载高时 unit 偶发超过 5 秒才暴露）；testing 指南引用了不存在的 `./run.sh test`。用户裁定（2026-12-03）：perf 移出 `verify:full`。
+M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 pixel-bus 快测五个尺寸都超门槛，main 与分支同值，`verify:full` 因此每次必失败，「全部通过才提交」形同虚设；`verify:full` 只留一份原始日志，交付说明里的「unit 179 文件 1851 用例」要人工从日志里抄；没有人知道哪些用例在变慢（负载高时 unit 偶发超过 5 秒才暴露）；testing 指南引用了不存在的 `./run.sh test`。用户裁定（2026-12-03）：perf 移出 `verify:full`。
 
 ## 决定
 
@@ -18,14 +18,14 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快
 | unit | domain 规则、用例（伪造端口）、游戏算法、前端纯函数（分页适配、cron 转换、条件互转）、工具脚本（命令索引一致性） | 无 IO | 5 秒（Vitest 默认） |
 | contract | OpenAPI 规则测试（含 ADR-0040 ↔ OpenAPI「方法 + 路径」按已交付里程碑累计双向比对、`sort` 只限清单标明的集合、响应字段名黑名单，ADR-0041 §5）、`openapi.json` / `packages/api-types` 漂移、前端字典覆盖枚举、前后端同版本 croner 的触发时间比对 | 离线 | 30 秒（组装整个应用并跑 openapi-typescript） |
 | http | 路由 + 校验 + 错误形状（进程内 `fastify.inject`，用例换成伪造实现） | 无库 | 5 秒 |
-| integration | 仓储 SQL、约束、条件更新、事务、并发竞态、DBOS 入队与恢复、等待机制；游戏 harness（完整产件、批量、册、导出）；整组超出快层预算的算法特征测试（黄金输出矩阵，如 bead-bus2 `pipeline-golden`） | Testcontainers PostgreSQL + MinIO + 进程内 DBOS（harness 另带 worker） | 60 秒 |
+| integration | 仓储 SQL、约束、条件更新、事务、并发竞态、DBOS 入队与恢复、等待机制；游戏 harness（完整产件、批量、册、导出）；整组超出快层预算的算法特征测试（黄金输出矩阵，如 pixel-bus `pipeline-golden`） | Testcontainers PostgreSQL + MinIO + 进程内 DBOS（harness 另带 worker） | 60 秒 |
 | e2e | 主链路接通：API + worker 真实进程，经 HTTP 驱动（与 CLI 同一合同） | 同上 | 120 秒 |
 | web | 组件与页面行为（Vitest + Testing Library，msw 模拟 API：handler 按 `paths` 定类型，夹具手写并用 `satisfies` 约束，不引入 openapi-msw，ADR-0041 §6） | jsdom | 5 秒 |
 | 布局 | 少量 Playwright 检查（当前 35 条：表头吸顶、无多余横向滚动、列宽），只测 jsdom 测不了的布局 | 真实浏览器 | Playwright 默认 |
 | perf | 性能门槛（重判「十万件 ≤ 5 秒」ADR-0023、游戏求解耗时 B2-0014）：逐个文件串行，独占机器测量 | 同 integration | 600 秒（只防挂死；耗时目标由门槛断言表达） |
 
 - 硬上限写在 `vitest.config.ts` 的各层配置里，超时即失败。
-- unit、http、contract、web 不许按用例或钩子放宽超时（`{ timeout }`、第三个数字参数）：要更长说明它放错了层（如 unit 里跑 vite build）或输入太大（注入小参数）。强制：Biome grit 插件（`tooling/biome/`）在这几层的测试目录里拦截。已迁移：两个试玩器 `size` 测试（`beforeAll` 里跑 vite build）移到 integration 层（M6-2）；`pipeline-golden`（84 格 `harden` 矩阵等，单例都在 5 秒内但整组 34 秒，占 unit 层四成）整体移到 integration 层（2026-12-04）。业务规则即使每例接近 1 秒也留在 unit（如 bead-bus2 `level-make`），先注入更小参数。
+- unit、http、contract、web 不许按用例或钩子放宽超时（`{ timeout }`、第三个数字参数）：要更长说明它放错了层（如 unit 里跑 vite build）或输入太大（注入小参数）。强制：Biome grit 插件（`tooling/biome/`）在这几层的测试目录里拦截。已迁移：两个试玩器 `size` 测试（`beforeAll` 里跑 vite build）移到 integration 层（M6-2）；`pipeline-golden`（84 格 `harden` 矩阵等，单例都在 5 秒内但整组 34 秒，占 unit 层四成）整体移到 integration 层（2026-12-04）。业务规则即使每例接近 1 秒也留在 unit（如 pixel-bus `level-make`），先注入更小参数。
 - integration、e2e 可按用例放宽（游戏 harness 真实出关要几分钟），但必须写中文注释说明理由；评审把关。
 - 游戏接入合格测试（ADR-0027 §7）在 unit 层，用注入的小参数，单例守 5 秒上限。
 
@@ -80,7 +80,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快
 
 - 硬上限见 §1，超时即失败。
 - 软预算：unit、http、web 单例 1 秒，contract 10 秒，integration 20 秒，e2e 60 秒。超出不失败，由证明按层计算并列出（Vitest 的 `slowTestThreshold` 只能全局设一个值，不用它）。
-- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。2026-12-04 的现状：全量墙钟约 240 秒（快层 69 s、重层 140 s、布局 21 s）；`pipeline-golden` 移出 unit、bead-bus 第一版 e2e 删除（与 bead-bus2 e2e 重复，局域网监听检查并入后者）、`grading-equivalence` 样本 400 件 × 250 表降到 200 × 80；2026-12-06 又处理了 bead-bus2 unit 的 `harden`（评估上限降到 3–8）、`level-make`（默认小上限 8，单候选机制用例换小画作，去掉重复跑）、试玩器 `game`（逐拍不变量按关拆成 test.each）与 web `schedules`（修改表单拆两例，防抖用假时钟）；空闲机器上这四个文件的最慢用例都在 1 秒内（`level-make` 的最慢用例约 0.9 s，花在固定 512 局的精测上，要再降得改精测局数）。
+- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。2026-12-04 的现状：全量墙钟约 240 秒（快层 69 s、重层 140 s、布局 21 s）；`pipeline-golden` 移出 unit、测试版游戏第一版 e2e 删除（与 pixel-bus e2e 重复，局域网监听检查并入后者）、`grading-equivalence` 样本 400 件 × 250 表降到 200 × 80；2026-12-06 又处理了 pixel-bus unit 的 `harden`（评估上限降到 3–8）、`level-make`（默认小上限 8，单候选机制用例换小画作，去掉重复跑）、试玩器 `game`（逐拍不变量按关拆成 test.each）与 web `schedules`（修改表单拆两例，防抖用假时钟）；空闲机器上这四个文件的最慢用例都在 1 秒内（`level-make` 的最慢用例约 0.9 s，花在固定 512 局的精测上，要再降得改精测局数）。
 - 不为总耗时设门禁：总耗时随用例增长是正常的，证明里有各层耗时，变化一目了然。
 
 ### 7. 规则与强制手段
@@ -113,7 +113,7 @@ Playwright 截图用于自查与给用户确认样板切片，不作为验收证
 | 软预算超出即失败 | 机器负载会让它偶发失败（规则别过严）；硬上限已兜底 |
 | 自己解析日志统计用例数 | 官方 Reporter API 给出结构化结果 |
 | Vitest 内置 `json` reporter | 没有层名，文件耗时不含收集与钩子开销 |
-| perf 单例 120 秒上限 | bead-bus2 求解器 perf 一组要 183 秒（同步 CPU，超时只能事后判）；perf 的耗时目标由门槛断言表达 |
+| perf 单例 120 秒上限 | pixel-bus 求解器 perf 一组要 183 秒（同步 CPU，超时只能事后判）；perf 的耗时目标由门槛断言表达 |
 | 快层允许按用例放宽超时 | 已有 10 多处放宽，unit 里出现 18 秒用例与 vite build；放宽即失去分层 |
 | 失败重试（`retry: 2`） | 掩盖偶发缺陷 |
 

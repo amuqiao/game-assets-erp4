@@ -84,7 +84,6 @@ function setup(declaration = job) {
   const game = defineGame({
     id: "lab",
     title: "实验",
-    errorPrefix: "LAB",
     products: [modelAsset],
     jobs: [declaration],
   });

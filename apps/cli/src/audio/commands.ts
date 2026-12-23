@@ -95,7 +95,7 @@ const normalize: Command = {
   details: [
     "Negative values need the = form (--lufs=-14, --true-peak=-1): a bare -14 reads as an option.",
     "Defaults: true peak -1 dBTP, limiter gain up to 8 dB, no head or tail silence kept, at most 600000 ms.",
-    "The targets are game tokens (bead-bus2: data/audio-conform.json); this command only tries them out.",
+    "The targets are game tokens (pixel-bus: data/audio-conform.json); this command only tries them out.",
   ],
   options: {
     out: str,

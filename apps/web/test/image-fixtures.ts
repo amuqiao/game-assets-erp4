@@ -11,7 +11,7 @@ type Schemas = components["schemas"];
 const PRODUCTION_RESULT = { type: "object", properties: { items: { type: "array" } }, required: ["items"] };
 const EVIDENCE_REF = { type: "string", "x-ref": { kind: "IMAGE_EVIDENCE" } };
 
-export const PAINT = jobType("art.draw", "画一张卡面", {
+export const PAINT = jobType("card_lab.art_draw", "画一张卡面", {
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product_id: "card",
@@ -29,7 +29,7 @@ export const PAINT = jobType("art.draw", "画一张卡面", {
 
 export const IMAGE = jobType("images.generate", "生图", { origin: "PLATFORM", visibility: "INTERNAL", paid: true });
 
-export const PICK = jobType("art.pick", "凭证据挑卡面", {
+export const PICK = jobType("card_lab.art_pick", "凭证据挑卡面", {
   kind: "PRODUCTION",
   product_id: "card",
   params_schema: {
@@ -45,7 +45,7 @@ export const PICK = jobType("art.pick", "凭证据挑卡面", {
   max_items: 1,
 });
 
-export const SELECT = jobType("combo.select", "凭证据选组合图", {
+export const SELECT = jobType("card_lab.combo_select", "凭证据选组合图", {
   kind: "PRODUCTION",
   product_id: "combo",
   params_schema: {
@@ -60,8 +60,8 @@ export const SELECT = jobType("combo.select", "凭证据选组合图", {
 
 export const IMAGE_JOB_TYPES = page([PAINT, IMAGE, PICK, SELECT]) satisfies Schemas["JobTypePage"];
 
-/** A finished art.draw (root 80) with its two image children (81, 82). */
-export const PAINT_JOB = job(80, { type: "art.draw", child_count: 2, params: { prompt: "火焰龙" } });
+/** A finished card_lab.art_draw (root 80) with its two image children (81, 82). */
+export const PAINT_JOB = job(80, { type: "card_lab.art_draw", child_count: 2, params: { prompt: "火焰龙" } });
 export const IMAGE_CHILDREN = [81, 82].map((n, index) =>
   job(n, {
     type: "images.generate",

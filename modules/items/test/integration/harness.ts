@@ -98,7 +98,6 @@ export function cardGame(grades: readonly GradeDeclaration[] | undefined = DEFAU
   return defineGame({
     id: GAME,
     title: "卡牌",
-    errorPrefix: "CARDS",
     products: [cardProduct(grades), deckProduct, boxProduct],
     jobs: [],
   });

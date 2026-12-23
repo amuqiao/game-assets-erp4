@@ -18,9 +18,9 @@ import {
   type ReferenceChecker,
   type TrashKind,
 } from "@erp4/platform";
-import type { GameDeclaration } from "@erp4/sdk";
+import { type GameDeclaration, gameErrorPrefix } from "@erp4/sdk";
 import { CRON_5_FIELDS, isPositiveInteger, JOB_TYPE, Problems, SNAKE } from "./problems.ts";
-import { checkGame, expectedErrorPrefix } from "./validate-game.ts";
+import { checkGame } from "./validate-game.ts";
 
 /** A module as the host lists it: the declaration plus where its package.json says it depends. */
 export interface HostModule {
@@ -98,7 +98,7 @@ function checkModules(problems: Problems, modules: readonly HostModule[]): void 
 
 function checkErrors(problems: Problems, owned: readonly OwnedError[], games: readonly GameDeclaration[]): void {
   const owners = new Map<string, string>();
-  const prefixes = games.map((g) => expectedErrorPrefix(g.id));
+  const prefixes = games.map((g) => gameErrorPrefix(g.id));
   for (const { owner, definition } of owned) {
     const first = owners.get(definition.code);
     if (first !== undefined) problems.add(owner, `error code ${definition.code} is already registered by ${first}`);

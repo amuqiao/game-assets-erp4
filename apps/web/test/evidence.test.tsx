@@ -105,14 +105,17 @@ test("x-ref EVIDENCE fields get the evidence picker; evidenceParam fills the fir
   expect(evidenceParam(SELECT.params_schema as RJSFSchema, "e1")).toEqual({ evidence: ["e1"] });
   expect(evidenceParam(PAINT.params_schema as RJSFSchema, "e1")).toBeNull();
   // The types that buy images, and those that pick evidence again for a product.
-  expect(buysImages("art.draw", ALL_TYPES.items)).toBe(true);
-  expect(buysImages("card.draw", ALL_TYPES.items)).toBe(false);
-  expect(reselectTypes(ALL_TYPES.items, "card").map((t) => t.type)).toEqual(["art.pick"]);
-  expect(reselectTypes(ALL_TYPES.items, null).map((t) => t.type)).toEqual(["art.pick", "combo.select"]);
+  expect(buysImages("card_lab.art_draw", ALL_TYPES.items)).toBe(true);
+  expect(buysImages("card_lab.card_draw", ALL_TYPES.items)).toBe(false);
+  expect(reselectTypes(ALL_TYPES.items, "card").map((t) => t.type)).toEqual(["card_lab.art_pick"]);
+  expect(reselectTypes(ALL_TYPES.items, null).map((t) => t.type)).toEqual([
+    "card_lab.art_pick",
+    "card_lab.combo_select",
+  ]);
 });
 
 test("the evidence picker lists live evidence, narrows to a Job tree and fills in the chosen id", async () => {
-  renderApp("/games/card-lab/production/new?type=%22art.pick%22");
+  renderApp("/games/card-lab/production/new?type=%22card_lab.art_pick%22");
   // The field's label names the picker's button (rjsf associates it by id).
   const field = await screen.findByRole("button", { name: /候选图证据/ });
   expect(field.textContent).toBe("选择证据");
@@ -142,7 +145,7 @@ test("the evidence picker lists live evidence, narrows to a Job tree and fills i
 });
 
 test("chosen evidence that has expired says so", async () => {
-  renderApp(`/games/card-lab/production/new?type=%22art.pick%22&evidence=%22${evidenceId(9)}%22`);
+  renderApp(`/games/card-lab/production/new?type=%22card_lab.art_pick%22&evidence=%22${evidenceId(9)}%22`);
   expect(await screen.findByText(`证据 ${evidenceId(9).slice(-6)} 已过期或不存在`)).toBeDefined();
 });
 
@@ -159,9 +162,11 @@ test("a Job that buys images shows its tree's evidence; 用它重选 opens 新�
 
   fireEvent.click(candidates.getAllByRole("button", { name: "用它重选" })[1] as HTMLElement);
   await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/production/new"));
-  expect(router.state.location.search).toEqual({ type: "art.pick", evidence: evidenceId(1) });
+  expect(router.state.location.search).toEqual({ type: "card_lab.art_pick", evidence: evidenceId(1) });
   await passCheckDelay();
-  await waitFor(() => expect(checks.at(-1)).toEqual({ type: "art.pick", params: { evidence: evidenceId(1) } }));
+  await waitFor(() =>
+    expect(checks.at(-1)).toEqual({ type: "card_lab.art_pick", params: { evidence: evidenceId(1) } }),
+  );
 });
 
 test("an image child shows only its own evidence; a Job that buys no images has no candidates", async () => {
@@ -170,7 +175,7 @@ test("an image child shows only its own evidence; a Job that buys no images has 
   const candidates = within(await detail.findByRole("list", { name: "候选图" }));
   await waitFor(() => expect(candidates.getAllByRole("listitem")).toHaveLength(1));
   expect(evidenceQueries.at(-1)?.getAll("job_id")).toEqual([jobId(81)]);
-  // Its root makes cards: art.pick picks again.
+  // Its root makes cards: card_lab.art_pick picks again.
   expect(candidates.getByRole("button", { name: "用它重选" })).toBeDefined();
 });
 
@@ -191,19 +196,21 @@ test("a non-image Job has no candidate section", async () => {
 });
 
 test("an array evidence parameter is prefilled with the one piece", async () => {
-  renderApp(`/games/card-lab/production/new?type=%22combo.select%22&evidence=%22${evidenceId(1)}%22`);
+  renderApp(`/games/card-lab/production/new?type=%22card_lab.combo_select%22&evidence=%22${evidenceId(1)}%22`);
   await passCheckDelay();
-  await waitFor(() => expect(checks.at(-1)).toEqual({ type: "combo.select", params: { evidence: [evidenceId(1)] } }));
+  await waitFor(() =>
+    expect(checks.at(-1)).toEqual({ type: "card_lab.combo_select", params: { evidence: [evidenceId(1)] } }),
+  );
 });
 
 test("a type without an evidence parameter cannot pick evidence again", async () => {
-  renderApp(`/games/card-lab/production/new?type=%22art.draw%22&evidence=%22${evidenceId(1)}%22`);
+  renderApp(`/games/card-lab/production/new?type=%22card_lab.art_draw%22&evidence=%22${evidenceId(1)}%22`);
   expect(await screen.findByText("「画一张卡面」不能凭证据重选")).toBeDefined();
 });
 
 test("IMAGE_PROVIDER_NOT_SET from the check links to the image provider setting", async () => {
   checkAnswer = () => problem(422, "IMAGE_PROVIDER_NOT_SET", "本游戏还没有设置生图供应商");
-  const router = renderApp("/games/card-lab/production/new?type=%22art.draw%22");
+  const router = renderApp("/games/card-lab/production/new?type=%22card_lab.art_draw%22");
   fireEvent.change(await screen.findByLabelText(/提示词/), { target: { value: "火焰龙" } });
   await passCheckDelay();
   expect(await screen.findByText("本游戏还没有设置生图供应商")).toBeDefined();
@@ -225,7 +232,7 @@ test("IMAGE_PROVIDER_NOT_SET from the check links to the image provider setting"
 
 test("IMAGE_PROVIDER_NOT_SET on submit shows the same guidance", async () => {
   checkAnswer = () => problem(422, "IMAGE_PROVIDER_NOT_SET", "本游戏还没有设置生图供应商");
-  renderApp("/games/card-lab/production/new?type=%22art.draw%22");
+  renderApp("/games/card-lab/production/new?type=%22card_lab.art_draw%22");
   fireEvent.change(await screen.findByLabelText(/提示词/), { target: { value: "火焰龙" } });
   fireEvent.click(screen.getByRole("button", { name: "立即生产" }));
   expect(await screen.findByRole("link", { name: "去设置生图供应商" })).toBeDefined();

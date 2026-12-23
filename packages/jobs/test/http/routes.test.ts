@@ -31,7 +31,7 @@ const allowed = { allowed: true };
 const view = (id: string, gameId: string | null = "example"): JobView => ({
   id,
   game_id: gameId,
-  type: "notes.write",
+  type: "example.notes_write",
   state: "QUEUED",
   source: "CLI",
   source_ref: null,
@@ -59,9 +59,9 @@ const view = (id: string, gameId: string | null = "example"): JobView => ({
 });
 
 const games: GameDeclaration[] = [
-  defineGame({ id: "example", title: "示例", errorPrefix: "EXAMPLE", products: [], jobs: [] }),
+  defineGame({ id: "example", title: "示例", products: [], jobs: [] }),
   {
-    ...defineGame({ id: "lab", title: "实验", errorPrefix: "LAB", products: [], jobs: [] }),
+    ...defineGame({ id: "lab", title: "实验", products: [], jobs: [] }),
     jobs: [{ type: "chips.make" } as never],
   },
 ];
@@ -88,7 +88,7 @@ const attempt: AttemptView = {
 const engine: JobRouteDeps["engine"] = {
   types: () =>
     [
-      { type: "notes.write", visibility: "PUBLIC", params: z.strictObject({}) },
+      { type: "example.notes_write", visibility: "PUBLIC", params: z.strictObject({}) },
       { type: "jobs.sweep", visibility: "INTERNAL", params: z.strictObject({}) },
     ] as never,
   validate: async (_tx, request) => {
@@ -187,7 +187,7 @@ test("J3 accepts with 202 and Location; the request carries the game, source, pr
   submitted.length = 0;
   const response = await post(
     "/api/games/example/jobs",
-    { type: "notes.write", params: { title: "t" } },
+    { type: "example.notes_write", params: { title: "t" } },
     {
       "idempotency-key": "k1",
     },
@@ -206,7 +206,7 @@ test("J3 accepts with 202 and Location; the request carries the game, source, pr
       validate: false,
       request: {
         game_id: "example",
-        type: "notes.write",
+        type: "example.notes_write",
         params: { title: "t" },
         priority: 5,
         source: "WORKBENCH",
@@ -220,7 +220,7 @@ test("J3 accepts with 202 and Location; the request carries the game, source, pr
 test("J3 replays a known key with 200 and Idempotency-Replayed", async () => {
   const response = await post(
     "/api/games/example/jobs",
-    { type: "notes.write", params: {} },
+    { type: "example.notes_write", params: {} },
     { "idempotency-key": "seen" },
   );
   expect(response.statusCode).toBe(200);
@@ -230,11 +230,14 @@ test("J3 replays a known key with 200 and Idempotency-Replayed", async () => {
 
 test("J3 validate_only answers ok or the engine's problem, never admits", async () => {
   submitted.length = 0;
-  const ok = await post("/api/games/example/jobs?validate_only=true", { type: "notes.write", params: { title: "t" } });
+  const ok = await post("/api/games/example/jobs?validate_only=true", {
+    type: "example.notes_write",
+    params: { title: "t" },
+  });
   expect(ok.statusCode).toBe(200);
   expect(ok.json()).toEqual({ ok: true });
   const bad = await post("/api/games/example/jobs?validate_only=true", {
-    type: "notes.write",
+    type: "example.notes_write",
     params: { title: "bad" },
   });
   expect(bad.statusCode).toBe(422);
@@ -243,7 +246,7 @@ test("J3 validate_only answers ok or the engine's problem, never admits", async 
 });
 
 test("J3 refuses a malformed body (400) and another game's type (422)", async () => {
-  const malformed = await post("/api/games/example/jobs", { type: "notes.write", params: {}, extra: 1 });
+  const malformed = await post("/api/games/example/jobs", { type: "example.notes_write", params: {}, extra: 1 });
   expect(malformed.statusCode).toBe(400);
   expect(malformed.json()).toMatchObject({ code: "INVALID_REQUEST", errors: [{ pointer: "/extra" }] });
   const foreign = await post("/api/games/example/jobs", { type: "chips.make", params: {} });

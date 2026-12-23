@@ -2,7 +2,7 @@
 // @erp4/sdk/png. Deterministic: the same bytes always give the same brightness.
 import { decodePng } from "@erp4/sdk/png";
 
-/** The two candidate images `art.draw` buys at once (two optional `images.generate` children). */
+/** The two candidate images `example.art_draw` buys at once (two optional `images.generate` children). */
 export const CANDIDATE_KEYS = ["a", "b"] as const;
 
 /** Each candidate gets its own prompt, so the fake provider (colored by the prompt) paints them differently. */

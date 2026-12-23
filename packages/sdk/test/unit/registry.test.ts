@@ -221,7 +221,6 @@ const lengthContract = registryContract({
 describeRegistryContract({
   id: "sort-lab",
   title: "排序实验",
-  errorPrefix: "SORT_LAB",
   products: [],
   jobs: [],
   registries: [

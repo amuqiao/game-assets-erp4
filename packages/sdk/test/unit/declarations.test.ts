@@ -34,7 +34,7 @@ describe("references in parameters", () => {
 
 describe("fake context", () => {
   const job = defineJob({
-    type: "card.draw",
+    type: "card_lab.card_draw",
     title: "抽卡",
     description: "抽一张卡",
     kind: "PLAIN",

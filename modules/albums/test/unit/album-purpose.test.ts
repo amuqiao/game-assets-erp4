@@ -33,7 +33,6 @@ const exporter = (
 const game = {
   id: "work",
   title: "工作",
-  errorPrefix: "WORK",
   jobs: [],
   products: [
     { id: "chapter" },

@@ -25,7 +25,6 @@ const orchestrated = (type: string, child_types: string[]) =>
 const game: GameDeclaration = defineGame({
   id: "lab",
   title: "实验",
-  errorPrefix: "LAB",
   products: [],
   jobs: [
     orchestrated("lab.pictures", ["lab.inner"]),

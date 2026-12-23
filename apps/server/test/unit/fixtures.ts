@@ -97,7 +97,7 @@ export const deck = defineProduct({
 
 export const cardDraw = asProduction(
   defineJob({
-    type: "card.draw",
+    type: "card_lab.card_draw",
     title: "抽卡",
     description: "抽若干张卡",
     kind: "PRODUCTION",
@@ -118,7 +118,7 @@ export const cardDraw = asProduction(
 );
 
 export const deckBuild = defineJob({
-  type: "deck.build",
+  type: "card_lab.deck_build",
   title: "组卡组",
   description: "用主卡组一副卡组",
   kind: "PRODUCTION",
@@ -130,25 +130,25 @@ export const deckBuild = defineJob({
     target: gradeRef("card").optional().meta({ title: "目标档位" }),
   }),
   execution: "ORCHESTRATED",
-  child_types: ["card.stats"],
+  child_types: ["card_lab.card_stats"],
   async run() {
     return { items: [] };
   },
 });
 
 export const cardBatch = defineJob({
-  type: "card.draw_many",
+  type: "card_lab.card_draw_many",
   title: "批量抽卡",
   description: "多次抽卡",
   kind: "BATCH",
-  entry_type: "card.draw",
+  entry_type: "card_lab.card_draw",
   select: "ALL",
   params: z.strictObject({ rounds: z.int().min(1).max(50).meta({ title: "轮数" }) }),
   plan: (params) => Array.from({ length: params.rounds }, () => ({ count: 1, theme: "x" })),
 });
 
 export const cardStats = defineJob({
-  type: "card.stats",
+  type: "card_lab.card_stats",
   title: "统计",
   description: "统计卡牌",
   kind: "PLAIN",
@@ -166,7 +166,6 @@ export function validGame(): GameDeclaration {
   return defineGame({
     id: "card-lab",
     title: "卡牌实验",
-    errorPrefix: "CARD_LAB",
     products: [card, deck],
     jobs: [cardDraw, deckBuild, cardBatch, cardStats],
     presets: [
@@ -174,7 +173,7 @@ export function validGame(): GameDeclaration {
         key: "quick",
         title: "快抽",
         description: "抽三张",
-        job_type: "card.draw",
+        job_type: "card_lab.card_draw",
         params: { count: 3, preference: "power_first" },
         fill: ["theme"],
       }),
@@ -200,7 +199,9 @@ export function validGame(): GameDeclaration {
     exporters: [{ format: "card-lab.sheet", title: "卡表", description: "导出卡表", export: () => ({ files: [] }) }],
     players: [{ id: "card_viewer", title: "看卡", products: ["card"], uses: ["PREVIEW"], entry: "card.html" }],
     errors: defineErrors([{ code: "CARD_LAB_DECK_EMPTY", status: null, title: "卡池为空", retryable: true }]),
-    schedules: [{ key: "nightly", name: "每夜统计", cron: "0 3 * * *", job: { type: "card.stats", params: {} } }],
+    schedules: [
+      { key: "nightly", name: "每夜统计", cron: "0 3 * * *", job: { type: "card_lab.card_stats", params: {} } },
+    ],
   });
 }
 

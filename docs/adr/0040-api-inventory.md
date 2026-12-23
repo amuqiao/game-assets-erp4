@@ -166,7 +166,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 - **能力**：需求 §3 的能力编号 `C-<领域>-<序号>`。
 - **准入**：成立所依据的 ADR-0041 §3 硬判据代码——`AGG`（需全量数据或一致性）、`SAME`（必须与执行同一实现，如权威校验 `validate_only`）、`BYTES`（产出文件字节）、`JUDGE`（业务判定）、`SERVER`（只有服务端知道的值，含游戏注册的事实），或 `STATE`（读写持久业务资源本身）。准入第 3 条（不含展示信息）与第 4 条（对 CLI 同样有意义）是全体端点的共同约束，由规则测试与评审检查，不逐行写。
-- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I17）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
+- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 Pixel Bus（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I17）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
@@ -271,7 +271,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 `actions`：件 `delete` reason ∈ `ITEM_HAS_HOLDERS` / `ITEM_DELETED`，`play` reason ∈ `PRODUCT_HAS_NO_PLAYER` / `ITEM_DELETED`（试玩不依赖局域网监听，ADR-0029）；列表行与详情同一判定（引用检查器批量接口，每页每检查器 1 次查询，0010）。阶梯 `save` reason = `PRODUCT_FROZEN`，`reset` reason = `GRADE_LADDER_NOT_OVERRIDDEN`。
 
-M14 模型资产（用户确认，2026-12-18）见 [ADR-0047](0047-on-demand-export.md)。I10 可选 `model_export: { kind: RENDERS 或 HANDOFF, render_ids, include_recipes }`，省略保持原件 ZIP。J3 复用任务入口提交 `production.render_model`（model、name、recipe）与 `bead_bus2.model_skin`（model、render_id、target_slot）。缩略图引用保留 item_id，模型封面额外携带 render_id，全部消费者据此选择 I13。I12 按创建时间和 ID 倒序分页，返回 items、total、cover_id，记录含 id（普通渲染为任务 ID）、model_id、name、recipe、content、model_sha256、image_id、created_at。模型导出最多选 200 份渲染。recipe 用大写枚举与 pixel_width、pixel_height，工作台、CLI、工具和任务保持同一份合同。I14、I16 写入操作记录。所有模型读写限定当前游戏。
+M14 模型资产（用户确认，2026-12-18）见 [ADR-0047](0047-on-demand-export.md)。I10 可选 `model_export: { kind: RENDERS 或 HANDOFF, render_ids, include_recipes }`，省略保持原件 ZIP。J3 复用任务入口提交 `production.render_model`（model、name、recipe）与 `pixel_bus.model_skin`（model、render_id、target_slot）。缩略图引用保留 item_id，模型封面额外携带 render_id，全部消费者据此选择 I13。I12 按创建时间和 ID 倒序分页，返回 items、total、cover_id，记录含 id（普通渲染为任务 ID）、model_id、name、recipe、content、model_sha256、image_id、created_at。模型导出最多选 200 份渲染。recipe 用大写枚举与 pixel_width、pixel_height，工作台、CLI、工具和任务保持同一份合同。I14、I16 写入操作记录。所有模型读写限定当前游戏。
 
 M14 离线烘焙扩展（2026-12-20 用户确认）　I12、I17 共用记录。普通记录 ID 为任务 ID。离线记录独立编号，recipe 的 purpose 为 BAKE，保留制作包、版本、源码摘要、工序、实测尺寸和可选的历史原图件 ID。仅普通配方可进预设和相机渲染。
 

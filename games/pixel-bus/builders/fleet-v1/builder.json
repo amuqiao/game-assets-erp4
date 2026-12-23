@@ -1,0 +1,13 @@
+{
+  "game_id": "pixel-bus",
+  "builder_id": "launch_fleet",
+  "version": 1,
+  "license": "Pixel Bus 原创车型，供本游戏使用。",
+  "entry": "entry.py",
+  "params": { "style": ["tour", "swift"] },
+  "outputs": {
+    "DRIVE": { "size": [1296, 792], "model": true },
+    "PORTRAIT": { "size": [512, 384], "model": true }
+  },
+  "files": ["entry.py", "coach.py", "bake.py"]
+}

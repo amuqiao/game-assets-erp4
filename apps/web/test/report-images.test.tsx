@@ -27,12 +27,12 @@ const doc: Doc = {
 
 test("thumbnails carry labels and captions; the chosen one is starred; sources resolve per kind", () => {
   render(
-    <ReportGame.Provider value="bead-bus2">
+    <ReportGame.Provider value="pixel-bus">
       <ReportView document={doc} />
     </ReportGame.Provider>,
   );
   expect(screen.getByText("原图 1 · 粗线条")).toBeTruthy();
-  expect(screen.getByAltText("原图").getAttribute("src")).toBe("/api/games/bead-bus2/image-evidence/e-1/content");
+  expect(screen.getByAltText("原图").getAttribute("src")).toBe("/api/games/pixel-bus/image-evidence/e-1/content");
   expect(screen.getByAltText("补线 #1").getAttribute("src")).toBe(`data:image/png;base64,${PNG}`);
   expect(screen.getByText("损失 0.42")).toBeTruthy();
   expect(screen.getByText(/★/).textContent).toContain("补线 #1");

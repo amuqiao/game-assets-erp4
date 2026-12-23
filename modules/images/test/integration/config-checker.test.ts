@@ -20,11 +20,11 @@ import { createFakeMatcher, createImageSends, imagesParts } from "../../module.t
 const painter = {
   id: "painter",
   jobs: [
-    { type: "art.batch", child_types: ["art.draw"] },
-    { type: "art.draw", child_types: ["images.generate"] },
+    { type: "art.batch", child_types: ["example.art_draw"] },
+    { type: "example.art_draw", child_types: ["images.generate"] },
   ],
 } as unknown as GameDeclaration;
-const counter = { id: "counter", jobs: [{ type: "card.draw" }] } as unknown as GameDeclaration;
+const counter = { id: "counter", jobs: [{ type: "card_lab.card_draw" }] } as unknown as GameDeclaration;
 const games = [painter, counter];
 
 let testDb: TestDatabase;

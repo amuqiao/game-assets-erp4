@@ -8,7 +8,7 @@
 
 1. **ERP4 给游戏仓库交付源素材，不交付运行时格式。** 每个素材包是一个自描述、带版本的 ZIP：根目录一个索引 `asset-pack.json`，加上图片与音频文件。各引擎走自己的导入管线按需取用：Phaser 用构建步骤与 loader，Cocos 用 `.meta` 与 bundle，Unity 用 TextureImporter、ScriptedImporter 与 Addressables。游戏仓库的导入器核对后落盘，全有或全无，与关卡包的导入同一做法。
 2. **格式 `erp4.asset-pack`，版本 `1.0`**：中立核心 + 命名空间扩展 + `extensions_required`，照 glTF 的做法。schema 只有一个出处：SDK 里的 zod 定义，生成 JSON Schema。SDK 同时提供跨运行时的读取器 `readAssetPack`；Unity（C#）用生成的 schema 与示例包。
-3. **平台只有一个素材交付导出器 `asset-pack`**，由各产品声明的纯映射 `delivery` 生成条目。游戏不再写素材导出器：bead-bus2 的 `bead-bus2.skin`、`bead-bus2.audio` 删除，绑定它们的册迁到 `asset-pack`。关卡包是游戏数据、不是美术，仍用游戏的关卡导出器。
+3. **平台只有一个素材交付导出器 `asset-pack`**，由各产品声明的纯映射 `delivery` 生成条目。游戏不再写素材导出器：pixel-bus 的 `pixel-bus.skin`、`pixel-bus.audio` 删除，绑定它们的册迁到 `asset-pack`。关卡包是游戏数据、不是美术，仍用游戏的关卡导出器。
 4. 交付松散的帧网格图与规范 WAV。不合图集，不生成引擎专有文件，不做运行时加载器，不上传 CDN，不转运行时编码。
 
 ## 背景
@@ -137,7 +137,7 @@
 | 标准字段 | Phaser 3/4 | Cocos Creator 3.x | Unity |
 | --- | --- | --- | --- |
 | `grid` | `load.spritesheet` 的 `frameWidth`、`frameHeight`、`margin`、`spacing`；有分层时生成帧表 | 多帧图：导入器生成 plist，或在 `.meta` 里加 SpriteFrame 子资源；保留已有 `.meta` 的 uuid，只增改 `userData` | `spriteImportMode = Multiple`，`SetSpriteRects` 的 `rect = (fx, H − fy − fh, fw, fh)`；按 `slot_id` 保留 GUID |
-| `pivot` | `setOrigin(x, y)` | `UITransform.anchorPoint = (x, 1 − y)`；SpriteFrame meta 的 pivot 字段**未核实**，要在 bead-bus2-cocos 加测试核对 | `SpriteRect.pivot = (x, 1 − y)`，`alignment = Custom` |
+| `pivot` | `setOrigin(x, y)` | `UITransform.anchorPoint = (x, 1 − y)`；SpriteFrame meta 的 pivot 字段**未核实**，要在 Pixel Bus 的 Cocos 工程加测试核对 | `SpriteRect.pivot = (x, 1 − y)`，`alignment = Custom` |
 | `anchors` | 写进游戏注册表 | 写进组件属性或 JSON 资源（y 翻转） | ScriptableObject 旁挂数据（y 翻转） |
 | `nine_slice` | `scale9Borders`，或 `add.nineslice` 的 l、r、t、b；只在 WebGL 下绘制，帧不能裁边 | SpriteFrame `borderLeft/Top/Right/Bottom`，Sprite 用 `SLICED` | `spriteBorder = Vector4(l, b, r, t)`，顺序是左、下、右、上 |
 | `layers.blend` | `BlendModes.NORMAL / MULTIPLY / SCREEN`，上色层先 `setTint` | 自定义混合状态或材质（multiply 是 `DST_COLOR, ZERO`，screen 是 `ONE, ONE_MINUS_SRC_COLOR`） | 每层一个材质（Blend 状态同左），或一个合成 shader |
@@ -174,13 +174,13 @@
   - 不满足交付键字符集的册位名（如带大写的 `car.body.doorL`）同一次迁移改成小写；`slot_id` 不变，所以改名不丢引擎资源 id。匹配名照旧由 `target` 与 `part` 拼出，件的 `target_slot` 不用改。
 - **导出器迁移**：
   - 部署前先等进行中的导出 Job 跑完；
-  - 迁移把册上的 `bead-bus2.skin`、`bead-bus2.audio` 改为 `asset-pack`，并写审计；这是对 ADR-0040 A2「建册后导出器不能改」的一次显式例外；
+  - 迁移把册上的 `pixel-bus.skin`、`pixel-bus.audio` 改为 `asset-pack`，并写审计；这是对 ADR-0040 A2「建册后导出器不能改」的一次显式例外；
   - 已完成的导出照常可下载。
-- **bead-bus2 的映射**：
-  - `skin_image`：`image`、`grid`、`layers`（行与混合方式按 `SHADE_LAYERS` 与着色约定）、`anchors`；状态通道与状态名进扩展 `bead-bus2`。
+- **pixel-bus 的映射**：
+  - `skin_image`：`image`、`grid`、`layers`（行与混合方式按 `SHADE_LAYERS` 与着色约定）、`anchors`；状态通道与状态名进扩展 `pixel-bus`。
   - `ui_image`：`image`、`grid`、`nine_slice`。
   - `audio`：只收规范件。
-- **游戏侧同时切换**：游戏从 `erp4.pack/1` 切到 `erp4.asset-pack`，与 ERP4 这次交付同时进行。bead-bus2 还没有已发布的消费方，不留并存期。
+- **游戏侧同时切换**：游戏从 `erp4.pack/1` 切到 `erp4.asset-pack`，与 ERP4 这次交付同时进行。pixel-bus 还没有已发布的消费方，不留并存期。
 
 ### 8. 游戏导入器的责任
 
@@ -229,12 +229,12 @@
 - 改动面：
   - ERP4 删两个游戏导出器，加一个平台导出器、`delivery` 映射、schema、示例与读取器；
   - 册位加三列，做一次回填与一次导出器迁移；合同推到 M13。
-- 游戏要写导入器；bead-bus2 是第一个，Cocos 继续从游戏仓库同步导入结果。
+- 游戏要写导入器；pixel-bus 是第一个，Cocos 继续从游戏仓库同步导入结果。
 - 容易出错的地方：
   - y 翻转、Unity `spriteBorder` 的顺序、分层的行序与合成顺序，每个导入器都要用示例包测；
   - Cocos 的 pivot 与 `.meta` 写法要在 Cocos 里实测。
 - 音乐交付 WAV，游戏仓库的体积会变大；引擎侧转码后的循环缝要在微信与抖音真机上核对。
-- 验证：bead-bus2 用 fake 图与规整音频走通「清单 → 建册 → 分配 → 发布 → `asset-pack` 导出 → 游戏导入」，零缺口；示例包在 SDK 读取器与游戏导入器里结果一致。
+- 验证：pixel-bus 用 fake 图与规整音频走通「清单 → 建册 → 分配 → 发布 → `asset-pack` 导出 → 游戏导入」，零缺口；示例包在 SDK 读取器与游戏导入器里结果一致。
 
 ### 按交付目标核验原件（2026-12-15）
 

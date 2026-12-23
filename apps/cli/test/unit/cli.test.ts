@@ -149,7 +149,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     await writeFile(join(template, "package.json"), '{ "name": "@erp4/game-example" }\n');
     await writeFile(
       join(template, "module.ts"),
-      'export const exampleGame = defineGame({ id: "example", errorPrefix: "EXAMPLE" }); // Example\n',
+      'export const exampleGame = defineGame({ id: "example" }); // Example\n',
     );
     await writeFile(join(template, "src", "shared", "index.ts"), 'export const FORMAT = "example.pinned";\n');
     await writeFile(join(template, "node_modules", "dep", "index.js"), "skipped\n");
@@ -160,7 +160,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     expect(cli.out.join("\n")).toContain("spaceCatsGame");
     const dir = join(root, "games", "space-cats");
     expect(await readFile(join(dir, "module.ts"), "utf8")).toBe(
-      'export const spaceCatsGame = defineGame({ id: "space-cats", errorPrefix: "SPACE_CATS" }); // SpaceCats\n',
+      'export const spaceCatsGame = defineGame({ id: "space-cats" }); // SpaceCats\n',
     );
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe('{ "name": "@erp4/game-space-cats" }\n');
     expect(await readFile(join(dir, "src", "shared", "index.ts"), "utf8")).toContain('"space-cats.pinned"');
@@ -172,18 +172,18 @@ test("dev new-game copies and renames the template without the api, then prints 
     expect(again.err).toEqual(["games/space-cats 已存在"]);
     const bad = io({}, root);
     expect(await run(["dev", "new-game", "Space_Cats"], bad.value)).toBe(1);
-    expect(bad.err).toEqual(["游戏 id「Space_Cats」须为 kebab-case（如 bead-bus）"]);
+    expect(bad.err).toEqual(["游戏 id「Space_Cats」须为 kebab-case（如 space-cats）"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
 test("renamed keeps each spelling of the template", () => {
-  expect(renamed("EXAMPLE_X Example exampleGame example.pinned @erp4/game-example", "bead-bus")).toBe(
-    "BEAD_BUS_X BeadBus beadBusGame bead-bus.pinned @erp4/game-bead-bus",
+  expect(renamed("EXAMPLE_X Example exampleGame example.pinned @erp4/game-example", "space-cats")).toBe(
+    "SPACE_CATS_X SpaceCats spaceCatsGame space-cats.pinned @erp4/game-space-cats",
   );
   // 工具声明的字段 `examples` 不是模板名，原样保留。
-  expect(renamed("examples: [] example_tally", "bead-bus")).toBe("examples: [] bead-bus_tally");
+  expect(renamed("examples: [] example_tally", "space-cats")).toBe("examples: [] space-cats_tally");
 });
 
 const TEMPLATE_DIR = fileURLToPath(new URL("../../../../games/example", import.meta.url));
@@ -200,10 +200,10 @@ test("the template's declared Job types are found; referenced platform types are
 });
 
 test("Job type names are renamed as whole words into the game's namespace", () => {
-  const types = ["notes.write", "art.draw", "arts.draw"];
+  const types = ["example.notes_write", "example.art_draw", "example.arts_draw"];
   expect(
     renamedJobTypes(
-      'type: "notes.write" ["art.draw"] `arts.draw` notes.write, notes.txt notes.tallied images.generate art.ts',
+      'type: "example.notes_write" ["example.art_draw"] `example.arts_draw` example.notes_write, notes.txt notes.tallied images.generate art.ts',
       types,
       "space-cats",
     ),

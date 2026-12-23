@@ -205,7 +205,6 @@ const game = (allocators: GameDeclaration["allocators"]): GameDeclaration =>
   defineGame({
     id: "g",
     title: "g",
-    errorPrefix: "G",
     products: [product("card"), product("deck")],
     jobs: [],
     ...(allocators === undefined ? {} : { allocators }),

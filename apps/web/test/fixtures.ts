@@ -108,8 +108,8 @@ export const jobType = (type: string, title: string, extra: Partial<Schemas["Job
 });
 
 export const JOB_TYPES = page([
-  jobType("notes.tally", "合计分数"),
-  jobType("notes.write", "写便签", { kind: "PRODUCTION", product_id: "note" }),
+  jobType("example.notes_tally", "合计分数"),
+  jobType("example.notes_write", "写便签", { kind: "PRODUCTION", product_id: "note" }),
 ]) satisfies Json<"/api/games/{game_id}/job-types">;
 
 /** Many rows: enough to scroll the page body in the layout checks. */

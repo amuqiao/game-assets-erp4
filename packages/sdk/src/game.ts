@@ -20,11 +20,9 @@ import type { AnyToolDeclaration } from "./tools.ts";
 export type AnyJobDeclaration = JobDeclaration<z.ZodObject, z.ZodType>;
 
 export interface GameDeclaration {
-  /** kebab-case (`bead-bus`). */
+  /** kebab-case (`space-cats`). */
   readonly id: string;
   readonly title: string;
-  /** The id upper-cased with `-` → `_` (`BEAD_BUS`); every game error code starts with `<errorPrefix>_`. */
-  readonly errorPrefix: string;
   readonly asset_contracts?: readonly AssetContract[];
   readonly products: readonly ProductDeclaration[];
   readonly jobs: readonly AnyJobDeclaration[];
@@ -41,6 +39,7 @@ export interface GameDeclaration {
   readonly registries?: readonly AnyRegistry[];
 }
 
+/** The error code prefix (`gameErrorPrefix`) and the Job namespace (`jobNamespace`) are derived from `id`, never declared. */
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
   const keys = new Set<string>();
   for (const { definition: d } of declaration.asset_contracts ?? []) {

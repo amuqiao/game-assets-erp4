@@ -5,11 +5,11 @@
 
 ## 背景
 
-用户：「确实需要父子 job」；「重试针对的是自动重试,人工可以重试」，子 Job 粒度续跑、自动重试只在叶子类型，批量「有条目失败就失败……已成功条目的件入库；重试批量时，成功的条目不重跑」（ERP3 ADR-0023）。珠车出关是 CPU 密集（38×42 约 66–71 秒）。
+用户：「确实需要父子 job」；「重试针对的是自动重试,人工可以重试」，子 Job 粒度续跑、自动重试只在叶子类型，批量「有条目失败就失败……已成功条目的件入库；重试批量时，成功的条目不重跑」（ERP3 ADR-0023）。Pixel Bus 出关是 CPU 密集（38×42 约 66–71 秒）。
 
 ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 workflow 层调用，并发等待时循环重收让步骤位置随时序变化、破坏重放；`getResult` 每秒轮询且每次重试是新 workflow；「提交后再 `send`」有崩溃窗口。最终方案「等待步骤内由 LISTEN/NOTIFY 唤醒 + 粗粒度复查」可行。专项审查另指出五个缺口：队列名额死锁、取消崩溃窗口、超时语义、提交子 Job 竞态、付费步骤被 DBOS 步骤重试重发。
 
-M7 调查（2026-12-03，开发库 bead-bus2 118 次成功出关）：出关耗时的大头是 CPU 队列排队（墙钟中只有 43% 在计算；`level_build` 开跑前等待 p50 38 s、p95 188 s），编排自身开销是毫秒级；批量时 39 个出关同时在跑，各自的子 Job 在同一 FIFO 里交错，新出关的子 Job 排在老出关之前，所有出关一起变慢（端到端 p50 168 s、p95 342 s，计算量中位数只有 36 s）。截止从受理（或子 Job 提交）算起，排队时间计入超时，与本篇 §3「避免排队时间计入超时」的意图不符，批量放大后会触发。引擎的截止类集成测试用 300–600 ms 的真实时间预算，机器负载高时叶子在截止前一次都没执行到而失败。优雅停机不等在途的 CPU 叶子，恢复路径（计算中被杀、等待子 Job 时被杀、停机时在途计算）没有测试。
+M7 调查（2026-12-03，开发库 pixel-bus 118 次成功出关）：出关耗时的大头是 CPU 队列排队（墙钟中只有 43% 在计算；`level_build` 开跑前等待 p50 38 s、p95 188 s），编排自身开销是毫秒级；批量时 39 个出关同时在跑，各自的子 Job 在同一 FIFO 里交错，新出关的子 Job 排在老出关之前，所有出关一起变慢（端到端 p50 168 s、p95 342 s，计算量中位数只有 36 s）。截止从受理（或子 Job 提交）算起，排队时间计入超时，与本篇 §3「避免排队时间计入超时」的意图不符，批量放大后会触发。引擎的截止类集成测试用 300–600 ms 的真实时间预算，机器负载高时叶子在截止前一次都没执行到而失败。优雅停机不等在途的 CPU 叶子，恢复路径（计算中被杀、等待子 Job 时被杀、停机时在途计算）没有测试。
 
 ## 决定
 
@@ -43,7 +43,7 @@ M7 调查（2026-12-03，开发库 bead-bus2 118 次成功出关）：出关耗�
 - 队列的 `workerConcurrency` 不大于线程池线程数（CPU 队列），任务不在线程池内部再排队。
 - **出队优先级**（M7）：入队时把优先级传给 DBOS（DBOS 5.7 每个队列都按 `priority` 升序、再按入队时间出队，取值 0 到 2³¹−1，0 最先）。Job 的 `priority`（1–9，默认 5）**数值越小越先**（与 DBOS、BullMQ 同向，agent 裁决，M7）。同一优先级内，**先开跑的编排的子 Job 先出队**：编排尝试开跑（`markRunning`）时从 PostgreSQL 序列取一个开跑序号，子 Job 入队时 `dbos_priority = (priority − 1) × 2²⁷ + (父编排开跑序号 mod 2²⁷)`；根与人工重试的入队用 `(priority − 1) × 2²⁷`（同级内按入队时间）。排序键取直接父编排而不是根，独立出关与批量条目（同一个批量根下的多个 `level_make`）都适用。四处入队（受理、子提交、子重开、人工重试）都传，实现自行校验范围。严格优先级会让先开跑的大批量挡住后来的交互 Job，插队靠提交时的 `priority`。
 - **重计算编排的准入**（M7）：编排开跑即占名额、计时开始，若几十个 `level_make` 同时开跑、子 Job 在 CPU 队列里排长队，编排自身会在运行中超时。因此 SDK 的 `GAME_QUEUES` 增加 `jobs.compute_orchestration`：只收编排，`workerConcurrency = compute_threads × 2`，给「子 Job 主要是 CPU 叶子」的编排（如 `level_make`）用；超出的编排在根排队阶段等（排队不计时，§6），而不是开跑后等。死锁检查照常（它的后代在 `jobs.compute`，不同队列）。
-- CPU 队列 `jobs.compute`（agent 裁决，B2：接入 bead-bus2 时补，出关的搜索、测量是 CPU 叶子，放在 `jobs.default`（并发 8）上会让 8 个子 Job 抢 2 个线程，等线程的时间计入截止）：
+- CPU 队列 `jobs.compute`（agent 裁决，B2：接入 pixel-bus 时补，出关的搜索、测量是 CPU 叶子，放在 `jobs.default`（并发 8）上会让 8 个子 Job 抢 2 个线程，等线程的时间计入截止）：
   - 由 `jobs` 模块登记，`workerConcurrency` 取 `ERP4_JOBS_COMPUTE_THREADS`（`compute_threads`，默认 2）——api 与 worker 建线程池读的是同一个设置项，并发与线程数由同一个值推出，不另设配置；
   - 只收叶子：编排类型放在这里会在等待子 Job 时占住线程名额，装配校验拒绝（引擎 `freeze`）；只设 `workerConcurrency`，照常参与上面的死锁检查（编排根在 `jobs.orchestration`，CPU 子在 `jobs.compute`，不同队列，不成环）；
   - 游戏经 SDK 声明：Job 类型的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），不写时按执行形态取默认队列（叶子 `jobs.default`、编排 `jobs.orchestration`、批量 `production.batch`）；host 装配第一段校验游戏写的队列在枚举里，单测比对枚举里的队列都已由平台登记；
@@ -128,7 +128,7 @@ M7 调查（2026-12-03，开发库 bead-bus2 118 次成功出关）：出关耗�
 
 ### M4 实施偏差（2026-11-29，M4 第 3 步）
 
-- 批量的编排队列（agent 裁决，M4）：批量 `arts.draw` → 编排产件 `art.draw` → `images.generate` 是三层树，批量与它的条目若同在 `jobs.orchestration`（只设 `workerConcurrency`，按上文偏保守地参与死锁检查）会被装配校验拒绝，而且确有死锁可能（多个批量各占名额、等待排不进来的条目）。因此 production 模块登记批量专用的编排队列 `production.batch`（只设 `workerConcurrency: 16`），游戏批量默认放在这里；条目仍在 `jobs.orchestration` / 叶子队列。死锁规则不变：批量的后代都不在 `production.batch` 上，组合再提交批量这类会回到同一队列的闭包仍由装配校验拒绝。
+- 批量的编排队列（agent 裁决，M4）：批量 `example.arts_draw` → 编排产件 `example.art_draw` → `images.generate` 是三层树，批量与它的条目若同在 `jobs.orchestration`（只设 `workerConcurrency`，按上文偏保守地参与死锁检查）会被装配校验拒绝，而且确有死锁可能（多个批量各占名额、等待排不进来的条目）。因此 production 模块登记批量专用的编排队列 `production.batch`（只设 `workerConcurrency: 16`），游戏批量默认放在这里；条目仍在 `jobs.orchestration` / 叶子队列。死锁规则不变：批量的后代都不在 `production.batch` 上，组合再提交批量这类会回到同一队列的闭包仍由装配校验拒绝。
 
 ## 备选方案
 

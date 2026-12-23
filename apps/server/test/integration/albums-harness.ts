@@ -105,7 +105,6 @@ export function shelfGame(
   return defineGame({
     id: GAME,
     title: "书架",
-    errorPrefix: "SHELF",
     products: [
       named("card", "卡"),
       named("deck", "卡组"),

@@ -85,7 +85,7 @@ async function softDelete(itemId: string) {
 }
 
 test("a leaf production stores its items, ranks them by the preference and judges them against the target grade", async () => {
-  const done = await produced("example", "notes.write", {
+  const done = await produced("example", "example.notes_write", {
     title: "晨",
     lines: 9,
     count: 3,
@@ -111,9 +111,9 @@ test("a leaf production stores its items, ranks them by the preference and judge
 });
 
 test("a note continues an earlier note (single role of its own product); a collection reads a many-role in order", async () => {
-  const first = await produced("example", "notes.write", { title: "甲", lines: 1 });
+  const first = await produced("example", "example.notes_write", { title: "甲", lines: 1 });
   const firstId = first.result.items[0].item_id as string;
-  const next = await produced("example", "notes.write", { title: "乙", lines: 1, previous: firstId });
+  const next = await produced("example", "example.notes_write", { title: "乙", lines: 1, previous: firstId });
   const nextId = next.result.items[0].item_id as string;
   expect(next.inputs).toEqual([{ role: "previous", ref_kind: "ITEM", ref_id: firstId }]);
   const content = await app.inject({ method: "GET", url: `/api/games/example/items/${nextId}/content`, headers: HOST });
@@ -121,7 +121,7 @@ test("a note continues an earlier note (single role of its own product); a colle
   const detail = (await call("GET", `/api/games/example/items/${nextId}`)).body;
   expect(detail.sources).toMatchObject([{ role: "previous", item: { id: firstId } }]);
 
-  const collected = await produced("example", "notes.collect", { title: "集", notes: [nextId, firstId] });
+  const collected = await produced("example", "example.notes_collect", { title: "集", notes: [nextId, firstId] });
   const collectionId = collected.result.items[0].item_id as string;
   const lineage = (await call("GET", `/api/games/example/items/${collectionId}`)).body;
   expect(lineage.sources.map((s: Json) => [s.role, s.position, s.item.id])).toEqual([
@@ -137,7 +137,7 @@ test("a note continues an earlier note (single role of its own product); a colle
 });
 
 test("an orchestrated production: its outline and store steps show in the attempt timeline", async () => {
-  const done = await produced("example", "notes.compose", { title: "提纲", lines: 4 });
+  const done = await produced("example", "example.notes_compose", { title: "提纲", lines: 4 });
   expect(done.result.items).toEqual([{ item_id: expect.any(String), rank: 1, recommended: false, matched: null }]);
   const attempts = (await call("GET", `/api/games/example/jobs/${done.id}/attempts`)).body;
   expect(attempts.total).toBe(1);
@@ -151,7 +151,7 @@ test("an orchestrated production: its outline and store steps show in the attemp
 });
 
 test("a composite runs two required production children and gathers their items", async () => {
-  const done = await produced("example", "notes.make", { title: "对", lines: 2 });
+  const done = await produced("example", "example.notes_make", { title: "对", lines: 2 });
   expect(done.result.item_ids).toHaveLength(2);
   expect(done.child_count).toBe(2);
   const children = (await call("GET", `/api/games/example/jobs?parent_job_id=${done.id}&sort=created_at`)).body;
@@ -162,7 +162,7 @@ test("a composite runs two required production children and gathers their items"
 });
 
 test("a MATCHED batch selects the entries' matched items; zero hits succeed with an empty selection", async () => {
-  const done = await produced("example", "notes.batch", {
+  const done = await produced("example", "example.notes_batch", {
     titles: ["一", "二", "三"],
     lines: 12,
     target_grade: "long",
@@ -185,12 +185,12 @@ test("a MATCHED batch selects the entries' matched items; zero hits succeed with
     { title: "三", lines: 12, mood: "CALM", count: 1, preference: "longest", target_grade: "long" },
   ]);
 
-  const none = await produced("example", "notes.batch", { titles: ["短"], lines: 3, target_grade: "long" });
+  const none = await produced("example", "example.notes_batch", { titles: ["短"], lines: 3, target_grade: "long" });
   expect(none.outputs).toEqual({ count: 0, first: null });
   expect(none.result.selected).toEqual([]);
   expect(none.result.unavailable).toEqual([]);
   // MATCHED needs a target grade (the platform parameter is required).
-  const missing = await submit("example", "notes.batch", { titles: ["x"], lines: 3 });
+  const missing = await submit("example", "example.notes_batch", { titles: ["x"], lines: 3 });
   expect(missing.status).toBe(422);
   expect(missing.body).toMatchObject({ code: "VALIDATION_FAILED", errors: [{ pointer: "/params/target_grade" }] });
 });
@@ -313,7 +313,7 @@ test("planned inputs are held while the batch runs: the deletion check lists the
 });
 
 test("admission waits for a deletion holding the input and is then refused with ITEM_DELETED", async () => {
-  const input = (await produced("example", "notes.write", { title: "将删", lines: 1 })).result.items[0].item_id;
+  const input = (await produced("example", "example.notes_write", { title: "将删", lines: 1 })).result.items[0].item_id;
   const holder = new pg.Client({ connectionString: harness.testDb.url });
   // Outside any transaction: pg_stat_activity is a snapshot per transaction.
   const monitor = new pg.Client({ connectionString: harness.testDb.url });
@@ -322,7 +322,7 @@ test("admission waits for a deletion holding the input and is then refused with 
     await holder.query("BEGIN");
     await holder.query("SELECT id FROM items.items WHERE id = $1 FOR UPDATE", [input]);
     await holder.query("UPDATE items.items SET deleted_at = now(), deletion_generation = 1 WHERE id = $1", [input]);
-    const submission = submit("example", "notes.write", { title: "接续", lines: 1, previous: input });
+    const submission = submit("example", "example.notes_write", { title: "接续", lines: 1, previous: input });
     await waitUntil(async () => {
       const rows = await monitor.query(
         "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
@@ -339,25 +339,25 @@ test("admission waits for a deletion holding the input and is then refused with 
 });
 
 test("idempotency: same key and parameters replay (even after the input is deleted), other parameters conflict", async () => {
-  const input = (await produced("example", "notes.write", { title: "源", lines: 1 })).result.items[0].item_id;
+  const input = (await produced("example", "example.notes_write", { title: "源", lines: 1 })).result.items[0].item_id;
   const params = { title: "防重", lines: 1, previous: input };
   const key = { "idempotency-key": `key-${input}` };
-  const first = await submit("example", "notes.write", params, key);
+  const first = await submit("example", "example.notes_write", params, key);
   expect(first.status).toBe(202);
   expect(first.headers["idempotency-replayed"]).toBeUndefined();
   expect(first.headers.location).toBe(`/api/games/example/jobs/${first.body.id}`);
   await softDelete(input);
-  const again = await submit("example", "notes.write", params, key);
+  const again = await submit("example", "example.notes_write", params, key);
   expect(again.status).toBe(200);
   expect(again.headers["idempotency-replayed"]).toBe("true");
   expect(again.body.id).toBe(first.body.id);
-  const other = await submit("example", "notes.write", { ...params, lines: 2 }, key);
+  const other = await submit("example", "example.notes_write", { ...params, lines: 2 }, key);
   expect(other.status).toBe(409);
   expect(other.body).toMatchObject({ code: "IDEMPOTENCY_KEY_CONFLICT" });
 });
 
 test("validate_only answers what the submission would: the same problems, and ok without writing anything", async () => {
-  const deleted = (await produced("example", "notes.write", { title: "删", lines: 1 })).result.items[0].item_id;
+  const deleted = (await produced("example", "example.notes_write", { title: "删", lines: 1 })).result.items[0].item_id;
   await softDelete(deleted);
   const cases: Json[] = [
     { title: "坏", lines: 1, previous: "0193a000-0000-7000-8000-000000000000" },
@@ -366,8 +366,8 @@ test("validate_only answers what the submission would: the same problems, and ok
     { title: "", lines: 99 },
   ];
   for (const params of cases) {
-    const checked = await submit("example", "notes.write", params, {}, "?validate_only=true");
-    const real = await submit("example", "notes.write", params);
+    const checked = await submit("example", "example.notes_write", params, {}, "?validate_only=true");
+    const real = await submit("example", "example.notes_write", params);
     expect(checked.status, JSON.stringify(params)).toBe(real.status);
     expect({ code: checked.body.code, errors: checked.body.errors }).toEqual({
       code: real.body.code,
@@ -377,7 +377,7 @@ test("validate_only answers what the submission would: the same problems, and ok
   const before = await query<{ n: number }>("SELECT count(*)::int AS n FROM jobs.jobs");
   const ok = await submit(
     "example",
-    "notes.write",
+    "example.notes_write",
     { title: "好", lines: 1 },
     { "idempotency-key": "v" },
     "?validate_only=true",
@@ -387,11 +387,11 @@ test("validate_only answers what the submission would: the same problems, and ok
 });
 
 test("an input whose content is gone fails the Job with JOB_INPUT_MISSING, not retryable", async () => {
-  const a = (await produced("example", "notes.write", { title: "失一", lines: 2 })).result.items[0].item_id;
-  const b = (await produced("example", "notes.write", { title: "失二", lines: 3 })).result.items[0].item_id;
+  const a = (await produced("example", "example.notes_write", { title: "失一", lines: 2 })).result.items[0].item_id;
+  const b = (await produced("example", "example.notes_write", { title: "失二", lines: 3 })).result.items[0].item_id;
   const [row] = await query<{ content_sha256: string }>("SELECT content_sha256 FROM items.items WHERE id = $1", [a]);
   await harness.storage.delete(blobKey(row?.content_sha256 as string));
-  const accepted = await submit("example", "notes.collect", { title: "缺", notes: [a, b] });
+  const accepted = await submit("example", "example.notes_collect", { title: "缺", notes: [a, b] });
   const failed = await settled("example", accepted.body.id);
   expect(failed.failure).toMatchObject({ code: "JOB_INPUT_MISSING", retryable: false });
   expect(failed.actions.retry).toMatchObject({ allowed: false, reason_code: "JOB_NOT_RETRYABLE" });
@@ -432,9 +432,9 @@ test("cancel ends a running root (J6, audited); J1 finds Jobs by input and outpu
 test("G4 lists the example's presets and G9 the codes this game can meet", async () => {
   const presets = (await call("GET", "/api/games/example/presets")).body;
   expect(presets.items.map((p: Json) => [p.key, p.job_type, p.fill])).toEqual([
-    ["calm_note", "notes.write", []],
-    ["titled_note", "notes.write", ["title"]],
-    ["long_notes", "notes.batch", []],
+    ["calm_note", "example.notes_write", []],
+    ["titled_note", "example.notes_write", ["title"]],
+    ["long_notes", "example.notes_batch", []],
   ]);
   const codes = (await call("GET", "/api/games/example/error-codes?page_size=200")).body.items as Json[];
   const origin = new Map(codes.map((c) => [c.code, c.origin]));

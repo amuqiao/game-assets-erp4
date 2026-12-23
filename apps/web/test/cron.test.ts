@@ -108,7 +108,7 @@ describe("frequencies and cron", () => {
 });
 
 describe("the schedule an execution creates", () => {
-  const job = { type: "card.draw", params: { count: 2 } };
+  const job = { type: "card_lab.card_draw", params: { count: 2 } };
   const base: Execution = { ...initialExecution("抽卡", "Asia/Shanghai", "card"), name: "每日抽卡" };
   test("一次性 is the picked whole minute", () => {
     const at = wholeMinute(Date.parse("2026-12-01T08:30:42.123Z"));

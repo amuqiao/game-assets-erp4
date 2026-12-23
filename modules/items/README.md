@@ -12,7 +12,7 @@ I10 省略 `model_export` 沿用原件 ZIP。选图和交接见 [model-export.ts
 
 M14 的 I12–I17 由 [模型接口](interface/model-render-routes.ts) 提供。生产通过 ItemsService.saveRender 登记不可变图及实际参数，ItemsService.rendersByIds 按游戏查询指定记录。封面引用携带 item_id 与 render_id，消费者使用渲染下载接口。
 
-[离线烘焙](application/import-bake.ts)接收固定工序的 PNG 和收据，导入步骤见 [CLI](../../apps/cli/README.md#登记离线烘焙图)。普通配方只供相机任务和共享预设使用。离线记录用独立编号，工序、源码摘要、镜像和输出摘要相同的请求在模型写锁内去重。可选原图件编号仅用于核对登记时的来源，不能据此阻止原件回收或伪造生产任务。模型持有图片，可独立预览、设封面和导出。回归用例在 [模型集成测试](../../apps/server/test/integration/bead-bus2-models.test.ts)。
+[离线烘焙](application/import-bake.ts)接收固定工序的 PNG 和收据，导入步骤见 [CLI](../../apps/cli/README.md#登记离线烘焙图)。普通配方只供相机任务和共享预设使用。离线记录用独立编号，工序、源码摘要、镜像和输出摘要相同的请求在模型写锁内去重。可选原图件编号仅用于核对登记时的来源，不能据此阻止原件回收或伪造生产任务。模型持有图片，可独立预览、设封面和导出。回归用例在 [模型集成测试](../../apps/server/test/integration/pixel-bus-models.test.ts)。
 
 渲染图片参与原件账本的持有检查。模型软删除仍保留渲染记录，最终清除和开发清库先收集附属图摘要再删除，待全部模型及普通件都不持有才计入回收。预设在游戏内按 ETag 整体替换，修改不会改变历史结果。定向验证运行 `pnpm exec vitest run modules/items/test/unit/model-renders.test.ts` 以及 `pnpm exec vitest run --project integration modules/items/test/integration/model-renders.test.ts`。
 

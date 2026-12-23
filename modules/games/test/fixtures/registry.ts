@@ -77,7 +77,6 @@ const count = defineJob({
 export const stickers: GameDeclaration = defineGame({
   id: "stickers",
   title: "贴纸",
-  errorPrefix: "STICKERS",
   products: [sticker, album],
   jobs: [bind, count],
   preferences: [
@@ -119,7 +118,6 @@ export const stickers: GameDeclaration = defineGame({
 export const other: GameDeclaration = defineGame({
   id: "other",
   title: "另一个",
-  errorPrefix: "OTHER",
   products: [],
   jobs: [],
 });

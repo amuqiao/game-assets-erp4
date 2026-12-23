@@ -4,7 +4,7 @@
 // items) instead of producing more. Later steps take their input items from the outputs of earlier ones. Every game's
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
-// bead-bus2 走完整条链（导入 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布）；它的出画链路会调
+// pixel-bus 走完整条链（导入 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布）；它的出画链路会调
 // 生图与写故事，生图模型设为 fake-multi、文本模型设为假供应商 fake-schema（ADR-0019 §11），手动试跑也不花钱。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import { readFileSync } from "node:fs";
@@ -145,7 +145,7 @@ const at = (ids: readonly string[], index: number, what: string): string => {
 export async function seedCardLab(client: SeedClient, now: Date = new Date()): Promise<void> {
   const game = "card-lab";
   const draw = async (key: string, params: Record<string, unknown>) =>
-    client.outputs(game, await client.run(game, key, "card.draw", params));
+    client.outputs(game, await client.run(game, key, "card_lab.card_draw", params));
   const mixed = await draw("draw-mixed", { seed: 11, count: 5 });
   const fire = await draw("draw-fire", { seed: 21, count: 5, element: "fire" });
   const water = await draw("draw-water", { seed: 31, count: 5, element: "water" });
@@ -153,21 +153,25 @@ export async function seedCardLab(client: SeedClient, now: Date = new Date()): P
   const air = await draw("draw-air", { seed: 51, count: 4, element: "air" });
 
   const combo = async (key: string, title: string, lead: string, support: string) =>
-    at(await client.outputs(game, await client.run(game, key, "combo.make", { title, lead, support })), 0, title);
+    at(
+      await client.outputs(game, await client.run(game, key, "card_lab.combo_make", { title, lead, support })),
+      0,
+      title,
+    );
   const tide = await combo("combo-tide", "烈焰潮汐", at(fire, 0, "火"), at(water, 0, "水"));
   const twin = await combo("combo-twin", "双焰", at(fire, 1, "火"), at(fire, 2, "火"));
   await combo("combo-gale", "风岩", at(earth, 0, "土"), at(air, 0, "风"));
   await combo("combo-mist", "迷雾", at(mixed, 0, "混抽"), at(water, 1, "水"));
 
-  await client.run(game, "deck-storm", "deck.make", {
+  await client.run(game, "deck-storm", "card_lab.deck_make", {
     title: "元素风暴",
     themes: ["fire", "water"],
     core: tide,
     extra: at(air, 1, "风"),
   });
-  await client.run(game, "deck-blaze", "deck.make", { title: "纯焰", themes: ["fire"], core: twin });
+  await client.run(game, "deck-blaze", "card_lab.deck_make", { title: "纯焰", themes: ["fire"], core: twin });
 
-  await client.run(game, "batch-casual", "card.draw_batch", {
+  await client.run(game, "batch-casual", "card_lab.card_draw_batch", {
     seed: 100,
     draws: [
       { element: "fire", count: 3 },
@@ -283,14 +287,17 @@ export const TRASH_ALBUM = "种子册·已删除";
  */
 export async function seedCardLabTrash(client: SeedClient): Promise<void> {
   const game = "card-lab";
-  const cards = await client.outputs(game, await client.run(game, "draw-trash", "card.draw", { seed: 61, count: 3 }));
+  const cards = await client.outputs(
+    game,
+    await client.run(game, "draw-trash", "card_lab.card_draw", { seed: 61, count: 3 }),
+  );
   if (cards.length === 0) {
     client.log(`  ${game} 待删的卡已不在库里，跳过回收站数据`);
     return;
   }
   const combo = await client.outputs(
     game,
-    await client.run(game, "combo-trash", "combo.make", {
+    await client.run(game, "combo-trash", "card_lab.combo_make", {
       title: "待删双卡",
       lead: at(cards, 0, "待删的卡"),
       support: at(cards, 1, "待删的卡"),
@@ -363,7 +370,7 @@ export async function seedCardLabSchedules(client: SeedClient, now: Date): Promi
   const restock = await seedSchedule(client, game, {
     name: RESTOCK_SCHEDULE,
     rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-    job: { type: "card.draw", params: { seed: 71, count: 5 } },
+    job: { type: "card_lab.card_draw", params: { seed: 71, count: 5 } },
     condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 40 },
   });
   const triggered = (
@@ -376,7 +383,7 @@ export async function seedCardLabSchedules(client: SeedClient, now: Date): Promi
   await seedSchedule(client, game, {
     name: ONCE_SCHEDULE,
     rule: { kind: "ONCE", at: onceAt(now) },
-    job: { type: "card.draw", params: { seed: 81, count: 3, element: "fire" } },
+    job: { type: "card_lab.card_draw", params: { seed: 81, count: 3, element: "fire" } },
   });
 }
 
@@ -395,7 +402,7 @@ async function seedSchedule(client: SeedClient, game: string, input: ScheduleInp
 }
 
 export const FAKE_PROVIDER = "FAKE";
-/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`。 */
+/** 假供应商的默认模型；pixel-bus 用多色主体图 `fake-multi`。 */
 export const FAKE_MODEL = "fake-flat";
 
 /** Sets the game's image provider to the free FAKE one with `model` (M4 under If-Match); left alone when it already is. */
@@ -445,50 +452,53 @@ export async function seedFakeTextProvider(client: SeedClient, game: string): Pr
 
 /**
  * example: a few notes, one continuing an earlier note, and a collection of three (a many-role source); one drawing
- * (art.draw: two optional image children) and one batch of drawings (arts.draw: the three-level tree).
+ * (example.art_draw: two optional image children) and one batch of drawings (example.arts_draw: the three-level tree).
  */
 export async function seedExample(client: SeedClient): Promise<void> {
   const game = "example";
   const write = async (key: string, params: Record<string, unknown>) =>
-    client.outputs(game, await client.run(game, key, "notes.write", params));
+    client.outputs(game, await client.run(game, key, "example.notes_write", params));
   const morning = await write("note-morning", { title: "晨会记录", lines: 6, mood: "CALM", count: 2 });
   const idea = await write("note-idea", { title: "灵感速记", lines: 12, mood: "BRIGHT" });
   const weekend = await write("note-weekend", { title: "周末计划", lines: 3 });
   await write("note-morning-next", { title: "晨会记录·续", lines: 4, previous: at(morning, 0, "晨会记录") });
-  await client.run(game, "collection-week", "notes.collect", {
+  await client.run(game, "collection-week", "example.notes_collect", {
     title: "本周合集",
     notes: [at(morning, 1, "晨会记录"), at(idea, 0, "灵感速记"), at(weekend, 0, "周末计划")],
   });
-  await client.run(game, "art-sunrise", "art.draw", { title: "日出", prompt: "a sunrise over the sea" });
-  await client.run(game, "arts-seasons", "arts.draw", { titles: ["春", "夏", "秋"], prompt: "a season landscape" });
+  await client.run(game, "art-sunrise", "example.art_draw", { title: "日出", prompt: "a sunrise over the sea" });
+  await client.run(game, "arts-seasons", "example.arts_draw", {
+    titles: ["春", "夏", "秋"],
+    prompt: "a season landscape",
+  });
 }
 
-export const BEAD_BUS2_ALBUM = "种子册·珠车 2";
+export const PIXEL_BUS_ALBUM = "种子册·Pixel Bus";
 
 /**
- * bead-bus2 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
+ * pixel-bus 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
  * 确定地入库，不依赖生图供应商。
  */
-const BEAD_BUS2_PICTURES = [
+const PIXEL_BUS_PICTURES = [
   { key: "cat", title: "小猫" },
   { key: "balloon", title: "热气球" },
   { key: "tractor", title: "拖拉机" },
 ] as const;
-const BEAD_BUS2_SIZE = "s17x18";
+const PIXEL_BUS_SIZE = "s17x18";
 const seedPng = (key: string) =>
-  readFileSync(new URL(`./seed-assets/bead-bus2-${key}-17x18.png`, import.meta.url)).toString("base64");
+  readFileSync(new URL(`./seed-assets/pixel-bus-${key}-17x18.png`, import.meta.url)).toString("base64");
 
 /**
- * bead-bus2：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `easy` 一次批量出关（显式批量种子）、
+ * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `easy` 一次批量出关（显式批量种子）、
  * 热气球再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 + 种子
  * 生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
-export async function seedBeadBus2(client: SeedClient): Promise<void> {
-  const game = "bead-bus2";
+export async function seedPixelBus(client: SeedClient): Promise<void> {
+  const game = "pixel-bus";
   const artworks = new Map<string, string>();
-  for (const p of BEAD_BUS2_PICTURES) {
-    const art = await client.run(game, `art-${p.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_import", {
-      size: BEAD_BUS2_SIZE,
+  for (const p of PIXEL_BUS_PICTURES) {
+    const art = await client.run(game, `art-${p.key}-${PIXEL_BUS_SIZE}`, "pixel_bus.art_import", {
+      size: PIXEL_BUS_SIZE,
       image: seedPng(p.key),
       title: p.title,
       source: "设计包画作（种子）",
@@ -502,13 +512,13 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
     return id;
   };
 
-  const batch = await client.run(game, "levels-easy", "bead_bus2.levels_make", {
-    entries: BEAD_BUS2_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "easy" })),
+  const batch = await client.run(game, "levels-easy", "pixel_bus.levels_make", {
+    entries: PIXEL_BUS_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "easy" })),
     seed: 2026,
   });
   const selected = (batch.result as { selected: string[] }).selected;
   client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
-  await client.run(game, "level-balloon-regular", "bead_bus2.level_make", {
+  await client.run(game, "level-balloon-regular", "pixel_bus.level_make", {
     artwork: artworkOf("balloon"),
     spec: "regular",
     seed: 9,
@@ -516,7 +526,7 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
 
   await seedAlbum(client, {
     game,
-    name: BEAD_BUS2_ALBUM,
+    name: PIXEL_BUS_ALBUM,
     slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     allocator: "level_curve",
     publish: true,
@@ -529,7 +539,7 @@ const GAME_SEEDS: Readonly<
 > = {
   "card-lab": { seed: seedCardLab },
   example: { seed: seedExample },
-  "bead-bus2": { seed: seedBeadBus2, model: "fake-multi", texts: true },
+  "pixel-bus": { seed: seedPixelBus, model: "fake-multi", texts: true },
 };
 
 /** Each game's seed, run after its image provider (and its text provider, when it asks one) is set to FAKE. */

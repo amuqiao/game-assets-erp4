@@ -1,14 +1,15 @@
-// `erp4 dev new-game <id>` (ADR-0038 §2, ADR-0027 §6; C-games-03): copies the template `games/example` to
+// `erp4 dev new-game <id>` (ADR-0038 §3, ADR-0027 §6; C-games-03): copies the template `games/example` to
 // `games/<id>` and renames it — the only CLI command that works on repository files instead of the api (no database).
-// Names follow the template's spelling: `EXAMPLE` → the error prefix (`BEAD_BUS`), `Example` → PascalCase, `example`
-// before an upper-case letter → camelCase (`exampleGame` → `beadBusGame`), any other `example` (but not the SDK
+// Names follow the template's spelling: `EXAMPLE` → the error prefix (`SPACE_CATS`), `Example` → PascalCase, `example`
+// before an upper-case letter → camelCase (`exampleGame` → `spaceCatsGame`), any other `example` (but not the SDK
 // field `examples`) → the id (package name, game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
 // game in the host is left to the developer: the command prints the next steps.
-// Job 类型名全 host 唯一，所以模板 `module.ts` 声明的每个 Job 类型（`notes.write`、`art.draw`、`arts.draw`……）在所有
-// 文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space_cats.notes_write`），骨架原样登记也不与 example
-// 撞名（ADR-0038 §2，agent 裁决，B2）。
+// 游戏的 Job 命名空间固定为游戏 id 的 snake 写法（装配强制），所以模板 `module.ts` 声明的每个 Job 类型
+// （`example.notes_write`、`example.art_draw`……）在所有文件里按整词只换命名空间（`space_cats.notes_write`）。
+// 错误前缀与命名空间都从 `@erp4/sdk/naming` 推出，与平台同一份实现（ADR-0038 §3）。
 import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { gameErrorPrefix, jobNamespace } from "@erp4/sdk/naming";
 
 /** A game id (kebab-case, as assembly checks it). */
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -33,14 +34,9 @@ export function templateJobTypes(moduleSource: string): string[] {
   );
 }
 
-/** 新游戏的 Job 类型命名空间：游戏 id 的 snake 写法（`space-cats` → `space_cats`）。 */
-export function jobNamespace(id: string): string {
-  return id.replaceAll("-", "_");
-}
-
-/** 模板的一个 Job 类型名在新游戏里的名字：`notes.write` → `space_cats.notes_write`。 */
+/** 模板的一个 Job 类型名在新游戏里的名字：只换命名空间，`example.notes_write` → `space_cats.notes_write`。 */
 export function renamedJobType(type: string, id: string): string {
-  return `${jobNamespace(id)}.${type.replace(".", "_")}`;
+  return `${jobNamespace(id)}.${type.slice(type.indexOf(".") + 1)}`;
 }
 
 /** 把文本里整词出现的模板 Job 类型名换成新名字（`notes.txt`、`notes.tallied` 这类不是类型的不动）。 */
@@ -53,7 +49,7 @@ export function renamedJobTypes(text: string, types: readonly string[], id: stri
 
 /** The template's spellings and what each becomes for `id`. */
 export function renamed(text: string, id: string): string {
-  const upper = id.toUpperCase().replaceAll("-", "_");
+  const upper = gameErrorPrefix(id);
   const pascal = words(id).map(capitalized).join("");
   const camel = pascal.charAt(0).toLowerCase() + pascal.slice(1);
   return (
@@ -86,7 +82,7 @@ async function filesOf(dir: string): Promise<string[]> {
 
 /** Copies and renames the template; returns the new directory and the files written. */
 export async function newGame(root: string, id: string): Promise<{ readonly dir: string; readonly files: string[] }> {
-  if (!KEBAB.test(id)) throw new NewGameError(`游戏 id「${id}」须为 kebab-case（如 bead-bus）`);
+  if (!KEBAB.test(id)) throw new NewGameError(`游戏 id「${id}」须为 kebab-case（如 space-cats）`);
   if (id === TEMPLATE) throw new NewGameError("游戏 id 不能是模板自己的 example");
   const template = join(root, "games", TEMPLATE);
   const dir = join(root, "games", id);
@@ -137,7 +133,7 @@ export function integrationSteps(id: string): IntegrationStep[] {
       action: { kind: "run", command: "pnpm", args: ["install"] },
     },
     {
-      text: `改写 module.ts 的标题、产品、Job 与工具（src/server/tools/），同步改写 README.md（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}）`,
+      text: `改写 module.ts 的标题、产品、Job 与工具（src/server/tools/），同步改写 README.md（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("example.notes_write", id)}）`,
       action: { kind: "manual" },
     },
     {

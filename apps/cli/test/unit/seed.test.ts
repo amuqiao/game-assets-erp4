@@ -2,20 +2,20 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import {
-  BEAD_BUS2_ALBUM,
   httpSeedClient,
   ONCE_SCHEDULE,
   onceAt,
+  PIXEL_BUS_ALBUM,
   RESTOCK_SCHEDULE,
   SEED_ALBUM,
   SEEDS,
-  seedBeadBus2,
   seedCardLabSchedules,
   seedCardLabTrash,
   seedCurveAlbum,
   seedExample,
   seedFakeImageProvider,
   seedFakeTextProvider,
+  seedPixelBus,
   TRASH_ALBUM,
 } from "../../src/seed.ts";
 
@@ -60,7 +60,7 @@ const server = setupServer(
     const id = String(params.id);
     const count = (reads.get(id) ?? 0) + 1;
     reads.set(id, count);
-    return HttpResponse.json(job(id, count >= runningReads ? "SUCCEEDED" : "RUNNING", "notes.write", {}));
+    return HttpResponse.json(job(id, count >= runningReads ? "SUCCEEDED" : "RUNNING", "example.notes_write", {}));
   }),
   http.post(`${API}/api/games/:game/items:search`, async ({ request }) => {
     const body = (await request.json()) as { producer_job_id: string[] };
@@ -84,13 +84,13 @@ const client = (log: string[] = []) =>
 test("every Job goes through the api with a fixed idempotency key, later steps use earlier outputs", async () => {
   await seedExample(client());
   expect(submissions.map((s) => [s.key, s.type])).toEqual([
-    ["seed-v1:example:note-morning", "notes.write"],
-    ["seed-v1:example:note-idea", "notes.write"],
-    ["seed-v1:example:note-weekend", "notes.write"],
-    ["seed-v1:example:note-morning-next", "notes.write"],
-    ["seed-v1:example:collection-week", "notes.collect"],
-    ["seed-v1:example:art-sunrise", "art.draw"],
-    ["seed-v1:example:arts-seasons", "arts.draw"],
+    ["seed-v1:example:note-morning", "example.notes_write"],
+    ["seed-v1:example:note-idea", "example.notes_write"],
+    ["seed-v1:example:note-weekend", "example.notes_write"],
+    ["seed-v1:example:note-morning-next", "example.notes_write"],
+    ["seed-v1:example:collection-week", "example.notes_collect"],
+    ["seed-v1:example:art-sunrise", "example.art_draw"],
+    ["seed-v1:example:arts-seasons", "example.arts_draw"],
   ]);
   expect(submissions.every((s) => s.client === "CLI")).toBe(true);
   expect(submissions[3]?.params).toMatchObject({ previous: "job-1-a" });
@@ -100,15 +100,15 @@ test("every Job goes through the api with a fixed idempotency key, later steps u
 test("a running Job is read again until it finishes", async () => {
   runningReads = 2;
   const log: string[] = [];
-  const done = await client(log).run("example", "k", "notes.write", { title: "a", lines: 1 });
+  const done = await client(log).run("example", "k", "example.notes_write", { title: "a", lines: 1 });
   expect(done.state).toBe("SUCCEEDED");
   expect(reads.get("job-1")).toBe(2);
-  expect(log).toEqual(["  example k：notes.write 完成，产出 2 件"]);
+  expect(log).toEqual(["  example k：example.notes_write 完成，产出 2 件"]);
 });
 
 test("a Job that never finishes stops the seed after the poll limit", async () => {
   runningReads = 99;
-  await expect(client().run("example", "k", "notes.write", {})).rejects.toThrow("在 5 次查询后仍未结束");
+  await expect(client().run("example", "k", "example.notes_write", {})).rejects.toThrow("在 5 次查询后仍未结束");
 });
 
 test("an api refusal stops the seed with its code and title", async () => {
@@ -120,7 +120,7 @@ test("an api refusal stops the seed with its code and title", async () => {
       ),
     ),
   );
-  await expect(client().run("example", "k", "notes.write", {})).rejects.toThrow(
+  await expect(client().run("example", "k", "example.notes_write", {})).rejects.toThrow(
     "POST /api/games/example/jobs 失败（HTTP 422 VALIDATION_FAILED）：参数不合法",
   );
 });
@@ -268,27 +268,27 @@ function textSettingsApi(initial: { provider: string | null; default_model: stri
 test("the text provider is set to FAKE fake-schema under If-Match, and left alone once it is", async () => {
   const state = textSettingsApi({ provider: null, default_model: null });
   const log: string[] = [];
-  await seedFakeTextProvider(client(log), "bead-bus2");
-  await seedFakeTextProvider(client(log), "bead-bus2");
+  await seedFakeTextProvider(client(log), "pixel-bus");
+  await seedFakeTextProvider(client(log), "pixel-bus");
   expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-schema" }, ifMatch: '"t-0"' }]);
   expect(log).toEqual([
-    "  bead-bus2 文本模型设为 FAKE（fake-schema，原为 未设置）",
-    "  bead-bus2 文本模型已是 FAKE（fake-schema）",
+    "  pixel-bus 文本模型设为 FAKE（fake-schema，原为 未设置）",
+    "  pixel-bus 文本模型已是 FAKE（fake-schema）",
   ]);
 });
 
-test("bead-bus2's seed asks for the FAKE providers: fake-multi and fake-schema", async () => {
+test("pixel-bus's seed asks for the FAKE providers: fake-multi and fake-schema", async () => {
   const state = settingsApi({ provider: "FAKE", default_model: "fake-flat" });
   const text = textSettingsApi({ provider: null, default_model: null });
   server.use(
-    http.post(`${API}/api/games/bead-bus2/jobs`, () =>
+    http.post(`${API}/api/games/pixel-bus/jobs`, () =>
       HttpResponse.json(
         { type: "about:blank", title: "停", status: 422, code: "STOP", request_id: "r" },
         { status: 422 },
       ),
     ),
   );
-  await expect((SEEDS["bead-bus2"] as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
+  await expect((SEEDS["pixel-bus"] as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
   expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-multi" }, ifMatch: '"s-0"' }]);
   expect(text.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-schema" }, ifMatch: '"t-0"' }]);
 });
@@ -313,7 +313,7 @@ test("every game's seed sets the FAKE provider before its first Job", async () =
       );
     }),
   );
-  expect(Object.keys(SEEDS)).toEqual(["card-lab", "example", "bead-bus2"]);
+  expect(Object.keys(SEEDS)).toEqual(["card-lab", "example", "pixel-bus"]);
   await expect((SEEDS.example as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
   expect(order).toEqual(["settings", "job"]);
 });
@@ -406,8 +406,8 @@ test("card-lab trash: a combo of two drawn cards, an album holding the third del
   const log: string[] = [];
   await seedCardLabTrash(client(log));
   expect(submissions.map((s) => [s.key, s.type, s.params])).toEqual([
-    ["seed-v1:card-lab:draw-trash", "card.draw", { seed: 61, count: 3 }],
-    ["seed-v1:card-lab:combo-trash", "combo.make", { title: "待删双卡", lead: "card-a", support: "card-b" }],
+    ["seed-v1:card-lab:draw-trash", "card_lab.card_draw", { seed: 61, count: 3 }],
+    ["seed-v1:card-lab:combo-trash", "card_lab.combo_make", { title: "待删双卡", lead: "card-a", support: "card-b" }],
   ]);
   expect(state.albumCreated).toBe(1);
   expect(state.setCells).toEqual([{ changes: [{ cell_id: "c0", expected_item_id: null, item_id: "card-c" }] }]);
@@ -452,7 +452,7 @@ function schedulesApi() {
       }
       if (route === "POST /schedules/sch-1:trigger") {
         state.triggers.push(request.headers.get("idempotency-key"));
-        return HttpResponse.json(job("job-t", "SUCCEEDED", "card.draw", {}), {
+        return HttpResponse.json(job("job-t", "SUCCEEDED", "card_lab.card_draw", {}), {
           status: state.triggers.length === 1 ? 202 : 200,
         });
       }
@@ -471,13 +471,13 @@ test("card-lab schedules: a restocking schedule triggered once and a one-off sch
     {
       name: RESTOCK_SCHEDULE,
       rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-      job: { type: "card.draw", params: { seed: 71, count: 5 } },
+      job: { type: "card_lab.card_draw", params: { seed: 71, count: 5 } },
       condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 40 },
     },
     {
       name: ONCE_SCHEDULE,
       rule: { kind: "ONCE", at: "2026-12-07T08:15:00.000Z" },
-      job: { type: "card.draw", params: { seed: 81, count: 3, element: "fire" } },
+      job: { type: "card_lab.card_draw", params: { seed: 81, count: 3, element: "fire" } },
     },
   ]);
   expect(state.triggers).toEqual(["seed-v1:card-lab:schedule-trigger:sch-1"]);
@@ -496,15 +496,15 @@ test("a one-off schedule runs seven days later on a whole minute", () => {
   expect(onceAt(new Date("2026-02-25T23:59:59.999Z"))).toBe("2026-03-04T23:59:00.000Z");
 });
 
-/** bead-bus2 看到的 api：批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
-function beadBus2Api() {
+/** pixel-bus 看到的 api：批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
+function pixelBusApi() {
   const state = { created: [] as unknown[], allocate: [] as unknown[], published: false, revision: 0 };
-  const base = "/api/games/bead-bus2";
+  const base = "/api/games/pixel-bus";
   const head = () =>
     HttpResponse.json(
       {
         id: "album-2",
-        name: BEAD_BUS2_ALBUM,
+        name: PIXEL_BUS_ALBUM,
         state: state.published ? "PUBLISHED" : "DRAFT",
         revision: state.revision,
       },
@@ -516,12 +516,12 @@ function beadBus2Api() {
       const route = `${request.method} ${url.pathname.slice(base.length)}`;
       switch (route) {
         case "GET /albums": {
-          const items = state.created.length > 0 ? [{ id: "album-2", name: BEAD_BUS2_ALBUM }] : [];
+          const items = state.created.length > 0 ? [{ id: "album-2", name: PIXEL_BUS_ALBUM }] : [];
           return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
         }
         case "POST /albums":
           state.created.push(await request.json());
-          return HttpResponse.json({ id: "album-2", name: BEAD_BUS2_ALBUM, revision: 0 }, { status: 201 });
+          return HttpResponse.json({ id: "album-2", name: PIXEL_BUS_ALBUM, revision: 0 }, { status: 201 });
         case "GET /albums/album-2":
           return head();
         case "POST /albums/album-2:allocate":
@@ -540,7 +540,7 @@ function beadBus2Api() {
         case "POST /jobs": {
           // 批量出关的结果带选中的件；其余 Job 交给默认处理器。
           const body = (await request.clone().json()) as { type: string; params: Record<string, unknown> };
-          if (body.type !== "bead_bus2.levels_make") return undefined;
+          if (body.type !== "pixel_bus.levels_make") return undefined;
           submissions.push({
             key: request.headers.get("idempotency-key"),
             client: request.headers.get("x-client"),
@@ -560,16 +560,16 @@ function beadBus2Api() {
   return state;
 }
 
-test("bead-bus2: design-pack pictures imported as one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
-  const state = beadBus2Api();
+test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
+  const state = pixelBusApi();
   const log: string[] = [];
-  await seedBeadBus2(client(log));
+  await seedPixelBus(client(log));
   expect(submissions.map((s) => [s.key, s.type])).toEqual([
-    ["seed-v1:bead-bus2:art-cat-s17x18", "bead_bus2.art_import"],
-    ["seed-v1:bead-bus2:art-balloon-s17x18", "bead_bus2.art_import"],
-    ["seed-v1:bead-bus2:art-tractor-s17x18", "bead_bus2.art_import"],
-    ["seed-v1:bead-bus2:levels-easy", "bead_bus2.levels_make"],
-    ["seed-v1:bead-bus2:level-balloon-regular", "bead_bus2.level_make"],
+    ["seed-v1:pixel-bus:art-cat-s17x18", "pixel_bus.art_import"],
+    ["seed-v1:pixel-bus:art-balloon-s17x18", "pixel_bus.art_import"],
+    ["seed-v1:pixel-bus:art-tractor-s17x18", "pixel_bus.art_import"],
+    ["seed-v1:pixel-bus:levels-easy", "pixel_bus.levels_make"],
+    ["seed-v1:pixel-bus:level-balloon-regular", "pixel_bus.level_make"],
   ]);
   // 画作由随种子带的 PNG 导入（免费、确定）；出关取画作的产出，规格用预设名。
   expect(submissions[0]?.params).toMatchObject({
@@ -589,20 +589,20 @@ test("bead-bus2: design-pack pictures imported as one 17×18 artwork each → a 
   expect(submissions[4]?.params).toEqual({ artwork: "job-2-a", spec: "regular", seed: 9 });
   expect(state.created).toEqual([
     {
-      name: BEAD_BUS2_ALBUM,
+      name: PIXEL_BUS_ALBUM,
       exporter: "zip",
       slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     },
   ]);
   expect(state.allocate).toEqual([
-    { body: { mode: "EMPTY_ONLY", allocator: "level_curve" }, key: "seed-v1:bead-bus2:album-allocate:album-2" },
+    { body: { mode: "EMPTY_ONLY", allocator: "level_curve" }, key: "seed-v1:pixel-bus:album-allocate:album-2" },
   ]);
   expect(state.published).toBe(true);
-  expect(log).toContain("  bead-bus2 批量出关（easy）选中 3 件");
+  expect(log).toContain("  pixel-bus 批量出关（easy）选中 3 件");
 
   // 再跑一次：Job 按同一防重键重放，已发布的册不动。
-  await seedBeadBus2(client(log));
+  await seedPixelBus(client(log));
   expect(state.created).toHaveLength(1);
   expect(state.allocate).toHaveLength(1);
-  expect(log.slice(-1)).toEqual([`  bead-bus2 册「${BEAD_BUS2_ALBUM}」已发布，跳过分配`]);
+  expect(log.slice(-1)).toEqual([`  pixel-bus 册「${PIXEL_BUS_ALBUM}」已发布，跳过分配`]);
 });

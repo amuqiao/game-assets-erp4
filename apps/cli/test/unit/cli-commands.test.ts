@@ -34,7 +34,7 @@ const problem = (status: number, code: string, title: string) =>
 function job(state: string, extra: Record<string, unknown> = {}) {
   return {
     id: "j1",
-    type: "notes.write",
+    type: "example.notes_write",
     state,
     outputs: { count: 0, first: null },
     failure: null,
@@ -62,7 +62,7 @@ describe("erp4 api 带请求体", () => {
       }),
     );
     const cli = io();
-    const body = JSON.stringify({ type: "notes.write", params: { text: "你好" } });
+    const body = JSON.stringify({ type: "example.notes_write", params: { text: "你好" } });
     expect(
       await run(
         [
@@ -85,7 +85,7 @@ describe("erp4 api 带请求体", () => {
     expect(request?.headers.get("idempotency-key")).toBe("seed-v1:example:a");
     expect(request?.headers.get("x-client")).toBe("CLI");
     expect(request?.headers.get("content-type")).toBe("application/json");
-    expect(request?.body).toEqual({ type: "notes.write", params: { text: "你好" } });
+    expect(request?.body).toEqual({ type: "example.notes_write", params: { text: "你好" } });
     expect(JSON.parse(cli.out.join(""))).toMatchObject({ id: "j1", state: "QUEUED" });
   });
 
@@ -232,7 +232,9 @@ describe("erp4 job wait", () => {
     expect(seen).toHaveLength(3);
     expect(seen[0]?.url.pathname).toBe("/api/games/example/jobs/j1");
     expect(cli.clock.now).toBe(2000);
-    expect(cli.out.join("\n")).toBe("Job j1（notes.write）：SUCCEEDED\n耗时 10.0 秒\n产出 2 个（首个 ITEM i1）");
+    expect(cli.out.join("\n")).toBe(
+      "Job j1（example.notes_write）：SUCCEEDED\n耗时 10.0 秒\n产出 2 个（首个 ITEM i1）",
+    );
   });
 
   test("失败：退出 1，失败原因写标准错误，--json 时写 Job", async () => {

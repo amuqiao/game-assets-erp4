@@ -64,4 +64,4 @@
 - `test/unit`：参数 schema 与条件能力（`params.test.ts`）、`fake-schema`（确定性、数组内 enum 互异、`minItems`、`pattern` 报错）、OpenAI 适配器经 msw（请求体形状、`store: false`、不读 `OPENAI_*`、拒绝 `OPENAI_CUSTOM_HEADERS`、一次请求、4xx / 408 / 5xx / 网络 / 中止分类、`incomplete` / `refusal` / 非 JSON、`usage` 含缓存与推理 token）、执行（截止门、结果映射、日志里没有提示词与输出）、设置用例（If-Match、审计、冻结）。
 - `test/http`：X1、X2 的校验、`428` / `412` / `422`、`ETag`。
 - `test/integration`：真实引擎 + 假供应商：受理预检与冻结（含 `validate_only`）、子 Job 受理时按冻结的 `gpt-6-luna` 拒绝 `effort = low` + `temperature`、成功结果与 `usage`、拒绝后人工重试重新请求、输出不可用、取消中止在途请求。
-- e2e 由 bead-bus2 的主链路承担（[bead-bus2 ADR-0005](../../games/bead-bus2/docs/adr/0005-artwork-data.md) §3）。
+- e2e 由 pixel-bus 的主链路承担（[pixel-bus ADR-0005](../../games/pixel-bus/docs/adr/0005-artwork-data.md) §3）。

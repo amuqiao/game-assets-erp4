@@ -85,6 +85,7 @@ export {
   slotManifestDigest,
 } from "./manifest.ts";
 export { modelAsset } from "./model-asset.ts";
+export { gameErrorPrefix, jobNamespace } from "./naming.ts";
 export {
   type AllocationCandidate,
   type AllocationCell,

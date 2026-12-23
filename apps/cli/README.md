@@ -7,7 +7,7 @@
 `png` 只处理本地文件，不认件 id。要取件，先用 `erp4 api` 下载原件（`--out` 只用于 GET，把响应字节原样写进文件）：
 
 ```sh
-pnpm --silent erp4 api getItemContent --param game_id=bead-bus2 --param item_id=<件 id> --out var/png/car.png
+pnpm --silent erp4 api getItemContent --param game_id=pixel-bus --param item_id=<件 id> --out var/png/car.png
 ```
 
 ## `erp4 products`：产品变更怎么确认
@@ -16,10 +16,10 @@ pnpm --silent erp4 api getItemContent --param game_id=bead-bus2 --param item_id=
 
 ```sh
 # 看计划：每条的类别、差异、件数、不合规件样例
-pnpm --silent erp4 products plan --game bead-bus2
+pnpm --silent erp4 products plan --game pixel-bus
 
 # 确认一条（再输入一遍产品 id；新增必填属性可回填；等 Job 执行完）
-pnpm --silent erp4 products apply --game bead-bus2 --product theme --confirm theme
+pnpm --silent erp4 products apply --game pixel-bus --product theme --confirm theme
 pnpm --silent erp4 products apply --game card-lab --product card --confirm card --backfill faction=A
 # 每件不同（名称、描述一类）：按件映射，须覆盖全部缺值件
 pnpm --silent erp4 products apply --game card-lab --product card --confirm card --backfill-file title=@titles.json
@@ -63,7 +63,7 @@ pnpm --silent erp4 png measure car.png out/cell-0.png
 
 ## `erp4 audio` 示例
 
-同样在本地运行，只处理文件、不认件 id。负数选项写成 `--lufs=-14`（单独的 `-14` 会被当成选项）。规整的目标与上限是游戏令牌（bead-bus2 在 `data/audio-conform.json`），这里只是试听前的快速试样。
+同样在本地运行，只处理文件、不认件 id。负数选项写成 `--lufs=-14`（单独的 `-14` 会被当成选项）。规整的目标与上限是游戏令牌（pixel-bus 在 `data/audio-conform.json`），这里只是试听前的快速试样。
 
 ```sh
 # 规整成单声道规范 WAV，目标 -14 LUFS
@@ -83,18 +83,18 @@ pnpm --silent erp4 audio synth recipe.json --out blip.wav
 导入接口（`importItem`）是 multipart：`--body` 的各字段按顺序成文本部分（`metadata` 须在文件之前），`--file 字段=路径` 是文件部分，媒体类型按扩展名定（认不出的用 `;type=` 指明）。导入键相同且内容相同时返回已有的件：
 
 ```sh
-pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
+pnpm --silent erp4 api importItem --param game_id=pixel-bus \
   --body '{"metadata":{"product_id":"audio","attributes":{"name":"主界面音乐","type":"MUSIC","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
   --file content=var/audio/bgm.mp3
 ```
 
 ## 直接生成游戏美术图
 
-要把成图登记到珠车 2 的素材库，提交 `bead_bus2.skin_image_generate`。下面仅校验请求，不购买或保存图片。
+要把成图登记到 Pixel Bus 的素材库，提交 `pixel_bus.skin_image_generate`。下面仅校验请求，不购买或保存图片。
 
 ```sh
-pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
-  --body '{"type":"bead_bus2.skin_image_generate","params":{"target_slot":"home.orchard.scene","usage":"首页插画","theme":"橘园公路","prompt":"A little bus on a winding country road","alpha":false,"frame_width":1024,"frame_height":1536}}'
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json \
+  --body '{"type":"pixel_bus.skin_image_generate","params":{"target_slot":"home.orchard.scene","usage":"首页插画","theme":"橘园公路","prompt":"A little bus on a winding country road","alpha":false,"frame_width":1024,"frame_height":1536}}'
 ```
 
 纯文生图省略画风和指定参考。按需在 `params` 中加入画风件 ID `style`，或指定参考件 ID 数组 `derived_from_reference` 和游戏美术图件 ID 数组 `derived_from_skin`。两种指定参考合计最多两件，也可以和画风一起用。任务报告记录生效提示词及实际参考顺序。
@@ -102,21 +102,21 @@ pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only
 Agent 可通过 `listJobTypes` 读取「首页图生成」各字段的说明和示例。下例用 `jq` 筛选当前页的结果。示例供创作参考，不要把 `examples` 当成 `default` 写入请求。
 
 ```sh
-pnpm --silent erp4 api listJobTypes --param game_id=bead-bus2 --param page_size=100 --json |
-  jq '.items[] | select(.type == "bead_bus2.home_image_generate") | .params_schema.properties | with_entries(select(.value.examples != null))'
+pnpm --silent erp4 api listJobTypes --param game_id=pixel-bus --param page_size=100 --json |
+  jq '.items[] | select(.type == "pixel_bus.home_image_generate") | .params_schema.properties | with_entries(select(.value.examples != null))'
 ```
 
 只提供旅行主题时用「首页图生成」。第一条由主题决定场景和像素画，第二条另行指定画窗内的像素画内容。两条命令都只做受理校验。
 
 ```sh
-pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
-  --body '{"type":"bead_bus2.home_image_generate","params":{"theme":"雪山"}}'
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json \
+  --body '{"type":"pixel_bus.home_image_generate","params":{"theme":"雪山"}}'
 
-pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
-  --body '{"type":"bead_bus2.home_image_generate","params":{"theme":"湖泊","artwork":"撑荷叶伞的水獭","direction":"清晨，巴士刚停靠木栈桥"}}'
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json \
+  --body '{"type":"pixel_bus.home_image_generate","params":{"theme":"湖泊","artwork":"撑荷叶伞的水獭","direction":"清晨，巴士刚停靠木栈桥"}}'
 ```
 
-正式提交去掉 `--param validate_only=true`。真实供应商会计费。成功后在珠车 2 的「游戏美术图」按用途「首页插画」和主题筛选。画风与指定参考的参数同上，详见[游戏美术图的用途与主题](../../games/bead-bus2/README.md#游戏美术图的用途与主题)。
+正式提交去掉 `--param validate_only=true`。真实供应商会计费。成功后在 Pixel Bus 的「游戏美术图」按用途「首页插画」和主题筛选。画风与指定参考的参数同上，详见[游戏美术图的用途与主题](../../games/pixel-bus/README.md#游戏美术图的用途与主题)。
 
 平台的 `erp4 image generate` 使用 `images.custom`，只接受文字提示，保留出图证据，不自动入库。这些入口都在已登记的游戏下使用，由平台管理供应商、费用和证据。
 
@@ -127,7 +127,7 @@ pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only
 在仓库根目录执行。示例用 jq 提取 JSON 字段，Agent 也可直接解析标准输出。将 `var/bus.glb`、来源、许可和导入键换成真实值。同一次写入的网络重试复用导入键或幂等键，新一轮生产换键。
 
 ```sh
-erp4_api() { pnpm --silent erp4 api "$@" --param game_id=bead-bus2 --json; }
+erp4_api() { pnpm --silent erp4 api "$@" --param game_id=pixel-bus --json; }
 model=$(erp4_api importItem \
   --body '{"metadata":{"product_id":"model_asset","attributes":{"name":"小巴","origin":"自行建模","license":"自有版权"},"sources":[],"import_key":"bus-v1"}}' \
   --file content=var/bus.glb | jq -er .id)
@@ -138,7 +138,7 @@ plan=$(jq -nc --arg m "$model" --argjson v "$view" '{input:{models:[$m],views:[$
 echo "$plan" | jq .output.jobs
 ```
 
-`erp4 mcp` 提供 `bead-bus2_model_render_plan`，参数直接传 `models` 和 `views`。模型数乘视角数最多 200。计划仅校验参数与生成请求体，不查询库存。要批量出图，逐条检查并提交 `output.jobs[]`，按模型和视角记录任务 ID 与失败原因。
+`erp4 mcp` 提供 `pixel-bus_model_render_plan`，参数直接传 `models` 和 `views`。模型数乘视角数最多 200。计划仅校验参数与生成请求体，不查询库存。要批量出图，逐条检查并提交 `output.jobs[]`，按模型和视角记录任务 ID 与失败原因。
 
 共享预设可选。以下示例读取整个集合并追加一个新名称。若保存遇到版本冲突，重新读取、核对差异后编辑。保留 ETag 的双引号。
 
@@ -152,7 +152,7 @@ echo "$current" | jq --argjson v "$view" '.body | .presets += [$v]' | \
 
 ```sh
 job=$(echo "$plan" | jq '.output.jobs[0]' | erp4_api submitJob --param Idempotency-Key=bus-v1-side-1 --body - | jq -er .id)
-render=$(pnpm --silent erp4 job wait bead-bus2 "$job" --json | jq -er '.result.render_id')
+render=$(pnpm --silent erp4 job wait pixel-bus "$job" --json | jq -er '.result.render_id')
 erp4_api listModelRenders --param "item_id=$model"
 erp4_api getModelRenderContent --param "item_id=$model" --param "render_id=$render" --out var/side.png
 erp4_api setModelRenderCover --param "item_id=$model" --body "$(jq -nc --arg r "$render" '{render_id:$r}')"
@@ -164,7 +164,7 @@ erp4_api setModelRenderCover --param "item_id=$model" --body "$(jq -nc --arg r "
 export_job=$(jq -nc --arg m "$model" --arg r "$render" \
   '{item_ids:[$m],model_export:{kind:"HANDOFF",render_ids:[$r],include_recipes:true}}' | \
   erp4_api exportItems --param Idempotency-Key=bus-v1-review-1 --body - | jq -er .id)
-pnpm --silent erp4 job wait bead-bus2 "$export_job" --json
+pnpm --silent erp4 job wait pixel-bus "$export_job" --json
 erp4_api getJobFile --param "job_id=$export_job" --param name=model-handoff.zip --out var/model-handoff.zip
 ```
 
@@ -172,7 +172,7 @@ erp4_api getJobFile --param "job_id=$export_job" --param name=model-handoff.zip 
 
 ```sh
 jq -nc --arg m "$model" --arg r "$render" \
-  '{type:"bead_bus2.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus",usage:"汽车",theme:"橘园海岸"}}' | \
+  '{type:"pixel_bus.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus",usage:"汽车",theme:"橘园海岸"}}' | \
   erp4_api submitJob --param Idempotency-Key=bus-v1-skin-1 --body -
 ```
 
@@ -181,7 +181,7 @@ jq -nc --arg m "$model" --arg r "$render" \
 在模型入库、[隔离制作](../../tooling/blender/README.md)和审图完成后，直接使用原目录中的 `receipt.json`。每次登记一个工序。下例的 `model` 是三维模型件 ID，`dir` 是烘焙目录，`original` 仅在同一张 PNG 已作为美术件入库时填写。模型与图片均须属于选定游戏。
 
 ```sh
-game=bead-bus2
+game=pixel-bus
 op=DRIVE
 name=关卡图集
 body=$(jq -cn --slurpfile receipt "$dir/receipt.json" --arg name "$name" --arg op "$op" --arg item "${original:-}" \
@@ -207,8 +207,8 @@ pnpm --silent erp4 api listModelRenders --param "game_id=$game" --param "item_id
 - `next_action` 为 `retry_read` 时可以重试读取。`inspect_failure` 表示需要核对错误，`fix_request` 表示需要修正参数。
 
 ```sh
-pnpm --silent erp4 api getAlbum --param game_id=bead-bus2 --param album_id=<册 id> --with-etag --json --timeout 30
-pnpm --silent erp4 job wait bead-bus2 <原任务 id> --json --timeout 120
+pnpm --silent erp4 api getAlbum --param game_id=pixel-bus --param album_id=<册 id> --with-etag --json --timeout 30
+pnpm --silent erp4 job wait pixel-bus <原任务 id> --json --timeout 120
 ```
 
 ## 按用途新建册
@@ -216,11 +216,11 @@ pnpm --silent erp4 job wait bead-bus2 <原任务 id> --json --timeout 120
 用 `listExporters` 查看游戏声明。只选 `album_kind` 非空的入口，同组其他格式随正式发布一起生成。若有多页，继续按 `page` 取全。以下以 Pixel Bus 为例，两条新建命令各生成一本草稿。
 
 ```sh
-game=bead-bus2
+game=pixel-bus
 pnpm --silent erp4 api listExporters --param game_id="$game" --json > exporters.json
 jq '.items[] | select(.album_kind != null) | {format,album_kind,products,contracts}' exporters.json
 pnpm --silent erp4 api createAlbum --param game_id="$game" --json \
-  --body '{"name":"关卡样册","exporter":"bead-bus2.client","slots":[{"name":"简单","requirements":[{"product_id":"level","count":2}]}]}'
+  --body '{"name":"关卡样册","exporter":"pixel-bus.client","slots":[{"name":"简单","requirements":[{"product_id":"level","count":2}]}]}'
 pnpm --silent erp4 api createAlbum --param game_id="$game" --json \
   --body "$(jq -nc --arg digest "$contract_digest" '{name:"素材样册", exporter:"asset-pack", contract_digest:$digest}')"
 ```

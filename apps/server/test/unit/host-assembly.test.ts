@@ -38,9 +38,9 @@ const texts = { openai: null };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and every game; the engine types are the games' adapted Jobs", () => {
-    // 珠车 2 像素画链路由清单推出（B2-0017），这里取声明里的出画 Job。
-    const chainJobs = (GAMES.find((g) => g.id === "bead-bus2")?.jobs ?? []).filter(
-      (j) => j.type.startsWith("bead_bus2.art_") && j.kind === "PRODUCTION",
+    // Pixel Bus 像素画链路由清单推出（B2-0017），这里取声明里的出画 Job。
+    const chainJobs = (GAMES.find((g) => g.id === "pixel-bus")?.jobs ?? []).filter(
+      (j) => j.type.startsWith("pixel_bus.art_") && j.kind === "PRODUCTION",
     ) as { type: string; execution: string }[];
     const host = assembleHost({
       platform,
@@ -96,63 +96,63 @@ describe("assembleHost", () => {
       ["albums.publish", "OBJECT_ACTION", "LEAF", "albums.publish"],
       ["production.render_model", "PLAIN", "LEAF", "production.render"],
       ["products.apply", "OBJECT_ACTION", "LEAF", "products.apply"],
-      ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
-      ["notes.write", "PRODUCTION", "LEAF", "jobs.default"],
-      ["notes.compose", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["notes.collect", "PRODUCTION", "LEAF", "jobs.default"],
-      ["notes.make", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
-      ["notes.batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["art.draw", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["art.pick", "PRODUCTION", "LEAF", "jobs.default"],
-      ["arts.draw", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["card.draw", "PRODUCTION", "LEAF", "jobs.default"],
-      ["combo.make", "PRODUCTION", "LEAF", "jobs.default"],
-      ["deck.make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["card.draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      // bead-bus2 的像素画链路（B2-0017）：清单推出，出画 Job 都在默认队列。
+      ["example.notes_tally", "PLAIN", "LEAF", "jobs.default"],
+      ["example.notes_write", "PRODUCTION", "LEAF", "jobs.default"],
+      ["example.notes_compose", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["example.notes_collect", "PRODUCTION", "LEAF", "jobs.default"],
+      ["example.notes_make", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
+      ["example.notes_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["example.art_draw", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["example.art_pick", "PRODUCTION", "LEAF", "jobs.default"],
+      ["example.arts_draw", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["card_lab.card_draw", "PRODUCTION", "LEAF", "jobs.default"],
+      ["card_lab.combo_make", "PRODUCTION", "LEAF", "jobs.default"],
+      ["card_lab.deck_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["card_lab.card_draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      // pixel-bus 的像素画链路（B2-0017）：清单推出，出画 Job 都在默认队列。
       ...chainJobs.map((j) => [
         j.type,
         "PRODUCTION",
         j.execution,
         j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
       ]),
-      ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
       // 付费出图的批量（B2-0017 §4）：每条一个单张，平台批量按偏好推荐。
-      ["bead_bus2.art_pixel_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["bead_bus2.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["bead_bus2.backdrop_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
-      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
-      ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],
-      ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
-      ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.art_pixel_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.backdrop_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
+      // The CPU leaves of pixel-bus's level orchestration run on the thread-pool queue (B2-0010 §6).
+      ["pixel_bus.level_build", "PLAIN", "LEAF", "jobs.compute"],
+      ["pixel_bus.level_measure", "PLAIN", "LEAF", "jobs.compute"],
+      ["pixel_bus.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
       // 风格（ADR-0042 §3）：定版是叶子，参考图生成编排一个生图子 Job。
-      ["bead_bus2.style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.reference_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.reference_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       // 皮肤图、界面图与零件套（ADR-0042 §4）：各编排一个生图子 Job。
-      ["bead_bus2.skin_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.home_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.ui_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.vehicle_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.passenger_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.skin_parts_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.skin_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.home_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.ui_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.vehicle_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.passenger_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.skin_parts_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       // 组图（ADR-0042 §4、§6）：生成编排一个生图子 Job；两个切分是免费的叶子。
-      ["bead_bus2.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
       // 音频（ADR-0042 §7）：生成编排一个音频子 Job；本地合成与规整是叶子。
-      ["bead_bus2.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["bead_bus2.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
 
-      ["bead_bus2.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
-      ["bead_bus2.home_title", "PRODUCTION", "LEAF", "production.render"],
-      ["bead_bus2.motion_generate", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.home_image_focus", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
+      ["pixel_bus.home_title", "PRODUCTION", "LEAF", "production.render"],
+      ["pixel_bus.motion_generate", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.home_image_focus", "PRODUCTION", "LEAF", "jobs.default"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
@@ -302,10 +302,10 @@ describe("game Job types", () => {
       "albums.publish",
       "production.render_model",
       "products.apply",
-      "card.draw",
-      "deck.build",
-      "card.draw_many",
-      "card.stats",
+      "card_lab.card_draw",
+      "card_lab.deck_build",
+      "card_lab.card_draw_many",
+      "card_lab.card_stats",
     ]);
   });
 });
@@ -420,7 +420,10 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       timezone: "UTC",
       job: { type: "jobs.purge_files", params: {} },
     });
-    expect(row("card-lab", "card-lab", "nightly")).toMatchObject({ timezone: "UTC", job: { type: "card.stats" } });
+    expect(row("card-lab", "card-lab", "nightly")).toMatchObject({
+      timezone: "UTC",
+      job: { type: "card_lab.card_stats" },
+    });
   });
 });
 

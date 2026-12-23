@@ -71,7 +71,7 @@ test("the list shows root Jobs of public types, with the first outputs read in o
   expect(await screen.findByText("批量抽卡")).toBeDefined();
   expect(screen.getByText("组合两张卡")).toBeDefined();
   // 中文名下跟类型键（代码名），沟通时可直接引用。
-  expect(screen.getAllByText("combo.make").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("card_lab.combo_make").length).toBeGreaterThan(0);
   const [query] = rootLists();
   expect(query?.getAll("visibility")).toEqual(["PUBLIC"]);
   expect(query?.get("root_only")).toBe("true");
@@ -277,7 +277,7 @@ test("以此参数再生产 opens 新建生产 prefilled from the Job", async ()
   const router = renderApp(`/games/card-lab/jobs?open="job:${jobId(1)}"`);
   fireEvent.click(await screen.findByRole("button", { name: "以此参数再生产" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/production/new"));
-  expect(router.state.location.search).toEqual({ type: "card.draw", from_job: jobId(1) });
+  expect(router.state.location.search).toEqual({ type: "card_lab.card_draw", from_job: jobId(1) });
   expect(((await screen.findByLabelText("张数")) as HTMLInputElement).value).toBe("3");
 });
 

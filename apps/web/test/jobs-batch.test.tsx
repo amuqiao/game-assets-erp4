@@ -12,7 +12,7 @@ const HANDLEABLE = { allowed: true } as const;
 /** Seven failed Jobs that can be marked handled, the last one refused by the server. */
 const FAILED = Array.from({ length: 7 }, (_, n) =>
   job(20 + n, {
-    type: "combo.make",
+    type: "card_lab.combo_make",
     state: "FAILED",
     failure: { code: "X", title: "失败", hint: null, retryable: true },
     actions: { ...FAILED_JOB.actions, set_handled: HANDLEABLE },

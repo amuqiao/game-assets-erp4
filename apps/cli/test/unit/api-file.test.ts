@@ -47,7 +47,7 @@ const WAV = new TextEncoder().encode("RIFF....WAVEdata");
 
 async function erp4(argv: string[], binaries: Record<string, Uint8Array> = { "/tmp/bgm.wav": WAV }) {
   const t = makeIo({ binaries });
-  const code = await run(["api", "importItem", "--param", "game_id=bead-bus2", ...argv], t.value);
+  const code = await run(["api", "importItem", "--param", "game_id=pixel-bus", ...argv], t.value);
   return { code, out: t.out.join("\n"), err: t.err.join("\n") };
 }
 

@@ -111,7 +111,6 @@ beforeAll(async () => {
       defineGame({
         id: "shelf",
         title: "组合",
-        errorPrefix: "SHELF",
         products: [image, combo],
         jobs: [],
         asset_contracts: [grouped, shared],
@@ -119,7 +118,6 @@ beforeAll(async () => {
       defineGame({
         id: "single-image",
         title: "单图",
-        errorPrefix: "SINGLE_IMAGE",
         products: [image],
         jobs: [],
         asset_contracts: [single],

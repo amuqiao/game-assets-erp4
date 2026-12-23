@@ -14,7 +14,7 @@ const PRODUCTION_RESULT = {
   required: ["items"],
 };
 
-export const DRAW = jobType("card.draw", "抽卡", {
+export const DRAW = jobType("card_lab.card_draw", "抽卡", {
   kind: "PRODUCTION",
   product_id: "card",
   description: "按种子抽 1～5 张卡",
@@ -51,7 +51,7 @@ export const DRAW = jobType("card.draw", "抽卡", {
   max_items: 5,
 });
 
-export const COMBO_MAKE = jobType("combo.make", "组合两张卡", {
+export const COMBO_MAKE = jobType("card_lab.combo_make", "组合两张卡", {
   kind: "PRODUCTION",
   product_id: "combo",
   inputs: [
@@ -73,10 +73,10 @@ export const COMBO_MAKE = jobType("combo.make", "组合两张卡", {
   max_items: 1,
 });
 
-export const DRAW_BATCH = jobType("card.draw_batch", "批量抽卡", {
+export const DRAW_BATCH = jobType("card_lab.card_draw_batch", "批量抽卡", {
   kind: "BATCH",
   execution: "ORCHESTRATED",
-  child_types: ["card.draw"],
+  child_types: ["card_lab.card_draw"],
   params_schema: {
     type: "object",
     properties: { seed: { type: "integer", title: "起始种子" } },
@@ -93,7 +93,7 @@ export const PRESETS = page([
     key: "draw_five",
     title: "抽 5 张卡",
     description: "固定种子 1 抽 5 张",
-    job_type: "card.draw",
+    job_type: "card_lab.card_draw",
     params: { seed: 1, count: 5 },
     fill: [],
   },
@@ -101,7 +101,7 @@ export const PRESETS = page([
     key: "draw_element",
     title: "按元素抽卡",
     description: "元素由你填",
-    job_type: "card.draw",
+    job_type: "card_lab.card_draw",
     params: { count: 5 },
     fill: ["element"],
   },
@@ -119,7 +119,7 @@ const ACTIONS_DONE = {
 
 export const job = (n: number, extra: Partial<Job> = {}): Job => ({
   id: jobId(n),
-  type: "card.draw",
+  type: "card_lab.card_draw",
   state: "SUCCEEDED",
   source: "WORKBENCH",
   source_ref: null,
@@ -162,7 +162,7 @@ export const DRAW_JOB = job(1, {
 
 /** A batch with three entries: five items selected, one reused item gone. */
 export const BATCH_JOB = job(2, {
-  type: "card.draw_batch",
+  type: "card_lab.card_draw_batch",
   source: "CLI",
   child_count: 3,
   params: { seed: 100 },
@@ -195,7 +195,7 @@ export const BATCH_CHILDREN = [0, 1, 2].map((index) =>
 
 /** A batch where no entry met the grade: it succeeded with nothing selected. */
 export const EMPTY_BATCH_JOB = job(3, {
-  type: "card.draw_batch",
+  type: "card_lab.card_draw_batch",
   child_count: 1,
   result: { entries: [], selected: [], unavailable: [] },
 });
@@ -211,7 +211,7 @@ export const RUNNING_JOB = job(4, {
 });
 
 export const FAILED_JOB = job(5, {
-  type: "combo.make",
+  type: "card_lab.combo_make",
   state: "FAILED",
   params: { title: "迷雾", lead: itemId(1), support: itemId(2) },
   inputs: [
@@ -280,7 +280,7 @@ export const MANY_JOBS = {
   items: Array.from({ length: 50 }, (_, index) =>
     job(100 + index, {
       outputs: { count: 2, first: { ref_kind: "ITEM", ref_id: itemId(100 + index) } },
-      type: index === 49 ? "combo.make" : "card.draw",
+      type: index === 49 ? "card_lab.combo_make" : "card_lab.card_draw",
     }),
   ),
   total: 120,

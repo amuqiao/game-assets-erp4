@@ -222,7 +222,7 @@ for (const path of [
   '/games/card-lab/jobs?view="card"',
   "/games/card-lab/products",
   '/games/card-lab/products?view="card"',
-  "/games/card-lab/production/new?type=%22card.draw%22",
+  "/games/card-lab/production/new?type=%22card_lab.card_draw%22",
   "/games/card-lab",
   "/games/card-lab/albums",
   '/games/card-lab/albums?view="card"',
@@ -418,7 +418,7 @@ const noSideways = (page: Page) =>
 test("新建生产 with 条件 unfolded (frequency, time zone, condition, the next five times) fits without scrolling sideways", async ({
   page,
 }) => {
-  await page.goto("/games/card-lab/production/new?type=%22card.draw%22");
+  await page.goto("/games/card-lab/production/new?type=%22card_lab.card_draw%22");
   await page.getByRole("radiogroup", { name: "执行方式" }).getByText("条件").click();
   await page.getByLabel("频率").click();
   await page.getByTitle("每 N 小时").click();

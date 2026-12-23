@@ -22,7 +22,8 @@ test("draw → album → allocate → apply → publish → export twice → wit
   const { call, json, settled, produce } = api;
 
   // Cards for a small album: four draws of five.
-  for (const seed of [101, 102, 103, 104]) await produce("card.draw", { seed, count: 5 }, `e2e-album-draw-${seed}`);
+  for (const seed of [101, 102, 103, 104])
+    await produce("card_lab.card_draw", { seed, count: 5 }, `e2e-album-draw-${seed}`);
 
   // A2: two slots of three cards.
   const created = await json("POST", "/albums", {

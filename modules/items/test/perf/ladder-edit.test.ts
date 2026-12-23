@@ -70,7 +70,7 @@ const card = defineProduct({
   sources: [{ role: "base", title: "底卡", product: "base", required: false }],
 });
 
-const game = defineGame({ id: GAME, title: "卡牌", errorPrefix: "CARDS", products: [card, base], jobs: [] });
+const game = defineGame({ id: GAME, title: "卡牌", products: [card, base], jobs: [] });
 
 /**
  * A ladder of the upper-limit shape. Each group: 15 presence checks on the item's own attributes (they hold for most

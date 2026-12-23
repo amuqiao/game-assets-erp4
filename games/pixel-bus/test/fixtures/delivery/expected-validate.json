@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "digest": "11502ef1b37fb1145da952f91c755eef0c7c304b268a1e8ed99121d2f3df26db",
+  "diff": {
+    "added": [{ "name": "car.body", "product_id": "skin_image" }, { "name": "ui.button", "product_id": "ui_image" }],
+    "updated": [],
+    "renamed": [],
+    "stale": [],
+    "revived": [],
+    "product_changed": [],
+    "conflicts": []
+  }
+}

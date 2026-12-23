@@ -29,7 +29,7 @@ export const schedule = (n: number, extra: Partial<Schedule> = {}): Schedule => 
   name: `定时 ${n}`,
   origin: "USER",
   rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-  job: { type: "card.draw", params: { seed: n, count: 3 } },
+  job: { type: "card_lab.card_draw", params: { seed: n, count: 3 } },
   condition: null,
   state: "ACTIVE",
   pause_reason: null,

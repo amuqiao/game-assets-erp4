@@ -55,7 +55,7 @@ const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Opens 新建生产 for 抽卡 with a preset (its parameters complete) and picks the execution mode. */
 async function openWith(mode: "一次性" | "重复" | "条件") {
-  const router = renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
+  const router = renderApp('/games/card-lab/production/new?type="card_lab.card_draw"&preset="draw_five"');
   const modes = await screen.findByRole("radiogroup", { name: "执行方式" });
   fireEvent.click(within(modes).getByText(mode));
   return router;
@@ -68,7 +68,7 @@ async function choose(name: string, label: string) {
 }
 
 test("「立即」 is the default; the other modes unfold only when chosen", async () => {
-  renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"&preset="draw_five"');
   expect(await screen.findByRole("button", { name: "立即生产" })).toBeDefined();
   expect(screen.queryByLabelText("定时名称")).toBeNull();
   expect(screen.queryByLabelText("频率")).toBeNull();
@@ -90,7 +90,7 @@ test("every N hours: its words, the next five times, the server's check of the w
   expect(checks()[0]?.body).toEqual({
     name: "抽卡",
     rule: { kind: "RECURRING", cron: "0 */2 * * *", timezone: BROWSER_ZONE },
-    job: { type: "card.draw", params: { seed: 1, count: 5, preference: "strongest" } },
+    job: { type: "card_lab.card_draw", params: { seed: 1, count: 5, preference: "strongest" } },
   });
   // The schedule's check replaces the Job's: no Job check was sent.
   expect(jobChecks).toHaveLength(0);

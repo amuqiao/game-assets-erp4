@@ -10,8 +10,8 @@
 | --- | --- |
 | 设计与原则 | [需求基线](requirements.md)、[架构总览](../ARCHITECTURE.md)与 [ADR 索引](adr/README.md) |
 | 接口合同 | 已推进到 M14，以 [`tooling/contract-milestone.ts`](../tooling/contract-milestone.ts) 为准 |
-| 游戏接入验证 | 珠车 2 已走通关卡生产、发布、导出和试玩。Pixel Bus 已消费 ERP4 交付的首页插画和出发过场。具体修订与验证见[内容生产与交付收口](#内容生产与交付收口) |
-| 属性与报告 | [ADR-0023](adr/0023-products-attributes-grades.md#产品属性与产品报告的演进) 统一属性晋升与退役规则。珠车 2 的新关卡报告前置规格验收，首批 9 个诊断与预留字段退出关卡属性。 |
+| 游戏接入验证 | Pixel Bus 已走通关卡生产、发布、导出和试玩。Pixel Bus 已消费 ERP4 交付的首页插画和出发过场。具体修订与验证见[内容生产与交付收口](#内容生产与交付收口) |
+| 属性与报告 | [ADR-0023](adr/0023-products-attributes-grades.md#产品属性与产品报告的演进) 统一属性晋升与退役规则。Pixel Bus 的新关卡报告前置规格验收，首批 9 个诊断与预留字段退出关卡属性。 |
 | ERP3 | 冻结，只作参考（`/Users/admin/Code/Game/other/game-assets-erp3`） |
 
 ## 2. 里程碑总表
@@ -21,22 +21,22 @@
 | M1 骨架与合同 ✅ | 五道合同的骨架与守护全部生效；引擎跑通夹具 Job；工作台壳 | example（夹具） | 工作台壳与系统状态页 |
 | M2 生产与素材 ✅ | 卡牌实验产件与批量；生产记录、素材库、件详情 | card-lab、example | 素材库 + 件详情抽屉（列表与抽屉范式） |
 | M3 册与导出 ✅ | 册、格、候选、自动分配、发布、导出 | card-lab | 册编辑页 |
-| M4 珠车链路 ✅ | 生图（假供应商）、线程池出关（测试算法）、曲线分配、导出器、试玩器与局域网网关 | bead-bus（测试算法） | 试玩宿主与预览 |
+| M4 Pixel Bus 链路 ✅ | 生图（假供应商）、线程池出关（测试算法）、曲线分配、导出器、试玩器与局域网网关 | 测试版游戏（测试算法） | 试玩宿主与预览 |
 | M5 运营能力 ✅ | 定时生产、回收站、操作记录、档位编辑、批量操作、配置问题、开发命令 | 全部 | 新建生产的执行方式、操作记录 |
-| B2 珠车 2 接入 ✅（2026-11-30） | 游戏接入验证，不是平台里程碑：正式游戏 bead-bus2 按真实规则与真实生图走通整条链路，缺的平台能力当场补（CPU 队列、多色假供应商、脚手架改类型名、游戏内 ADR） | bead-bus2 | 无新页面；关卡详情与试玩截图自查 |
-| M6 平台收口 ✅ | 入口与运行、测试规范与验收证明、游戏接入合同、整体收口（§3「M6–M8」） | bead-bus2、example | 无 |
+| B2 Pixel Bus 接入 ✅（2026-11-30） | 游戏接入验证，不是平台里程碑：正式游戏 pixel-bus 按真实规则与真实生图走通整条链路，缺的平台能力当场补（CPU 队列、多色假供应商、脚手架改类型名、游戏内 ADR） | pixel-bus | 无新页面；关卡详情与试玩截图自查 |
+| M6 平台收口 ✅ | 入口与运行、测试规范与验收证明、游戏接入合同、整体收口（§3「M6–M8」） | pixel-bus、example | 无 |
 | M7 Job 链路夯实 ✅（2026-12-03） | 失败分类、结果边界、截止从开跑起算、出队优先级、编排计算队列、停机恢复与独立 worker 恢复测试 | 全部 | 无 |
-| M8 出关链路夯实 ✅ `bdc8a3b` | 单候选 CPU 秒门槛与确定性快照、结算核心常数优化（输出不变，约 14%）、子 Job 超时重算 | bead-bus2 | 无 |
-| B2-M 珠车 2 机制密度 ✅（2026-12-03，`670204d`） | 游戏内迭代，不是平台里程碑：按 R51 改写，规格预设只按难度给、机制按密度可选叠加（Job 参数 `mechanisms`）、档位阶梯与机制正交；实测命中率与「基础关 + 机制」胜率并校准轻 / 中 / 重密度；盲发上限只沿见证判（骨架 5） | bead-bus2 | 无新页面（Job 表单多一个参数） |
-| R1 报告图表与按链路的报告 ✅（2026-12-03，`1ee3b35`、`e254fd0`） | 平台：`ReportDocument` 加 `CHART` 块与可收起的节，zod schema 归 `@erp4/sdk` 唯一定义并在入库前校验（`ITEM_REPORT_INVALID`），前端 `ChartView`（echarts 6.1.0）；珠车 2：报告按出关链路重排（结论 → 准入 → 底稿 → 摆机制 → 加难 → 精测 → 挑选 → 出件）、补传撤回步与机制明细、在途珠子改方块；完成后清空旧关卡并删除旧报告代码 | 全部（报告格式）、bead-bus2 | 无新页面（件详情报告出图） |
-| M9 游戏工具 ✅（2026-12-06，`3a21f40`） | 平台通用的「工具」合同：游戏声明同步纯函数工具（`defineTool`，对齐 MCP 工具规范），经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`（stdio MCP）；一键插拔（一个工具一个文件 + `TOOLS` 一行，依赖规则 `game-tools-leaf`，合同与 CLI 不随工具变）；珠车 2 首个工具「画面读数」 | bead-bus2 | 无（工作台不做工具页面） |
+| M8 出关链路夯实 ✅ `bdc8a3b` | 单候选 CPU 秒门槛与确定性快照、结算核心常数优化（输出不变，约 14%）、子 Job 超时重算 | pixel-bus | 无 |
+| B2-M Pixel Bus 机制密度 ✅（2026-12-03，`670204d`） | 游戏内迭代，不是平台里程碑：按 R51 改写，规格预设只按难度给、机制按密度可选叠加（Job 参数 `mechanisms`）、档位阶梯与机制正交；实测命中率与「基础关 + 机制」胜率并校准轻 / 中 / 重密度；盲发上限只沿见证判（骨架 5） | pixel-bus | 无新页面（Job 表单多一个参数） |
+| R1 报告图表与按链路的报告 ✅（2026-12-03，`1ee3b35`、`e254fd0`） | 平台：`ReportDocument` 加 `CHART` 块与可收起的节，zod schema 归 `@erp4/sdk` 唯一定义并在入库前校验（`ITEM_REPORT_INVALID`），前端 `ChartView`（echarts 6.1.0）；Pixel Bus：报告按出关链路重排（结论 → 准入 → 底稿 → 摆机制 → 加难 → 精测 → 挑选 → 出件）、补传撤回步与机制明细、在途珠子改方块；完成后清空旧关卡并删除旧报告代码 | 全部（报告格式）、pixel-bus | 无新页面（件详情报告出图） |
+| M9 游戏工具 ✅（2026-12-06，`3a21f40`） | 平台通用的「工具」合同：游戏声明同步纯函数工具（`defineTool`，对齐 MCP 工具规范），经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`（stdio MCP）；一键插拔（一个工具一个文件 + `TOOLS` 一行，依赖规则 `game-tools-leaf`，合同与 CLI 不随工具变）；Pixel Bus 首个工具「画面读数」 | pixel-bus | 无（工作台不做工具页面） |
 | M10 基建收口（进行中） | 合同清单单一来源（测试与文档不再手抄路径、计数与枚举全集，从 `openapi.json` 与 0040 推出）；测试不锁可调值（金样本与 perf 样本不读预设，测试集按当前区间放入）；模板 example 带示例工具、演练覆盖工具；超预算用例减负；文档漂移收口（§3「M10」） | 全部 | 无 |
-| P-关卡页 关卡页原型（完成，2026-12-09） | 游戏内迭代 + 平台多试玩器基建：一个产品挂多个试玩器可选；四机制齐全的展示关；试玩器 2（竞品学习版，只学行为与时序，灰盒）与试玩器 3（二创，拼豆工坊）；关卡页表现合同（机制、状态机、动画槽、音效槽、令牌）供 Cocos / Unity 移植（§3「P-关卡页」） | bead-bus2 | 试玩器 2、3 截图自查（无人值守） |
-| M11 内容产品与音频（生产已接通） | 参考图、皮肤图、界面图、组图与切图、音频生产。旧音频产品迁移与首次真实供应商核对见 3c | bead-bus2 | 件详情音频播放、算子页音频设置 |
-| M12 册即交付包（2b 平台侧已接通） | 交付导出器、册位规格、条件与槽位清单；3b 语音包与真机核对待验 | bead-bus2 | 建册、界面图边距预览 |
-| M13 引擎无关的素材包（平台已接通，Pixel Bus 首页已接入） | `erp4.asset-pack` 的导出、读取与发布册图片投影，见 [ADR-0044](adr/0044-engine-neutral-asset-pack.md) | bead-bus2、Pixel Bus | 发布册预览、首页与启动 JPEG |
-| M14 模型详情与按需导出（已接通） | 出图记录、共享预设、按需导出、离线烘焙图登记与复产，见 [ADR-0047](adr/0047-on-demand-export.md) | bead-bus2 | 模型详情、选图导出 |
-| M15 建模代码管理与模型构建（本机样例已验证） | 封存建模源码、固定镜像、模型生产与追溯 | bead-bus2 | 橘园小巴 GLB 与分层出图 |
+| P-关卡页 关卡页原型（完成，2026-12-09） | 游戏内迭代 + 平台多试玩器基建：一个产品挂多个试玩器可选；四机制齐全的展示关；试玩器 2（竞品学习版，只学行为与时序，灰盒）与试玩器 3（二创，拼豆工坊）；关卡页表现合同（机制、状态机、动画槽、音效槽、令牌）供 Cocos / Unity 移植（§3「P-关卡页」） | pixel-bus | 试玩器 2、3 截图自查（无人值守） |
+| M11 内容产品与音频（生产已接通） | 参考图、皮肤图、界面图、组图与切图、音频生产。旧音频产品迁移与首次真实供应商核对见 3c | pixel-bus | 件详情音频播放、算子页音频设置 |
+| M12 册即交付包（2b 平台侧已接通） | 交付导出器、册位规格、条件与槽位清单；3b 语音包与真机核对待验 | pixel-bus | 建册、界面图边距预览 |
+| M13 引擎无关的素材包（平台已接通，Pixel Bus 首页已接入） | `erp4.asset-pack` 的导出、读取与发布册图片投影，见 [ADR-0044](adr/0044-engine-neutral-asset-pack.md) | pixel-bus、Pixel Bus | 发布册预览、首页与启动 JPEG |
+| M14 模型详情与按需导出（已接通） | 出图记录、共享预设、按需导出、离线烘焙图登记与复产，见 [ADR-0047](adr/0047-on-demand-export.md) | pixel-bus | 模型详情、选图导出 |
+| M15 建模代码管理与模型构建（本机样例已验证） | 封存建模源码、固定镜像、模型生产与追溯 | pixel-bus | 橘园小巴 GLB 与分层出图 |
 
 各里程碑交付的接口见 ADR-0040 各表的里程碑列（数量从表里数，不另抄，ADR-0005 §2）。
 
@@ -122,7 +122,7 @@
 **接口**：G4、G9、J1、J2、J3、J5、J6、J11、I2、I3、I4、I5、I6、I7、I11、L2。
 
 **验收**
-- 抽卡（`card.draw`）→ 生产记录轮询到成功 → 素材库按产品页签、档位、属性条件筛选与按属性排序 → 件详情显示属性、原件、来源链、报告。
+- 抽卡（`card_lab.card_draw`）→ 生产记录轮询到成功 → 素材库按产品页签、档位、属性条件筛选与按属性排序 → 件详情显示属性、原件、来源链、报告。
 - 提交前检查 `validate_only` 与提交同一校验，问题标到字段。
 - 防重：同键同参返回原 Job，异参 409。
 - 批量 `select: MATCHED` 失败容忍度 0，重试只补跑失败条目并复用成功子 Job。
@@ -234,7 +234,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 0 | **开工前对抗审查**：派一个只读子 agent 审本计划与已改写的 ADR（数据模型、分配与应用的一致性、导出确定性、引擎改动），输出 must-fix / should-fix / follow-up；must-fix 先改 ADR 再开工 | 审查结论与 ADR 修正 | 并入 ① |
 | 1 | **合同先行**（`m3` 分支，一次加齐，之后只由主 agent 改）：19 个接口的 zod schema 与路由声明；`contract-milestone.ts = M3`；SDK：`AllocationInput`（全部格带 `target`、`mode`）、`ExportSnapshotItem`（`title`、`recommended`、`sources`）、`curves?: CurveDeclaration[]` 与曲线纯函数、曲线分配辅助；引擎合同（`job_files`、步骤返回 `{ value, files }`、调用方前置检查挂点、对象动作提交标志、失败扩展成员、Job 失败码 `EXPORT_OUTPUT_INVALID`）；items 合同新增：带排除集的候选查询与计数（A19 与分配用，支持选择器 `{ product, match, limit }`）、读取直接来源件（导出快照用）（agent 裁决，M3 审查）；`albums` 模块骨架与 host `MODULES` 登记；依赖（fflate、papaparse、@types/papaparse、@tanstack/react-virtual，精确版本）；迁移（`albums` 三表、`jobs.jobs` 新索引；`jobs.job_files` M1 已建、列已齐） | 合同测试全绿；装配校验 unit 测试 | ① |
 | 2 | **albums 核心**：册与册位 CRUD、`:set-slots`（缩小规则与 `removed[]` 同一函数）、`:set-cells`（原子、期望值、请求内去重、`lockAlive`）、发布 / 撤回 / 复制 / 删除（`ALBUM_DELETED` 优先）、`/cells` 与 `actions`、候选 A19、所在册位 A18（排除已删除）、列表 A1 的 `fill` / `cover` 批量算出、修订号与 `ETag`；操作记录 | 接口 A1–A12、A18、A19；unit（内存仓储）+ integration（并发放置一胜一败、`:set-cells` 原子） | ② |
-| 3 | **引擎改动**（与 2 并行）：`POST /jobs` 拒绝 `OBJECT_ACTION`；防重回放之后、受理钩子之前的调用方前置检查挂点；失败扩展成员经检查点序列化（不依赖 `instanceof`）；`job_files` 登记与 `result.files[]` 外壳；J12（`expires_at` 判 410）；24 小时物理删除用例（含孤儿对象）；补一条「子 Job 再派子 Job」的三层树集成测试（M4 珠车是第一个真实三层场景） | 接口 J12；引擎 integration | ③ |
+| 3 | **引擎改动**（与 2 并行）：`POST /jobs` 拒绝 `OBJECT_ACTION`；防重回放之后、受理钩子之前的调用方前置检查挂点；失败扩展成员经检查点序列化（不依赖 `instanceof`）；`job_files` 登记与 `result.files[]` 外壳；J12（`expires_at` 判 410）；24 小时物理删除用例（含孤儿对象）；补一条「子 Job 再派子 Job」的三层树集成测试（M4 Pixel Bus 是第一个真实三层场景） | 接口 J12；引擎 integration | ③ |
 | 4 | **分配、应用、导出与游戏**：分配对象动作 Job（一个算子、默认算子规则、`recommended_first`、非覆盖产品由平台补填、候选先匹配后限量（每选择器前 T 件，选择器数 × T 超上限才 `ALLOCATION_TOO_LARGE`）、输出校验 `ALLOCATION_RESULT_INVALID` 与平台规范化）；`:apply-plan`（逐格核对、`ALLOCATION_PLAN_INVALID` / `_NOT_READY` / `_STALE`）；导出 Job（快照事务比对修订号、512 MB 预判、fflate 确定性 ZIP、游戏导出器在叶子步骤同进程运行）；G6、G7（归 `albums`）；card-lab 档位曲线分配算子；example 会拒绝的小导出器 | 接口 A14、A16、A17、G6、G7；harness integration（两次导出字节相同、`problems[]` 全部列出） | ④ |
 | F1 | **前端遗留项**（与 2、3 并行）：CSV 改用 PapaParse（`escapeFormulae`）；j / k 键盘切换（先调研 `react-hotkeys-hook` 在中文输入法组合输入期间的行为，结论写回 ADR-0004）；`SavedViews`；参数「记住上次 / 草稿」（ADR-0033） | web 组件测试 | ⑤ |
 | F2 | **册编辑样板**：册编辑页（`SlotMap` 册位地图、`SlotRows` 虚拟化册位行、选中格面板、候选、方案幽灵件预览与应用）；用开发库真实数据截图 | **agent 自查截图** | ⑥ |
@@ -342,12 +342,12 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 待议：册编辑器面板高于视口；千册位对话框（见 §5）。
 - 风险：多个并行 agent 同时跑集成测试时（负载均值 20 以上），jsdom 测试 1 秒的 `findBy` 偶有超时；每次都先单独重跑确认、再整体重试，未放宽超时。若在无并行任务时复现，再改测试结构。
 
-### M4 珠车链路（测试算法）
+### M4 Pixel Bus 链路（测试算法）
 
-用户裁定：「完全可以先把链路跑通,而且真实出关很耗时,前期出关链路完全可以用测试算法替代」。本里程碑的珠车用**测试算法**：快速、确定、保证可解的简化关卡生成与规则，只为验证「主题 → 画作 → 关卡 → 曲线分配 → 导出 → 试玩」整条链路与平台机制（生图、线程池、曲线、导出器、试玩器、网关）；真实玩法、数值与难度在待议「珠车玩法与难度重设计」中另行设计。
+用户裁定：「完全可以先把链路跑通,而且真实出关很耗时,前期出关链路完全可以用测试算法替代」。本里程碑的 Pixel Bus 用**测试算法**：快速、确定、保证可解的简化关卡生成与规则，只为验证「主题 → 画作 → 关卡 → 曲线分配 → 导出 → 试玩」整条链路与平台机制（生图、线程池、曲线、导出器、试玩器、网关）；真实玩法、数值与难度在待议「Pixel Bus 玩法与难度重设计」中另行设计。
 
 
-**范围**：`images`（生图子 Job、假供应商、只买一次台账、熔断、证据、每游戏供应商设置）、`play`（分享、本机网关、局域网监听、令牌）、`bead-bus` 链路（主题、画作、关卡的产品与 Job 声明；测试出关算法经线程池运行；按名次偏好；测试曲线分配；导出器 `bead-bus.levels`；三个试玩器用测试规则）、`example` 的生图与最小试玩器；页面：试玩宿主（iframe + 二维码）、试玩分享、件详情「原件 · 图」预览、算子页（只读说明 + 生图供应商设置）。
+**范围**：`images`（生图子 Job、假供应商、只买一次台账、熔断、证据、每游戏供应商设置）、`play`（分享、本机网关、局域网监听、令牌）、测试版游戏链路（主题、画作、关卡的产品与 Job 声明；测试出关算法经线程池运行；按名次偏好；测试曲线分配；测试版关卡导出器；三个试玩器用测试规则）、`example` 的生图与最小试玩器；页面：试玩宿主（iframe + 二维码）、试玩分享、件详情「原件 · 图」预览、算子页（只读说明 + 生图供应商设置）。
 
 **接口**：G8、M1、M2、M3、M4、P1、P2、P3、W1、W2、W3。
 
@@ -369,11 +369,11 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 1 | **合同先行**（`m4` 分支，一次加齐，之后只由主 agent 改）：11 个接口的 zod schema 与路由声明；`contract-milestone.ts = M4`；模块骨架 `images`、`play` 与 host `MODULES` 登记；SDK 子路径 `@erp4/sdk/png`、`@erp4/sdk/testing` 的 `readEvidence` 伪造；引擎合同（ADR-0014 §4）：`LeafContext.deadline_ms` 与 `guard(tx)`（锁本 Job 路径、确认尝试存活）、按尝试记费 `recordCost(tx, { job_id, attempt, key, cost })`（按键去重）、`ComputePool` / `ComputeTask` 的转移列表、证据锁钩子（受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`，与清理的 `FOR UPDATE` 互斥）；路由分组（`defineModule` 路由带 `group`，host 用带专用 prefix 的封装作用域注册，prefix 不是任何其他路由的字符串前缀，ADR-0013 §3）；迁移 `0008_images`、`0009_play`；依赖（ADR-0004「M4 依赖」，精确版本）；`pnpm players:build` 脚本（写源码哈希清单）与 PM2 的 `vite build --watch`、worker `kill_timeout`；依赖规则收紧（游戏 `module.ts` 与 `src/server` 只许 `@erp4/sdk` 含子路径、本游戏 `src/shared`、Node 内置，另加 `dependencyTypes: ["npm"]` 禁止规则，ADR-0003 §3） | 合同测试全绿；装配校验 unit 测试 | ① |
 | 2A | **images 模块**（ADR-0019）：`images.generate`（台账六态与发送顺序；`sender_boot_id` 与进程内在途发送表；第 1 步 `guard` 确认尝试存活、剩余截止检查、同根咨询锁；读到 `SENDING` 的四种处理：await / `IMAGE_IN_FLIGHT`、接管、`IMAGE_LOST`、转 `UNKNOWN` + `COST_UNKNOWN`；第 3 步同事务按尝试记费，接管不再记费；发送不接 `cancelSignal`；停机先拒绝新发送 `IMAGE_SEND_DEFERRED` 再等在途清空）、熔断（只读 `images.calls`：同根有 `UNKNOWN` 或非本进程的未记哈希 `SENDING`）、假供应商、OpenAI 适配器（msw；断言不读 `OPENAI_*`、有 `OPENAI_CUSTOM_HEADERS` 拒绝启动、显式 `fetch`、`maxRetries: 0`、zod 解析响应、4xx / 408 / 5xx 与两类中止错误的分类）、静态价格表、`IMAGE_CORRUPT`；证据在 `RECEIVED` 时建；证据 M1、M2；设置 M3、M4；生图前置检查 `IMAGE_PROVIDER_NOT_SET`（沿调用闭包判断，含 `validate_only`；`{ provider, model }` 冻结进根 `basis`）；证据与台账清理用例（两条语句：`FOR UPDATE SKIP LOCKED` 后用 `inputHolders` 加根状态判断）。文件边界：`modules/images/**` | 接口 M1–M4；unit（内存仓储：台账状态 × 恢复点矩阵）+ integration（各崩溃点恢复不重买、费用只记一次、同根并发熔断、换 `boot_id` 后熔断、停机等待、清理与受理互斥） | ② |
 | 2B | **play 模块与局域网网关**（ADR-0029、0039）：P1–P3、W1–W3、G8；令牌（256 位随机、只存 SHA-256、`timingSafeEqual`、错误一律 404）；W 组为路由分组 `play-gateway`，CORS 只在其带专用 prefix 的作用域（`origin: ["null"]`）；`localAccess` 放行 CORS 预检；`/players/**` 静态托管（`dotfiles: 'deny'`、`onSend` 统一加 ACAO `*`、`nosniff`、`no-referrer`、CSP sandbox）；W2 / W3 缓存头；局域网实例只装配这一组（路由白名单）、地址校验拒绝 `::` / IPv4 映射 / 链路本地、`Host` 含端口不区分大小写；缺构建产物或源码哈希不符时启动失败；`authorization` 头脱敏核实。文件边界：`modules/play/**`（第二监听的装配交主 agent） | 接口 P1–P3、W1–W3、G8；integration（POST 带 `X-Client` 的预检失败、作用域外预检无 CORS 头、prefix 不是其他路由前缀、静态响应含 403 / 404 都带 CSP、局域网路由白名单、`Host` 校验、日志无令牌） | ③ |
-| 2C | **bead-bus 测试算法与声明**：主题、画作、关卡三个产品与 Job 声明；测试出关算法（确定、必然可解，经 `compute`，并行与串行逐字节相同）；按名次偏好；测试曲线分配；导出器 `bead-bus.levels`（收集全部问题）；一致性向量。文件边界：`games/bead-bus/**`（不含 `player/`） | 游戏 unit + harness integration | ④ |
+| 2C | **测试版游戏测试算法与声明**：主题、画作、关卡三个产品与 Job 声明；测试出关算法（确定、必然可解，经 `compute`，并行与串行逐字节相同）；按名次偏好；测试曲线分配；测试版关卡导出器（收集全部问题）；一致性向量。文件边界：测试版游戏的 `**`（不含 `player/`） | 游戏 unit + harness integration | ④ |
 | 2D | **导出打包进线程池**：平台 ZIP 打包任务文件；条目先复制成长度精确的独立 `ArrayBuffer` 再转移，回程 `Piscina.move`；可被取消与截止时间中止；albums 导出改调 `compute`，游戏导出器仍在进程内（ADR-0026 §5）。文件边界：`modules/albums/**` 的导出部分、`packages/jobs` 的线程池任务入口（转移列表的合同在第 1 步） | integration（换 TZ 字节相同、打包中取消生效、小条目与重复引用同一缓冲） | ⑤ |
-| 3 | **产件接线与 example**（2A 后）：`production` 提交生图子 Job、经 `readEvidence` 读证据、凭证据重选；example 的 `art.draw`（两个可选生图子）与批量 `arts.draw`（三层树：批量 → 产件 → `images.generate`，假供应商）、最小试玩器；bead-bus「生成画作」接线 | harness integration（三层树成功、可选子失败父继续、熔断贯穿树） | ⑥ |
+| 3 | **产件接线与 example**（2A 后）：`production` 提交生图子 Job、经 `readEvidence` 读证据、凭证据重选；example 的 `example.art_draw`（两个可选生图子）与批量 `example.arts_draw`（三层树：批量 → 产件 → `images.generate`，假供应商）、最小试玩器；测试版游戏「生成画作」接线 | harness integration（三层树成功、可选子失败父继续、熔断贯穿树） | ⑥ |
 | F1 | **试玩宿主与预览样板**（2B 后）：`PlayHost`（iframe、消息协议、antd `QRCode` 显式黑白配色）；实测 sandbox iframe 里模块脚本与纹理能加载；件详情「原件 · 图」预览（10 分钟内按「件 × 试玩器」复用预览分享）；用开发库真实数据截图 | **agent 自查截图** | ⑦ |
-| F2 | **bead-bus 三个试玩器**（2C 后）：Phaser 4，整数 tick，多入口（关卡试玩、关卡预览、画作查看）；试玩器侧复算一致性向量 | 试玩器测试 + 截图自查 | ⑧ |
+| F2 | **测试版游戏三个试玩器**（2C 后）：Phaser 4，整数 tick，多入口（关卡试玩、关卡预览、画作查看）；试玩器侧复算一致性向量 | 试玩器测试 + 截图自查 | ⑧ |
 | F3 | **前端铺开**：试玩分享页（按用途筛）、算子页的生图供应商设置、`EvidencePicker`、Job 详情候选证据、册编辑选中格试玩 | web 组件测试 + Playwright 布局检查 | ⑦ |
 | 4 | **接通**：种子（主题 → 画作 → 关卡 → 建册 → 曲线分配 → 应用 → 发布）；e2e 全链路加网关（W1–W3 取数、撤销后 404） | e2e | ⑨ |
 | 5 | **收口**：`pnpm verify:full`（先构建试玩器；暂存树、日志写文件）；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明（手机局域网扫码列为「待用户手工验证」，不作卡点）；付费冒烟一次（`art.generate` 买 2 张，ADR-0039 §2），实花写进交付说明 | 交付说明 | ⑩ |
@@ -413,24 +413,24 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - **第 2 步 四路并行**：
   - images：只买一次台账、`sender_boot_id` 与进程内在途表、同根咨询锁熔断、存活与截止门、收到图事务内只记一次费、停机等在途、假供应商、OpenAI 适配器、M1–M4、证据清理用例；
   - play：分享令牌只存哈希、网关、`/players` 静态与 helmet、局域网第二实例、`/api/docs`（swagger-ui，对合同隐藏）；
-  - bead-bus：测试关卡格式、整数 tick 规则、构造式生成器、像素化与准入、线程池搜索、导出器；
+  - 测试版游戏：测试关卡格式、整数 tick 规则、构造式生成器、像素化与准入、线程池搜索、导出器；
   - 导出打包进线程池。
 - **第 3 步**：产件接生图证据（受理锁证据、`readEvidence`、停止购买）；`rootAdmit` 沿调用闭包前置检查与冻结；example 买 2 挑 1 与三层树；新增平台队列 `production.batch`。清理四项：images 用 sdk/png 与 msw、`move` 零复制、删除名不副实的 TZ 测试、内存粗测进 perf 层。
 - **F1 / F2 / F3**：
   - F1：PlayHost 与件详情试玩、预览，example 便签试玩器；
-  - F2：bead-bus 三个 Phaser 4 试玩器；之后规则去重，`src/shared` 提供 `createRun` / `step`，试玩器不再有规则副本；
+  - F2：测试版游戏三个 Phaser 4 试玩器；之后规则去重，`src/shared` 提供 `createRun` / `step`，试玩器不再有规则副本；
   - F3：试玩分享页、算子页与生图供应商设置、EvidencePicker、候选图与「用它重选」、册编辑试玩，并修了截图发现的 5 个问题。
-- **第 4 步**：bead-bus 注册进 host；种子跑通珠车全链路（主题 → 画作 → 关卡 → 建册 → 曲线分配 → 发布）与 example 三层树；e2e 全链路含导出两次字节相同、令牌经网关取数、本机有私网地址时真实起局域网监听验证白名单；假供应商改为三色图（纯色图过不了珠车准入）。
+- **第 4 步**：测试版游戏注册进 host；种子跑通 Pixel Bus 全链路（主题 → 画作 → 关卡 → 建册 → 曲线分配 → 发布）与 example 三层树；e2e 全链路含导出两次字节相同、令牌经网关取数、本机有私网地址时真实起局域网监听验证白名单；假供应商改为三色图（纯色图过不了 Pixel Bus 准入）。
 
 **验证**（亲自运行）：`pnpm verify:full` 在收口暂存树上通过，数字见收口提交。
 
 **付费冒烟**（用户授权「付费调用 你自己判断」，上限 ≤ 2 美元、≤ 10 次）：
-- 在 bead-bus 上切到 OpenAI `gpt-image-2.5-flare`，提交一次 `art.generate`（Job `01a226c4…`）。两个 `images.generate` 子 Job 成功，**实花 0.01203 美元**（每张 0.006015），费用 CONFIRMED，根合计等于两张之和；证据 2 份（约 0.77 MB 每张），7 天内可免费重选。
-- Job 最终以 `BEAD_BUS_CANDIDATES_NOT_ADMITTED` 失败：真实图有大面积白底，珠子只占画面 14% 与 18%，测试算法的准入要求 ≥ 40%。这是测试算法的局限，平台链路（真实发送、只买一次、记费、证据）全部通过。
-- 冒烟后已把 bead-bus 切回 FAKE。
+- 在 测试版游戏上切到 OpenAI `gpt-image-2.5-flare`，提交一次 `art.generate`（Job `01a226c4…`）。两个 `images.generate` 子 Job 成功，**实花 0.01203 美元**（每张 0.006015），费用 CONFIRMED，根合计等于两张之和；证据 2 份（约 0.77 MB 每张），7 天内可免费重选。
+- Job 最终以 `PIXEL_BUS_CANDIDATES_NOT_ADMITTED` 失败：真实图有大面积白底，珠子只占画面 14% 与 18%，测试算法的准入要求 ≥ 40%。这是测试算法的局限，平台链路（真实发送、只买一次、记费、证据）全部通过。
+- 冒烟后已把 测试版游戏切回 FAKE。
 
 **样板截图**（agent 自查，供事后查看）：会话草稿目录 `scratchpad/m4-shots/`。
-- 1–6：F1 与第 4 步——便签预览与试玩、珠车关卡预览与试玩（含 1024×700）、画作、三层树、曲线册；
+- 1–6：F1 与第 4 步——便签预览与试玩、Pixel Bus 关卡预览与试玩（含 1024×700）、画作、三层树、曲线册；
 - 10 起：F3——试玩分享、算子、证据选择、候选图与重选、册编辑试玩、像素缩略图。
 
 **待用户手工验证（不作卡点，用户 2026-11-29）**：手机扫码打开局域网试玩。需要先在 `.env` 设 `ERP4_PLAY_HOST`（本机私网地址）与 `ERP4_PLAY_PUBLIC_HOST`（手机访问的主机:端口），再重启 api。
@@ -457,7 +457,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - `@erp4/sdk/png`；
 - 游戏 `src/server` 只许 SDK、`src/shared`、Node 内置；
 - 导出打包进线程池、回程 `move`；
-- example 重选类型名 `art.pick`（与 bead-bus `art.select` 避开全局重名）；
+- example 重选类型名 `example.art_pick`（与 测试版游戏 `art.select` 避开全局重名）；
 - 假供应商三色图；
 - PlayHost 并入试玩按钮，上限 250；
 - 规则去重（`createRun` / `step`）；
@@ -470,7 +470,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 进程内在途发送表：Map + Promise，约 60 行。
 - 试玩 iframe 等比缩放：一个函数 + ResizeObserver；没有专门的库，在外层做 CSS 缩放是通行做法。
 - PlayHost 消息过滤：直接用 SDK 的 `isPlayMessage`；考察过 penpal 一类 RPC 库，协议是单向的，用不上。
-- 珠车规则、生成器、像素化：游戏自有算法，从零编写。
+- Pixel Bus 规则、生成器、像素化：游戏自有算法，从零编写。
 
 **实施偏差**：
 - 2A 与 F1 的子 agent 改 `package.json` 被权限分类器拦下，`@erp4/sdk`、`msw` 的声明由主 agent 补上。
@@ -487,7 +487,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - 卡片视图与 Job 产出上的试玩入口。
   - 卡片视图标题缩进（截图自查 #6）；
   - 游戏步骤标题由 SDK 声明，Job 详情不再显示步骤键（截图自查 #2，当前显示键是有意保留）。
-- 珠车重设计（待议）：
+- Pixel Bus 重设计（待议）：
   - 准入要考虑真实图的背景占比（冒烟实测 14–18%）；
   - 画作查看是否需要手机试玩（目前只有预览用途）；
   - Phaser 体积约 1.37 MB。
@@ -530,7 +530,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | F1 | **样板**：新建生产的「执行方式」（一次性 / 重复 / 条件；`Segmented` + `DatePicker` + `TimePicker`；表单状态与 cron 互转的纯函数；未来 5 次用 croner 算；「高级」手写 cron；提交前 `validate_only`）与操作记录页（筛选、平台范围、同一请求串联、前后差异、导出、保留期设置）；开发库真实数据截图 | **agent 自查截图**（R5） | ⑨ |
 | F2 | **管理页**：定时生产页（默认不显示 DONE，系统定时折叠在页末）与定时详情抽屉（执行记录、操作、修改沿用新建表单）；回收站（批量恢复、输入确认文字后永久清除、逐项结果、册恢复列出被清空的格）；素材库批量删除与下载 ZIP；生产记录批量重试 / 取消 / 标记已处理；件、Job、定时详情的「操作记录」节 | web 组件测试 + Playwright 布局检查 | ⑩ |
 | F3 | **编辑与总览**：产品与档位的阶梯编辑（react-querybuilder、试算、回到默认、`If-Match`）；首页补全（未处理的失败 Job、未填满的草稿册、配置问题、暂停的定时）；系统状态「平台维护」一节与配置问题；游戏接入页的配置问题；带入项：试玩分享页「创建时间」与「件」筛选、卡片视图与 Job 产出的试玩入口、卡片标题缩进、步骤标题（R12） | web 组件测试 + 截图自查 | ⑩ |
-| 4 | **接通**：种子（card-lab 补货定时：循环 + `ITEMS_STOCK_BELOW` + `card.draw`；一个一次性定时；几条回收站数据）；e2e（不靠真实时间等待）：建定时 → 立即执行 → Job 成功 → 删件被册阻止并列出持有者 → 删册 → 删件 → 回收站批量恢复 → 操作记录按 `request_id` 串联 → 导出 CSV；到期、错过、暂停的时序在 integration 里注入 `now` 测 | e2e | ⑪ |
+| 4 | **接通**：种子（card-lab 补货定时：循环 + `ITEMS_STOCK_BELOW` + `card_lab.card_draw`；一个一次性定时；几条回收站数据）；e2e（不靠真实时间等待）：建定时 → 立即执行 → Job 成功 → 删件被册阻止并列出持有者 → 删册 → 删件 → 回收站批量恢复 → 操作记录按 `request_id` 串联 → 导出 CSV；到期、错过、暂停的时序在 integration 里注入 `now` 测 | e2e | ⑪ |
 | 5 | **收口**：`pnpm verify:full`（暂存树、日志写文件、perf 单独跑）；需求基线 §3 能力编号逐条对照；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明（含自研说明） | 交付说明 | ⑫ |
 
 **依赖**（第 0 步调研已定，M5 调研）：croner 11.0.1、microdiff 1.6.0、papaparse 5.7.1（服务端）、cronstrue 3.39.0（可选）；版本、读过的实现与放弃的候选见 ADR-0004「M5 依赖」。
@@ -566,7 +566,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | R12 | 游戏步骤标题 | G3 `JobType` 加 `steps[{ key, title }]`，ADR-0027 |
 | A1–A8 | 技术细节 | 不用 DBOS 动态定时（理由按实测重写）；日与星期按 croner「或」；装配前建、冻结后可调用；J8 / J9、T2 / T3、I9 都是一个事务每项一个保存点（J8 / J9 遵从已采纳的 ADR-0009 §4，计划草案的「每项一个事务」作废）；维护 Job `INTERNAL`，临时文件每小时、其余每日；`erp4 dev new-game` 进 M5；perf L3、L5；收口逐条对照能力编号（预计推迟 C-games-05、06，C-production-17、18、19，C-exports-04，C-system-02） |
 
-**§5 待议表态**：P1、Y1、W1 本次处理；回收站键集分页、Job 记录保留期、多 worker、估算计数、按「或」筛选、OTel、批量容忍度、珠车重设计均不变。
+**§5 待议表态**：P1、Y1、W1 本次处理；回收站键集分页、Job 记录保留期、多 worker、估算计数、按「或」筛选、OTel、批量容忍度、Pixel Bus 重设计均不变。
 
 **风险**
 - 定时是无人值守的付费入口：不叠加、连续 3 次失败暂停、不补跑三道防线逐条 integration 覆盖；种子只用 FAKE 供应商。
@@ -625,7 +625,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - F1 / F2 对接（f557140）：定时「修改」沿用新建表单，创建后打开定时抽屉，操作记录节「查看全部」；
   - F3：产品与档位的阶梯编辑（试算、回到默认、412 重载、错误指针定位）；首页待处理；系统状态「平台维护」；游戏接入的配置问题页签；带入项（试玩分享筛选、卡片与 Job 产出的试玩入口、卡片标题对齐、步骤标题）。
 - **第 4 步 接通**：
-  - 种子：card-lab 补货定时（每天 9 点、`ITEMS_STOCK_BELOW`、`card.draw`），一个一次性定时，一册加一条来源链的回收站数据；重跑不重复。
+  - 种子：card-lab 补货定时（每天 9 点、`ITEMS_STOCK_BELOW`、`card_lab.card_draw`），一个一次性定时，一册加一条来源链的回收站数据；重跑不重复。
   - e2e 主链路：建定时 → 立即执行 → Job 成功 → 删件被册阻止并列出持有者 → 删册 → 删件 → 回收站批量恢复 → 操作记录按 `request_id` 串联 → 导出 CSV。
   - e2e 件导出：经真实 worker 执行，J12 下载 ZIP 后逐条目核对字节（8bc837a 改用 fflate 读 ZIP）。
 - **测试治理**（9b8d99e，用户「按建议 实现 1 和 2」）：`TEST_WORKERS` 控制测试并发；类型检查限并发 6 并开 incremental；子 agent 只跑 `test:affected` 和自己的 integration，全量 verify 由主 agent 合入时跑。3cdd0fc：依赖规则排除包根的 `*.config.ts`。
@@ -653,7 +653,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 测试治理：「按建议 实现 1 和 2」，即测试并发可控，以及类型检查增量化与限并发。
 - 代码注释改中文：「按建议」，见 AGENTS §7。
 - 错误相关内容的语言：「按建议」。错误码、日志事件名与开发者诊断信息用英文；problem 的 `title`、`detail` 用中文。
-- 「先不调研,先把 erp4 完成」：珠车玩法重设计的同类游戏调研不与 M5 并行，M5 收口后再开（见 §5 待议「珠车玩法与难度重设计」）。
+- 「先不调研,先把 erp4 完成」：Pixel Bus 玩法重设计的同类游戏调研不与 M5 并行，M5 收口后再开（见 §5 待议「Pixel Bus 玩法与难度重设计」）。
 
 **agent 裁决清单**（均已写进对应 ADR，注明「agent 裁决，M5」「M5 审查」或「M5 调研」）：
 - R1–R12（见上文「M5 细化计划 · 裁决」）：
@@ -781,7 +781,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - `schedules` 在 `package.json` 与 `depends` 里声明了 `games`，但代码只读注册表、不调 games 服务；下次改动时核实是否删除。
 - 后续阶段：
   - 能力编号推迟的 7 项（见下表）；
-  - 珠车玩法与难度重设计（待议不变）；
+  - Pixel Bus 玩法与难度重设计（待议不变）；
   - M4 留下的手机扫码手工验证仍待用户。
 
 **能力编号对照**（需求基线 §3 共 70 条：C-albums-06 已被 §9「曲线评估」裁定删除；其余 69 条中实现 62 条、推迟 7 条。接口编号见 ADR-0040）
@@ -814,7 +814,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | C-production-03 | `production` 产件、偏好排名、`matched` | M2 |
 | C-production-04 | `production` 批量（冻结计划、如实失败、条目复用） | M2 |
 | C-production-05 | 游戏上下文读原件、报告与内容校验 | M2–M4 |
-| C-production-06 | 线程池（`ComputeTask`）；珠车搜索 | M4 |
+| C-production-06 | 线程池（`ComputeTask`）；Pixel Bus 搜索 | M4 |
 | C-production-07 | J6、J9；超时 | M2、M5 |
 | C-production-08 | J5、J8 | M2、M5 |
 | C-production-09 | Job 类型声明式自动重试（`retry`：次数、退避、错误码） | M2 |
@@ -842,7 +842,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | C-albums-02 | A11、A12、A19 | M3 |
 | C-albums-03 | A8、A9 | M3 |
 | C-albums-04 | A14、A16、G6 | M3 |
-| C-albums-05 | 曲线分配算子；导出器 `bead-bus.levels` 按曲线行校验 | M4 |
+| C-albums-05 | 曲线分配算子；测试版关卡导出器 按曲线行校验 | M4 |
 | C-albums-06 | 已删（需求基线 §9「曲线评估」） | — |
 | C-albums-07 | A11（册编辑册位地图） | M3 |
 | C-albums-08 | A1 | M3 |
@@ -871,45 +871,45 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | --- | --- | --- | --- |
 | M6-1 入口与运行 ✅ `b73fa6c` | `./run.sh` 只管环境（`up` 等就绪、`status` 报就绪与崩溃循环、`.env` 为进程配置唯一来源、`logs` 含 players，删 `verify` / `test`）；`pnpm` 管质量与生成；`erp4` CLI 补请求体与 `job wait`、`status`；退出码 0 / 1 / 2；唯一命令索引 + 一致性测试 | ADR-0038 | 命令索引测试通过；`up` 返回即就绪 |
 | M6-2 测试规范与验收证明 ✅ `90c76a8` | perf 移出 `verify:full`、单列 `pnpm perf`；`verify:full` 写证明（暂存树哈希、各层数字、最慢用例）；耗时预算；`testing.md` 扩为完整规范，规则与强制手段成表 | ADR-0037 | `verify:full` 稳定全绿并有证明 |
-| M6-3 游戏接入合同 ✅ `2e39680` | Job schema 严格性装配校验；`@erp4/sdk/testing` 提供引擎同形的 `runJob` 夹具（对照表 + 对照测试）与 Job 接入测试（可跑、同种子字节相同、类型全覆盖）；游戏交付清单（必备 / 有则必须 / 可选）。先只对 bead-bus2 强制 | ADR-0027 | bead-bus2 通过 Job 接入测试；new-game 指南更新 |
+| M6-3 游戏接入合同 ✅ `2e39680` | Job schema 严格性装配校验；`@erp4/sdk/testing` 提供引擎同形的 `runJob` 夹具（对照表 + 对照测试）与 Job 接入测试（可跑、同种子字节相同、类型全覆盖）；游戏交付清单（必备 / 有则必须 / 可选）。先只对 pixel-bus 强制 | ADR-0027 | pixel-bus 通过 Job 接入测试；new-game 指南更新 |
 | M6-4 整体收口 ✅（合入 main，2026-12-03） | `pnpm drill:game`（临时 worktree 用脚手架建游戏 → 按结构化接入步骤接入 → 验证 → 清理；接入步骤由 `integrationSteps` 一份数据生成打印文本与演练动作）；ARCHITECTURE、指南与路线图同步 | ADR-0038、0027 | `pnpm drill:game` 通过；`verify:full` 全绿 |
 | M7 Job 链路夯实 ✅ `5f9a76e` | 引擎、编排、重试、取消、超时、恢复的稳定性；已知输入：结果不合 schema 时现为可重试的 `INTERNAL_ERROR` 且不带路径（M6-3 审查） | ADR-0014、0015 | ① 开发库连续 50 个 `level_make`（含 4 / 8 候选与一批 8 条 `levels_make`，假供应商）链路层失败 0，算法失败以登记码或 `JOB_EXECUTION_ERROR`（不可重试、带 detail）出现；② `INTERNAL_ERROR` 且可重试且无 detail 的失败为 0，`JOB_RESULT_INVALID` 三处路径各有测试；③ 空闲机器单关 1 候选端到端 P95 ≤ 5 s，子 Job 提交到开跑 P95 ≤ 0.3 s；④ 批量 8×8：基线与改后对比 P95 与最早完成时间，queued / running 可分辨；⑤ 负载 ≥ 2×核数下 jobs、images integration 连跑 5 次全绿；⑥ crash 测试三种全绿；⑦ 截止语义测试；**实测**（负载 6–13）：59 个根 Job、686 个 Job 失败 0；单关链路开销 p50 0.48 s、最大 0.78 s，子 Job 排队 p95 204 ms（空闲补测：开销最大 0.75 s、排队最大 222 ms）；批量 8 树依次完成（47→216 s）；④ 不再要求改前基线（旧代码无法在同一环境复现，出队顺序由 `priority.test.ts` 确定性断言证明，agent 裁决）；⑤ 20 个满载进程（负载 28–42）下 jobs + images integration 连跑 5 次全绿（修了 crash-recovery 按真实时间赛跑，`91f5c59`） |
-| M8 出关链路夯实 ✅ `bdc8a3b` | 稳定出关、耗时可控（含 perf 门槛校准与优化）；已知输入：bead-bus2 旧 perf 门槛（每次评估 p95 20 / 100 / 200 / 400 ms）实测 40 / 205 / 462 / 551 ms 全部未达标，但每次评估与单关耗时不对应；unit 软预算超出 9 例，在 bead-bus2；P2 时 `mixed-hard` 偶发求解器断言失败已修。进度（分支 `m8-level`）：耗时构成实测（父局面复制缓存不做、开发库慢在排队）；B2-0014 §4 门槛改为单候选 build + measure CPU 秒（testset-v3 每尺寸 2 张，`candidate-cpu.test.ts`）加确定性快照（`candidate-snapshot.test.ts`），`pnpm perf` 与用例开跑前等负载 ≤ 1.5；结算核心不改输出的常数优化（各色堆按需建、移位键、popcount 表等），testset-v3 同配置出关逐例哈希一致；B2-0010 `level_build` 超时曾降到 10 分钟，按 R52 回到 30 分钟；门槛已在空闲机器校准（38×52 城市夜景 41 s 等）。**收口**：main 上 `pnpm perf` 25 例 24 过，1 例（火箭升空）因负载守卫等满 300 s 负载仍 1.81 失败、单跑通过；守卫阈值随后按本机空闲常态改为 3（B2-0014 §4），重跑见下；开发库空闲单关端到端 17×18 0.5 s、24×28 3 s、30×32 4.5–14 s、38×42 12–19 s、38×52 12–17 s，9 / 9 成功 | B2-0010、0014 | ① B2-0014 §4 门槛在空闲机器 3 轮校准并冻结（2026-12-03 已校准），`pnpm perf` 全绿；② 优化前后 testset-v3 同配置出关 `content_sha256` 逐例一致、`rules-core-parity` 与 `pipeline-golden` 不变；③ 单关端到端按尺寸实测记录（空闲、单个 `level_make`、1 候选）；④ 单关耗时：用户裁定 R52 现阶段不设上限、单关超 30 分钟才考虑调优；冻结样本实测最慢 55.5 s（原 162 s）、p50 5.7 s |
+| M8 出关链路夯实 ✅ `bdc8a3b` | 稳定出关、耗时可控（含 perf 门槛校准与优化）；已知输入：pixel-bus 旧 perf 门槛（每次评估 p95 20 / 100 / 200 / 400 ms）实测 40 / 205 / 462 / 551 ms 全部未达标，但每次评估与单关耗时不对应；unit 软预算超出 9 例，在 pixel-bus；P2 时 `mixed-hard` 偶发求解器断言失败已修。进度（分支 `m8-level`）：耗时构成实测（父局面复制缓存不做、开发库慢在排队）；B2-0014 §4 门槛改为单候选 build + measure CPU 秒（testset-v3 每尺寸 2 张，`candidate-cpu.test.ts`）加确定性快照（`candidate-snapshot.test.ts`），`pnpm perf` 与用例开跑前等负载 ≤ 1.5；结算核心不改输出的常数优化（各色堆按需建、移位键、popcount 表等），testset-v3 同配置出关逐例哈希一致；B2-0010 `level_build` 超时曾降到 10 分钟，按 R52 回到 30 分钟；门槛已在空闲机器校准（38×52 城市夜景 41 s 等）。**收口**：main 上 `pnpm perf` 25 例 24 过，1 例（火箭升空）因负载守卫等满 300 s 负载仍 1.81 失败、单跑通过；守卫阈值随后按本机空闲常态改为 3（B2-0014 §4），重跑见下；开发库空闲单关端到端 17×18 0.5 s、24×28 3 s、30×32 4.5–14 s、38×42 12–19 s、38×52 12–17 s，9 / 9 成功 | B2-0010、0014 | ① B2-0014 §4 门槛在空闲机器 3 轮校准并冻结（2026-12-03 已校准），`pnpm perf` 全绿；② 优化前后 testset-v3 同配置出关 `content_sha256` 逐例一致、`rules-core-parity` 与 `pipeline-golden` 不变；③ 单关端到端按尺寸实测记录（空闲、单个 `level_make`、1 候选）；④ 单关耗时：用户裁定 R52 现阶段不设上限、单关超 30 分钟才考虑调优；冻结样本实测最慢 55.5 s（原 162 s）、p50 5.7 s |
 
-### B2 珠车 2 接入（2026-11-30 完成）
+### B2 Pixel Bus 接入（2026-11-30 完成）
 
 出关的排布、加难选择、对局与搜索预算可按 Job 指定（B2-0010 §1）。
 
-**结论**：正式游戏 `games/bead-bus2`（珠车 2）已接入 ERP4，在真实 api + worker 进程上走通「主题 → 画作（真实生图）→ 编排出关 → 曲线分配 → 发布 → 导出 → 试玩」。它是**游戏接入验证**，不是平台里程碑：不新增接口、合同里程碑不变；平台只补了接入时缺的四项基建。出关比旧版快几个数量级（旧版单关最慢 47 分钟，现在真实画作单关约 10 s），难度区间仍是暂定值，待用户试玩校准。设计与理由在游戏内 ADR [`games/bead-bus2/docs/`](../games/bead-bus2/docs/README.md)（B2-0001–0012），本节只写交付。
+**结论**：正式游戏 `games/pixel-bus`已接入 ERP4，在真实 api + worker 进程上走通「主题 → 画作（真实生图）→ 编排出关 → 曲线分配 → 发布 → 导出 → 试玩」。它是**游戏接入验证**，不是平台里程碑：不新增接口、合同里程碑不变；平台只补了接入时缺的四项基建。出关比旧版快几个数量级（旧版单关最慢 47 分钟，现在真实画作单关约 10 s），难度区间仍是暂定值，待用户试玩校准。设计与理由在游戏内 ADR [`games/pixel-bus/docs/`](../games/pixel-bus/docs/README.md)（B2-0001–0012），本节只写交付。
 
 **用户诉求**（原话与要点，2026-11-30）：
-- 新建 `games/bead-bus2` 作正式项目（测试版 `games/bead-bus` 已于 2026-12-09 删除）；在游戏模块内按主题写 ADR 式文档；关卡生成用 Job 编排（多步），不是一步执行；平台能力不够就补基建。
-- 旧珠车「两处都拆」：规则与设计意图取设计包 `bead-bus/design/`，代码取 ERP3 `games/bead-bus`。
+- 新建 `games/pixel-bus` 作正式项目（测试版游戏已于 2026-12-09 删除）；在游戏模块内按主题写 ADR 式文档；关卡生成用 Job 编排（多步），不是一步执行；平台能力不够就补基建。
+- 旧版「两处都拆」：规则与设计意图取设计包 旧版设计包，代码取 ERP3 测试版游戏。
 - 「只需要把出关好好设计下,整体其实不用变,就是感觉载客数有时候太多了 超过五六十了 ,而且感觉是规格档位没调好,想关指标没设计好 竞聘没这么多,可以适当调低规格参数,降低档位难度,你该解决的是如何优化出关的算法,更快更好的方式求解」——规则整体不变，调低规格与档位，出关算法更快更好。
-- 「开发中就用真实生图」（agent 自设上限：bead-bus2 开发累计 ≤ 5 USD，到 4 USD 告知用户）。
+- 「开发中就用真实生图」（agent 自设上限：pixel-bus 开发累计 ≤ 5 USD，到 4 USD 告知用户）。
 - 「你自己裁决吧…今晚你负责把 beadbus2 接入 erp4」：全部技术与设计取舍由 agent 裁决并记录。
 - 竞品资料用户说「可能不准」：竞品数字不作依据。
 
 **做了什么**（分支 `b2`，`git log main..b2` 的提交正文含各块的动机、改动、验证）：
-- **调研与拆解**：只读拆解设计包 D2 / D3 与 ERP3 `games/bead-bus`（规则、代码地图、旧版出关管线与耗时、旧求解器、参数与指标诊断、试玩器与导出、可保留的测试向量），并做求解与生成调研（含原型）。结论写进 B2-0001 的「旧版三个问题」：量太大（常态 45–55 车、平均座位 35–50）、指标不量「量」、出关慢（单关最慢 47 分钟）。调研材料在会话临时目录、未入库，用到的数字已写进各篇正文。
-- **游戏内 ADR**（922c8a7、e03ab08）：12 篇，定位与范围、规则、关卡格式与见证、主题、画作、编排、求解器、指标与档位、试玩器、导出、测试与向量、平台缺口。开工前派只读子 agent 对抗审查，must-fix M1–M5、should-fix 1–12 与 follow-up 全部采纳（e03ab08：编排吞吐与截止、画作按曲线行、预算三态、命名空间 `bead_bus2.*`）。实现中每块把偏差写回对应篇的「实现修订」。
+- **调研与拆解**：只读拆解设计包 D2 / D3 与 ERP3 测试版游戏（规则、代码地图、旧版出关管线与耗时、旧求解器、参数与指标诊断、试玩器与导出、可保留的测试向量），并做求解与生成调研（含原型）。结论写进 B2-0001 的「旧版三个问题」：量太大（常态 45–55 车、平均座位 35–50）、指标不量「量」、出关慢（单关最慢 47 分钟）。调研材料在会话临时目录、未入库，用到的数字已写进各篇正文。
+- **游戏内 ADR**（922c8a7、e03ab08）：12 篇，定位与范围、规则、关卡格式与见证、主题、画作、编排、求解器、指标与档位、试玩器、导出、测试与向量、平台缺口。开工前派只读子 agent 对抗审查，must-fix M1–M5、should-fix 1–12 与 follow-up 全部采纳（e03ab08：编排吞吐与截止、画作按曲线行、预算三态、命名空间 `pixel_bus.*`）。实现中每块把偏差写回对应篇的「实现修订」。
 - **平台基建**（合入 5f57325；B2-0012 的 G1、G4、G7、G8）：
   - G1 CPU 队列（1a67cf9）：`jobs` 登记 `jobs.compute`，并发取 `compute_threads`，装配拒绝把编排类型放上去；SDK 新增封闭枚举 `GAME_QUEUES`，游戏 Job 的 `queue` 收紧为只能取它（ADR-0014、0015 §3、0026、0027）；
   - G4 多色假供应商（688023f）：`fake-multi` 画白底居中椭圆、按扇形分 N 色，N 读提示词，同输入同字节（ADR-0019 §2）；
-  - G7 游戏内 ADR（1c0b779）：ADR-0002 §1 文档清单加「游戏内 ADR」一类，ADR-0030 珠车第二步指向 bead-bus2；
+  - G7 游戏内 ADR（1c0b779）：ADR-0002 §1 文档清单加「游戏内 ADR」一类，ADR-0030 Pixel Bus 第二步指向 pixel-bus；
   - G8 脚手架改类型名（8a305aa，另有 843b2b3 不复制增量缓存）：`erp4 dev new-game` 把模板 Job 类型改到新游戏 id 的命名空间（ADR-0038 §2、ADR-0027 §6）。
-- **合同先行**（c330472）：产品主题、画作、关卡及属性；默认档位阶梯（入门 / 休闲 / 挑战，挑战按列数分两组）；Job：`theme_record`、`art_generate`、`art_select`、编排根 `level_make`、CPU 叶子 `level_search` / `level_measure`（`INTERNAL`、`jobs.compute`）、批量 `levels_make`（`MATCHED`、每批 ≤ 8、plan 写显式种子）；错误码 `BEAD_BUS2_*`；曲线分配算子 `level_curve`、导出器 `bead-bus2.levels`、三个试玩器入口；host `GAMES` 加入。`pnpm verify` 通过、`contract:export` 无变化。
+- **合同先行**（c330472）：产品主题、画作、关卡及属性；默认档位阶梯（入门 / 休闲 / 挑战，挑战按列数分两组）；Job：`theme_record`、`art_generate`、`art_select`、编排根 `level_make`、CPU 叶子 `level_search` / `level_measure`（`INTERNAL`、`jobs.compute`）、批量 `levels_make`（`MATCHED`、每批 ≤ 8、plan 写显式种子）；错误码 `PIXEL_BUS_*`；曲线分配算子 `level_curve`、导出器 `pixel-bus.levels`、三个试玩器入口；host `GAMES` 加入。`pnpm verify` 通过、`contract:export` 无变化。
 - **2B 主题与画作**（08c20dc、3f60ffe）：16 条主题预设；画作管线（CIEDE2000、四边定背景色、全图判背景、包围盒裁剪、按行选网格、格内投票、颜色合并、准入逐条）；`art_generate` 买 2 挑 1，`art_select` 凭证据重选不新增生图；harness 用 fake-multi 走通三档。
 - **2A 规则核心与求解器**（2f95298、6c6677f）：规则只有一份的结算核心（紧凑状态字节、A1 增量距离场、A3 锁定、等待上限），会话层、关卡读取器（重放见证不赢即拒收）与求解器都调它；精确 DFS + 精确转置表、三态、两档读数；search / measure 子 Job 经 `ctx.compute` 跑线程池；perf 层求解门槛。
-- **3C 编排与导出**（04c198f、f8c851c）：`level_make` 按步骤 `admit` → 分波（每波 4 个 search 子 Job × 2 种子）→ 便宜档命中全部精测 → 挑选 → 落件（关卡件 + 见证 + 出关报告「差在哪条」）；`bead-bus2.levels` 导出器七类校验一次列全，输出清单、发布文件（不带见证）与规则核对向量；主链路 harness 画作 → 出关 → 曲线分配 → 导出两次字节相同。
+- **3C 编排与导出**（04c198f、f8c851c）：`level_make` 按步骤 `admit` → 分波（每波 4 个 search 子 Job × 2 种子）→ 便宜档命中全部精测 → 挑选 → 落件（关卡件 + 见证 + 出关报告「差在哪条」）；`pixel-bus.levels` 导出器七类校验一次列全，输出清单、发布文件（不带见证）与规则核对向量；主链路 harness 画作 → 出关 → 曲线分配 → 导出两次字节相同。
 - **3D 试玩器**（3da7de1、1d1e8ab）：`src/shared/play/` 的舞台几何、呈现时间线与对局状态机（整数 tick，与帧率无关）；三个入口：关卡试玩、预览（沿获胜见证自动演示）、画作查看。
 - **长边修复**（0c92b7a）：画作网格长边从「按档固定」改为由曲线行的珠子区间推出（下文「真实生图」问题 1）。
 - **出关改进**（403f7a6、7cdc46e、b291994，合入 17ce136）：颜色遮挡度、遮挡变体车队、偏置多起点搜索；报告写出被遮挡颜色（下文「真实生图」问题 2）。规则、难度区间、量的硬约束都不变。
-- **接通**（90e61aa）：CLI 种子 `seedBeadBus2`（3 条预设主题、5 张画作、一次同档批量出关 + 两次单关、一册四关按曲线分配并发布，重跑只重放）；e2e 在真实 api + worker 上走 fake-multi → 主题 → 画作 → 出关（子 Job 登记在 `jobs.compute`）→ 分配发布 → 导出 ZIP → 试玩网关 W1–W3 与撤销后 404。
+- **接通**（90e61aa）：CLI 种子 `seedPixelBus`（3 条预设主题、5 张画作、一次同档批量出关 + 两次单关、一册四关按曲线分配并发布，重跑只重放）；e2e 在真实 api + worker 上走 fake-multi → 主题 → 画作 → 出关（子 Job 登记在 `jobs.compute`）→ 分配发布 → 导出 ZIP → 试玩网关 W1–W3 与撤销后 404。
 
 **验证**：收口暂存树上 `TEST_WORKERS=4 pnpm verify:full` 通过（unit/http/contract/web 1427、integration 393、e2e 9、layout 35），perf 层单独 9/9；以下为各块提交「验证：」段：
 - 合同先行：`pnpm verify` 通过（141 个测试文件 1264 条）。
-- 长边修复：`pnpm test:affected` 159 文件 1415 用例通过；出关改进：本游戏 unit 20 文件 181 用例、`bead-bus2-levels` integration 8 用例通过。
+- 长边修复：`pnpm test:affected` 159 文件 1415 用例通过；出关改进：本游戏 unit 20 文件 181 用例、`pixel-bus-levels` integration 8 用例通过。
 - 接通：`pnpm exec vitest run --project e2e` 5 文件 6 用例通过；测试库种子首跑 78 s 全部命中目标档，重跑 0.1 s 数据不变。
 - 试玩器：`pnpm players:build` 成功，体积试玩 1.42 MB / gzip 370 kB、画作查看 4.7 kB。
 
@@ -928,7 +928,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 旧版对比 | 每搜索节点 1.8–4.6 ms，单关最慢 47 分钟 | B2-0001 背景 |
 
 **真实生图**（OpenAI，开发库；用户授权「开发中就用真实生图」）：
-- 共 6 张、0.038 USD（上限 5 USD，未到 4 USD 告知线）；收口后开发库 bead-bus2 生图切回 FAKE。
+- 共 6 张、0.038 USD（上限 5 USD，未到 4 USD 告知线）；收口后开发库 pixel-bus 生图切回 FAKE。
 - 两条真实链路：
   - 橘猫画作 → 第 6 关（入门）出关 9.1 s 命中；
   - 热气球（凭证据重选，不新增生图）→ 第 9 关（休闲）出关 12.1 s 命中（`pRand` 0.42、`pGreedy` 0.56、`critical` 2）。
@@ -942,7 +942,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 试玩器 mock（假网关）：同目录下的 `b2/shots/`，共 15 张：开局、发车、上车、中局、反馈、预览两帧、画作查看、等待上限两张、复活两张、任选、第六车位、通关。
 
 **agent 裁决清单**：
-- 设计裁决 12 条（规则、座位量级、规模、难度旋钮、出关指标、求解器、编排、画作、主题、试玩器、导出、测试向量）与 README 裁决记录 8 条（未命中怎么办、等待上限按档 4 / 3 / 2、道具露出、量与曲线草案、游戏标题「珠车 2」、蒙特卡洛局数、平台缺口、对抗审查采纳），见 [`games/bead-bus2/docs/README.md`「裁决记录」](../games/bead-bus2/docs/README.md)；12 条原文在会话临时目录 `scratchpad/beadbus/decisions-b2.md`（未入库，要点已进 B2-0001 与各篇）。
+- 设计裁决 12 条（规则、座位量级、规模、难度旋钮、出关指标、求解器、编排、画作、主题、试玩器、导出、测试向量）与 README 裁决记录 8 条（未命中怎么办、等待上限按档 4 / 3 / 2、道具露出、量与曲线草案、游戏标题「珠车 2」、蒙特卡洛局数、平台缺口、对抗审查采纳），见 [`games/pixel-bus/docs/README.md`「裁决记录」](../games/pixel-bus/docs/README.md)；12 条原文在会话临时目录 `scratchpad/beadbus/decisions-b2.md`（未入库，要点已进 B2-0001 与各篇）。
 - 实施中的裁决（均写进对应篇）：一批同档、混档批量整批失败（B2-0006，3C）；长边由行推出、下限取硬界（B2-0005、0008）；准入加「被遮挡颜色车数 ≥ 上限 + 1」暂不采纳，真实样本只有两张（B2-0008，记待校准）；`fake-multi` 画法、`GAME_QUEUES` 只含 `jobs.compute`、new-game 的命名规则（平台 ADR 注明「agent 裁决，B2」）。
 
 **自研说明**（AGENTS §4）：
@@ -969,7 +969,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **平台改动的门槛**（ADR-0002 §3）：
 - ADR-0002 §1 加「游戏内 ADR」一类：源于用户要求「游戏模块内按主题写 ADR 式文档」，视为用户同意。
 - ADR-0015 §3 的 CPU 队列原则、SDK `queue` 收紧为 `GAME_QUEUES`、假供应商 `fake-multi`、new-game 改类型名：属技术方案，按用户授权「你自己裁决吧」由 agent 定，相关平台 ADR 注明「agent 裁决，B2」。
-- 没有新建平台 ADR，没有新增接口；没有新增第三方依赖（试玩器的 phaser、vite、jsdom 与 bead-bus 同版本）。
+- 没有新建平台 ADR，没有新增接口；没有新增第三方依赖（试玩器的 phaser、vite、jsdom 与 测试版游戏同版本）。
 
 ### M9 游戏工具（2026-12-06 完成，`3a21f40`）
 
@@ -981,12 +981,12 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - `games` 模块：G10 `GET /tools`、G11 `POST /tools/{tool_name}:call`；入参不合 422、未知工具 404 `TOOL_NOT_FOUND`、工具出错 500 `TOOL_FAILED`、结果不合出参 500 `TOOL_OUTPUT_INVALID`；每次调用写日志 `games.tool_called`。合同里程碑推进到 M9。
 - CLI：`erp4 mcp`（官方 MCP SDK 的低层 Server，stdio；每次列出工具都经 api 现取清单）；不设逐工具命令；仓库根 `.mcp.json`。
 - 一键插拔：一个工具一个文件 + `TOOLS` 一行；依赖规则 `game-tools-leaf`（游戏代码不得引用 `src/server/tools/`，ADR-0003 §3）。
-- bead-bus2：首个工具 `picture_readings`（画面读数），入参只收行字符串。
+- pixel-bus：首个工具 `picture_readings`（画面读数），入参只收行字符串。
 
-**验证**（引用提交 `3a21f40` 正文）：`pnpm test:affected` 2044 例中 2041 例通过（2 例新增端点导致的路径断言已更新、单跑通过；1 例 `level-make` 满载下 5 s 超时、单跑通过）；contract 层、games http、CLI（含 MCP）、装配校验与 bead-bus2 工具测试通过；`pnpm deps`、Biome、各包 tsc、`pnpm drill:game` 通过；`./run.sh up` 后真实冒烟（stdio MCP 列出并调用 `bead-bus2_picture_readings`，38×52 一次 91 ms；入参错误返回 `isError`，未知工具 `-32602`）；拔工具演练（删工具文件、清空 `TOOLS` 后 tsc 与依赖规则仍通过，已复原）。
+**验证**（引用提交 `3a21f40` 正文）：`pnpm test:affected` 2044 例中 2041 例通过（2 例新增端点导致的路径断言已更新、单跑通过；1 例 `level-make` 满载下 5 s 超时、单跑通过）；contract 层、games http、CLI（含 MCP）、装配校验与 pixel-bus 工具测试通过；`pnpm deps`、Biome、各包 tsc、`pnpm drill:game` 通过；`./run.sh up` 后真实冒烟（stdio MCP 列出并调用 `pixel-bus_picture_readings`，38×52 一次 91 ms；入参错误返回 `isError`，未知工具 `-32602`）；拔工具演练（删工具文件、清空 `TOOLS` 后 tsc 与依赖规则仍通过，已复原）。
 
 **实施偏差**：
-- 为让 `pnpm deps` 恢复全绿，bead-bus2 拆出 `art/process/strategy.ts` 与 `features/grid.ts`，消除 4 个循环依赖（其中 3 个由 R64 引入），不属工具本身。
+- 为让 `pnpm deps` 恢复全绿，pixel-bus 拆出 `art/process/strategy.ts` 与 `features/grid.ts`，消除 4 个循环依赖（其中 3 个由 R64 引入），不属工具本身。
 - 工具超时与隔离执行、按引用读平台数据、平台级全局工具均未做，登记在 §5 待议。
 
 ### M10 基建收口（进行中，2026-12-06）
@@ -1008,8 +1008,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 用户 2026-12-06：画作报告要给出每张原图与每个策略的最终候选、缩略图可点击放大、增删策略时报告稳定；「生图证据 7 天后就过期删除……以实际记录为准，删产品的时候级联删除」。开工前派只读子 agent 对抗审查（采纳：不用 OpenTelemetry——游戏服务端不得引用 npm 包、DBOS 续跑时 span 不幂等，记录从步骤结果推出；小图内嵌报告、不另设附图存储与接口；钉住走产件事务加锁、清理排除钉住的行）。
 
 - 平台：`ReportDocument` 加 `IMAGES` 块（`EVIDENCE` 引用证据、`INLINE` 内嵌 ≤ 32 KB 的 PNG，ADR-0023 §2）；证据被件的报告引用即钉住、不过期，件永久清除时解钉（`images.evidence_pins`，ADR-0018 §4、ADR-0019 §5）；`Evidence` 加 `pinned`；前端 `ReportImages`（缩略图、点击放大，ADR-0032）。
-- bead-bus2：画作报告「⑦ 加工」按固定记录点给出每张原图一组图（B2-0005 §4.5，含增删策略的规范做法）。
-- bead-bus2 出画骨架收口（同日）：回环改为链路内束搜索（每步入围 `loop_candidates`、保留 `loop_keep` 个，每条链路交出 `loop_keep` 个候选）；链路内挑选、最终挑选各是一张带版本的登记表（`picks.ts`），生成参数点名，凭证据重放即生效；报告加回环每步的入围表与保留状态图；「不加工」方案改名「无固定步骤」（B2-0005 §4.3、§4.5）。下一步：在骨架上加策略、按记录的结果反向调优。
+- pixel-bus：画作报告「⑦ 加工」按固定记录点给出每张原图一组图（B2-0005 §4.5，含增删策略的规范做法）。
+- pixel-bus 出画骨架收口（同日）：回环改为链路内束搜索（每步入围 `loop_candidates`、保留 `loop_keep` 个，每条链路交出 `loop_keep` 个候选）；链路内挑选、最终挑选各是一张带版本的登记表（`picks.ts`），生成参数点名，凭证据重放即生效；报告加回环每步的入围表与保留状态图；「不加工」方案改名「无固定步骤」（B2-0005 §4.3、§4.5）。下一步：在骨架上加策略、按记录的结果反向调优。
 - 未做：钉住以前产出的画作，报告里没有图，它们的原图是否过期取决于保留设置（默认永久）。
 
 ### 登记表基建（2026-12-06）
@@ -1017,14 +1017,14 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 用户 2026-12-06：同一类策略内部做法各异、输入与交付格式稳定，要像 Job、工具一样由平台提供不关心业务的登记机制，游戏只遵守；「不能让所有函数都注册成为工具,一定有一个演进机制」。开工前派只读子 agent 对抗审查两轮（采纳：数据与策略分两个模板、尺子模板等第二个实例再加；合同错误归程序错误不重试；降级不能破坏已持久化的身份；去掉快照与表大小上限；跨表引用由装配统一检查）。
 
 - 平台：`@erp4/sdk` 的 `defineRegistry`、`strategyContract` + `defineStrategyRegistry`（`run` 每次校验交付与约束，失败抛 `RegistryContractError`，引擎归 `JOB_EXECUTION_ERROR`）、`describeRegistryContract`；`defineGame` 加 `registries`；装配校验工厂标记、`kind` 唯一与 `refs`（ADR-0027 §9、§10，ADR-0013 §5）。
-- bead-bus2 第 ① 批：十张表全部换成平台登记表（`kind` 为 snake_case），经 `registries` 列出；删除 `src/shared/registry.ts` 与加工方案的手写引用检查（改由 `refs` + 装配校验）。共用代码不得引用 SDK，所以出关三张表移到 `src/server/registries.ts`，`harden`、`buildBase`、`checkSpec`、`resolveSpec`、阶梯改为收实现对象或表（ADR-0027 §9.4 补记）。
+- pixel-bus 第 ① 批：十张表全部换成平台登记表（`kind` 为 snake_case），经 `registries` 列出；删除 `src/shared/registry.ts` 与加工方案的手写引用检查（改由 `refs` + 装配校验）。共用代码不得引用 SDK，所以出关三张表移到 `src/server/registries.ts`，`harden`、`buildBase`、`checkSpec`、`resolveSpec`、阶梯改为收实现对象或表（ADR-0027 §9.4 补记）。
 - 第 ② 批：加工策略、排布、不可达策略换策略模板（`apply(input, ctx)`，经 `run` 调用、每次校验交付）；加工合同核对尺寸、空格、颜色数上限与落点，取代 pipeline 与方案里的手写核对；`registry-contract` 测试覆盖全部策略项；随机数消耗顺序不变（黄金输出未变）。
 - 第 ③ 批：报告里登记表的项一律写身份 `kind/key@版本`（显示记录下来的版本，SDK `ref(key, version?)`），取代 `v1`、「第 N 版」等混写；黄金输出的版本键同步改为身份。回环种子标签不改（是种子输入，改了即改回放结果）。登记表迁移收口。
 - 准入门槛复审（用户：「我设计登记的意义是让项目更好维护,如果什么都要登记,就失去维护的意义了……登记是需要有准入门槛的」；对抗审查后「按建议」）：ADR-0027 §10 改为三条准入（竞争、尺子、在期对比）+ 项级引用 + 收口时降级，修掉「有参数可选即升级」的循环论证与「已持久化就不降」的单向门。十张表留四张（提示词策略、加工策略、加工方案、难度模型）；画面模型、两处挑选改为带身份常量的普通代码，排布、加难选择、不可达时的处理并入出关骨架（随骨架版本），出关配置删组件槽、关卡属性删 `layout`；删除没人引用的项（`p1`、`p2`、`peel_cluster`、`peel_seeded`、`weighted`、两条备用方案与 `recolor_components`）。默认路径黄金摘要不变；顺带补齐第 ① 批漏改的 `enumValues()`。
 - 基建收口（用户：「刚才新增了登记功能,你再全局给我盘点下,再做一次基建收口,后面我们就可以继续画作了」；盘点后「按建议」）：默认方案、默认回环策略改为显式列表，生成参数加 `loop_strategies`（回环试哪些策略）。新策略登记后不自动进入默认，先点名对比再转正（B2-0005 §4.5 v13），默认生产与黄金摘要不变。ARCHITECTURE 的自研登记补上登记表，`new-game.md` 加登记表接入一条；删掉没人用的导出（游戏 5 个、`packages/jobs` store 3 个函数）；integration 补上前两批漏改的断言（关卡属性 `layout`、出关配置 `search` 槽、迁移 0015 与 `images.evidence_pins`），迁移版本改为从迁移日志推出。
-- 工艺 / 尺子 / 工序（用户：「我要的策略很简单就是注册一个策略,内部写自己的逻辑,不同策略互相独立,公共方法可以抽象成工具」「为啥还有 run 你还是打算设计成 job 这种么」；术语「同意 工艺」、尺子保留叫尺子；规范落点「按建议」；开工前对抗审查两轮）：SDK 只留一种工厂——`registryContract({ kind, meta?, input, output, invariants?, context?, examples })` 定义合同，`contract.define(info, fn)` 写项（项即带校验的函数，每次调用核对交付与约束），`defineRegistry` 造表；删除数据模板、`refs`、`run` / `apply` 与策略模板；`kind` 须以 `_craft` / `_ruler` 结尾（造表时检查），装配只查工厂标记与 `kind` 唯一。bead-bus2：提示词策略 → 画风工艺 `prompt_craft`；加工方案 → 加工工艺 `process_craft`（参数 `crafts`，公共的 `fixedSteps` / `beamLoop` 产出全部记录），7 个加工策略降为工序（普通函数 + `checkStep`），删除参数 `loop_strategies`；难度模型 → 难度尺子 `difficulty_ruler`（项 = 精测读数，`meta` = 玩家、区间、局数、按尺寸计划，工厂改为普通函数 `policyFor` / `siblingFor` / `quickPlan`）；共用代码改收项或 meta；属性 `prompt_craft`、`process_craft` 各带版本。加工特征摘要与出关黄金摘要不变（出关黄金的版本键表名随之改为 `difficulty_ruler`）。
+- 工艺 / 尺子 / 工序（用户：「我要的策略很简单就是注册一个策略,内部写自己的逻辑,不同策略互相独立,公共方法可以抽象成工具」「为啥还有 run 你还是打算设计成 job 这种么」；术语「同意 工艺」、尺子保留叫尺子；规范落点「按建议」；开工前对抗审查两轮）：SDK 只留一种工厂——`registryContract({ kind, meta?, input, output, invariants?, context?, examples })` 定义合同，`contract.define(info, fn)` 写项（项即带校验的函数，每次调用核对交付与约束），`defineRegistry` 造表；删除数据模板、`refs`、`run` / `apply` 与策略模板；`kind` 须以 `_craft` / `_ruler` 结尾（造表时检查），装配只查工厂标记与 `kind` 唯一。pixel-bus：提示词策略 → 画风工艺 `prompt_craft`；加工方案 → 加工工艺 `process_craft`（参数 `crafts`，公共的 `fixedSteps` / `beamLoop` 产出全部记录），7 个加工策略降为工序（普通函数 + `checkStep`），删除参数 `loop_strategies`；难度模型 → 难度尺子 `difficulty_ruler`（项 = 精测读数，`meta` = 玩家、区间、局数、按尺寸计划，工厂改为普通函数 `policyFor` / `siblingFor` / `quickPlan`）；共用代码改收项或 meta；属性 `prompt_craft`、`process_craft` 各带版本。加工特征摘要与出关黄金摘要不变（出关黄金的版本键表名随之改为 `difficulty_ruler`）。
 - 画面锁（用户：「轮廓就是分区域……隐藏的玩法就是解锁某一片区域,找缺口,制造缺口」；调研与测量后「按建议」）：B2-0006 §8.10 加只记录的画面读数锁住占比 `locked`、漏缝占比 `leak`（`p3@3` 开局区口径，属性与报告 ⑧、工具「画面读数」同步），竞品中位 0.58、我方 0.03。试用：加工工艺 `lineart`（补线 → 线稿，B2-0005 §4.3）已登记、不在默认，离线在 30 张我方网格上把 `locked` 中位从 0.03 推到 0.40（≥ 0.1 的 26/30），改动中位 7.7%；下一步走真实加工链路与默认工艺同种子对比（不用 `locked` 判输赢：看去掉它的画面损失、保真分 0.80 护栏与观感），赢了转正并定 `locked` 区间进损失（`p3` 版本 +1），没赢就删。真实链路结果：锁中位 0.03 → 0.41，但不含锁的损失中位 1.30 → 2.55（可选色下降、保真贴 0.80 护栏），未赢。同时试用画风工艺 `scenic_outlined`（分块背景 + 闭合线稿，B2-0005 §3.5）：付费 5 张（生图 0.031 USD），模型的线约 1% 画宽、各部件用自己色相的深色，切格后锁约为 0；但「它的原图 + `lineart`」5 张里 4 张损失不高于默认、保真代价更小。待用户裁定：扩大这一组合的样本、让锁进损失，或删除两个工艺。提示词改构图需要付费试图，待用户授权预算。
-- 出画链路与程序生图（R68，B2-0016）：插画生图冻结，出画改为多条独立的出画 Job，共用评估器（`artwork_evaluate`，加结构读数 `region_cv`、`max_gate_share`、`lock_depth`，指标总表与行业术语见 B2-0006，保真分可缺项）与选择器（登记表 `pick_craft`：`profile` 与现行最终挑选逐例一致、`admitted`；工具 `artwork_pick`）。首条新链路 `bead_bus2.art_procedural`（免费，候选 4 选 2，旋钮可定值、区间或按候选抽）已接通。三档可达已验证（B2-0016 §6.1：同一张「10 色、30 区域、描边 1」的程序画命中轻松 0.895、常规 0.717、难 0.414）。评估器以「量出与竞品的差距」为目标（B2-0006 §9.1）：直觉对到指标，竞品基准显示主差距是区域分块（竞品约 250 块、平均 8 珠，我方约 110 块、17 珠）；`p3` 版本 4 让平均区域面积进损失、38 宽孤立像素率加下沿，新增记录指标色彩度、局部模式 KL 散度、区域面积分布距离，预处理工具 `artwork_decode`。2026-12-07 夜（无人值守）：评估器 `p3` 版本 5（局部模式 KL 散度改双向、与区域面积分布距离及平坦区孤点占比作 38 宽上限守卫，竞品命中 18/21，随机色块撒点等对抗样本被拦）；像素画链路底座（`chains/kit.ts`：共用参数、评估→挑选→报告→落件、与竞品对比图）与 13 条链路（B2-0016 §7）：免费的噪声抖动、程序 Q 版、程序角色、花纹 + 图标、瓦片拼接、波函数坍缩、元胞斑块、像素化重绘，付费的 OpenAI 像素画、OpenAI 角色 + 程序背景、模型画矢量、模型直写网格；真实出图 7 张全部准入、花费 0.060 USD。单候选命中率最高的是程序 Q 版 13/16、瓦片拼接 14/16。下一步：真实付费链路多跑几批看稳定性；各链路把门控占比 `locked`（多数 0.1–0.4，竞品 0.59）与局部模式 KL 散度往竞品拉；链路自有属性（题材、模型）进画作属性；跨链路批量挑选；二分标定推迟到需要时做。
+- 出画链路与程序生图（R68，B2-0016）：插画生图冻结，出画改为多条独立的出画 Job，共用评估器（`artwork_evaluate`，加结构读数 `region_cv`、`max_gate_share`、`lock_depth`，指标总表与行业术语见 B2-0006，保真分可缺项）与选择器（登记表 `pick_craft`：`profile` 与现行最终挑选逐例一致、`admitted`；工具 `artwork_pick`）。首条新链路 `pixel_bus.art_procedural`（免费，候选 4 选 2，旋钮可定值、区间或按候选抽）已接通。三档可达已验证（B2-0016 §6.1：同一张「10 色、30 区域、描边 1」的程序画命中轻松 0.895、常规 0.717、难 0.414）。评估器以「量出与竞品的差距」为目标（B2-0006 §9.1）：直觉对到指标，竞品基准显示主差距是区域分块（竞品约 250 块、平均 8 珠，我方约 110 块、17 珠）；`p3` 版本 4 让平均区域面积进损失、38 宽孤立像素率加下沿，新增记录指标色彩度、局部模式 KL 散度、区域面积分布距离，预处理工具 `artwork_decode`。2026-12-07 夜（无人值守）：评估器 `p3` 版本 5（局部模式 KL 散度改双向、与区域面积分布距离及平坦区孤点占比作 38 宽上限守卫，竞品命中 18/21，随机色块撒点等对抗样本被拦）；像素画链路底座（`chains/kit.ts`：共用参数、评估→挑选→报告→落件、与竞品对比图）与 13 条链路（B2-0016 §7）：免费的噪声抖动、程序 Q 版、程序角色、花纹 + 图标、瓦片拼接、波函数坍缩、元胞斑块、像素化重绘，付费的 OpenAI 像素画、OpenAI 角色 + 程序背景、模型画矢量、模型直写网格；真实出图 7 张全部准入、花费 0.060 USD。单候选命中率最高的是程序 Q 版 13/16、瓦片拼接 14/16。下一步：真实付费链路多跑几批看稳定性；各链路把门控占比 `locked`（多数 0.1–0.4，竞品 0.59）与局部模式 KL 散度往竞品拉；链路自有属性（题材、模型）进画作属性；跨链路批量挑选；二分标定推迟到需要时做。
 - 高仿竞品（2026-12-07，用户「我们就是要做高仿」，先只做 38×52）：调色板换成竞品画作的 51 色（同图两两 CIEDE2000 ≥ 7，38×52 上限 19 色，R24）；竞品 112 张开局截图还原成标准像素画，评估器 `p3` 版本 6 用其中 81 张标定、31 张留出验证（留出命中 30 / 31），新增画风读数有效色数、左右镜像率、边界平均色差，每行颜色数进损失（B2-0006 §9.1）；OpenAI 像素画链路按竞品画风调优到提示词版本 8（场景与配饰按子种子抽），8 轮 40 张约 0.25 USD，最后两轮 10 / 10 命中、竞品基准外项数中位 4–5（竞品自己 5）。开发库旧画作与关卡已清空。2026-12-08 接出关：提示词版本 10 按竞品分布抽颜色数、配色方案按种子抽；38×52 单车上限 45 → 36（竞品座位中位 33）；修复 51 色大写键让出关失败的问题并重录黄金摘要；新增画作导入 Job `art_import`，竞品 112 张导入开发库各出轻松 / 常规 / 难三档校准出关（本机，不发布）。下一步：用户看汇总报告；38×52 稳定后再定其他尺寸。
 
 ### P-关卡页 关卡页原型（完成，2026-12-09；待用户试玩确认学习版与二创的样板）
@@ -1040,22 +1040,22 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | N5 试玩器 2 学习版 ✅ `f692d60` `8538ba9` | 共享核心：cue 事件流、时长方案与版面注入、任选发出时扣次 + 取消、T1–T6 与 11 份 cue 金样本；学习版灰盒（四机制、任选整体上移、重排、×2、第六车位、弹窗）、cue → 槽映射表、WebAudio 合成 13 个音效槽 | 四机制与全部道具可玩 |
 | N6 试玩器 3 二创 ✅ | 拼豆工坊（拼豆板、珠子小人推托盘、蜡封 / 连接扣 / 翻牌 / 布帘、便签弹窗、归位 → 熨烫 → 装框通关）；与学习版共用 `view/cue-scene.ts` 底座、cue → 槽表、命中与发声管理，只换主题与画家 | 同上 + 截图自查 |
 | N7 收口 ✅ | `test:affected` 2602 用例通过、`./run.sh up` 就绪；展示关在三个试玩器真实打开（38×52、62 车）帧间隔 p95 16.8 ms、无报错 | — |
-| N8 Cocos（有余力）✅ 底座 | `bead-bus2-proto`（另一仓库）：Creator 3.8.8 工程骨架、移植 ADR、`src/shared` 单向同步、cue 金样本 11/11 与规则向量 190/190 对拍一致、Cocos 构建内运行核心；须关闭「脚本宽松模式」；视图未做 | — |
+| N8 Cocos（有余力）✅ 底座 | 旧 Cocos 原型仓库（已停用，由 Pixel Bus 的 Cocos 工程承接）：Creator 3.8.8 工程骨架、移植 ADR、`src/shared` 单向同步、cue 金样本 11/11 与规则向量 190/190 对拍一致、Cocos 构建内运行核心；须关闭「脚本宽松模式」；视图未做 | — |
 
-### bead-bus2 出画收口（2026-12-10 完成）
+### pixel-bus 出画收口（2026-12-10 完成）
 
 用户 2026-12-10「按建议收口」「默认隐藏，可勾选显示」（R74）：
 
 - 删除插画链路 `art_generate` / `art_select`，连同只服务它们的加工工艺、画风工艺、可读性评审、旧报告与只由它们写的画作属性；删除 B2-0016 的九条实验链路；程序生图 `art_procedural`（标定工具）与程序 Q 版 `art_chibi`（免费对照）保留（用户「程序生图 + Q 版都恢复」）。现行出画：OpenAI 整张出图、分开出图（角色件 + 背景件 + 合成）、外部导入、两条程序链路。删除链路里可借鉴的手法（外描 / selout、Scale2x、补线 → 线稿、PixelOE）记在 B2-0016「备选」。
 - `art_import` 开放五个预设尺寸；开发种子、服务端集成与 e2e 改用它导入设计包画作（免费、确定）。
 - 工作台：列表展开的子 Job 跟随「含内部类型」，Job 树默认隐藏内部子 Job、可勾选显示（ADR-0036）。Job 类型可见性不变：只作子步骤的构造、精测、生图、写故事是内部类型；角色件、背景件、合成能单独跑，保持公开。
-- 未做：开发库里已删类型的旧 Job 记录（`level_search`、`theme_record`、`themes_generate`、`art_openai_sprite`）与测试版珠车的旧数据保留，清理另须用户同意。
+- 未做：开发库里已删类型的旧 Job 记录（`level_search`、`theme_record`、`themes_generate`、`art_openai_sprite`）与测试版游戏的旧数据保留，清理另须用户同意。
 
 ### 整体收口与关卡导出重做（2026-12-10 完成）
 
 用户 2026-12-10：「整个项目再收口，查漏补缺，夯实基建，还有关卡数据导出……是否是配置项……不写死」「数据只负责导出把，把数据格式规定好就行了」。开工前派只读子 agent 全仓查漏、对抗审查导出 ADR（5 must-fix、10 should-fix 并入）。
 
-- 导出（B2-0013 v3）：关卡文件固定为发布关卡 `@2`（含机制字段，共享读取器 `readPublishedLevel`）；清单元数据、附不附解法与规则核对向量由导出档案 `data/export-profiles.json` 配置，每个档案一个导出格式（`bead-bus2.client`、`bead-bus2.port`）；档案摘要自动推出；包里附 JSON Schema；导出只校验「是关卡、可读、见证能赢」，编册规则归曲线与分配。带机制的关卡可导出。
+- 导出（B2-0013 v3）：关卡文件固定为发布关卡 `@2`（含机制字段，共享读取器 `readPublishedLevel`）；清单元数据、附不附解法与规则核对向量由导出档案 `data/export-profiles.json` 配置，每个档案一个导出格式（`pixel-bus.client`、`pixel-bus.port`）；档案摘要自动推出；包里附 JSON Schema；导出只校验「是关卡、可读、见证能赢」，编册规则归曲线与分配。带机制的关卡可导出。
 - 一把尺子：画面层模拟局数统一为 256（`PICTURE_GAMES`），画作属性的画面损失与评估器一致（查漏 must-fix：64 局与 256 局在测试集 13 张里有 6 张损失不同）。
 - 查漏：过时注释与文档（插画链路遗留、README、B2-0008/0010、ARCHITECTURE、ADR 路径）、死代码（`CUE_PRIORITY`、`isChoiceKey`、`DifficultyRulerEntry`）。
 - 试玩器（R76）：只留「关卡试玩」模拟基础玩法，删除学习版、二创页面（约 3000 行，含 WebAudio 合成与二创主题）；关卡预览、画作查看保留；Vite 入口改为按根目录 html 推出，测试核对声明与 html 一致。
@@ -1068,19 +1068,19 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 **里程碑拆分**（ADR-0042 §19，用户 2026-12-13）：阶段 1、2a 系列与 3a 属 **M11 内容产品与音频**（合同含 V1–V4）；阶段 2b 与 3b 属 **M12 册即交付包**（合同含 A20 与册字段）。下文阶段表仍按阶段编号写。
 
-**起因**：做出一款能上架的精品珠车，需要画风、皮肤图、界面图、音效、音乐与宣发图，并按包交付给游戏仓库；素材生产收口进 ERP4，game-asset-hub 退役。用户 2026-12-12「按建议」采纳 [ADR-0042](adr/0042-content-products-and-delivery-albums.md)（裁定原话见需求基线 §9「内容产品与交付包」）。产品平铺声明，平台只加通用能力，不写素材特例；接口与里程碑归属见 ADR-0040（A20、V1–V4 与改字段的行）。
+**起因**：做出一款能上架的精品 Pixel Bus，需要画风、皮肤图、界面图、音效、音乐与宣发图，并按包交付给游戏仓库；素材生产收口进 ERP4，game-asset-hub 退役。用户 2026-12-12「按建议」采纳 [ADR-0042](adr/0042-content-products-and-delivery-albums.md)（裁定原话见需求基线 §9「内容产品与交付包」）。产品平铺声明，平台只加通用能力，不写素材特例；接口与里程碑归属见 ADR-0040（A20、V1–V4 与改字段的行）。
 
 | 阶段 | 范围 | 验收 |
 | --- | --- | --- |
-| 1 参考与风格 | 产品声明加 `measure_content`、`importable`、`media.max_bytes`、来源角色 `required_on_restore`；I11 按产品上限、`metadata` 在前、拒收 `MEASURED`；产件受理把风格的直接来源并入原料加锁；`images.generate` 加 `references` 与模型能力标记；工作台导入入口；bead-bus2 声明 `reference_image`、`style`；件详情：参考图与画风两行（ADR-0042 §12「各产品的件详情与报告」：画风按字段展示 + 参考图墙，缩略图取第一张参考图） | 工作台导入一张参考图，`MEASURED` 属性由服务端量出；定版一件画风后带参考出一张图，证据与报告记参考摘要；参考被永久清除后画风不能恢复；客户端传 `MEASURED` 被 422 |
+| 1 参考与风格 | 产品声明加 `measure_content`、`importable`、`media.max_bytes`、来源角色 `required_on_restore`；I11 按产品上限、`metadata` 在前、拒收 `MEASURED`；产件受理把风格的直接来源并入原料加锁；`images.generate` 加 `references` 与模型能力标记；工作台导入入口；pixel-bus 声明 `reference_image`、`style`；件详情：参考图与画风两行（ADR-0042 §12「各产品的件详情与报告」：画风按字段展示 + 参考图墙，缩略图取第一张参考图） | 工作台导入一张参考图，`MEASURED` 属性由服务端量出；定版一件画风后带参考出一张图，证据与报告记参考摘要；参考被永久清除后画风不能恢复；客户端传 `MEASURED` 被 422 |
 | 1.5 效果验证 | 用阶段 1 定出的画风 v1，经真实图像供应商试出几件代表性素材（车、小人 4 帧序列、按钮），只用阶段 1 的能力，不建册 | 用户看过效果：满意则开工阶段 2；不满意先调参考图与画风说明，或评估 3D 渲染出图路线，再动册重构 |
-| 2 皮肤图、界面图与交付包 | `skin_image`、`ui_image`（九宫格、帧数与状态通道）；网格转横条、九宫格规整工序；A2 必填交付导出器、A17 投影；册位 `spec`、`conditions`、`state`；A20 `:apply-manifest`；`slot_attribute` 分配优先；`pack.json`；导出上限按输出计；边距预览；件详情：皮肤图与界面图两行（ADR-0042 §12：横条原图、帧视图、播放与洋葱皮、背景切换、2–4 件同步并排，界面图状态帧按状态名标注；`FrameView`、`FramePlayer`、`FrameCompare` 已登记在 ADR-0032 白名单） | bead-bus2 两类清单经 A20 建册（`validate_only` 差异与正式一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交；不满足条件的件放不进格；改名与失效槽按规则处理 |
+| 2 皮肤图、界面图与交付包 | `skin_image`、`ui_image`（九宫格、帧数与状态通道）；网格转横条、九宫格规整工序；A2 必填交付导出器、A17 投影；册位 `spec`、`conditions`、`state`；A20 `:apply-manifest`；`slot_attribute` 分配优先；`pack.json`；导出上限按输出计；边距预览；件详情：皮肤图与界面图两行（ADR-0042 §12：横条原图、帧视图、播放与洋葱皮、背景切换、2–4 件同步并排，界面图状态帧按状态名标注；`FrameView`、`FramePlayer`、`FrameCompare` 已登记在 ADR-0032 白名单） | pixel-bus 两类清单经 A20 建册（`validate_only` 差异与正式一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交；不满足条件的件放不进格；改名与失效槽按规则处理 |
 | 3a 音频基建 | ADR-0042 §7、§8、§12、§19：`@erp4/sdk/audio`（WAV、规整、按乐句截取、循环交叉淡化、本地合成、量法、波形、短时傅里叶变换）；`audio` 模块的证据、设置、价格与熔断，`FAKE` 与 Gemini 生成入口（V1–V4、只买一次、证据钉住与定时清理）；导入原样 WAV、MP3、OGG；`erp4 api --file`、`erp4 audio`；取件 `Range`；件详情、列表、对比、报告 `AUDIO` 块的音频部件；合同推到 M11；工作台算子页音频设置与 Job 候选音频。产品与生成 Job 按阶段 3c 重做 | 假供应商跑通规整与读数，读数由服务端量出；抽屉里可播放、拖动、循环听接缝；只买一次与崩溃测试照 `images`；报告四张图回答问题（SDK 与工作台已落地；本机旧件待重启后按件回填） |
-| 2c 引擎无关的素材交付格式 | ADR-0044：`erp4.asset-pack` 1.0 的 schema、示例与 `@erp4/sdk/asset-pack`（`readAssetPack`）；平台导出器 `asset-pack` 与产品的 `delivery` 映射；清单与册位加 `target`、`part`、`variant`（一次性回填），同名分配改用匹配名；合同推到 M13；删 `bead-bus2.skin`、`bead-bus2.audio`、`erp4.pack/1` 与 `pack_attributes`，已有素材册迁到 `asset-pack`（下文「阶段 2c 细化计划」） | 示例包与导出结果都过 schema；bead-bus2 四类包用 fake 图与规整音频走通「清单 → 建册 → 分配 → 发布 → 导出」，游戏导入零缺口 |
+| 2c 引擎无关的素材交付格式 | ADR-0044：`erp4.asset-pack` 1.0 的 schema、示例与 `@erp4/sdk/asset-pack`（`readAssetPack`）；平台导出器 `asset-pack` 与产品的 `delivery` 映射；清单与册位加 `target`、`part`、`variant`（一次性回填），同名分配改用匹配名；合同推到 M13；删 `pixel-bus.skin`、`pixel-bus.audio`、`erp4.pack/1` 与 `pack_attributes`，已有素材册迁到 `asset-pack`（下文「阶段 2c 细化计划」） | 示例包与导出结果都过 schema；pixel-bus 四类包用 fake 图与规整音频走通「清单 → 建册 → 分配 → 发布 → 导出」，游戏导入零缺口 |
 | 3b 音频交付 | 语音包；与游戏一起在微信、抖音真机核对游戏侧转码后的播放与循环点；ERP4 不做 MP3 转码（ADR-0044，前置：2c、3c） | 语音包走通交付；真机各播放一次，循环无空隙 |
 | 3c 音频产品重做与模型能力基建 | 单一产品 `audio`（按 `type` 分音效、音乐、语音）；`audio.generate` 结构化参数、Interactions 入口、模型能力字典；`PRODUCED` 属性（产件写入、客户端只读）；三个生产 Job；迁移旧产品（下节「阶段 3c」） | 假供应商跑通三个 Job 与迁移；第一次真实调用经用户批准后核对 |
 | 4 宣发（上架前） | `promo_image`、宣发导出器按上架平台分目录、平台宣发规格清单、裁切或外扩工序；件详情：宣发图一行（ADR-0042 §12，按平台尺寸框线） | 按一个上架平台的规格清单导出图标、分享卡片与商店截图，尺寸与比例全部合规 |
-| 5 gaa 停用（先问用户） | ERP4 覆盖 bead-bus2 的素材生产后停用 game-asset-hub；历史数据只导入已通过的版本 | 用户确认后执行；bead-bus2 不再调用 gaa |
+| 5 gaa 停用（先问用户） | ERP4 覆盖 pixel-bus 的素材生产后停用 game-asset-hub；历史数据只导入已通过的版本 | 用户确认后执行；pixel-bus 不再调用 gaa |
 
 阶段 1–3 依次开工，每阶段走 §4 的流程；阶段 1.5 放在最重的册重构之前，先验证生成效果（agent 2026-12-12 裁定：风险最大的不确定性前置）；阶段 4 在上架准备时开工；阶段 5 动手前先问用户。
 
@@ -1104,13 +1104,13 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 2 | I11 与产件 | multipart 要求 `metadata` 在文件之前（否则 400 `INVALID_REQUEST`）；上限按产品 `max_bytes`，缺省沿用 `ERP4_ITEMS_IMPORT_MAX_BYTES`；客户端传 `MEASURED` 属性 422；声明了 `measure_content` 的产品由服务端量出写入（导入与产件同一函数，幂等键比对用量出后的属性）；产件同样按产品上限校验体积 | unit（用例）、http（multipart 顺序与上限）、integration（导入） |
 | 3 | 回收站 | 来源角色声明 `required_on_restore` 时，来源已永久清除即拒绝恢复（新码 `TRASH_SOURCE_PURGED`）；列表的 `actions.restore` 同口径 | integration（恢复） |
 | 4 | 参考通道 | 生产与批量受理时，顶层单件件引用所属产品里声明 `propagate` 的来源角色，其直接来源并入 `job_inputs`（角色 `<参数>.<来源角色>`）并 `lockAlive`；`readInput("style.references", i)` 按来源顺序读；本根可用的参考 `{ item_id, sha256 }` 冻结进根依据 `image_references`、子 Job 继承（批量取并集）；根受理即按冻结模型核对参考张数；`images.generate` 收 `references: [{ sha256 }]`，只放行依据里的摘要，按摘要读原件并核对；模型字典加能力（参考张数上限、原生透明），子 Job 受理即拒 `IMAGE_MODEL_UNSUPPORTED`（422）；OpenAI 有参考时走图像编辑接口；证据记参考的件 id 与摘要（新列，迁移） | unit（并入、能力、适配器 msw）、integration（受理加锁、生图读参考） |
-| 5 | bead-bus2 | `reference_image`（PNG、可导入、量宽高；可选来源 `style`）、`style`（`application/vnd.erp4.style+json`，`references` 多件且 `required_on_restore` + `propagate`，`media.fields` 按字段展示）；Job：画风定版 `style_finalize`、参考图生成 `reference_image_generate`（可选带画风：前缀与禁止事项并入提示词，参考图经参考通道传给生图；报告记生效提示词、模型、参考件与摘要、证据图） | unit（`runJob`、接入合同） |
+| 5 | pixel-bus | `reference_image`（PNG、可导入、量宽高；可选来源 `style`）、`style`（`application/vnd.erp4.style+json`，`references` 多件且 `required_on_restore` + `propagate`，`media.fields` 按字段展示）；Job：画风定版 `style_finalize`、参考图生成 `reference_image_generate`（可选带画风：前缀与禁止事项并入提示词，参考图经参考通道传给生图；报告记生效提示词、模型、参考件与摘要、证据图） | unit（`runJob`、接入合同） |
 | 6 | 工作台 | 素材库对 `importable` 产品显示「导入」：选文件 → 前端算 SHA-256 生成 `import_key` → 填 `GIVEN` 属性 → I11；产品声明了上限就在提交前拦下超限文件；件详情：声明了 `media.fields` 的 JSON 按字段显示，图片来源排成图墙 | web（msw） |
 | 7 | 文档 | 受影响 ADR 的实施偏差、模块 README、本节状态 | — |
 
 **风险**：① 并入规则要通用而不点名 `style`：落地时与恢复约束分开，另设来源角色的 `propagate`（评审意见：恢复必需与随件消费是两回事），写进 ADR-0042 §6；② 批量的子 Job 继承批量的依据（父依据优先），所以根依据里的参考白名单取全部条目的并集，单条目的并入映射用批量不写的键；③ `images` 不依赖 `items`：参考字节按内容寻址从对象存储读并核对摘要，白名单来自根依据，不需要装配后延迟绑定的端口（实施偏差）；④ 旧开发库里产品注册快照没有新字段：迁移 `0016` 按声明快照回填（缺省 `false` / `null`）。
 
-**落地结果**（分支 `m11`）：七块分八个提交（SDK 声明、I11、回收站、参考通道、`media.fields`、bead-bus2、工作台、文档）；与计划的出入：并入判据改为 `propagate`；`images` 不设 host 端口，授予冻结在依据；参考图生成的 Job 名为 `bead_bus2.reference_image_generate`、`bead_bus2.style_finalize`（类型名只能两段）；新增通用声明 `media.fields`（画风按字段展示）；`describeJobContract` 对声明了 `measure_content` 的产品先量再查。
+**落地结果**（分支 `m11`）：七块分八个提交（SDK 声明、I11、回收站、参考通道、`media.fields`、pixel-bus、工作台、文档）；与计划的出入：并入判据改为 `propagate`；`images` 不设 host 端口，授予冻结在依据；参考图生成的 Job 名为 `pixel_bus.reference_image_generate`、`pixel_bus.style_finalize`（类型名只能两段）；新增通用声明 `media.fields`（画风按字段展示）；`describeJobContract` 对声明了 `measure_content` 的产品先量再查。
 
 **不做**：`slot_attribute`、册与清单（阶段 2）；`RefKind.EVIDENCE` 改名与 `AUDIO` 块（阶段 3）；真实付费生图（阶段 1.5 由用户授权后进行）。
 
@@ -1122,15 +1122,15 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | --- | --- | --- | --- |
 | 1 | SDK 声明 | 产品声明加可选 `media.frames: { count, labels? }`：原件是横条时，帧数取哪个 `INTEGER` 属性、各帧状态名取哪个 `LIST`（`STRING`）属性；前端按它切帧与标注，不认具体产品（同 `media.fields` 的做法）；装配校验（只限图片媒体类型，属性存在且类型对）；G2 投影加 `media.frames`，迁移 `0018` 回填 `null`；`api-types` 重新生成 | unit（装配校验、投影）、contract |
 | 2 | SDK 工序 | `@erp4/sdk/png` 加普通函数，各带身份常量 `{ id, version }` 写进报告：面积平均缩放 `resizeRgba`；内容框 `contentBox`；网格选择 `pickGrid`（在游戏给的画布档位里挑与帧宽高比最贴近的网格）；网格转横条 `gridToStrip`（按格切开 → 各帧取内容框 → 共同比例缩放 → 底边居中、留白；不透明时铺满裁切 → 横向拼接；读出每格是否为空、是否触边、多画的格）；九宫格规整 `nineSliceFit`（按交付尺寸与边距：四角等比搬运、边带单向拉伸、中心双向拉伸，再把边带沿拉伸方向取平均，读出规整前的边带残差）。全部纯 TS、确定性 | unit（尺寸、对齐、空格、边距、确定性） |
-| 3 | bead-bus2 产品与 Job | `skin_image` 皮肤图、`ui_image` 界面图：PNG；`GIVEN` 目标槽 `target_slot`、帧数 `frames`、帧宽 `frame_width`、可选状态通道 `channel` 与状态名 `states`，界面图另有九宫格边距 `slice_top` / `slice_right` / `slice_bottom` / `slice_left`；`MEASURED` 宽、高、透明 `alpha`；`validate_content` 核对宽 = 帧宽 × 帧数、状态名个数 = 帧数、边距放得进一帧。来源角色 `style`（必填）、`derived_from_skin` / `derived_from_ui`、`derived_from_reference`（多件可选）。Job `bead_bus2.skin_image_generate`、`bead_bus2.ui_image_generate`：带画风（`style.references` 经参考通道交给生图），指定帧数与可选网格，一次买一张网格图 → 网格转横条或九宫格规整 → 一件。报告按 ADR-0042 §12：结论 → 生成（生效提示词、模型、画风与参考摘要、网格布局、出图证据）→ 网格转横条 → 规整。新错误码 `BEAD_BUS2_GRID_UNMET`（该有内容的格是空的） | unit（`runJob`、内容校验、报告、接入合同）、integration（假供应商跑通生产） |
+| 3 | pixel-bus 产品与 Job | `skin_image` 皮肤图、`ui_image` 界面图：PNG；`GIVEN` 目标槽 `target_slot`、帧数 `frames`、帧宽 `frame_width`、可选状态通道 `channel` 与状态名 `states`，界面图另有九宫格边距 `slice_top` / `slice_right` / `slice_bottom` / `slice_left`；`MEASURED` 宽、高、透明 `alpha`；`validate_content` 核对宽 = 帧宽 × 帧数、状态名个数 = 帧数、边距放得进一帧。来源角色 `style`（必填）、`derived_from_skin` / `derived_from_ui`、`derived_from_reference`（多件可选）。Job `pixel_bus.skin_image_generate`、`pixel_bus.ui_image_generate`：带画风（`style.references` 经参考通道交给生图），指定帧数与可选网格，一次买一张网格图 → 网格转横条或九宫格规整 → 一件。报告按 ADR-0042 §12：结论 → 生成（生效提示词、模型、画风与参考摘要、网格布局、出图证据）→ 网格转横条 → 规整。新错误码 `PIXEL_BUS_GRID_UNMET`（该有内容的格是空的） | unit（`runJob`、内容校验、报告、接入合同）、integration（假供应商跑通生产） |
 | 4 | 工作台 | 白名单部件 `FrameView`（横条原图、按帧切开标 1…N 或状态名、网格与可移动基线、棋盘格 / 深 / 浅背景、按像素放大）、`FramePlayer`（播放、暂停、循环、单步、速度默认 8 fps、洋葱皮）、`FrameCompare`（2–4 件同一时钟）；件详情对声明了 `media.frames` 的产品显示「帧 / 播放 / 原图」；素材库「对比」对这类产品在属性表上方同步并排播放 | web（msw）、component-lines |
 | 5 | 文档 | ADR-0042、0023、0027、0032 的实施偏差；模块 README；本节落地结果 | — |
 
-**风险**：① 模型画的网格未必整齐（格间漂移、跨格、少画）：各帧按自己的内容框底边居中对齐，触边与多画的格写进报告；该有内容的格为空即失败（`BEAD_BUS2_GRID_UNMET`，重买由用户决定）；帧间一致性只读出不判（ADR-0042 §16 帧抖动检查待触发）。② `measure_content` 只拿到字节，量不出帧数：帧数与帧宽是 `GIVEN`（取自槽的规格），由 `validate_content` 按解码后的宽核对整除（实施偏差：ADR-0042 §1 表里帧数写作 `M`）。③ 衍生参考（`derived_from_*`）在 2a 只作来源：现行授予规则只授予 `propagate` 并入的件（ADR-0042 §6），直接引用的件要经参考通道交给生图需要改授予规则，2a 不做，登记待议请用户裁定。④ 缩放是自写的面积平均（几十行）：sharp 是原生二进制（ADR-0004 已因此不选），pica 面向浏览器 canvas；为此引入新运行时依赖要过 ADR-0004，不值得。
+**风险**：① 模型画的网格未必整齐（格间漂移、跨格、少画）：各帧按自己的内容框底边居中对齐，触边与多画的格写进报告；该有内容的格为空即失败（`PIXEL_BUS_GRID_UNMET`，重买由用户决定）；帧间一致性只读出不判（ADR-0042 §16 帧抖动检查待触发）。② `measure_content` 只拿到字节，量不出帧数：帧数与帧宽是 `GIVEN`（取自槽的规格），由 `validate_content` 按解码后的宽核对整除（实施偏差：ADR-0042 §1 表里帧数写作 `M`）。③ 衍生参考（`derived_from_*`）在 2a 只作来源：现行授予规则只授予 `propagate` 并入的件（ADR-0042 §6），直接引用的件要经参考通道交给生图需要改授予规则，2a 不做，登记待议请用户裁定。④ 缩放是自写的面积平均（几十行）：sharp 是原生二进制（ADR-0004 已因此不选），pica 面向浏览器 canvas；为此引入新运行时依赖要过 ADR-0004，不值得。
 
 **不做**：册与清单、边距预览（2b）；真实付费生图（主 agent 另行安排）。
 
-**落地结果**（`main`）：五块分五个提交（SDK 声明 `media.frames`、SDK 工序、bead-bus2 产品与 Job、工作台三个帧部件、文档），计划文档另一个提交。与计划的出入：① 多加一个错误码 `BEAD_BUS2_PROMPT_TOO_LONG`（画风前缀、禁止事项、画面与逐帧说明合起来超过生图 4000 字上限时不买图即失败，不截断）；② 界面图生成在提示词里写明九宫格友好（装饰只在四角、边与中心平直、不写字），状态名逐帧写进提示词；③ 帧视图的「脚底基线」做成可上下移动的参考线（前端不读像素，不认素材的留白令牌）；④ 皮肤图与界面图的 `alpha` 属性按「有不完全不透明的像素」量出，结论里与要求对照，不符只标「不符」不判失败。Job 参数与真实出图的调用方式见 bead-bus2 README。
+**落地结果**（`main`）：五块分五个提交（SDK 声明 `media.frames`、SDK 工序、pixel-bus 产品与 Job、工作台三个帧部件、文档），计划文档另一个提交。与计划的出入：① 多加一个错误码 `PIXEL_BUS_PROMPT_TOO_LONG`（画风前缀、禁止事项、画面与逐帧说明合起来超过生图 4000 字上限时不买图即失败，不截断）；② 界面图生成在提示词里写明九宫格友好（装饰只在四角、边与中心平直、不写字），状态名逐帧写进提示词；③ 帧视图的「脚底基线」做成可上下移动的参考线（前端不读像素，不认素材的留白令牌）；④ 皮肤图与界面图的 `alpha` 属性按「有不完全不透明的像素」量出，结论里与要求对照，不符只标「不符」不判失败。Job 参数与真实出图的调用方式见 pixel-bus README。
 
 #### 阶段 2a+ 细化计划：着色分层与零件（用户 2026-12-13「按建议」；agent 定稿）
 
@@ -1151,7 +1151,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | --- | --- | --- | --- |
 | 1 | SDK 工序 | `@erp4/sdk/png` 新增 `splitKeyLayers`：按色相距离与色度算每像素的键色权重（边缘是过渡值）；键色部分按「明暗 × 键色，再滤色高光」的模型反解出 `shade` 与 `highlight`，`shade` 按区域亮度上限归一、`highlight` 减去底色；其余像素反混合后进 `detail`。另有 `composeLayers`（同一合成公式）与 `stackRows` / `rowOf`，读数包括键色占比、残留键色量、亮度上限与高光底色。键色限六种纯色（红、绿、蓝、青、品红、黄）。身份常量 `KEY_SPLIT_PROCESS` | 单元：合成图拆完再合回去，误差在阈值内；抗锯齿边缘在 `detail` 里不留键色；黑色上色仍有高光 |
 | 2 | SDK 声明 | `media.frames.layers`、`media.frames.anchors` 加装配校验与 G2 投影，迁移回填；`parseAnchor` 辅助函数 | unit、assembly |
-| 3 | bead-bus2 | `skin_image` 加 `layers`、`anchors`、`assembly`、`key_color` 属性与校验（高能被层数整除、层名不重复、锚点格式与范围）；`skin_image_generate` 加 `key`（键色与要上色的部分）与 `anchors`；新 Job `bead_bus2.skin_parts_generate`：一张图画 1–6 个零件，每件一个单帧分层皮肤图；报告加「拆层」步 | unit、job-contract、integration（fake） |
+| 3 | pixel-bus | `skin_image` 加 `layers`、`anchors`、`assembly`、`key_color` 属性与校验（高能被层数整除、层名不重复、锚点格式与范围）；`skin_image_generate` 加 `key`（键色与要上色的部分）与 `anchors`；新 Job `pixel_bus.skin_parts_generate`：一张图画 1–6 个零件，每件一个单帧分层皮肤图；报告加「拆层」步 | unit、job-contract、integration（fake） |
 | 4 | 工作台 | 白名单部件 `LayerView`：逐层与叠加查看、颜色选择器与黑 / 白 / 红一键对比、锚点标记、选一个锚点按它旋转（角度用滑块调）；件详情对声明了 `layers` 的件显示「分层」页签 | web（msw，`canvas` 打桩）、`composeLayers` 单元 |
 | 5 | 文档 | ADR-0042、ADR-0023、ADR-0027、ADR-0032、ADR-0040、README、roadmap 落地结果 | contract |
 
@@ -1184,12 +1184,12 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | # | 块 | 内容 | 测试 |
 | --- | --- | --- | --- |
 | 1 | SDK 切图工序 | `@erp4/sdk/png` 新增以下函数，身份常量为 `SHEET_SLICE_PROCESS`，失败时抛出带全部问题的错误：<br>- `cleanAlpha`：清掉 alpha ≤ 15 的像素，以及不实心（< 64）且离实心区超过 2 px 的像素；alpha ≥ 240 的抬到 255；返回读数。<br>- `labelComponents`：8 连通标号。<br>- `sliceSheet`：<br>&nbsp;&nbsp;· 按重心把块归到格里；<br>&nbsp;&nbsp;· 在两格里都占足面积的粘连块，在格线处劈开后格内重新标号；<br>&nbsp;&nbsp;· 丢掉贴格边且小于本格主体 30% 的碎片，以及小于最小面积的噪点；<br>&nbsp;&nbsp;· 校验件数，空格或多出物体时报错；<br>&nbsp;&nbsp;· 按包围盒裁切并留边，整张用一个缩放系数，也可按目标尺寸缩放；<br>&nbsp;&nbsp;· 每块读出包围盒、有效尺寸、是否越格、丢掉的碎片。 | 单元：合成组图（越格、粘连、碎片、空格、多件） |
-| 2 | bead-bus2 | `asset_sheet` 产品；`skin_image` 与 `ui_image` 加来源角色 `sliced_from`。Job：<br>- `bead_bus2.asset_sheet_generate`：带画风，按网格模板拼提示词（参考调研的模板：格内容、统一视角与光照、透明底、禁止项），提示词上限 2500 字；可选键色；<br>- `bead_bus2.asset_sheet_slice` → 皮肤图（可按组图键色拆层，锚点换算成帧坐标）；<br>- `bead_bus2.asset_sheet_slice_ui` → 界面图（可给九宫格边距）。<br>报告记每块读数。 | unit、job-contract、integration（fake） |
+| 2 | pixel-bus | `asset_sheet` 产品；`skin_image` 与 `ui_image` 加来源角色 `sliced_from`。Job：<br>- `pixel_bus.asset_sheet_generate`：带画风，按网格模板拼提示词（参考调研的模板：格内容、统一视角与光照、透明底、禁止项），提示词上限 2500 字；可选键色；<br>- `pixel_bus.asset_sheet_slice` → 皮肤图（可按组图键色拆层，锚点换算成帧坐标）；<br>- `pixel_bus.asset_sheet_slice_ui` → 界面图（可给九宫格边距）。<br>报告记每块读数。 | unit、job-contract、integration（fake） |
 | 3 | 文档 | ADR-0042、README、roadmap | contract |
 | 4 | images | `IMAGE_SIZES` 加 `1536x1536`（2.36 MP，在官方非实验范围内），fake 供应商同样支持 | unit、contract |
 | 5 | 指定参考 | 来源角色加 `reference: true`：生产受理把这个角色直接绑定的件，经现有参考通道授予生图（只收 PNG，与画风参考一起受模型参考上限约束）。皮肤图、组图、参考图生成加 1–2 张指定参考，排在画风参考之前；报告记派生关系。这一项改动 ADR-0042 §6 的授予规则，同时关掉待议「衍生参考授予」。 | unit、http / integration |
 
-**出图能力补强**（2026-12-14，bead-bus2 界面件垂直切片暴露的缺口，agent 裁决）：① 九宫格判定成真检查（`NINE_SLICE_RESIDUAL_MAX`、圆角与描边量法、建议边距、边距小于圆角即不通过，ADR-0042 §6）；② 透明底单次生成同样清 alpha 雾（`cleanAlpha` 单一出处）；③ 不透明背景放大到 @3x 的显式工序（`resizeLanczos`、`upscale` 参数、大边长只对声明的槽放宽，已落地）；④ 组图切分支持跨格宽件（`span` / `spans`）与逐件目标尺寸（`item_frames`），已落地。四项全部完成。后续（同日）：界面图切分先裁到内容框再规整；皮肤图与界面图放置加锚点 `fit_anchor`（皮肤 `bottom`、界面 `center`，ADR-0042 §6），原待议「块带 `padding` 透明边进九宫格规整」已关闭。
+**出图能力补强**（2026-12-14，pixel-bus 界面件垂直切片暴露的缺口，agent 裁决）：① 九宫格判定成真检查（`NINE_SLICE_RESIDUAL_MAX`、圆角与描边量法、建议边距、边距小于圆角即不通过，ADR-0042 §6）；② 透明底单次生成同样清 alpha 雾（`cleanAlpha` 单一出处）；③ 不透明背景放大到 @3x 的显式工序（`resizeLanczos`、`upscale` 参数、大边长只对声明的槽放宽，已落地）；④ 组图切分支持跨格宽件（`span` / `spans`）与逐件目标尺寸（`item_frames`），已落地。四项全部完成。后续（同日）：界面图切分先裁到内容框再规整；皮肤图与界面图放置加锚点 `fit_anchor`（皮肤 `bottom`、界面 `center`，ADR-0042 §6），原待议「块带 `padding` 透明边进九宫格规整」已关闭。
 
 **不做**：不新增运行时依赖；组图的件详情暂不画格线（原图照常显示）；切图读数只记录、不判定画得对不对（自动化只能验几何）。
 
@@ -1203,14 +1203,14 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 **块 1–3 落地结果**（2026-12-13）：
 - SDK `sliceSheet`：粘连的判定改为「至少两格各占最大一格面积的 0.3」。原来按总面积算，一块均分在四格时每格只有 25%，劈不开（fake 供应商的集成测试发现）。另外每格的期望块数可以逐格给（0 = 应空）。真实样本（1024² 小轿车）切一格约 0.3 秒。
-- 组图生成会试切，但件数不符时只记录在报告里，不判失败；判失败的是切分 Job（`BEAD_BUS2_SHEET_UNMET`）。
+- 组图生成会试切，但件数不符时只记录在报告里，不判失败；判失败的是切分 Job（`PIXEL_BUS_SHEET_UNMET`）。
 - 皮肤图与界面图的 `style` 改为非必有来源：切出的块只有 `sliced_from`。
 - 组图只有 `asset_sheet_slice` 与 `asset_sheet_slice_ui` 两个切分 Job，没有一次切两种的组合 Job，需要时分别提交。
 
 **块 5「指定参考」落地结果**（2026-12-13，用户裁定「按建议」）：
 - SDK 来源角色加 `reference`（装配时核对该角色的产品交付 PNG）。
 - 生产与批量受理时，直接绑定在这种角色上的件排在 `propagate` 之前，授予生图。
-- 珠车的衍生角色都标为指定参考。皮肤图、界面图、组图、参考图的生成 Job 各角色合计可带 1–2 件，提示词与报告写明派生关系；分层的皮肤图不能作参考（`BEAD_BUS2_REFERENCE_UNUSABLE`）。
+- Pixel Bus 的衍生角色都标为指定参考。皮肤图、界面图、组图、参考图的生成 Job 各角色合计可带 1–2 件，提示词与报告写明派生关系；分层的皮肤图不能作参考（`PIXEL_BUS_REFERENCE_UNUSABLE`）。
 - 待议「衍生参考经参考通道交给生图」已关闭。
 
 **真实出图打磨**（2026-12-13，OpenAI，质量 high，画风 `v1-asset`；花费约 1.10 美元、8 张，单张 0.13–0.15 美元）：
@@ -1238,7 +1238,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 1 | 合同推到 M11 | `modules/audio/module.ts` 把 V1–V4 并入返回的 `routes`；`CONTRACT_MILESTONE` 改为 M11；`pnpm contract:export` 并重新生成 `api-types`。ADR-0040 改两处：`AudioSettings` 与 V4 请求体改为按 `kind` 的两对 `{ sfx, music }`（与代码一致）；A20 与册字段的说明改记 M12，里程碑列表补 M12。roadmap 按 ADR-0042 §19 拆成「M11 内容产品与音频」与「M12 册即交付包」 | contract |
 | 2 | 平台：游戏读音频证据 | production 的 `AudioPort` 加 `readEvidence`；SDK `GameContext` 加 `readAudioEvidence(id)`，在 `gameContext` 接线；证据过期同样报 `EVIDENCE_EXPIRED` | unit、integration |
 | 3 | 工作台 | 算子页加音频一节：两对默认值（音效、音乐）共用一个 `ETag`、一起保存，密钥变量名 `ERP4_GEMINI_API_KEY`；不硬套图片的单对表单。Job 详情加音频证据：V1 按 `job_id` 子树筛（照图片证据），V2 播放，过期显示 410 的原因 | web unit、e2e（fake） |
-| 4 | 珠车：模型生成 | 新建两个 `ORCHESTRATED` 类型 `bead_bus2.sfx_generate`、`bead_bus2.music_generate`（`child_types: [audio.generate]`）。现有的合成、规整、定版保持 `LEAF`，不花钱，不冻结音频设置。<br>流程如下：<br>1. 必绑一件声音风格。<br>2. 表单的描述是提示词主体，原样写入件；名称、分类为必填参数。<br>3. 提示词 = 风格前缀 + 描述 + 时长与结构（如「2 秒，上扬后收住」）+ 禁止事项。<br>4. 提交子 Job 前，按冻结模型核对提示词上限与时长，超出用游戏自己的失败码。<br>5. 子 Job 返回后，`readAudioEvidence` 解码，按乐句截取（音效与音乐都可截；音乐还可循环），再规整产出件。<br>6. 来源与报告记模型、完整提示词、证据（`AUDIO` 块）；规整失败时，失败信息带上 `evidence_id`。<br>表单说明写明：音效的模型生成只用于有音高的短提示音，写实音效用合成。参考音频不加生成 Job（声音风格靠导入就够，暂无使用方） | unit（注入一段 MP3 证据，走解码路径）、job-contract、integration（fake） |
+| 4 | Pixel Bus：模型生成 | 新建两个 `ORCHESTRATED` 类型 `pixel_bus.sfx_generate`、`pixel_bus.music_generate`（`child_types: [audio.generate]`）。现有的合成、规整、定版保持 `LEAF`，不花钱，不冻结音频设置。<br>流程如下：<br>1. 必绑一件声音风格。<br>2. 表单的描述是提示词主体，原样写入件；名称、分类为必填参数。<br>3. 提示词 = 风格前缀 + 描述 + 时长与结构（如「2 秒，上扬后收住」）+ 禁止事项。<br>4. 提交子 Job 前，按冻结模型核对提示词上限与时长，超出用游戏自己的失败码。<br>5. 子 Job 返回后，`readAudioEvidence` 解码，按乐句截取（音效与音乐都可截；音乐还可循环），再规整产出件。<br>6. 来源与报告记模型、完整提示词、证据（`AUDIO` 块）；规整失败时，失败信息带上 `evidence_id`。<br>表单说明写明：音效的模型生成只用于有音高的短提示音，写实音效用合成。参考音频不加生成 Job（声音风格靠导入就够，暂无使用方） | unit（注入一段 MP3 证据，走解码路径）、job-contract、integration（fake） |
 | 5 | 文档 | ADR-0042：§7 官方核对（已写）；§6 的 `audio.generate` 统一为不收 `references`；README、本节落地结果 | contract |
 | 6 | 全量测试 | 机器空闲时跑全量 | 全量 |
 
@@ -1251,7 +1251,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 块 1 合同推到 M11（`374f298`）：audio 模块返回 V1–V4；`CONTRACT_MILESTONE` 为 M11；OpenAPI 与 `api-types` 已重新导出；ADR-0040 的 `AudioSettings`、V4 请求体改为按 `kind` 的两对 `{ sfx, music }`，A20 与册字段说明改记 M12，里程碑列表补 M12；本文拆出 M11 内容产品与音频、M12 册即交付包。
 - 块 2 平台（`f0cbd02`）：production 的 `AudioPort` 加 `readEvidence`；SDK `GameContext.readAudioEvidence(id)` 在游戏上下文与编排上下文接线，过期同样 `EVIDENCE_EXPIRED`；假上下文与 `runJob` 夹具加 `audio_evidence`。
 - 块 3 工作台（`f7a9fa1`）：算子页「音频供应商」一节，音效与音乐两对共用一个 `ETag`、一起保存，只写密钥变量名 `ERP4_GEMINI_API_KEY`，不套单对表单；Job 详情对会到达 `audio.generate` 的类型显示「候选音频」（V1 按 `root_job_id` 或 `job_id` 子树筛，V2 经 `AudioToggle` 播放，播放失败时再取 V2 显示 410 的原因）；只用白名单里的 `AudioToggle`。
-- 块 4 不落（2026-12-13 用户裁定重做音频产品，由下节「阶段 3c」替代）：`bead_bus2.sfx_generate`、`music_generate` 不合入，未提交的补丁作参考。其中两条设计结论并入 3c：编排类型允许 `AUDIO_PURCHASE_HALTED`、`AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`，`audio.generate` 计入付费类型与停止购买；规整抽出 `conformReference` 供生成与导入两种来路共用。「游戏读冻结模型能力的接口」列为 3c 待议。
+- 块 4 不落（2026-12-13 用户裁定重做音频产品，由下节「阶段 3c」替代）：`pixel_bus.sfx_generate`、`music_generate` 不合入，未提交的补丁作参考。其中两条设计结论并入 3c：编排类型允许 `AUDIO_PURCHASE_HALTED`、`AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`，`audio.generate` 计入付费类型与停止购买；规整抽出 `conformReference` 供生成与导入两种来路共用。「游戏读冻结模型能力的接口」列为 3c 待议。
 - 未跑：工作台 e2e（需要 Docker，留给全量）。
 
 #### 阶段 3c 音频产品重做与模型能力基建（2026-12-13，平台与生产已接通）
@@ -1264,9 +1264,9 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | --- | --- | --- | --- |
 | 1 | 平台：音频模块与属性来源 | Interactions 入口（`client.interactions.create`，`maxRetries: 0`、`store: false`、不用后台、不续传）；`audio.generate` 结构化参数与结果 `{ evidence_id, model, text? }`；适配器把结构化字段译成各模型的写法（Lyria 的歌词段与标签、TTS 的音色与说话人），实际请求体进证据；模型能力字典（类型、参考张数、时长、输出格式、歌词与段落、说话人与音色、提示词上限）受理即拒 `AUDIO_MODEL_UNSUPPORTED`；价格表按次与按 token 两种，独立文件，条目带生效日期（TTS 2027 起加倍），TTS 照 `modules/images/domain/pricing.ts` 的 `tokenCost` 计、无用量记 `PENDING`，`lyria-3-pro-preview`（官方每首 $0.08）进表；能力字典按模型记请求超时；TTS 的裸 L16 PCM 由适配器包上 WAV 头，证据记原始 mime；`modules/audio/domain/models.ts` 里 `generateContent` 的注释随入口改。三对设置 `{ sfx, music, voice }`（V3、V4，`AudioSettings`，V3 带只读 `models: [{ id, title, capabilities }]`）：根受理三对一起冻结，某一对可为空，`audio.generate` 受理时自己 `type` 的一对为空即 `AUDIO_PROVIDER_NOT_SET`；V4 默认模型不服务该对的 `type` 即 `AUDIO_MODEL_UNSUPPORTED`；迁移给已有的两对设置行补 `voice: null`；`audio.generate` 的 `model?` 必须属于该 `type` 冻结的供应商并过能力核对。`audio.custom` 与 CLI `erp4 audio generate`（ADR-0038 §3）。<br>属性来源加 `PRODUCED`（产件 Job 写入，客户端只读），要改的代码位置：`packages/sdk/src/enums.ts` 的 `ATTRIBUTE_SOURCES` 与 `api-types` 的 `AttributeSource`；装配校验 `apps/server/host/assembly/validate-products.ts`（`PRODUCED` ⇒ `required: false`）；回填 `modules/products/application/backfill.ts` 与工作台确认对话框跳过它（永不回填），生命周期不碰它；导入 `modules/items/application/import-item.ts` 的 `measuredOf` 与将来的属性编辑同 `MEASURED` 一样拒 422。<br>图片参考的授予分消费方：授予键常量从 `@erp4/mod-images` 移到平台包（`audio` 不依赖 `images`）；`modules/production/application/attach.ts` 的 `grantReferences` 按消费方（生图、音频）用该消费方冻结的模型核对张数；`audio.generate` 受理时核对自己的 `image_references` 都在授予里，否则 `IMAGE_REFERENCE_NOT_GRANTED`；PNG 规则不变 | unit（请求体快照、能力字典受理即拒、请求头与参数）、msw（503 只发 1 个请求；无音频块 → `AUDIO_NO_OUTPUT`，计费）、contract（V3、V4 形状）、unit（`PRODUCED` 装配必须可选、导入与回填拒 422；V4 默认模型类型不符 422；子 Job 自己类型的一对为空即 `AUDIO_PROVIDER_NOT_SET`；音频受理核对授予）、unit（价格的生效日期与 TTS `PENDING`） |
 | 2 | 平台：非规范音频只读文件头 | 在 `@erp4/sdk/audio` 写文件头读取（现有 `sniffAudio` 只认格式）：WAV、MP3、OGG 的格式、采样率、声道、时长，MP3 时长按帧头扫描，OGG 按最后一页的 granule 位置，都不解码；`canonical` 只看格式；`measure_content` 保持同步，导入与产件同一函数，非规范件只写技术参数，规范件另写可选的听感读数（`loopable` 为真时含 `seam_level_db`、`seam_jump`）；全静音不抛错，只是不写听感读数 | unit（MP3、OGG 的时长与采样率与解码结果对照；全静音不抛错）、integration（导入 MP3：`canonical` 为假、只有技术参数；客户端传 `MEASURED` 或 `PRODUCED` 422） |
-| 3 | bead-bus2：单一产品、数据文件与三个 Job | 产品 `audio`：`type`、`category`、`origin`、`loopable`（`GIVEN`，可选）、`bpm`、`musical_key`、语音属性、`model`（`PRODUCED`，可选）；技术参数（时长、声道、采样率、`canonical`）与可选的听感读数（积分响度、真峰值、首尾静音、波形、`seam_level_db`、`seam_jump`），不设格式与大小属性（用件的 `media_type`、`size_bytes`）；`media.loop`、`media.waveform`、`media.max_bytes` 64 MiB、`importable`、`measure_content`；删去 `reference_audio`、`sound_style`、`sfx`、`music` 的声明。数据文件 `audio-categories.json`、`audio-conform.json`（每种 `type` 的响度目标、容差、声道）、合成配方预设。Job：`bead_bus2.audio_generate`（`ORCHESTRATED`，子 `audio.generate`；按类型取默认模型；原样传模型支持的全部参数；原始结果进证据；规整为规范件并写 `model`；报告记完整请求、返回的歌词与结构文本、AUDIO 块）；`bead_bus2.audio_synthesize`（`LEAF`，`type` 为 SFX，配方来自数据文件）；`bead_bus2.audio_conform`（`LEAF`，任一音频 → 新规范件，`derived_from` 源件，可选截取与循环；`model` 只在恰好一件来源有值时复制，否则留空）；编排类型允许 `AUDIO_PURCHASE_HALTED`、`AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`；`conformReference` 供生成与导入共用 | unit（Job 参数、报告、继承规则、受理即拒的失败码）、job-contract、integration（fake 供应商） |
+| 3 | pixel-bus：单一产品、数据文件与三个 Job | 产品 `audio`：`type`、`category`、`origin`、`loopable`（`GIVEN`，可选）、`bpm`、`musical_key`、语音属性、`model`（`PRODUCED`，可选）；技术参数（时长、声道、采样率、`canonical`）与可选的听感读数（积分响度、真峰值、首尾静音、波形、`seam_level_db`、`seam_jump`），不设格式与大小属性（用件的 `media_type`、`size_bytes`）；`media.loop`、`media.waveform`、`media.max_bytes` 64 MiB、`importable`、`measure_content`；删去 `reference_audio`、`sound_style`、`sfx`、`music` 的声明。数据文件 `audio-categories.json`、`audio-conform.json`（每种 `type` 的响度目标、容差、声道）、合成配方预设。Job：`pixel_bus.audio_generate`（`ORCHESTRATED`，子 `audio.generate`；按类型取默认模型；原样传模型支持的全部参数；原始结果进证据；规整为规范件并写 `model`；报告记完整请求、返回的歌词与结构文本、AUDIO 块）；`pixel_bus.audio_synthesize`（`LEAF`，`type` 为 SFX，配方来自数据文件）；`pixel_bus.audio_conform`（`LEAF`，任一音频 → 新规范件，`derived_from` 源件，可选截取与循环；`model` 只在恰好一件来源有值时复制，否则留空）；编排类型允许 `AUDIO_PURCHASE_HALTED`、`AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`；`conformReference` 供生成与导入共用 | unit（Job 参数、报告、继承规则、受理即拒的失败码）、job-contract、integration（fake 供应商） |
 | 4 | 工作台 | 算子页三对设置（音效、音乐、语音）共用一个 `ETag`；生成表单按所选模型的能力字典显示可填项，不支持的项不显示也不静默丢弃；件详情显示类型、模型（取件的只读属性 `model`，不查产件 Job）、循环默认值随 `loopable`；导入表单必填名称、描述、类型；产品页只有 `audio` 的导入入口 | web unit（msw）、e2e（fake，不花钱） |
-| 5 | 迁移（本机开发库，ADR-0043 生命周期） | 每一步由用户在工作台逐个确认：① `reference_audio` 改名为 `audio`（声明 `formerly: ["reference_audio"]`），16 件保留，逐件回填 `type`；改名生效后再加一条「按新代码重校」（`erp4 products recheck --product audio`，影响旧件），让已有的规范件补上可选的听感读数；② 现有 12 个 sfx 件与 2 个 music 件全部出自 `bead_bus2.sfx_conform` / `music_conform`（已在本机库核实），逐件取原 Job 的来源音频，用 `audio_conform` 按原 Job 的参数（截取、循环照抄）重新规整为 `audio`（`type` 分别为 SFX、MUSIC），`derived_from` 指向源音频；③ 逐个删除产品 `sfx`、`music`、`sound_style`（`sound_style` 无件），删除前经用户确认 | integration（冻结、回填、删除前的引用检查；改名已生效而引用旧 id 的已停用产品仍在时，产品目录照常加载）；每一步的确认记入交付说明 |
+| 5 | 迁移（本机开发库，ADR-0043 生命周期） | 每一步由用户在工作台逐个确认：① `reference_audio` 改名为 `audio`（声明 `formerly: ["reference_audio"]`），16 件保留，逐件回填 `type`；改名生效后再加一条「按新代码重校」（`erp4 products recheck --product audio`，影响旧件），让已有的规范件补上可选的听感读数；② 现有 12 个 sfx 件与 2 个 music 件全部出自 `pixel_bus.sfx_conform` / `music_conform`（已在本机库核实），逐件取原 Job 的来源音频，用 `audio_conform` 按原 Job 的参数（截取、循环照抄）重新规整为 `audio`（`type` 分别为 SFX、MUSIC），`derived_from` 指向源音频；③ 逐个删除产品 `sfx`、`music`、`sound_style`（`sound_style` 无件），删除前经用户确认 | integration（冻结、回填、删除前的引用检查；改名已生效而引用旧 id 的已停用产品仍在时，产品目录照常加载）；每一步的确认记入交付说明 |
 | 6 | 文档与全量测试 | ADR-0042 §19 与 ADR-0040 的音频行已改（前置）；模块 README；本节落地结果；全量测试在机器空闲时跑 | contract、全量 |
 
 **不做**：
@@ -1286,7 +1286,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **落地结果**（2026-12-13，块 1–4、6；块 5 的迁移由主 agent 经用户逐步确认执行）：
 - 块 1（`f1cb49c`）：Interactions 入口（`maxRetries: 0`、`Api-Revision`、`store: false`）；`audio.generate` 结构化参数与结果 `{ evidence_id, model, text? }`；能力字典与按模型的请求超时；价格表带生效日期、TTS 按 token、无用量记 `PENDING`；TTS 的 L16 由适配器包 WAV；三对设置与迁移 `0026`；V3 `models`、V4 `AUDIO_MODEL_UNSUPPORTED`；`audio.custom` 与 `erp4 audio generate`；图片参考授予分消费方（授予键移到 `@erp4/platform`）；`PRODUCED` 来源；SDK `audioModelProblems`；`pnpm contract:export` 已重生成。工作台的音频设置页同一提交改为三对，使提交自洽。
 - 块 2（`3d5f118`）：`@erp4/sdk/audio` 的 `readAudioHeader`（WAV、MP3 帧头扫描并跳过 ID3v2 与 Xing/Info、OGG Vorbis 末页 granule）与 `measureAudioContent`（非规范件只给头；规范件全静音时听感读数为 `null`，不抛错）。
-- 块 3（`8776503`）：产品 `audio`（`formerly: ["reference_audio"]`；`model` 为 `PRODUCED`）取代 `reference_audio`、`sound_style`、`sfx`、`music`；`audio-conform.json` 按 `type` 给目标（语音单声道 −18 LUFS）；Job `audio_generate`（编排）、`audio_synthesize`、`audio_conform`；错误码 `BEAD_BUS2_AUDIO_NOT_BOUGHT`。块 5 的集成测试「改名已生效而停用产品仍引用旧 id 时目录照常加载」在 `apps/server/test/integration/products-lifecycle.test.ts`，通过（目录无需改代码）。
+- 块 3（`8776503`）：产品 `audio`（`formerly: ["reference_audio"]`；`model` 为 `PRODUCED`）取代 `reference_audio`、`sound_style`、`sfx`、`music`；`audio-conform.json` 按 `type` 给目标（语音单声道 −18 LUFS）；Job `audio_generate`（编排）、`audio_synthesize`、`audio_conform`；错误码 `PIXEL_BUS_AUDIO_NOT_BOUGHT`。块 5 的集成测试「改名已生效而停用产品仍引用旧 id 时目录照常加载」在 `apps/server/test/integration/products-lifecycle.test.ts`，通过（目录无需改代码）。
 - 块 4（`a9127b2`）：新建生产表单对买音频的 Job 按所选模型的能力隐藏不支持的参数，已填的列出并可清除，不悄悄丢。类型标签、件详情的 `model`、导入表单由产品声明与既有的通用渲染承担，没有新增页面代码。
 - 块 6：本节、`modules/audio/README.md`、`docs/guides/commands.md` 的 `erp4 audio generate`。
 
@@ -1334,12 +1334,12 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 4 | 分配 | 候选按「产品 + 条件」分组读，每组上限 = 该产品的目标格总数。同名匹配去掉轮换后缀。A14 加 `fill_unmatched`：声明了 `slot_attribute` 的产品缺省关闭。游戏算子拿到 `conditions`，输出按条件核对 | unit（同名匹配、后缀、补齐开关、上限）、integration（自动分配 → 应用） |
 | 5 | A20 `:apply-manifest` | 校验 `format`；`game_id` 必须等于路径上的游戏；`pack` 的字符集；槽名在包内唯一且符合文件名规则；`product_id` 已登记且声明了 `slot_spec`；`spec` 按产品的 schema 校验；不超过 1000 个槽；冻结产品报 `PRODUCT_FROZEN`。ERP4 计算摘要。按 `(game_id, pack)` 找册，找不到就建草稿册；还会报 `ALBUM_EXPORTER_MISMATCH`、`ALBUM_DELETED`、`ALBUM_PUBLISHED`，已有册缺 `base_digest` 报 428，不符报 409 `ALBUM_MANIFEST_DIGEST_MISMATCH`。七类差异见决定 ⑤；失效册位保留格里的件，直到它被移除。成功后修订号 +1，写审计 `ALBUM_APPLY_MANIFEST`。`CONTRACT_MILESTONE` 推到 M12，执行 `pnpm contract:export` | unit（各类差异的金样本、`renamed_from` 重放、组合变化、按槽名比对 `validate_only` 与正式结果）、http、integration（同包并发只建一本） |
 | 6 | 导出 | 快照按 `needs_source_bytes` 决定是否载入来源件字节。载入与输出都按 512 MB 判（`ALBUM_EXPORT_TOO_LARGE`）。交付导出器用 `packManifest` 写 `pack.json`（含 `manifest_digest` 与各文件的 `attributes`） | unit（上限、`pack.json`）、integration（线程池导出，投影与交付两种格式） |
-| 7 | bead-bus2 | `skin_image`、`ui_image`、`audio` 声明 `slot_attribute: "target_slot"` 与 `slot_spec`（ADR-0042 §10）。产件 Job 写 `anchor_names`。`ui_image` 声明 `media.nine_slice`。新增两个导出器：`bead-bus2.skin`（每槽 `<槽名>.png`；带出锚点、帧宽、帧高与边距；同一个分层槽的零件必须来自同一次生成（`assembly`），混用即拒绝）与 `bead-bus2.audio`（每槽 `<槽名>.wav`，只收规范件）；两者都是 `needs_source_bytes: false`。关卡导出器不变。B2-0013 补上交付导出器。部件说明里的零件槽名示例改为游戏的写法 | unit（`spec` → 条件、两个导出器、混用零件被拒）、job-contract、integration（fake：A20 建册 → 生产 → 分配 → 发布 → 导出） |
+| 7 | pixel-bus | `skin_image`、`ui_image`、`audio` 声明 `slot_attribute: "target_slot"` 与 `slot_spec`（ADR-0042 §10）。产件 Job 写 `anchor_names`。`ui_image` 声明 `media.nine_slice`。新增两个导出器：`pixel-bus.skin`（每槽 `<槽名>.png`；带出锚点、帧宽、帧高与边距；同一个分层槽的零件必须来自同一次生成（`assembly`），混用即拒绝）与 `pixel-bus.audio`（每槽 `<槽名>.wav`，只收规范件）；两者都是 `needs_source_bytes: false`。关卡导出器不变。B2-0013 补上交付导出器。部件说明里的零件槽名示例改为游戏的写法 | unit（`spec` → 条件、两个导出器、混用零件被拒）、job-contract、integration（fake：A20 建册 → 生产 → 分配 → 发布 → 导出） |
 | 8 | 工作台 | 建册对话框选交付导出器。导出对话框默认用册上的导出器，可选投影。册编辑页显示包键与摘要、册位的规格与算出的条件、`STALE` 标记（可移除）、不满足条件的格，候选按 `slot_id` 取；A14 对话框加「按条件补齐」开关。件详情「所在册位」显示槽的 `title` 与 `brief`。新增 `NineSlicePreview`，登记进 ADR-0032 §2 | web unit（msw）、component-lines、e2e（fake） |
 | 9 | 文档 | ADR-0026、0027、0032 与 README；需求 C-albums-01、C-albums-10、C-exports-02；`docs/guides/commands.md` 加 `erp4 api applyManifest` 与下载导出包；本节的落地结果 | contract |
 | 10 | 游戏侧（主 agent 负责，在游戏仓库提交，ERP4 不改它） | ① `sprite` 登记补 `frameW`、`frameH`，新增界面图登记（九宫格边距）。② 清单导出脚本：读槽表与各皮肤，按包生成清单，按登记路径去重，选定属主槽。③ 同步脚本：先用 `validate_only` 看差异，再应用清单，把清单与返回的摘要一起提交；下载交付包，核对 `pack.json` 的 `delivery`、`manifest_digest` 与各文件的 SHA-256；把文件写到所有共用该路径的登记，把 `attributes` 写回登记；对账零缺口后提交。④ 远程包按需加载：游戏现在一次加载一个皮肤的全部图片，首包与远程还没有分开 | 游戏仓库的单元测试（去重与属主、对账时的缺件与多件、属性写回） |
 
-**验收**（同 M11 阶段 2）：bead-bus2 的皮肤图、界面图两类清单经 A20 建册（`validate_only` 的差异与正式应用一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交。不满足条件的件放不进格。改名的槽沿用旧册位与件；缺席的槽标 `STALE`，挡住发布，只能移除，或在清单里恢复。音效、音乐两类清单用已有的规整音频走通同一条链路。素材用 fake，不花钱。
+**验收**（同 M11 阶段 2）：pixel-bus 的皮肤图、界面图两类清单经 A20 建册（`validate_only` 的差异与正式应用一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交。不满足条件的件放不进格。改名的槽沿用旧册位与件；缺席的槽标 `STALE`，挡住发布，只能移除，或在清单里恢复。音效、音乐两类清单用已有的规整音频走通同一条链路。素材用 fake，不花钱。
 
 **不做**：
 - MP3 转码、语音包与真机验证（3b）；宣发包（阶段 4）。
@@ -1361,7 +1361,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 失效的册位在移除之前，格里的件一直保留。
 
 **落地结果（块 1–9，2026-12-13）**：
-- 清单合同与样例：`games/bead-bus2/test/fixtures/delivery/slot-manifest.json`（请求体）、`expected-validate.json`（`validate_only` 的期望应答，摘要由 SDK `slotManifestDigest` 算），由 `games/bead-bus2/test/unit/delivery-manifest-fixture.test.ts` 守住。应用清单：`erp4 api applyManifest --param game_id=bead-bus2 --body @manifest.json`（加 `--param validate_only=true` 只看差异）；导出交付包：A17 `exportAlbum`，`format` 缺省为册的导出器，文件经 J12 下载。
+- 清单合同与样例：`games/pixel-bus/test/fixtures/delivery/slot-manifest.json`（请求体）、`expected-validate.json`（`validate_only` 的期望应答，摘要由 SDK `slotManifestDigest` 算），由 `games/pixel-bus/test/unit/delivery-manifest-fixture.test.ts` 守住。应用清单：`erp4 api applyManifest --param game_id=pixel-bus --body @manifest.json`（加 `--param validate_only=true` 只看差异）；导出交付包：A17 `exportAlbum`，`format` 缺省为册的导出器，文件经 J12 下载。
 - 实施偏差：
   - 块 2、3 合并提交，块 3 的一部分落在块 4 的提交里。
   - `ExportSnapshot.album.manifest` 多带 `game_id`；`needs_source_bytes: false` 时 `snapshot.sources` 为 `{}`。
@@ -1370,7 +1370,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - `ManifestDiff.updated.fields` 用字符串数组（枚举规则）；A20 的 `validate_only` 应答是 `{ ok, digest, diff }`，不是册；空差异的 A20 返回册上已有的摘要。
   - A19 的候选与槽的产品不符时报 422 `VALIDATION_FAILED`（`NOT_ALLOWED`）。
   - 新增审计动作 `ALBUM_APPLY_MANIFEST`、配置检查器 `EXPORTER_NOT_FOUND` 与 `ALBUM_SPEC_UNMET`；A6 改绑定册时，产品变了的册位清掉规格。
-  - 块 7 的全链路集成测试补在 `apps/server/test/integration/bead-bus2-delivery.test.ts`：皮肤包与音效包各走一遍 A20（`validate_only` 与正式应用的差异按槽名一致）→ fake 生产 → 同名优先分配 → 发布 → `bead-bus2.skin` / `bead-bus2.audio` 导出，`pack.json` 零缺口；不满足条件的件放不进格（`CELL_SPEC_MISMATCH`）。音效用 `audio_generate`（fake 模型）出件：`audio_synthesize` 的 `ui_click` 预设响度约 -24 LUFS，不在音效目标 ±容差内，放不进音效槽（待议：合成预设是否也按目标响度规整）。
+  - 块 7 的全链路集成测试补在 `apps/server/test/integration/pixel-bus-delivery.test.ts`：皮肤包与音效包各走一遍 A20（`validate_only` 与正式应用的差异按槽名一致）→ fake 生产 → 同名优先分配 → 发布 → `pixel-bus.skin` / `pixel-bus.audio` 导出，`pack.json` 零缺口；不满足条件的件放不进格（`CELL_SPEC_MISMATCH`）。音效用 `audio_generate`（fake 模型）出件：`audio_synthesize` 的 `ui_click` 预设响度约 -24 LUFS，不在音效目标 ±容差内，放不进音效槽（待议：合成预设是否也按目标响度规整）。
   - 块 8 的工作台部分已做：`NineSlicePreview`（CSS `border-image`，已登记 ADR-0032）接入界面图件详情；件详情「所在册位」显示槽的 `title` 与 `brief`（读册头，不改 A18）；册编辑器选中册位显示规格与算出的条件，并列出未满足的格（失效册位、条件不符、必填空格）及原因。为列出条件不符的格，`AlbumCells`（A11）加了 `problems[]`（既有响应加字段，复用发布判定；ADR-0040 同步），前端不做条件判定；候选请求带 `slot_id`。
 
 #### 阶段 2c 细化计划：引擎无关的素材交付格式（agent 定稿，2026-12-14，已按两轮对抗审查修订）
@@ -1383,13 +1383,13 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 2 | 读取器 | 零依赖、跨运行时的 `@erp4/sdk/asset-pack`：类型、`readAssetPack`（格式、major、必需扩展、未知 `kind` 跳过并告警、未知枚举拒收条目、SHA-256 用纯实现或注入的哈希） | unit（示例与负样本；不引 `node:*`） |
 | 3 | 平台导出器 | `exporterOf`、`hasExporter` 加平台导出器来源；`asset-pack`（`needs_source_bytes: false`）：`delivery(item, media, slot)` 生成条目、按 schema 校验、唯一与连续规则、尺寸整除、`ASSEMBLY_MIXED`、确定性 ZIP；`ExportSnapshot.slots[]` 加 `target`、`part`、`variant`，件加 `sample_frames`；删 `erp4.pack/1`、`packManifest`、`PackFileInput`、`pack_attributes` | unit（条目、排序、校验失败定位到格、ZIP 逐字节可复现）、integration（线程池导出） |
 | 4 | 册位与清单 | 迁移：册位加 `target`、`part`、`variant`，对全部册（含回收站、手动 `:set-slots`）按旧规则回填一次；`ManifestSlot` 加三项，差异与计划按字段级更新，摘要省略缺省值；同名分配改用匹配名；A2、`:set-slots`、A20 对 `asset-pack` 册拒收没有 `delivery` 的产品、校验册位名字符集与不区分大小写唯一；发布前跑映射列 `problems[]`；规格要求循环而件不可循环在放件与发布时报问题；ADR-0040 同步（A2 迁移例外、M13） | unit（回填规则、缺省值不改摘要、匹配名）、integration（迁移、A20 差异、A2 与发布的拒收） |
-| 5 | bead-bus2 与迁移 | `skin_image`、`ui_image`、`audio` 声明 `delivery`；删 `bead-bus2.skin`、`bead-bus2.audio`；部署前等导出 Job 跑完，迁移把绑定它们的册改为 `asset-pack` 并写审计，已完成的导出照常可下载；全链路集成测试改为导出 `asset-pack` 并用 `readAssetPack` 读回；游戏侧导入器在同一次交付里切换 | unit（三个映射）、integration（`bead-bus2-delivery.test.ts`、迁移） |
+| 5 | pixel-bus 与迁移 | `skin_image`、`ui_image`、`audio` 声明 `delivery`；删 `pixel-bus.skin`、`pixel-bus.audio`；部署前等导出 Job 跑完，迁移把绑定它们的册改为 `asset-pack` 并写审计，已完成的导出照常可下载；全链路集成测试改为导出 `asset-pack` 并用 `readAssetPack` 读回；游戏侧导入器在同一次交付里切换 | unit（三个映射）、integration（`pixel-bus-delivery.test.ts`、迁移） |
 | 6 | 文档 | ADR-0026、0027、0040 与 README；`docs/guides/commands.md`；需求 C-exports-05 | contract |
 
-**验收**：生成的 schema 无漂移，示例与导出结果都过 schema；bead-bus2 四类包（art、ui、sfx、music）用 fake 图与已有规整音频走通「清单 → 建册 → 分配 → 发布 → `asset-pack` 导出」，游戏仓库的导入器读同一批包零缺口；同一修订号两次导出的 ZIP 逐字节一致。
+**验收**：生成的 schema 无漂移，示例与导出结果都过 schema；pixel-bus 四类包（art、ui、sfx、music）用 fake 图与已有规整音频走通「清单 → 建册 → 分配 → 发布 → `asset-pack` 导出」，游戏仓库的导入器读同一批包零缺口；同一修订号两次导出的 ZIP 逐字节一致。
 
 **落地结果（2026-12-14，块 1–5 平台侧，提交见 git log）**：
-- 册位 `target`、`part`、`variant` 与一次性回填（迁移 0028）；`@erp4/sdk/asset-pack`（schema、示例、读取器、写入端）；平台导出器 `asset-pack`；bead-bus2 的 `skin_image`、`ui_image`、`audio` 声明 `delivery`；迁移 0029 把 `bead-bus2.skin`、`bead-bus2.audio` 的册改为 `asset-pack` 并写审计 `ALBUM_MIGRATE_EXPORTER`；删旧导出器、`erp4.pack/1`、`PackFileInput`、`pack_attributes`；全链路集成测试改为 `readAssetPack` 读回。
+- 册位 `target`、`part`、`variant` 与一次性回填（迁移 0028）；`@erp4/sdk/asset-pack`（schema、示例、读取器、写入端）；平台导出器 `asset-pack`；pixel-bus 的 `skin_image`、`ui_image`、`audio` 声明 `delivery`；迁移 0029 把 `pixel-bus.skin`、`pixel-bus.audio` 的册改为 `asset-pack` 并写审计 `ALBUM_MIGRATE_EXPORTER`；删旧导出器、`erp4.pack/1`、`PackFileInput`、`pack_attributes`；全链路集成测试改为 `readAssetPack` 读回。
 - **与计划的偏差**：① 映射签名是 `delivery(item, slot)`，`media`（`sample_frames`，由平台从 WAV 头读）放在 `item.media`，不是 `(item, media, slot)`；② 读取器用 zod 校验，不是字面零依赖（仍不引 `node:*`）；③ `sample_peak_dbfs` 恒为 null（ERP4 不量采样峰值）；④ 回填认的零件名只有 `doorL`、`doorR`，`.0` 与带前导零的后缀不是轮换；⑤ SDK 加了 `ajv` 作 devDependency，只给合同测试用；⑥ 不做投影导出器 `asset-pack.v1`（还没有上一个 major）；⑦ 新增错误码 `ALBUM_DELIVERY_UNMET` 与审计动作 `ALBUM_MIGRATE_EXPORTER`；⑧ 发布预跑要读 WAV 头：已发布册不预跑，未发布册预跑时按摘要记住读数。
 - 游戏侧已验证 Pixel Bus Cocos 首页插画导入，覆盖 JPEG 投影和素材锁。其他素材种类与引擎按各自的消费场景验收。旧环境迁移前等进行中的旧导出 Job 跑完。
 
@@ -1405,9 +1405,9 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 [ADR-0047](adr/0047-on-demand-export.md) 与 [I12–I16、I10](adr/0040-api-inventory.md) 统一工作台与 CLI。两张表归 items。model_renders 以任务 UUID 为主键，所属件 ID 关联本模块 items 表，清除随件，封面以每个模型唯一标记维护。render_presets 按游戏 ID 作主键，保存有修订控制的命名参数集合。跨模块只存 ID。沿用原件账本、既有 Job 和册，无新运行依赖。验收覆盖预设并发、来源归属、封面、回收、实际出图、按选择交接、正式转皮肤、CLI 和工具。
 
-- 已接通[真实出图与转皮肤验证](../apps/server/test/integration/bead-bus2-models.test.ts)。在隔离库用 [CLI](../apps/cli/README.md#三维原件导入与渲染) 和工作台核对模型详情、封面、共享预设和选图导出。两个模型记录各生成两张图，修改预设后按记录 ID 导出，核对交接清单、原件摘要和参数快照。MCP 只新增渲染计划工具。
+- 已接通[真实出图与转皮肤验证](../apps/server/test/integration/pixel-bus-models.test.ts)。在隔离库用 [CLI](../apps/cli/README.md#三维原件导入与渲染) 和工作台核对模型详情、封面、共享预设和选图导出。两个模型记录各生成两张图，修改预设后按记录 ID 导出，核对交接清单、原件摘要和参数快照。MCP 只新增渲染计划工具。
 - 旧环境需先查看产品计划，按 ADR-0043 单独确认。存在旧配方、预览或不合规皮肤时需先评估影响。建模包、贴图烘焙和退役机制留待后续裁定。
-- [交付集成测试](../apps/server/test/integration/bead-bus2-delivery.test.ts) 使用带白色识色面的假图，走完整的产件、分配、发布和正式导出流程。存量件即使符合新登记的属性与媒体要求，也须在撤回已发布册前检查册格的交付问题，逐像素校验可能阻止原样重发。
+- [交付集成测试](../apps/server/test/integration/pixel-bus-delivery.test.ts) 使用带白色识色面的假图，走完整的产件、分配、发布和正式导出流程。存量件即使符合新登记的属性与媒体要求，也须在撤回已发布册前检查册格的交付问题，逐像素校验可能阻止原样重发。
 
 ### M15 建模代码管理与模型构建（第三期，2026-12-19 本机样例已验证）
 
@@ -1421,7 +1421,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 ### Pixel Bus 游戏美术图（2026-12-20）
 
-按 [ADR-0042 §4](adr/0042-content-products-and-delivery-albums.md) 保留自由生图，增加按主题生成首页图。不同主题共用[首页构图规则](../games/bead-bus2/README.md#游戏美术图的用途与主题)，不按关键词预设场景。验收覆盖单填主题、单独指定像素画、补充场景创意、可选画风与参考、游戏内按用途和主题检索。工作台和 CLI 共用[参数示例](adr/0033-forms.md#job-参数合同与生成规则)，查看示例不改变待提交值。沿用同一个游戏产品，不增加平台工具。模拟供应商验证生产链路，具体画面质量另行审图。
+按 [ADR-0042 §4](adr/0042-content-products-and-delivery-albums.md) 保留自由生图，增加按主题生成首页图。不同主题共用[首页构图规则](../games/pixel-bus/README.md#游戏美术图的用途与主题)，不按关键词预设场景。验收覆盖单填主题、单独指定像素画、补充场景创意、可选画风与参考、游戏内按用途和主题检索。工作台和 CLI 共用[参数示例](adr/0033-forms.md#job-参数合同与生成规则)，查看示例不改变待提交值。沿用同一个游戏产品，不增加平台工具。模拟供应商验证生产链路，具体画面质量另行审图。
 
 首页图采用原生竖屏画布，素材详情支持主体框与多屏预览。验收从免费模拟生成、取景派生、选件发布到导出后还原两个锚点。取景预览按游戏声明的 22 组样本统计，允许回填生成参数。海岛、深海两张原生竖图经人工量框分别有 19、18 组可直接铺满，超长屏仍需补边。新图仍须逐张审查。
 
@@ -1429,7 +1429,7 @@ ERP4 `f28bc9f2` 支持从发布册预览原图、追溯源件并按册位导出 
 
 ### B2 程序动效（2026-12-20）
 
-用户「继续,分阶段实现 p2 -p4」。按 [B2-0019](../games/bead-bus2/docs/adr/0019-procedural-motion.md) 推进。复用现有产品、件、试玩、册和 CLI 合同，不新增平台接口、表、依赖或任务。
+用户「继续,分阶段实现 p2 -p4」。按 [B2-0019](../games/pixel-bus/docs/adr/0019-procedural-motion.md) 推进。复用现有产品、件、试玩、册和 CLI 合同，不新增平台接口、表、依赖或任务。
 
 | 阶段 | 交付 | 验收 |
 | --- | --- | --- |
@@ -1443,7 +1443,7 @@ ERP4 `f28bc9f2` 支持从发布册预览原图、追溯源件并按册位导出 
 
 ### B2 动效生产（2026-12-20）
 
-用户确认「按照建议,优化和收口 erp4」「同意，接入生产前实时预览并重载本机 ERP4」。按 [B2-0019](../games/bead-bus2/docs/adr/0019-procedural-motion.md) 实施。用现有生产、工具与沙箱合同增加单件生产、Agent 计划和表单预览。验收四模板调参、预览无写入、生产可回读、旧件和已发布册不变。只重载本机，未授权改册或切换游戏所用动效。
+用户确认「按照建议,优化和收口 erp4」「同意，接入生产前实时预览并重载本机 ERP4」。按 [B2-0019](../games/pixel-bus/docs/adr/0019-procedural-motion.md) 实施。用现有生产、工具与沙箱合同增加单件生产、Agent 计划和表单预览。验收四模板调参、预览无写入、生产可回读、旧件和已发布册不变。只重载本机，未授权改册或切换游戏所用动效。
 
 生产实时预览与素材试玩支持倍速。验收切换时连续播放、暂停后续播、重播沿用倍速，以及素材详情的代表帧仍按固定时刻绘制。
 
@@ -1479,27 +1479,27 @@ ERP4 `f28bc9f2` 支持从发布册预览原图、追溯源件并按册位导出 
 
 | 事项 | 当前决定 | 触发条件 |
 | --- | --- | --- |
-| bead-bus2 已发布关卡的同图色差（2026-12-14） | 出关门槛已提到 ΔE00 ≥ 10（B2-0005 §4.1）；游戏仓库 40 关里 15 关（6、9、11、16、18、21、23、24、25、28、29、33、35、36、40）低于门槛，`pnpm --filter @erp4/game-bead-bus2 levels:distinct <关卡目录>` 只报警告；这些关未改 | 主 agent 决定按新门槛重新出这些关（`POST /api/games/bead-bus2/jobs` 提交 `type: bead_bus2.level_make`（或 `levels_make` 批量），参数同原关的画作、规格与种子；出关的 `mergeToN` 会合并近色）并重新发布 |
+| pixel-bus 已发布关卡的同图色差（2026-12-14） | 出关门槛已提到 ΔE00 ≥ 10（B2-0005 §4.1）；游戏仓库 40 关里 15 关（6、9、11、16、18、21、23、24、25、28、29、33、35、36、40）低于门槛，`pnpm --filter @erp4/game-pixel-bus levels:distinct <关卡目录>` 只报警告；这些关未改 | 主 agent 决定按新门槛重新出这些关（`POST /api/games/pixel-bus/jobs` 提交 `type: pixel_bus.level_make`（或 `levels_make` 批量），参数同原关的画作、规格与种子；出关的 `mergeToN` 会合并近色）并重新发布 |
 | 册位的画风条件（`style.*` 来源路径） | 不做：清单来自游戏仓库，写不了 ERP4 的画风件 id（M12 阶段 2b） | 需要按画风锁定整包，再定条件写在哪（册上或 A20 请求里） |
-| bead-bus2 机制「每种至少一辆」 | 规格 `mechanisms` 加 `min_each`：drawCounts 先给权重 > 0 的种类预留、摆不足即 `MECHANISM_SHORT`（B2-0007 §3、B2-0008 §3） | 需要稳定产出四机制齐全的关（如展示关、教学后综合关）时；现阶段按属性 `mech_kinds` 挑选即可（常规 + 重机制约 42% 齐全） |
+| pixel-bus 机制「每种至少一辆」 | 规格 `mechanisms` 加 `min_each`：drawCounts 先给权重 > 0 的种类预留、摆不足即 `MECHANISM_SHORT`（B2-0007 §3、B2-0008 §3） | 需要稳定产出四机制齐全的关（如展示关、教学后综合关）时；现阶段按属性 `mech_kinds` 挑选即可（常规 + 重机制约 42% 齐全） |
 | 调用链可观测（OpenTelemetry） | 先只做结构化日志（用户裁定）；报告记录不依赖它（报告从步骤结果推出，2026-12-06）。引入时放平台层 `packages/jobs`（DBOS 自带的追踪支持优先），按 ADR-0004 | 主链路跑通后排查成本明显上升，或需要看各 Job、步骤的耗时 |
 | Job 外部回调（Webhook） | 不做（用户裁定） | 出现外部接收方 |
 | Job 记录保留期 | 不自动清理（用户裁定） | 对外部署前 |
 | 多 worker 的恢复归属与租约 | 单 worker | 对外部署或需要横向扩展 |
 | 对外部署安全（鉴权、HTTPS、签名下载） | 本机无鉴权 | 对外部署前另写 ADR |
 | ProComponents 3.x 替换四个薄封装 | 用 antd 6 原生 | 3.x 发布稳定版并支持 antd 6 |
-| 珠车玩法与难度重设计（真实出关算法、车数与载客数、难度曲线、教学节奏） | 已由正式游戏 bead-bus2 承接（B2，2026-11-30），设计见 [`games/bead-bus2/docs/`](../games/bead-bus2/docs/README.md)；测试版 `games/bead-bus`（M4 测试算法）已删除（用户 2026-12-09），平台链路验证由 bead-bus2 承担 | 本行不再触发；bead-bus2 的后续事项见下面三行 |
-| 外部原图上传为证据（珠车 2 `art_import` 的大图） | 不做：`art_import` 的原图随参数传入（base64 PNG，≤ 512 KB），够导入一格一像素与小幅像素画；新增接口要经 ADR-0040 与用户确认 | 要导入超过 512 KB 的原图（高清插画、截图），或工作台要上传原图时，给 `images` 加「上传证据」操作并改 ADR-0040 |
-| 编排根按游戏 / 类型限并发（B2-0012 G9） | 不补：编排根在 `jobs.orchestration`（并发 64），没有按游戏或类型的限额；bead-bus2 靠每批 ≤ 8 条与超时（根 60 分钟、子 30 分钟）兜住（B2-0006 §4） | 出现批量出关的并发需求（同时提交多个出关批量，子 Job 在 `jobs.compute` 排队导致截止超时）时，按 ADR-0015 §3 给编排根加按游戏 / 类型的并发上限 |
+| Pixel Bus 玩法与难度重设计（真实出关算法、车数与载客数、难度曲线、教学节奏） | 已由正式游戏 pixel-bus 承接（B2，2026-11-30），设计见 [`games/pixel-bus/docs/`](../games/pixel-bus/docs/README.md)；测试版游戏（M4 测试算法）已删除（用户 2026-12-09），平台链路验证由 pixel-bus 承担 | 本行不再触发；pixel-bus 的后续事项见下面三行 |
+| 外部原图上传为证据（Pixel Bus `art_import` 的大图） | 不做：`art_import` 的原图随参数传入（base64 PNG，≤ 512 KB），够导入一格一像素与小幅像素画；新增接口要经 ADR-0040 与用户确认 | 要导入超过 512 KB 的原图（高清插画、截图），或工作台要上传原图时，给 `images` 加「上传证据」操作并改 ADR-0040 |
+| 编排根按游戏 / 类型限并发（B2-0012 G9） | 不补：编排根在 `jobs.orchestration`（并发 64），没有按游戏或类型的限额；pixel-bus 靠每批 ≤ 8 条与超时（根 60 分钟、子 30 分钟）兜住（B2-0006 §4） | 出现批量出关的并发需求（同时提交多个出关批量，子 Job 在 `jobs.compute` 排队导致截止超时）时，按 ADR-0015 §3 给编排根加按游戏 / 类型的并发上限 |
 | 工具入参按引用读平台数据（如「量这件画作」） | 不做：工具只收纯值，调用方先用读接口取内容（用户「按建议」，ADR-0027 §8） | 「按 id 量」在 CLI / agent 里成为高频：由平台在 G11 统一解析入参 schema 里标明的引用，读出内容后交给工具，工具不变 |
 | 工具超时与隔离执行 | 不做：工具在 api 进程内同步执行，靠入参上限把最坏耗时压在约 1 秒（ADR-0027 §8） | 出现入参上限内仍要数秒的工具，或工具卡住 api：改为线程池执行并设超时，或把它写成 Job |
 | 平台级全局工具（不属于任何游戏、给 CLI / agent 直接调用） | 不预留：跨游戏共用的算法放 `@erp4/sdk`，各游戏写一个薄的工具声明引用它（用户 2026-12-06「写入待议」，ADR-0027 §8） | 出现第一个不属于任何游戏、又要给 CLI / agent 直接调用的工具：`defineModule` 加 `tools` 登记项；加 `GET /api/tools` 与 `POST /api/tools/{tool_name}:call` 两个端点（ADR-0040 §5.5 的无游戏前缀例外，先改 0040 经用户确认）；`erp4 mcp` 多取一次全局清单，对外名用 `<模块>_<工具>` |
 | 运行时注册数据的合同快照（Job 参数与结果、错误码目录、游戏工具 schema） | 不做：它们经 G3、G9、G10 运行时读出，不在 `openapi.json` 里，评审看不到 diff；仓内调用方随同一提交编译，定时与预设存的 Job 参数由配置检查兜底（ADR-0005 §2） | Job 参数或工具 schema 的破坏性变更造成过返工：照 Kiln 的 `contracts/<归属>.json` 生成一份投影快照并比对 |
 | 合同的兼容性分类（输入只放宽、输出只收窄、删操作或错误码为不兼容） | 不做：未发布前不留兼容层（AGENTS §8），破坏性变化看 `openapi.json` 的 diff 与提交说明 | 出现不随本仓库同一提交编译的调用方（独立分发的 CLI、外部脚本、缓存 schema 的 MCP 客户端），或首次发布 |
 | `openapi.json` 按键排序或按模块拆文件 | 不做：按注册顺序写出，只有主 agent 改合同 | 出现整片重排的 diff，或并行 worktree 真的在它上面冲突 |
-| bead-bus2 难度区间校准 | 入门 / 休闲 / 挑战三档的量与指标区间是暂定值（B2-0008 §3），只在设计包降采样画作、fake-multi 与两张真实生图上验证过 | 用户试玩后按反馈改 B2-0008 与默认阶梯；同时复核试玩手感与占位美术 |
-| bead-bus2 画作准入加遮挡检查 | 不加：准入只看珠子数、颜色数、每色珠子数与可派生；遮挡度只写进出关报告（B2-0008 实现修订，出关改进） | 真实生图样本增多、出现较多「被遮挡颜色太少、命中不了」的画作时，在准入加「被遮挡颜色的车数 ≥ 等待上限 + 1」，提前拒掉 |
-| 写盘交付、`current.json` 原子切换、已发布前缀不变 | 只做下载 ZIP | 珠车交接合同需要 |
+| pixel-bus 难度区间校准 | 入门 / 休闲 / 挑战三档的量与指标区间是暂定值（B2-0008 §3），只在设计包降采样画作、fake-multi 与两张真实生图上验证过 | 用户试玩后按反馈改 B2-0008 与默认阶梯；同时复核试玩手感与占位美术 |
+| pixel-bus 画作准入加遮挡检查 | 不加：准入只看珠子数、颜色数、每色珠子数与可派生；遮挡度只写进出关报告（B2-0008 实现修订，出关改进） | 真实生图样本增多、出现较多「被遮挡颜色太少、命中不了」的画作时，在准入加「被遮挡颜色的车数 ≥ 等待上限 + 1」，提前拒掉 |
+| 写盘交付、`current.json` 原子切换、已发布前缀不变 | 只做下载 ZIP | Pixel Bus 交接合同需要 |
 | 册版本 | 没有版本（用户裁定） | 需要保留发布快照 |
 | 按顺序试玩整册 | 推迟 | 试玩协议增加 `COMPLETE` 消息时 |
 | 费用统计（按类型、按时段） | 只在 Job 上记录与合计 | 需要成本报表 |
@@ -1517,13 +1517,13 @@ ERP4 `f28bc9f2` 支持从发布册预览原图、追溯源件并按册位导出 
 | 审计导出 hijack 后没有完成日志 | U2 接管响应后由处理函数自己写，Fastify 的请求完成日志不再记录这类请求（M5 2D） | 需要排查导出耗时或断开原因时：在导出流结束、出错与断开处各补一条结构化日志（含 `request_id`、条数、耗时） |
 | images 配置检查器只沿游戏的 `child_types` | `IMAGE_PROVIDER_NOT_SET` 只从游戏自己声明的 Job 类型出发找 `images.generate`；平台模块类型目前都不提交生图（M5 2D） | 有平台模块的 Job 类型会提交 `images.generate` 时，检查器改为沿全部已登记类型的调用闭包 |
 | 操作记录节三份重复 | 件、Job、定时详情的「操作记录」节各写一份（M5 F2） | 下次改其中任一份时：先在 ADR-0032 白名单登记 `components/audit` 的 `AuditList`，再合并三处 |
-| bead-bus2 unit 用例超 1 秒软预算 | 超出 ADR-0037 §6 软预算（unit 1 秒）的用例都是业务规则，留在 unit；`pipeline-golden` 已于 2026-12-04 移到 integration。M8 未处理。2026-12-06 在负载约 20 的机器上跑 `pnpm exec vitest run --project unit games/bead-bus2`：482 例中 25 例超 1 秒，集中在 `level-make`、`harden`、`art-jobs`、`mechanism-generation`，其中 `level-make` 2 例 5 秒超时（单跑该文件通过）；单跑 `level-make.test.ts`（负载约 15）`teach_ok` 一例 3.8 s，最接近 5 秒上限。负载高，数字偏大，只作量级参考 | `teach_ok` 等用例在空闲机器上超过 2.5 秒（上限 5 秒的一半），或负载不超过核数时提交钩子仍因它们超时（满载下的超时已见于 `3a21f40`，单跑都过）：给这些用例注入更小的参数或拆分；超时一律不放宽 |
-| bead-bus2 降低评估上限（少命中换稳定耗时） | 默认评估上限 300（38×52 为 200），不改（M8 只做不改输出的优化） | 用户要求压大尺寸单关耗时时：先在冻结集上做配对对照（命中率、区间误差、CPU p50 / p95），由用户按取舍裁决 |
-| bead-bus2 到达后加测改序贯检验 | 快测到达后固定加测 192 局，不改 | 同上；序贯检验改变到达判定与命中，需配对对照后由用户裁决 |
-| bead-bus2 把省下的 CPU 投到求解节点预算 | 节点预算不变（读数说不清的比例与耗时都按现值） | 出现读数说不清导致的未命中或用户要求更高的精测覆盖时，配对对照「节点预算 × 耗时」后裁决 |
-| bead-bus2 单关耗时调优（后期） | 用户裁定 R52：现阶段不设上限，质量优先；默认配置实测最慢一关 55.5 s | 出现单关超过 30 分钟时：按尺寸评估降评估上限、序贯加测或改候选数，冻结集配对对照后由用户裁决 |
-| bead-bus2 批量分开出图 | 不做：`art_split_openai` 是组合 Job，不能做平台批量的条目；想要多张就多提交几次（B2-0017 §4） | 需要一次出多组分开出图时：让组合 Job 可做批量条目（平台改动，先改 ADR-0015 §7 并经用户确认），或给分开出图单独写批量 |
-| bead-bus2 出关拆成单张 + 批量推荐 | 不改：`level_make` 仍在一个 Job 里出多候选、按 `count` 挑（R32、R36）；付费像素出图已拆（R71） | 用户要求出关也按「一个种子一件、批量打推荐」时 |
+| pixel-bus unit 用例超 1 秒软预算 | 超出 ADR-0037 §6 软预算（unit 1 秒）的用例都是业务规则，留在 unit；`pipeline-golden` 已于 2026-12-04 移到 integration。M8 未处理。2026-12-06 在负载约 20 的机器上跑 `pnpm exec vitest run --project unit games/pixel-bus`：482 例中 25 例超 1 秒，集中在 `level-make`、`harden`、`art-jobs`、`mechanism-generation`，其中 `level-make` 2 例 5 秒超时（单跑该文件通过）；单跑 `level-make.test.ts`（负载约 15）`teach_ok` 一例 3.8 s，最接近 5 秒上限。负载高，数字偏大，只作量级参考 | `teach_ok` 等用例在空闲机器上超过 2.5 秒（上限 5 秒的一半），或负载不超过核数时提交钩子仍因它们超时（满载下的超时已见于 `3a21f40`，单跑都过）：给这些用例注入更小的参数或拆分；超时一律不放宽 |
+| pixel-bus 降低评估上限（少命中换稳定耗时） | 默认评估上限 300（38×52 为 200），不改（M8 只做不改输出的优化） | 用户要求压大尺寸单关耗时时：先在冻结集上做配对对照（命中率、区间误差、CPU p50 / p95），由用户按取舍裁决 |
+| pixel-bus 到达后加测改序贯检验 | 快测到达后固定加测 192 局，不改 | 同上；序贯检验改变到达判定与命中，需配对对照后由用户裁决 |
+| pixel-bus 把省下的 CPU 投到求解节点预算 | 节点预算不变（读数说不清的比例与耗时都按现值） | 出现读数说不清导致的未命中或用户要求更高的精测覆盖时，配对对照「节点预算 × 耗时」后裁决 |
+| pixel-bus 单关耗时调优（后期） | 用户裁定 R52：现阶段不设上限，质量优先；默认配置实测最慢一关 55.5 s | 出现单关超过 30 分钟时：按尺寸评估降评估上限、序贯加测或改候选数，冻结集配对对照后由用户裁决 |
+| pixel-bus 批量分开出图 | 不做：`art_split_openai` 是组合 Job，不能做平台批量的条目；想要多张就多提交几次（B2-0017 §4） | 需要一次出多组分开出图时：让组合 Job 可做批量条目（平台改动，先改 ADR-0015 §7 并经用户确认），或给分开出图单独写批量 |
+| pixel-bus 出关拆成单张 + 批量推荐 | 不改：`level_make` 仍在一个 Job 里出多候选、按 `count` 挑（R32、R36）；付费像素出图已拆（R71） | 用户要求出关也按「一个种子一件、批量打推荐」时 |
 | 批量推荐的空窗 | 排名批量的推荐在全部条目结束后才写：条目逐个落件期间件已入库但没有推荐，`level_curve` 等按「达标→推荐→最新」取件的分配可能先取走它；超时或取消的批量不排名（ADR-0015 §7） | 出现「批量还没结束就被分配取走」或要求超时后补推荐时：给批量加「补排名」对象动作，或分配跳过在途批量的件 |
 | 内容产品的延后项（去背景、色板、看图提炼风格、导入 JPEG / WebP、三维模型运行时交付、动画产品、帧抖动检查、宣传视频 `promo_video`、音频以外的检测尺子） | 不做，各项触发条件见 [ADR-0042 §16](adr/0042-content-products-and-delivery-albums.md#16-按触发条件延后) | 见 ADR-0042 §16 |
 | 根受理按 Job 参数核对透明能力（审查 F1） | 不做：生产与批量的根受理只核对并入的参考张数；透明背景由 `images.generate` 子 Job 受理核对（游戏 Job 的 `background` 只是它自己的参数，平台读不出哪一个参数表示透明），`images.custom` 受理时核对 | 出现「付费编排在中途才因透明被拒」的实际情况，或第二个游戏也把透明背景做成 Job 参数时：给 Job 声明加「需要的生图能力」（如 `image_needs: (params) => { transparent }`），根受理按冻结模型核对（先改 ADR-0042 §6） |

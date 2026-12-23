@@ -27,7 +27,7 @@ Cocos 的纹理预设可处理其自有构建，无法产出带 ERP4 槽位和�
 | Job 引擎 | DBOS Transact（`@dbos-inc/dbos-sdk`） | 5.7.0 | 只依赖 PostgreSQL，队列 + 定时 + 断点续跑 |
 | 数据库 | PostgreSQL（业务与 DBOS 同库）+ Drizzle ORM（只用查询构建器，node-postgres 驱动）+ drizzle-kit | — | 类型安全、schema 即代码、生成可审阅的 SQL 迁移；node-postgres 让事务能交给 DBOS 入队 |
 | 对象存储 | `@aws-sdk/client-s3`，本机 MinIO | — | S3 协议通用 |
-| CPU 线程池 | piscina | — | 珠车出关需要并行，ERP3 已验证 |
+| CPU 线程池 | piscina | — | Pixel Bus 出关需要并行，ERP3 已验证 |
 | 日志 | pino（本机可读输出用 pino-pretty，仅开发） | — | 结构化、脱敏 |
 | 前端 | React 19、antd 6、TanStack Router、TanStack Query | antd 6.7.2 | 用户裁定 antd 6；路由搜索参数类型化 |
 | API 客户端 | openapi-typescript + openapi-fetch | 7.13.0 / 0.17.0 | 运行时最少，类型来自合同 |
@@ -36,7 +36,7 @@ Cocos 的纹理预设可处理其自有构建，无法产出带 ERP4 槽位和�
 | 表格列宽拖动 | react-resizable | 4.0.2 | antd 官方「可伸缩列」示例同款 |
 | 列表虚拟化 | @tanstack/react-virtual（MIT） | 3.14.28 | 册编辑大册只渲染可见行；与 TanStack Router / Query 同一生态 |
 | 二维码 | antd `QRCode`（antd 6 自带） | — | 试玩扫码；不另装 qrcode.react（agent 裁决，M4） |
-| 试玩器 | Phaser 4 + Vite | phaser 4.2.1 | 游戏原型渲染；ERP3 珠车已用 4.2.1；已批准，M4 安装 |
+| 试玩器 | Phaser 4 + Vite | phaser 4.2.1 | 游戏原型渲染；ERP3 Pixel Bus 已用 4.2.1；已批准，M4 安装 |
 | 定时计算 | croner | — | 带 IANA 时区的 cron 计算，DBOS 定时只负责每分钟触发 |
 | 参数校验（前端） | @rjsf/validator-ajv8 | — | rjsf 标准校验器，只做即时提示 |
 | 确定性 ZIP（服务端） | fflate（MIT） | 0.8.3 | 册与件导出；见下文「M3 依赖」 |

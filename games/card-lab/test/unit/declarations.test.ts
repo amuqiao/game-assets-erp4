@@ -1,4 +1,10 @@
-import { type AttributeDeclaration, type GradeDeclaration, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
+import {
+  type AttributeDeclaration,
+  type GradeDeclaration,
+  gameErrorPrefix,
+  jsonSchemaOf,
+  type ProductDeclaration,
+} from "@erp4/sdk";
 import { expect, test } from "vitest";
 import { card, cardLabGame, combo, deck, drawBatch, drawCard, makeCombo, makeDeck } from "../../module.ts";
 import { attributeProblems } from "./support/attributes.ts";
@@ -143,8 +149,13 @@ test("the attribute checker itself catches violations (so the passing runs above
 
 test("game identity and registrations are consistent", () => {
   expect(cardLabGame.id).toBe("card-lab");
-  expect(cardLabGame.errorPrefix).toBe("CARD_LAB");
-  expect(cardLabGame.jobs.map((j) => j.type)).toEqual(["card.draw", "combo.make", "deck.make", "card.draw_batch"]);
+  expect(gameErrorPrefix(cardLabGame.id)).toBe("CARD_LAB");
+  expect(cardLabGame.jobs.map((j) => j.type)).toEqual([
+    "card_lab.card_draw",
+    "card_lab.combo_make",
+    "card_lab.deck_make",
+    "card_lab.card_draw_batch",
+  ]);
   for (const job of cardLabGame.jobs) expect(job.description.length).toBeGreaterThan(0);
 });
 

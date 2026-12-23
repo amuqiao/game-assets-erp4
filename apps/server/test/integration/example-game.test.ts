@@ -29,7 +29,13 @@ const get = (url: string) => app.inject({ method: "GET", url, headers: HOST });
 async function submit(params: unknown) {
   return runInContext({ request_id: "it-request", source: "CLI", game_id: "example" }, () =>
     database.transaction((tx) =>
-      jobs.admit(tx, { game_id: "example", type: "notes.tally", params, source: "CLI", request_id: "it-request" }),
+      jobs.admit(tx, {
+        game_id: "example",
+        type: "example.notes_tally",
+        params,
+        source: "CLI",
+        request_id: "it-request",
+      }),
     ),
   );
 }
@@ -49,7 +55,7 @@ test("the example's fixture Job runs end to end through the engine", async () =>
   const done = await finished(job.id);
   expect(done).toMatchObject({
     state: "SUCCEEDED",
-    type: "notes.tally",
+    type: "example.notes_tally",
     result: { total: 6, summary: "3 个分数，合计 6" },
   });
 });
@@ -67,13 +73,13 @@ test("runJob and the real engine agree on the same Job and parameters", async ()
   const ok = { scores: [1, 2, 3] };
   const engine = await finished((await submit(ok)).job.id);
   expect(engine.state).toBe("SUCCEEDED");
-  const fixture = await runJob(exampleGame, "notes.tally", ok);
+  const fixture = await runJob(exampleGame, "example.notes_tally", ok);
   expect(fixture.result).toEqual(engine.result);
 
   const tooHigh = { scores: Array.from({ length: 11 }, () => 1000) };
   const failed = await finished((await submit(tooHigh)).job.id);
   expect(failed.state).toBe("FAILED");
-  await expect(runJob(exampleGame, "notes.tally", tooHigh)).rejects.toMatchObject({
+  await expect(runJob(exampleGame, "example.notes_tally", tooHigh)).rejects.toMatchObject({
     code: failed.failure?.code,
   });
 });
@@ -83,7 +89,7 @@ test("validation is the engine's: bad parameters are VALIDATION_FAILED with poin
     runInContext({ request_id: "r", source: "CLI", game_id: "example" }, () =>
       database.transaction((tx) =>
         jobs.validate(tx, {
-          type: "notes.tally",
+          type: "example.notes_tally",
           params: { scores: [] },
           source: "CLI",
           game_id: "example",
@@ -126,7 +132,7 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     kind: "OBJECT_ACTION",
   });
   expect(types.items[0]).toMatchObject({
-    type: "notes.tally",
+    type: "example.notes_tally",
     origin: "GAME",
     kind: "PLAIN",
     execution: "LEAF",
@@ -179,7 +185,10 @@ test("albums: the example's exporter refuses with every problem located to its c
   const post = (url: string, payload: object, headers: Record<string, string> = {}) =>
     app.inject({ method: "POST", url, headers: { ...HOST, "x-client": "CLI", ...headers }, payload });
   const written = (
-    await post("/api/games/example/jobs", { type: "notes.write", params: { title: "周报", lines: 3, count: 2 } })
+    await post("/api/games/example/jobs", {
+      type: "example.notes_write",
+      params: { title: "周报", lines: 3, count: 2 },
+    })
   ).json();
   const note = await finished(written.id);
   expect(note.state).toBe("SUCCEEDED");

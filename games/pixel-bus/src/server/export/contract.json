@@ -1,0 +1,503 @@
+{
+  "game_id": "pixel-bus",
+  "id": "pixel-bus",
+  "version": 3,
+  "slots": [
+    {
+      "name": "home.illustration",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": false,
+        "frames": 1,
+        "anchors": ["focus_min", "focus_max"],
+        "frame_width": 1024,
+        "frame_height": 2048
+      }
+    },
+    {
+      "name": "home.title",
+      "product_id": "ui_image",
+      "spec": {
+        "alpha": true,
+        "slice": {
+          "top": 0,
+          "left": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "width": 768,
+        "frames": 1,
+        "height": 320
+      }
+    },
+    {
+      "name": "fleet.tour.drive",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 9,
+        "layers": ["shade", "detail", "highlight"],
+        "frame_width": 144,
+        "frame_height": 264
+      },
+      "target": "car.body"
+    },
+    {
+      "name": "fleet.tour.portrait",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 512,
+        "frame_height": 384
+      }
+    },
+    {
+      "name": "fleet.swift.drive",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 9,
+        "layers": ["shade", "detail", "highlight"],
+        "frame_width": 144,
+        "frame_height": 264
+      },
+      "target": "car.body",
+      "variant": 2
+    },
+    {
+      "name": "fleet.swift.portrait",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 512,
+        "frame_height": 384
+      }
+    },
+    {
+      "name": "passengers.default.drive",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 9,
+        "frame_width": 48,
+        "frame_height": 60
+      },
+      "target": "bead.body"
+    },
+    {
+      "name": "passengers.default.shine",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 48,
+        "frame_height": 60
+      }
+    },
+    {
+      "name": "passengers.default.portrait",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 384,
+        "frame_height": 384
+      }
+    },
+    {
+      "name": "passengers.kitten.drive",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 9,
+        "frame_width": 48,
+        "frame_height": 60
+      },
+      "target": "bead.body",
+      "variant": 2
+    },
+    {
+      "name": "passengers.kitten.portrait",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 384,
+        "frame_height": 384
+      }
+    },
+    {
+      "name": "frame.orchard.border",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 1560,
+        "frame_height": 1880
+      }
+    },
+    {
+      "name": "frame.bay.border",
+      "product_id": "skin_image",
+      "spec": {
+        "alpha": true,
+        "frames": 1,
+        "frame_width": 1560,
+        "frame_height": 1880
+      }
+    },
+    {
+      "name": "departure",
+      "product_id": "procedural_motion",
+      "spec": {
+        "use": "departure",
+        "version": 1,
+        "template": "cat_pixel",
+        "source_sha256": "4401cac7e4abbce494ff95361b73c2ff72a0b686570af7ec4b9a1e18d5c53db1"
+      }
+    },
+    {
+      "name": "music.bgm",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "music.bgm",
+        "type": "MUSIC",
+        "loop": true,
+        "channels": 2,
+        "mix_lufs": -16,
+        "max_duration_ms": 36000
+      }
+    },
+    {
+      "name": "sfx.car.start",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.start",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -17,
+        "max_duration_ms": 360
+      }
+    },
+    {
+      "name": "sfx.car.brake",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.brake",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -19,
+        "max_duration_ms": 320
+      }
+    },
+    {
+      "name": "sfx.door.open",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.door.open",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -21,
+        "max_duration_ms": 260
+      }
+    },
+    {
+      "name": "sfx.door.close",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.door.close",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 240
+      }
+    },
+    {
+      "name": "sfx.car.load",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.load",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 300
+      }
+    },
+    {
+      "name": "sfx.board",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.board.2",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board.2",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.board.3",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board.3",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.car.toot",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.toot",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -18,
+        "max_duration_ms": 360
+      }
+    },
+    {
+      "name": "sfx.stamp",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.stamp",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -16,
+        "max_duration_ms": 500
+      }
+    },
+    {
+      "name": "sfx.ui.lock",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.lock",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -21,
+        "max_duration_ms": 220
+      }
+    },
+    {
+      "name": "sfx.ui.paper",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.paper",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 400
+      }
+    },
+    {
+      "name": "sfx.ui.equip",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.equip",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -18,
+        "max_duration_ms": 440
+      }
+    }
+  ],
+  "jpeg": {
+    "key": "home.illustration",
+    "quality": 85
+  },
+  "selections": [
+    {
+      "position": "home.illustration",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "home.illustration"
+      }
+    },
+    {
+      "position": "home.title",
+      "product_id": "ui_image",
+      "outputs": {
+        "main": "home.title"
+      }
+    },
+    {
+      "position": "fleet.tour",
+      "product_id": "vehicle_skin",
+      "outputs": {
+        "drive": "fleet.tour.drive",
+        "portrait": "fleet.tour.portrait"
+      }
+    },
+    {
+      "position": "fleet.swift",
+      "product_id": "vehicle_skin",
+      "outputs": {
+        "drive": "fleet.swift.drive",
+        "portrait": "fleet.swift.portrait"
+      }
+    },
+    {
+      "position": "passengers.default",
+      "product_id": "passenger_skin",
+      "outputs": {
+        "drive": "passengers.default.drive",
+        "portrait": "passengers.default.portrait",
+        "shine": "passengers.default.shine"
+      }
+    },
+    {
+      "position": "passengers.kitten",
+      "product_id": "passenger_skin",
+      "outputs": {
+        "drive": "passengers.kitten.drive",
+        "portrait": "passengers.kitten.portrait",
+        "shine": "passengers.default.shine"
+      }
+    },
+    {
+      "position": "frame.orchard",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "frame.orchard.border"
+      }
+    },
+    {
+      "position": "frame.bay",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "frame.bay.border"
+      }
+    },
+    {
+      "position": "departure",
+      "product_id": "procedural_motion",
+      "outputs": {
+        "main": "departure"
+      }
+    },
+    {
+      "position": "music.bgm",
+      "product_id": "audio",
+      "outputs": {
+        "main": "music.bgm"
+      }
+    },
+    {
+      "position": "sfx.car.start",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.start"
+      }
+    },
+    {
+      "position": "sfx.car.brake",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.brake"
+      }
+    },
+    {
+      "position": "sfx.door.open",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.door.open"
+      }
+    },
+    {
+      "position": "sfx.door.close",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.door.close"
+      }
+    },
+    {
+      "position": "sfx.car.load",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.load"
+      }
+    },
+    {
+      "position": "sfx.board",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board"
+      }
+    },
+    {
+      "position": "sfx.board.2",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board.2"
+      }
+    },
+    {
+      "position": "sfx.board.3",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board.3"
+      }
+    },
+    {
+      "position": "sfx.car.toot",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.toot"
+      }
+    },
+    {
+      "position": "sfx.stamp",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.stamp"
+      }
+    },
+    {
+      "position": "sfx.ui.lock",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.lock"
+      }
+    },
+    {
+      "position": "sfx.ui.paper",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.paper"
+      }
+    },
+    {
+      "position": "sfx.ui.equip",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.equip"
+      }
+    }
+  ]
+}

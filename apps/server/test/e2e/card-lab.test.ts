@@ -21,7 +21,7 @@ afterAll(async () => {
 
 test("draw → library search → item → content → combo → lineage, through the api and worker processes", async () => {
   const { call, json, produce } = api;
-  const draw = await produce("card.draw", { seed: 11, count: 5, element: "fire" }, "e2e-draw");
+  const draw = await produce("card_lab.card_draw", { seed: 11, count: 5, element: "fire" }, "e2e-draw");
   const ranked = draw.result.items as Json[];
   expect(ranked).toHaveLength(5);
   const drawn = ranked.map((r) => r.item_id as string);
@@ -60,7 +60,7 @@ test("draw → library search → item → content → combo → lineage, throug
 
   // A combo of two drawn cards, and its lineage back to them.
   const support = drawn[1] as string;
-  const combo = await produce("combo.make", { title: "双卡", lead, support }, "e2e-combo");
+  const combo = await produce("card_lab.combo_make", { title: "双卡", lead, support }, "e2e-combo");
   const comboId = combo.result.items[0].item_id as string;
   const lineage = await json("GET", `/items/${comboId}/lineage`);
   expect(lineage.status).toBe(200);

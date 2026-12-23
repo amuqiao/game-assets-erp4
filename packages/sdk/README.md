@@ -2,7 +2,7 @@
 
 游戏 SDK（细节层，ADR-0027）：游戏唯一依赖的平台包，只有声明函数与类型，不依赖平台实现。
 
-**素材合同**　将 `defineAssetContract` 的结果登记到游戏的 `asset_contracts`。合同列出必需的交付键与规格。产品声明 `delivery` 将件映射到图片、音频或 JSON。跨槽规则放在合同的 `check` 回调。示例见 [Pixel Bus 合同](../../games/bead-bus2/src/server/export/contract.ts)。
+**素材合同**　将 `defineAssetContract` 的结果登记到游戏的 `asset_contracts`。合同列出必需的交付键与规格。产品声明 `delivery` 将件映射到图片、音频或 JSON。跨槽规则放在合同的 `check` 回调。示例见 [Pixel Bus 合同](../../games/pixel-bus/src/server/export/contract.ts)。
 
 | 子路径 | 内容 | 谁用 |
 | --- | --- | --- |
@@ -27,7 +27,7 @@
   ```
 
   JSON Schema 为 `{ type: "string", oneOf: [{ const: "CALM", title: "平静" }, …] }`，工作台渲染成显示中文的选择框；空对象抛错。普通 `z.enum`、缺标题的参数与缺标题的字面量联合在装配时报错。
-- 游戏的 Job 类型名是 `<命名空间>.<名称>`（如 `card.draw`），命名空间不能是平台模块名。
+- 游戏的 Job 类型名是 `<命名空间>.<名称>`，命名空间固定为游戏 id 的 snake 写法（`jobNamespace`，如 `card_lab.card_draw`），不能是平台模块名。错误码前缀同样由 id 推出（`gameErrorPrefix`），声明里没有这个字段。
 - 队列：不写 `queue` 时叶子进 `jobs.default`、编排进 `jobs.orchestration`、批量进 `production.batch`；调用 `ctx.compute` 的 CPU 叶子写 `queue: "jobs.compute"`；编排大量计算子 Job 的编排写 `queue: "jobs.compute_orchestration"`（`GAME_QUEUES` 是游戏能写的全部队列，装配校验；该队列并发等于线程池线程数，只收叶子，ADR-0015 §3）。
 - 编排类型（`execution: "ORCHESTRATED"`）声明 `child_types`：`run` 可能提交的子类型（本游戏或平台模块的），引擎拒绝其他子类型并据此做队列死锁检查；批量类型的子类型就是 `entry_type`，不另写。
 - 平台保留参数的构造函数 `productionParams(job)`、`batchParams(batch, entry)` 与属性检查 `checkAttributes(product, values)` 是引擎、装配校验、items 与 Job 夹具共用的纯函数。
