@@ -2,10 +2,25 @@ import { image } from "./atlas.js";
 import { mount as bodies } from "./bodies.js";
 import { mount as compare } from "./compare.js";
 import { mount as level } from "./level.js";
-import studio from "./studio.json";
 import { viewer } from "./viewer.js";
 
-const pages = Object.fromEntries(studio.pages.map(({ id, title, heading }) => [id, [title, heading]]));
+// 页面清单（id、标题）来自游戏声明，由 build.mjs 在构建时注入；页内大标题只属于本工作台。
+const headings = {
+  model: "白模造型",
+  motion: "动作拆解",
+  camera: "站立取景",
+  material: "材质试光",
+  level: "关卡模拟",
+  delivery: "交付验收",
+  compare: "白模比例对照",
+  bodies: "ABC 白模造型对照",
+};
+const pages = Object.fromEntries(
+  STUDIO_PAGES.map(({ id, title }) => {
+    if (headings[id] === undefined) throw Error("Missing heading for page " + id);
+    return [id, [title, headings[id]]];
+  }),
+);
 const file = location.pathname.split("/").pop().replace(".html", "");
 const page = !file || file === "index" ? "model" : file;
 const params = new URLSearchParams(location.search);

@@ -19,6 +19,7 @@ import { gatewayToken, shareContext, sharedContent, sharedSource } from "./appli
 import { listPlayers, listShares } from "./application/queries.ts";
 import { PLAY_ERRORS } from "./contract/errors.ts";
 import { PLAY_MODULE_ID } from "./contract/index.ts";
+import { playGameData } from "./infrastructure/game-data.ts";
 import { shareStore } from "./infrastructure/share-store.ts";
 import { type PlayUseCases, playRoutes } from "./interface/routes.ts";
 
@@ -84,6 +85,7 @@ export function createPlayModule(addresses?: PlayAddresses) {
         games: ctx.use<GamesService>("games"),
         addresses,
       }).routes,
+      gameData: [playGameData()],
     }),
   });
 }

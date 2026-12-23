@@ -24,7 +24,11 @@ import { presetGrid } from "./support/presets.ts";
 
 const l2 = DIFFICULTY_RULERS.get("l2");
 
-/** 重机制、24×28 的 60 次评估（有撤回、有机制，约 1 秒）。 */
+/**
+ * 重机制、24×28 的小评估数（8 次约 0.2 s）。种子 25 在 8 次评估里就有撤回、机制摆放与求解节点；撤回是随机的，
+ * 换种子或评估数要重新确认 `retracted` 不为空（下面的用例断言它）。
+ */
+const SEED = 25n;
 function run(evaluations: number) {
   const o = overlaySpec(specPreset("hard"), "heavy");
   if (!o.ok) throw new Error("overlay failed");
@@ -35,8 +39,8 @@ function run(evaluations: number) {
     fleet: deriveFleet(beadCounts(grid.rows), spec.seatCap),
     spec,
     difficulty: l2.meta,
-    target: drawTarget(spec.difficulty, 5n),
-    candidate: STREAMS.candidate(5n, 0),
+    target: drawTarget(spec.difficulty, SEED),
+    candidate: STREAMS.candidate(SEED, 0),
     limits: { evaluations },
   });
   if (r.status !== "BUILT") throw new Error(r.status);
@@ -44,13 +48,13 @@ function run(evaluations: number) {
 }
 
 describe("level_build result data", () => {
-  const { r, grid } = run(60);
+  const { r, grid } = run(8);
   const wire = buildResultOf(0, r);
   if (wire.status !== "BUILT") throw new Error(wire.status);
 
   test("the wire shape passes the job contract and is deterministic", () => {
     expect(LevelBuildResult.parse(wire)).toEqual(wire);
-    expect(JSON.stringify(buildResultOf(0, run(60).r))).toBe(JSON.stringify(wire));
+    expect(JSON.stringify(buildResultOf(0, run(8).r))).toBe(JSON.stringify(wire));
   });
 
   test("retracted records agree with the per-reason counts and the trace", () => {

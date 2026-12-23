@@ -22,6 +22,7 @@
     "db:check": "pnpm --filter @erp4/migrations check",
     "contract:export": "node tooling/export-openapi.ts && pnpm --filter @erp4/sdk run asset-pack:export",
     "players:build": "node tooling/players-build.ts",
+    "studios:build": "node tooling/studios-build.ts",
     "erp4": "node --env-file=.env apps/cli/src/main.ts"
   },
   "devDependencies": {

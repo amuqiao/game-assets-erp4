@@ -48,6 +48,11 @@ ENTRYPOINT ["/usr/bin/timeout","--signal=KILL","120s","/usr/bin/python3","/opt/e
     [
       "build",
       "--network=none",
+      // 宿主侧据此核对镜像封存的源码与游戏声明一致（ADR-0046）。
+      "--label",
+      `erp4.builder=${spec.game_id}/${spec.builder_id}@${spec.version}`,
+      "--label",
+      `erp4.source_sha256=${source_sha256}`,
       "--iidfile",
       "var/title-job.id",
       "-t",

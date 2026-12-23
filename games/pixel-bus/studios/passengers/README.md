@@ -2,7 +2,7 @@
 
 源码位于 `games/pixel-bus/studios/passengers/`，本机页面写入 `apps/web/studios/pixel-bus/passengers/`。直接维护对应子页，勿手改生成文件。
 
-在 ERP4 根目录运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers`，从「生产 → 游戏工作台」进入本页。
+在 ERP4 根目录运行 `pnpm studios:build`，从「生产 → 游戏工作台」进入本页。
 
 | 要判断的问题 | 打开页面 | 查看方式 |
 | --- | --- | --- |
@@ -24,11 +24,11 @@
 
 在关卡页选择「密排材质 A–D」。A 是旧版染色和覆盖，B 在有透明黑留边的头顶恢复边色，C 加弧面和方向光，D 加反光并采用游戏的默认覆盖。先看同色块能否连成完整画面，再看单人、缺口、手脚和起跑。用 D 的覆盖选项区分宽度和光泽的影响。工作台按两倍像素密度用 着色参考快照和四幅画作样本模拟，起跑循环只走八帧示意，真实出列和上车在 Cocos 验证。
 
-需要分辨网格造型的影响时运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers --dome`。从两款已交付原件的副本重塑倒角和拱顶，调整灯光并重烘九帧，选择「鼓面重烘 · 试样」只替换 C、D 的灰度图，沿用原高光图。需要本机 Docker 已缓存原件所用的 ERP4 制作镜像。试样及可编辑副本保存在 `apps/web/studios/pixel-bus/passengers/experiments/dome-<摘要>/`，普通构建只核验当前配方的已有结果。游戏保持已交付图集，正式换模仍需成册导出，在游戏端完成上架验收。
+需要分辨网格造型的影响时运行 `pnpm studios:build --dome`。从两款已交付原件的副本重塑倒角和拱顶，调整灯光并重烘九帧，选择「鼓面重烘 · 试样」只替换 C、D 的灰度图，沿用原高光图。需要本机 Docker 已缓存原件所用的 ERP4 制作镜像。试样及可编辑副本保存在 `apps/web/studios/pixel-bus/passengers/experiments/dome-<摘要>/`，普通构建只核验当前配方的已有结果。游戏保持已交付图集，正式换模仍需成册导出，在游戏端完成上架验收。
 
 ## 身体造型对照
 
-首次运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers --bodies`，打开[手臂近景](http://127.0.0.1:5400/studios/pixel-bus/passengers/bodies.html)。需要本机 Docker 已缓存展臂默认款收据中的制作镜像和原始 `passenger-swing/final/default/source.blend`。普通构建只核对并复用结果。未生成时页面显示操作提示。
+首次运行 `pnpm studios:build --bodies`，打开[手臂近景](http://127.0.0.1:5400/studios/pixel-bus/passengers/bodies.html)。需要本机 Docker 已缓存展臂默认款收据中的制作镜像和原始 `passenger-swing/final/default/source.blend`。普通构建只核对并复用结果。未生成时页面显示操作提示。
 
 - A 保留旧册 `passengers.swing` 的展臂款。B 用 Blender Skin 从中心线和半径生成表面。C 沿肩、肘、腕逐圈连接四边面，已用作两款的身体母版。两种造型均由 [bodies.py](bodies.py) 在本项目中独立生成。B 借鉴 [Dancing Chibi Figures](https://github.com/sprited-ai/dancing-chibi-figures/blob/54c82d24100196785b1c02792c764e6f469b42a4/generator/blender_rig.py#L103-L132) 的建模方法。没有导入外部人物、参数或脚本。
 - 三款复用同一个头、16 根骨骼及全部动作。B、C 重建身体表面，按原规则重新算权重。肩髋、拳套和鞋的形状会有差异。先看[未变形网格](http://127.0.0.1:5400/studios/pixel-bus/passengers/bodies.html?bodyView=rest)，再对比站姿与商店冲刺。只有变形后才出现的折痕，需要进一步检查权重。线框来自 GLB 导出后的三角面。
@@ -44,11 +44,11 @@
 
 [腾空冲刺](http://127.0.0.1:5400/studios/pixel-bus/passengers/model.html?version=pair&pose=sprint&head=0&yaw=-65) 使用母版中单独保存的第 26 帧，保留屈肘和屈膝。造型、动作和材质页都能选择，点「腾空冲刺」会对齐展图角度。关卡不播放这帧。
 
-运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers --clay=kitten` 从本机 `passenger-rings/final/` 复制已验收的 C 版母版和圆耳款，核对制作收据、原件及烘焙图的摘要。日常运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers` 复用本地副本。更改耳朵配置或制作脚本后重新执行带 `--clay` 的命令，工作台用已缓存的制作镜像从同一母版派生皮肤，只重烘派生款。身体方案试验仍在 [bodies.py](bodies.py) 维护，只有正式换册才会改变皮肤母版。
+运行 `pnpm studios:build --clay=kitten` 从本机 `passenger-rings/final/` 复制已验收的 C 版母版和圆耳款，核对制作收据、原件及烘焙图的摘要。日常运行 `pnpm studios:build` 复用本地副本。更改耳朵配置或制作脚本后重新执行带 `--clay` 的命令，工作台用已缓存的制作镜像从同一母版派生皮肤，只重烘派生款。身体方案试验仍在 [bodies.py](bodies.py) 维护，只有正式换册才会改变皮肤母版。
 
 - [自然站姿与换皮对照](http://127.0.0.1:5400/studios/pixel-bus/passengers/model.html?version=pair&head=0&yaw=0) 可以转到侧面，再进入动作页逐帧检查。用[关卡对比](http://127.0.0.1:5400/studios/pixel-bus/passengers/level.html?version=both)判断与正式版的区别。比例页使用历史模型。
 - [验收页](http://127.0.0.1:5400/studios/pixel-bus/passengers/delivery.html?version=pair) 可以下载两份可编辑的 Blender 副本。母版位于 `apps/web/studios/pixel-bus/passengers/experiments/default/source.blend`，派生款位于同目录的 `variant/source.blend`。第 0 帧为站姿，1 至 24 帧为跑步，第 25 帧闭环。第 26 帧为单独的展图姿势，仅用于模型展示与商店烘焙，关卡仍从原来的跑步循环取八帧。派生款中两耳是单独物件，随 Head 骨骼运动。只有导出 GLB 时才合入头部网格。
-- 新做耳朵款时，复制 [kitten.json](skins/kitten.json) 为 `skins/fox.json`，修改名称和耳朵尺寸，运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers --clay=fox` 和 `pnpm --filter @erp4/game-pixel-bus studio:check`。以头宽为 1，spacing 控制双耳中心间距，forward 负值朝后，保持整只耳朵在头顶后半部，tilt 正值向外。检查两耳接住头顶、跑步不漂移、关卡九帧外轮廓不变。关卡中央保留识色面，小耳朵主要在商店斜角可见。
+- 新做耳朵款时，复制 [kitten.json](skins/kitten.json) 为 `skins/fox.json`，修改名称和耳朵尺寸，运行 `pnpm studios:build --clay=fox` 和 `pnpm --filter @erp4/game-pixel-bus studio:check`。以头宽为 1，spacing 控制双耳中心间距，forward 负值朝后，保持整只耳朵在头顶后半部，tilt 正值向外。检查两耳接住头顶、跑步不漂移、关卡九帧外轮廓不变。关卡中央保留识色面，小耳朵主要在商店斜角可见。
 - 其他造型可将下载的母版另存到构建目录之外，用 Blender 独立编辑。当前脚本仅自动派生耳朵，不会读回手改副本。只维护一个活动皮肤和一份母版。换款前另存要保留的结果。已有其他候选或生成的源文件被手改时，先移出整个 `experiments/default/` 再试制。清空 build 后可按配置重建。
 
 ## 历史默认款比例试形
@@ -74,7 +74,7 @@
 
 ### 回看旧版比例
 
-需要上一轮的圆肚与短腿白模时，运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers --proportions` 后打开[旧版比例](http://127.0.0.1:5400/studios/pixel-bus/passengers/compare.html?compareGroup=body)。需要本机 Docker 已缓存 `passenger-stride/final/default/receipt.json` 指定的制作镜像。A 读取历史默认款，B、C 用 [proportions.py](proportions.py) 在断网容器中重塑身体并重新蒙皮，导出模型后重读烘焙。旧组上方俯视使用整身镜头，下方固定显示分层烘焙图。
+需要上一轮的圆肚与短腿白模时，运行 `pnpm studios:build --proportions` 后打开[旧版比例](http://127.0.0.1:5400/studios/pixel-bus/passengers/compare.html?compareGroup=body)。需要本机 Docker 已缓存 `passenger-stride/final/default/receipt.json` 指定的制作镜像。A 读取历史默认款，B、C 用 [proportions.py](proportions.py) 在断网容器中重塑身体并重新蒙皮，导出模型后重读烘焙。旧组上方俯视使用整身镜头，下方固定显示分层烘焙图。
 
 旧组只占用 `apps/web/studios/pixel-bus/passengers/experiments/proportions/`。普通构建校验并复用本机结果，脚本或来源变化时需重新试形。移出此目录后普通构建保留头型调节、站姿、手脚微调、头部深度与镜头。
 
@@ -82,4 +82,4 @@
 
 - 构建从 `var/blender-review/` 读取 `passenger-rings` 的发布收据、原件与烘焙文件，历史对照依赖 `passenger-stride` 与 `passenger-swing`。也可用 `PASSENGER_BAKES` 指向包含这些目录的绝对路径。收据和原件不入库，摘要不符时停止构建。
 - 四幅画作只保留图案样本。材质与取景按参考快照试算，最终以游戏端验收为准。可选的实机验收图放在输出目录的 `captures/<模型摘要前12位>/`。本地实验副本保存在 `experiments/`，不要用清空输出目录的方式更新。
-- 改动后运行 `pnpm --filter @erp4/game-pixel-bus studio:passengers` 和 `pnpm --filter @erp4/game-pixel-bus studio:check`。Playwright 检查页面和窄屏交互。审阅通过后仍须在 ERP4 正式登记、成册和导出。
+- 改动后运行 `pnpm studios:build` 和 `pnpm --filter @erp4/game-pixel-bus studio:check`。Playwright 检查页面和窄屏交互。审阅通过后仍须在 ERP4 正式登记、成册和导出。

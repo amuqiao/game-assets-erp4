@@ -89,7 +89,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 
 ### 4. 种子
 
-- 每个游戏可提供种子脚本（经 CLI 提交免费 Job 生成件、建册），用假供应商；`./run.sh seed` 依次执行。
+- 每个游戏可在 `games/<游戏>/seed.ts` 提供种子（经 HTTP 提交免费 Job 生成件、建册），用假供应商，只依赖 `@erp4/sdk/seed`；种子素材放在游戏目录。CLI 的 `dev seed` 只编排：清单列出各游戏的种子，单元测试核对清单与 host 的 `GAMES` 一致；依赖规则只放行这份清单引用游戏的 `seed.ts`（`cli-only-contract` 加一条窄例外）；`@erp4/sdk` 新增子路径导出 `./seed`。`./run.sh seed` 依次执行。
 - 种子只经 HTTP（J3 提交、I2 读回），每次提交带固定的 `Idempotency-Key`：`seed-v<版本>:<游戏>:<步骤>`，重复运行不重复产件；改种子内容时升版本号（`erp4 dev seed [游戏]`）。
 - 开发库数据不备份，可随时 `reset`。
 

@@ -1,0 +1,66 @@
+// pixel-bus 的种子（ADR-0038 §4）：走完整条链，只用 `@erp4/sdk/seed`；图像用 FAKE 的多色主体模型 `fake-multi`，
+// 出画链路还会问文本模型，设为假供应商 `fake-schema`（ADR-0019 §11），手动试跑也不花钱。
+import { readFileSync } from "node:fs";
+import { outputAt as at, type GameSeed, type SeedClient, seedAlbum } from "@erp4/sdk/seed";
+
+export const PIXEL_BUS_ALBUM = "种子册·Pixel Bus";
+
+/**
+ * pixel-bus 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
+ * 确定地入库，不依赖生图供应商。
+ */
+const PIXEL_BUS_PICTURES = [
+  { key: "cat", title: "小猫" },
+  { key: "balloon", title: "热气球" },
+  { key: "tractor", title: "拖拉机" },
+] as const;
+const PIXEL_BUS_SIZE = "s17x18";
+const seedPng = (key: string) =>
+  readFileSync(new URL(`./seed-assets/pixel-bus-${key}-17x18.png`, import.meta.url)).toString("base64");
+
+/**
+ * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `easy` 一次批量出关（显式批量种子）、
+ * 热气球再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 + 种子
+ * 生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
+ */
+export async function seedPixelBus(client: SeedClient): Promise<void> {
+  const game = "pixel-bus";
+  const artworks = new Map<string, string>();
+  for (const p of PIXEL_BUS_PICTURES) {
+    const art = await client.run(game, `art-${p.key}-${PIXEL_BUS_SIZE}`, "pixel_bus.art_import", {
+      size: PIXEL_BUS_SIZE,
+      image: seedPng(p.key),
+      title: p.title,
+      source: "设计包画作（种子）",
+      seed: 1,
+    });
+    artworks.set(p.key, at(await client.outputs(game, art), 0, `${p.title}的画作`));
+  }
+  const artworkOf = (key: string) => {
+    const id = artworks.get(key);
+    if (id === undefined) throw new Error(`${game} 缺 ${key} 的画作`);
+    return id;
+  };
+
+  const batch = await client.run(game, "levels-easy", "pixel_bus.levels_make", {
+    entries: PIXEL_BUS_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "easy" })),
+    seed: 2026,
+  });
+  const selected = (batch.result as { selected: string[] }).selected;
+  client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
+  await client.run(game, "level-balloon-regular", "pixel_bus.level_make", {
+    artwork: artworkOf("balloon"),
+    spec: "regular",
+    seed: 9,
+  });
+
+  await seedAlbum(client, {
+    game,
+    name: PIXEL_BUS_ALBUM,
+    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
+    allocator: "level_curve",
+    publish: true,
+  });
+}
+
+export const SEED: GameSeed = { seed: seedPixelBus, model: "fake-multi", texts: true };

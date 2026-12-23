@@ -60,7 +60,13 @@ export {
   exportFileProblems,
   zipEntryProblems,
 } from "./files.ts";
-export { type AnyJobDeclaration, defineGame, type GameDeclaration } from "./game.ts";
+export {
+  type AnyJobDeclaration,
+  defineGame,
+  type GameDeclaration,
+  type StudioDeclaration,
+  type StudioPageDeclaration,
+} from "./game.ts";
 export {
   type BatchJobDeclaration,
   type BatchRanking,
@@ -188,3 +194,12 @@ export {
   type ToolInvocation,
   toolExternalName,
 } from "./tools.ts";
+export {
+  type AlbumsUpgrade,
+  defineUpgrade,
+  type ItemsUpgrade,
+  type PublishedSlotSpec,
+  type RenderRecipe,
+  type UpgradeContext,
+  type UpgradeDeclaration,
+} from "./upgrade.ts";

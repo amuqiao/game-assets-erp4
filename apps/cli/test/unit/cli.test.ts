@@ -345,3 +345,89 @@ test("products recheck posts G14 and prints the entry", async () => {
   expect(await run(["products", "recheck", "--game", "example", "--product", "note"], cli.value)).toBe(0);
   expect(cli.out[0]).toContain("（按新代码重校）");
 });
+
+const retirement = {
+  game_id: "old-game",
+  title: "旧游戏",
+  first_seen_at: "2026-12-01T00:00:00Z",
+  last_seen_at: "2026-12-20T00:00:00Z",
+  modules: [
+    { module: "items", rows: 12, objects: 3, bytes: 2 * 1024 * 1024 },
+    { module: "jobs", rows: 40, objects: 0, bytes: 0 },
+  ],
+  cost: { status: "CONFIRMED", micros: { USD: 1_500_000 } },
+  plan_digest: "g1",
+};
+
+test("games retire plan lists the retiring games with each module's counts and the spent generation cost", async () => {
+  server.use(
+    http.get(`${API}/api/game-retirements`, () =>
+      HttpResponse.json({ items: [retirement], total: 1, page: 1, page_size: 100 }),
+    ),
+  );
+  const cli = io();
+  expect(await run(["games", "retire", "plan"], cli.value)).toBe(0);
+  const output = cli.out.join("\n");
+  expect(output).toContain("old-game（旧游戏）");
+  expect(output).toContain("items：12 行，3 个对象，2.0 MiB");
+  expect(output).toContain("1.50 USD");
+});
+
+test("games retire plan with nothing retiring says so", async () => {
+  server.use(
+    http.get(`${API}/api/game-retirements`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100 })),
+  );
+  const cli = io();
+  expect(await run(["games", "retire", "plan"], cli.value)).toBe(0);
+  expect(cli.out).toEqual(["没有待下线的游戏"]);
+});
+
+test("games retire apply quotes the plan's digest, waits for the Job through a live game's path and reports", async () => {
+  let body: unknown;
+  server.use(
+    http.get(`${API}/api/game-retirements`, () =>
+      HttpResponse.json({ items: [retirement], total: 1, page: 1, page_size: 100 }),
+    ),
+    http.post(`${API}/api/game-retirements/old-game\\:apply`, async ({ request }) => {
+      seen.push(request.clone());
+      body = await request.json();
+      return HttpResponse.json({ id: "j9", state: "QUEUED" }, { status: 202 });
+    }),
+    http.get(`${API}/api/games/example/jobs/j9`, () =>
+      HttpResponse.json({
+        id: "j9",
+        type: "games.retire",
+        state: "SUCCEEDED",
+        created_at: "2026-12-23T00:00:00Z",
+        started_at: "2026-12-23T00:00:00Z",
+        finished_at: "2026-12-23T00:00:01Z",
+        outputs: { count: 0, first: null },
+        failure: null,
+        result: {},
+      }),
+    ),
+  );
+  const cli = io();
+  expect(await run(["games", "retire", "apply", "--game", "old-game", "--confirm", "old-game"], cli.value)).toBe(0);
+  expect(body).toEqual({ plan_digest: "g1" });
+  expect(seen.find((r) => r.method === "POST")?.headers.get("x-client")).toBe("CLI");
+  expect(cli.out.at(-1)).toBe("已下线 old-game");
+});
+
+test("games retire apply without the game typed twice sends nothing, and a game not retiring exits 1", async () => {
+  const cli = io();
+  expect(await run(["games", "retire", "apply", "--game", "old-game"], cli.value)).toBe(2);
+  expect(cli.err[0]).toContain("--confirm old-game");
+  server.use(
+    http.get(`${API}/api/game-retirements`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100 })),
+  );
+  const missing = io();
+  expect(await run(["games", "retire", "apply", "--game", "old-game", "--confirm", "old-game"], missing.value)).toBe(1);
+  expect(missing.err[0]).toContain("没有待下线的游戏「old-game」");
+});
+
+test("games without a subcommand lists them", async () => {
+  const cli = io();
+  expect(await run(["games"], cli.value)).toBe(2);
+  expect(cli.err[0]).toContain("retire plan");
+});

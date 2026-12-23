@@ -2,6 +2,7 @@
 import {
   type Basis,
   type CallerPrecheck,
+  DEFAULT_QUEUE,
   defineJob,
   defineQueue,
   type FileReadRequest,
@@ -10,7 +11,7 @@ import {
   type JobSchema,
   jobBody,
 } from "@erp4/jobs";
-import { type Database, requireContext, type Tx } from "@erp4/platform";
+import { type Database, type ModuleSchedule, requireContext, type Tx } from "@erp4/platform";
 import { z } from "zod";
 import { ALLOCATE_JOB_TYPE, type AllocationBasis, admitAllocation, runAllocation } from "../application/allocation.ts";
 import type { ImageEncoder } from "../application/asset-pack.ts";
@@ -24,6 +25,7 @@ import {
   readExport,
   runExport,
 } from "../application/export.ts";
+import { reclaimArchives } from "../application/reclaim-archives.ts";
 import {
   type ArchiveStorage,
   admitPublish,
@@ -35,6 +37,23 @@ import {
 } from "../application/release.ts";
 import { AllocationModeSchema, AllocationResult, ImageExport } from "../contract/schemas.ts";
 import { fileBase } from "../domain/export.ts";
+
+export const RECLAIM_ARCHIVES_JOB_TYPE = "albums.reclaim_archives";
+
+/** 每天一次，平台级：归档按摘要寻址，台账不分游戏（ADR-0026「正式发布与撤回」）。 */
+export const RECLAIM_ARCHIVES_SCHEDULE: ModuleSchedule = {
+  key: "reclaim_archives",
+  name: "回收无引用的正式归档",
+  scope: "PLATFORM",
+  cron: "40 3 * * *",
+  job: { type: RECLAIM_ARCHIVES_JOB_TYPE, params: { retention_days: 1 } },
+};
+
+const ReclaimParams = z.strictObject({ retention_days: z.int().min(1).meta({ title: "无引用保留天数" }) });
+
+/** 每个事务锁住并回收的台账行数。 */
+const RECLAIM_BATCH = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const ALLOCATE_QUEUE = defineQueue({ name: "albums.allocate", partitionConcurrency: 1 });
 export const PUBLISH_QUEUE = defineQueue({ name: PUBLISH_JOB_TYPE, partitionConcurrency: 1 });
@@ -148,6 +167,7 @@ export function albumsJobTypes({ deps, database, zip, encodeImage, storage }: Al
         storage,
         { signal: ctx.signal, encodeImage, zip: (entries) => zip((task, input) => ctx.compute(task, input), entries) },
         candidate,
+        (sha256, sizeBytes) => database.transaction((tx) => deps.archives.register(tx, sha256, sizeBytes)),
       );
     },
     commit: async (tx, s) => ({
@@ -207,7 +227,31 @@ export function albumsJobTypes({ deps, database, zip, encodeImage, storage }: Al
       );
     },
   });
-  return { types: [allocate, exportType, publishType], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE, PUBLISH_QUEUE] };
+  const reclaim = defineJob({
+    type: RECLAIM_ARCHIVES_JOB_TYPE,
+    title: "回收无引用的正式归档",
+    description: "删除无引用超过保留天数的正式交付归档",
+    visibility: "INTERNAL",
+    kind: "PLAIN",
+    execution: "LEAF",
+    params: ReclaimParams,
+    result: z.strictObject({ reclaimed: z.int().min(0) }),
+    errors: [],
+    queue: DEFAULT_QUEUE.name,
+    execute: async (ctx, params) => {
+      // 从任务受理时刻起算：重跑的步骤判断同一个截止时刻。
+      const unreferencedBefore = new Date(ctx.now().getTime() - params.retention_days * DAY_MS);
+      let reclaimed = 0;
+      for (;;) {
+        const batch = await database.transaction((tx) =>
+          reclaimArchives(tx, { archives: deps.archives, storage }, { unreferencedBefore, limit: RECLAIM_BATCH }),
+        );
+        reclaimed += batch.length;
+        if (batch.length < RECLAIM_BATCH) return { reclaimed };
+      }
+    },
+  });
+  return { types: [allocate, exportType, publishType, reclaim], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE, PUBLISH_QUEUE] };
 }
 
 export type JobBody = z.output<typeof JobSchema>;

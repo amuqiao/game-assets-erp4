@@ -30,6 +30,7 @@ import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
 import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/selections.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
+import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { homeTitleJob } from "./src/server/title-job.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
@@ -92,4 +93,5 @@ export const pixelBusGame = defineGame({
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
   registries: [PICK_CRAFTS, DIFFICULTY_RULERS],
+  studios: STUDIOS,
 });

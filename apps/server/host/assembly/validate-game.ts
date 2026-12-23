@@ -29,6 +29,7 @@ import {
 import { CRON_5_FIELDS, isNonEmptyText, isPositiveInteger, JOB_TYPE, KEBAB, type Problems, SNAKE } from "./problems.ts";
 import { nonStrictObjectPaths } from "./strict-schema.ts";
 import { checkProducts } from "./validate-products.ts";
+import { checkStudios } from "./validate-studios.ts";
 
 const REGISTRY_MAX = 200;
 const MAX_ITEMS = { min: 1, max: 20 };
@@ -397,12 +398,28 @@ function checkOperators(problems: Problems, game: GameDeclaration): void {
     if (typeof allocator.allocate !== "function") problems.add(at, "allocate must be a function");
     checkCurves(problems, at, game, allocator.curves ?? [], allocator.products);
   }
+  const declaredFormats = new Set((game.exporters ?? []).map((e) => e.format));
+  const claimedFormats = new Map<string, string>();
   for (const exporter of game.exporters ?? []) {
     const at = `${where} exporter "${exporter.format}"`;
+    // 曾用名（ADR-0043 §8，规则同产品的 formerly）：格式名写法、不得仍在声明、不得被两个导出器认领。
+    for (const old of exporter.formerly ?? []) {
+      if (!EXPORT_FORMAT.test(old)) problems.add(at, `formerly "${old}" must be lower case segments separated by dots`);
+      if (declaredFormats.has(old)) problems.add(at, `formerly "${old}" is still declared`);
+      const other = claimedFormats.get(old);
+      if (other !== undefined) problems.add(at, `formerly "${old}" is also claimed by exporter "${other}"`);
+      claimedFormats.set(old, exporter.format);
+    }
     if (!EXPORT_FORMAT.test(exporter.format)) problems.add(at, "format must be lower case segments separated by dots");
     if (!isNonEmptyText(exporter.title)) problems.add(at, "has no title");
     if (typeof exporter.export !== "function") problems.add(at, "export must be a function");
     checkCurves(problems, at, game, exporter.curves ?? []);
+  }
+  for (const upgrade of game.upgrades ?? []) {
+    const at = `${where} upgrade "${upgrade.id}"`;
+    if (!SNAKE.test(upgrade.id)) problems.add(at, "id must be snake_case");
+    if (!isNonEmptyText(upgrade.title)) problems.add(at, "has no title");
+    if (typeof upgrade.run !== "function") problems.add(at, "run must be a function");
   }
   for (const player of game.players ?? []) {
     const at = `${where} player "${player.id}"`;
@@ -452,6 +469,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   problems.duplicates(where, "preference id", lists.preferences, (p) => p.id);
   problems.duplicates(where, "allocator id", lists.allocators, (a) => a.id);
   problems.duplicates(where, "exporter format", lists.exporters, (e) => e.format);
+  problems.duplicates(where, "upgrade id", game.upgrades ?? [], (u) => u.id);
   problems.duplicates(where, "player id", lists.players, (p) => p.id);
   problems.duplicates(where, "player title", lists.players, (p) => p.title);
   for (const product of game.products) {
@@ -478,6 +496,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   checkOperators(problems, game);
   checkTools(problems, game);
   checkRegistries(problems, game);
+  checkStudios(problems, game);
 }
 
 /**

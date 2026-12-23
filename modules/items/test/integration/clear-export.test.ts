@@ -20,6 +20,8 @@ beforeAll(async () => {
   const registry = registryOf([cardGame()]);
   const registries = createPlatformRegistries();
   registries.freeze({
+    gameData: [],
+    upgradeContracts: [],
     referenceCheckers: [
       {
         kind: "ITEM",

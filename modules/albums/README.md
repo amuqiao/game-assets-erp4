@@ -29,7 +29,7 @@
 
 A3 的 `release_formats` 非空时，A11 的 `review_album`、`cells` 和 `review_digest` 共同构成本次审核。A8 用带双引号的摘要作为 If-Match，返回 202 和发布任务。调用示例见[命令行说明](../../apps/cli/README.md#审核并发布正式册)。任务成功后才有当前修订的 `archives`，每个格式各有大小和 SHA-256。A9 按当前册头 ETag 撤回，旧下载立即失去资格。旧正式发布无归档时禁止撤回、导出或重新编码补档。可复制后重审，或按精确册头 ETag 走 A7 回收。恢复后为草稿。
 
-合同素材册由平台确定单包规则。游戏自定义导出器在 `release` 声明组内格式和版本。同组导出器须声明相同顺序、版本和适用产品。改变导出规则须提升组版本。迁移 0033 新增草稿内容序号和独立发布记录，归档不在任务临时文件目录。未采用的候选不授予访问权，暂无自动清理。
+合同素材册由平台确定单包规则。游戏自定义导出器在 `release` 声明组内格式和版本。同组导出器须声明相同顺序、版本和适用产品。改变导出规则须提升组版本。迁移 0033 新增草稿内容序号和独立发布记录，归档不在任务临时文件目录。未采用的候选不授予访问权。撤回删除该修订的发布记录；归档由台账 `albums.archives` 与定时 `albums.reclaim_archives` 回收（ADR-0026「正式发布与撤回」）。
 
 ## 导出指定图片格式
 
@@ -55,6 +55,7 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | `:set-slots` | 只锁册行（只会移出件或加空格，不锁件）。检查顺序：形状（`VALIDATION_FAILED`）→ 册位 id 属于本册（`ALBUM_SLOT_NOT_FOUND`）→ 产品存在（`PRODUCT_NOT_FOUND`）→ 停用产品只能保留或减少（`PRODUCT_DEACTIVATED`）→ 上限（`ALBUM_LIMIT_EXCEEDED`）。协调：缩小时同产品内先移除空格（从末尾），不够再从末尾移除已填格，幸存格重排 `ordinal`；增大追加；缺席册位连格移除；`position` 按数组重写 |
 | 复制 | 先不加锁读源册修订号与件 → `lockAlive` → 源册 `FOR SHARE` → 复核修订号未变、格里没有未锁的件；变了就回滚本次尝试的保存点（连同其锁）重来，最多 3 次，仍不稳定报 409 `ALBUM_CELL_CONFLICT`（`conflicts` 为空）。已不在库的件复制成空格 |
 | 发布 | 正式册先审核快照，执行后按产品、件、册的顺序加锁复核并登记归档。通用册持册行锁检查填满。 |
+| 归档台账 | `albums.archives(sha256, size_bytes, unreferenced_since)`，SQL 在 `infrastructure/archive-ledger.ts`，用例顺序在 `application/release.ts`。发布：`prepareRelease` 每写一个对象前先在独立小事务里 `register`，成功事务 `commitRelease` 在册之后 `claim`（锁行置空）再 `recordRelease`。撤回与回收站：`revokeRelease` 删当前修订的发布记录（含选件保护），册改完后 `unreferenceArchives` 锁行统计引用，再无引用才记时刻。`unreferenced_since` 为空即有引用，没有 `withdrawn_at` 列。回收：系统定时 `albums.reclaim_archives`（每天、平台级，`interface/jobs.ts`），`application/reclaim-archives.ts` 在事务内锁无引用满 1 天的行（`SKIP LOCKED`）、复核无引用、删对象再删行；台账说无引用而发布记录仍引用时抛错，不删。验证：`test/unit/archive-ledger-flow.test.ts`（顺序、共享归档、批处理）与 `test/integration/archive-ledger.test.ts`（SQL、行锁竞态，需迁移含 `albums.archives`） |
 | 候选 A19 | 册存在即可（已删除的册也答）；停用产品返回空页；排除集 = 本册已放的件（不加锁读） |
 | 引用检查器 | `ITEM`：未删除的册持有的件，以及历次正式发布登记的选件和必要来源，普通读、不加锁；只需 `tx`，写在模块静态声明上（M5） |
 | 回收站种类 | `ALBUM`（`restoreAfter: ["ITEM"]`，`interface/trash-kind.ts` → `application/trash.ts`，SQL 在 `infrastructure/trash-store.ts`，M5 2B）：`list` 已删册按 `deleted_at` 取前 `limit` 条，标题 = 册名，缩略图 = 第一个有件的格的件，`actions` 恒可恢复、可清除；`order` 恢复时先 `items.lockAlive` 本批册格里的件、再按 id 锁册行 `FOR UPDATE`，清除只锁册行，执行顺序 = 请求顺序；`restore`：404 → `TRASH_NOT_DELETED` → `TRASH_GENERATION_MISMATCH` → 格里不在库的件（已删或已清除；同批先恢复的件算在库）清空并按册内顺序列进 `cleared_cells` → 恢复为草稿（清 `published_at`）、修订号 +1 → `ALBUM_RESTORE`；`purge`：同三项判定 → 删格、册位、册行 → `ALBUM_PURGE`。清除后仍在跑的分配与导出读不到册行 → `ALBUM_DELETED` |
@@ -111,6 +112,10 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | `deletion_generation` | `integer` 默认 0 | 删除代次（回收站，M5） |
 
 索引：`albums_game_updated_idx (game_id, updated_at)`。
+
+### `albums.releases`、`albums.archives`
+
+发布记录 `releases`（每修订一行，含选件 `item_ids`）撤回即删除；归档台账 `archives` 的列与顺序见上文「归档台账」。
 
 ### `albums.slots`
 

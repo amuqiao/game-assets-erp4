@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
+import type { ImageInspector } from "../domain/image-labels.ts";
 
 const OUTPUT_MAX = 80 * 1024 * 1024;
 const LOG_MAX = 256 * 1024;
@@ -43,6 +44,7 @@ const environment = (): NodeJS.ProcessEnv => ({ PATH: process.env.PATH, HOME: ho
 interface CommandResult {
   code: number | null;
   stdout: Buffer;
+  stderr: Buffer;
   uncertain: boolean;
 }
 
@@ -53,10 +55,11 @@ function control(args: string[]): Promise<CommandResult> {
     try {
       child = spawn("docker", args, { env: environment(), stdio: ["ignore", "pipe", "pipe"] });
     } catch {
-      resolve({ code: null, stdout: Buffer.alloc(0), uncertain: false });
+      resolve({ code: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), uncertain: false });
       return;
     }
     const output: Buffer[] = [];
+    const errors: Buffer[] = [];
     let size = 0;
     let logSize = 0;
     let failed = false;
@@ -65,7 +68,7 @@ function control(args: string[]): Promise<CommandResult> {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ code: failed ? null : code, stdout: Buffer.concat(output), uncertain });
+      resolve({ code: failed ? null : code, stdout: Buffer.concat(output), stderr: Buffer.concat(errors), uncertain });
     };
     const timer = setTimeout(() => {
       failed = true;
@@ -90,7 +93,7 @@ function control(args: string[]): Promise<CommandResult> {
         failed = true;
         child.kill("SIGKILL");
         finish(null, true);
-      }
+      } else errors.push(Buffer.from(chunk));
     });
     child.once("close", (code) => finish(code, false));
   });
@@ -113,6 +116,38 @@ async function terminate(host: string, name: string): Promise<void> {
   if (checked.code !== 0 || checked.uncertain || checked.stdout.toString("utf8").trim() !== "")
     throw failure("BLENDER_CLEANUP_FAILED");
 }
+
+/** 只读检查本机镜像标签，不拉取、不创建容器。 */
+export const inspectImage: ImageInspector = async (imageId) => {
+  if (!/^sha256:[a-f0-9]{64}$/.test(imageId)) throw failure("BLENDER_IMAGE_INVALID");
+  const context = await control(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]);
+  const address = context.stdout.toString("utf8").trim();
+  if (context.code !== 0 || context.uncertain || !/^unix:\/\/\/[^\s\0]+$/.test(address))
+    return { state: "unavailable" };
+  const result = await control([
+    `--host=${address}`,
+    "image",
+    "inspect",
+    "--format",
+    "{{json .Config.Labels}}",
+    imageId,
+  ]);
+  if (result.uncertain) return { state: "unavailable" };
+  if (result.code !== 0)
+    return /no such image/i.test(result.stderr.toString("utf8")) ? { state: "missing" } : { state: "unavailable" };
+  let labels: unknown;
+  try {
+    labels = JSON.parse(result.stdout.toString("utf8"));
+  } catch {
+    return { state: "unavailable" };
+  }
+  if (labels === null) return { state: "found", labels: {} };
+  if (typeof labels !== "object" || Array.isArray(labels)) return { state: "unavailable" };
+  return {
+    state: "found",
+    labels: Object.fromEntries(Object.entries(labels).filter((e): e is [string, string] => typeof e[1] === "string")),
+  };
+};
 
 /** 每个进程至多一个容器。取消和失败后在 Docker 确认清理前不释放占用。 */
 export async function runBlender(

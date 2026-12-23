@@ -1,0 +1,21 @@
+// 本机工作台声明（ADR-0027 §2「本机工作台与种子」）：构建脚本 `studios/<id>/build.mjs` 与 `check.mjs` 也读这份，
+// 页面清单只写一处。工作台只在开发机构建，不进发布包。
+import type { StudioDeclaration } from "@erp4/sdk";
+
+export const STUDIOS = [
+  {
+    id: "passengers",
+    title: "乘客工作台",
+    description: "检查乘客模型、九帧动作、关卡密排与商店图。试制参数只影响本机预览。",
+    pages: [
+      { id: "model", title: "造型" },
+      { id: "motion", title: "动作" },
+      { id: "camera", title: "取景" },
+      { id: "material", title: "材质" },
+      { id: "level", title: "关卡" },
+      { id: "delivery", title: "验收" },
+      { id: "compare", title: "比例" },
+      { id: "bodies", title: "造型对照" },
+    ],
+  },
+] as const satisfies readonly StudioDeclaration[];

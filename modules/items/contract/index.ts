@@ -374,3 +374,6 @@ export interface ItemsService {
    */
   countStock(tx: Tx, gameId: string, query: StockQuery): Promise<number>;
 }
+
+/** 数据升级合同（ADR-0043 §8）：类型在 SDK，游戏只依赖 SDK；实现见 `application/upgrade-contract.ts`。 */
+export type { ItemsUpgrade, RenderRecipe } from "@erp4/sdk";

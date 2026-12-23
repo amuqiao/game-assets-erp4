@@ -51,6 +51,8 @@ beforeAll(async () => {
   });
   const registries = createPlatformRegistries();
   registries.freeze({
+    gameData: [],
+    upgradeContracts: [],
     referenceCheckers: [],
     trashKinds: [],
     configCheckers: [

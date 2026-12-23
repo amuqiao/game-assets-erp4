@@ -33,7 +33,7 @@ async function query(tx: Tx, text: string, values: readonly unknown[] = []): Pro
 }
 
 const ALBUM_COLUMNS = `a.content_version, COALESCE((SELECT r.archives FROM albums.releases r
-    WHERE r.album_id=a.id AND r.revision=a.revision AND r.withdrawn_at IS NULL), '[]'::jsonb) AS archives, a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at`;
+    WHERE r.album_id=a.id AND r.revision=a.revision), '[]'::jsonb) AS archives, a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.contract_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at`;
 
 function albumOf(row: Row): AlbumRecord {
   return {
@@ -247,13 +247,11 @@ export function albumStore(): AlbumStore {
       );
     },
     async withdrawRelease(tx, album) {
-      const rows = await query(
-        tx,
-        `UPDATE albums.releases SET withdrawn_at=now()
-        WHERE album_id=$1 AND revision=$2 AND withdrawn_at IS NULL RETURNING revision`,
-        [album.id, album.revision],
-      );
-      if (rows.length !== 1) throw new Error("Missing active release");
+      const rows = await query(tx, "DELETE FROM albums.releases WHERE album_id=$1 AND revision=$2 RETURNING revision", [
+        album.id,
+        album.revision,
+      ]);
+      if (rows.length !== 1) throw new Error("Missing release to withdraw");
     },
     async update(tx, albumId, change: AlbumChange) {
       const sets = ["content_version = a.content_version + 1", "revision = a.revision + 1", "updated_at = now()"];

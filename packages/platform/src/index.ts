@@ -145,7 +145,18 @@ export {
   type TrashListQuery,
   type TrashRestoreOutput,
   type TrashTarget,
+  type UpgradeContract,
+  type UpgradeContracts,
 } from "./module/define-module.ts";
+export {
+  EMPTY_GAME_DATA,
+  type GameData,
+  type GameDataCost,
+  type GameDataInventory,
+  type GameDataRegistry,
+  gameDataProblems,
+  orderGameData,
+} from "./module/game-data.ts";
 export {
   type CodedConfigIssue,
   type ConfigIssues,

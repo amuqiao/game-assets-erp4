@@ -33,6 +33,7 @@ import { withdrawAlbum } from "./application/commands/withdraw-album.ts";
 import { exporterGoneChecker, publishedSpecChecker } from "./application/config-checks.ts";
 import { type AlbumsDeps, requireGame } from "./application/deps.ts";
 import { authorizeExport, EXPORT_JOB_TYPE, exportPrecheck } from "./application/export.ts";
+import { exporterRenameBlockedChecker, migrateExporters } from "./application/exporter-rename.ts";
 import { allocatorRows, exporterRows, reservedNameProblems } from "./application/operators.ts";
 import { publishedHolders, releaseItems, removeProduct, renameProduct } from "./application/product-lifecycle.ts";
 import {
@@ -46,13 +47,18 @@ import {
 } from "./application/queries.ts";
 import { PUBLISH_JOB_TYPE, reviewTag } from "./application/release.ts";
 import { releasePolicy } from "./application/release-formats.ts";
+import { albumsUpgradeContract } from "./application/upgrade-contract.ts";
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID, type AlbumsService } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
+import { archiveLedger } from "./infrastructure/archive-ledger.ts";
 import { encodeImage } from "./infrastructure/encode-image.ts";
+import { exporterStore } from "./infrastructure/exporter-store.ts";
+import { albumsGameData } from "./infrastructure/game-data.ts";
 import { productLifecycleStore } from "./infrastructure/lifecycle-store.ts";
 import { albumTrashStore } from "./infrastructure/trash-store.ts";
-import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
+import { upgradeStore } from "./infrastructure/upgrade-store.ts";
+import { albumsJobTypes, RECLAIM_ARCHIVES_SCHEDULE, submitObjectAction } from "./interface/jobs.ts";
 import { type AlbumsUseCases, albumsRoutes } from "./interface/routes.ts";
 import { albumTrashKind } from "./interface/trash-kind.ts";
 
@@ -71,7 +77,7 @@ export interface AlbumsPartsOptions {
   readonly items: AlbumsDeps["items"];
   readonly games: AlbumsDeps["games"];
   readonly jobs: AlbumsJobs;
-  readonly storage: Pick<import("@erp4/platform").ObjectStorage, "putIfAbsent" | "readBytes">;
+  readonly storage: Pick<import("@erp4/platform").ObjectStorage, "putIfAbsent" | "readBytes" | "delete">;
 }
 
 /** The wired parts: store, use-case dependencies, use cases, routes and the reference checker (tests use the same). */
@@ -79,6 +85,7 @@ export function albumsParts(options: AlbumsPartsOptions) {
   const store = albumStore();
   const deps: AlbumsDeps = {
     store,
+    archives: archiveLedger(),
     items: options.items,
     games: options.games,
     jobs: options.jobs,
@@ -186,7 +193,12 @@ export function albumsParts(options: AlbumsPartsOptions) {
     encodeImage,
   });
   const trashKind = albumTrashKind({ ...deps, trash: albumTrashStore() });
-  const configCheckers = [exporterGoneChecker(deps), publishedSpecChecker(deps)];
+  const exporters = exporterStore();
+  const configCheckers = [
+    exporterGoneChecker(deps),
+    publishedSpecChecker(deps),
+    exporterRenameBlockedChecker({ registry: options.registry, store: exporters }),
+  ];
   return { store, deps, useCases, routes, jobs, trashKind, configCheckers };
 }
 
@@ -196,9 +208,10 @@ const itemHolders: ReferenceChecker = {
   check: (tx, ids) => albumHolders(tx, { store: albumStore() }, ids),
 };
 
-const productLifecycle = (audit: Audit): AlbumsService => {
+const productLifecycle = (audit: Audit, registry: FrozenRegistry): AlbumsService => {
   const deps = { lifecycle: productLifecycleStore(), audit };
   return {
+    migrateExporters: (tx) => migrateExporters(tx, { registry, store: exporterStore(), audit }),
     publishedHolders: (tx, gameId, productId) => publishedHolders(tx, deps, gameId, productId),
     removeProduct: (tx, gameId, productId) => removeProduct(tx, deps, gameId, productId),
     releaseItems: (tx, gameId, itemIds, reason) => releaseItems(tx, deps, gameId, itemIds, reason),
@@ -229,7 +242,10 @@ export const albumsModule = defineModule<undefined, AlbumsService>({
       queues: jobs.queues,
       trashKinds: [trashKind],
       configCheckers,
-      service: productLifecycle(ctx.platform.audit),
+      schedules: [RECLAIM_ARCHIVES_SCHEDULE],
+      gameData: [albumsGameData()],
+      service: productLifecycle(ctx.platform.audit, ctx.registry),
+      upgradeContracts: [albumsUpgradeContract({ database: ctx.platform.database, store: upgradeStore() })],
     };
   },
 });

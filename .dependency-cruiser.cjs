@@ -12,6 +12,9 @@ const CLI_PNG = "^apps/cli/(src/png/|test/unit/png\\.test\\.ts$)";
 const CLI_AUDIO = "^apps/cli/(src/audio/|test/unit/audio\\.test\\.ts$)";
 // `erp4 dev new-game` derives a new game's names like the platform does, only through @erp4/sdk/naming.
 const CLI_NAMING = "^apps/cli/src/new-game\\.ts$";
+// `erp4 dev seed`'s one manifest and its test: the only CLI code that may reach the games' `seed.ts` and `@erp4/sdk/seed`
+// (ADR-0038 §4).
+const CLI_SEEDS = "^apps/cli/(src/seed\\.ts$|test/unit/seed\\.test\\.ts$)";
 const CONFIG = "^(apps|packages|modules|games)/[^/]+/[^/]+\\.config\\.ts$";
 const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
 const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
@@ -95,7 +98,7 @@ module.exports = {
     }),
     rule(
       "cli-only-contract",
-      { path: "^apps/cli/", pathNot: [CLI_PNG, CLI_AUDIO] },
+      { path: "^apps/cli/", pathNot: [CLI_PNG, CLI_AUDIO, CLI_SEEDS] },
       { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/", "^packages/sdk/src/naming\\.ts$"] },
     ),
     rule("cli-naming-only-new-game", { path: "^apps/cli/", pathNot: CLI_NAMING }, "^packages/sdk/src/naming\\.ts$"),
@@ -103,6 +106,11 @@ module.exports = {
     rule("cli-png-only-sdk-png", CLI_PNG, { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/png/"] }),
     // `erp4 audio` (ADR-0038 §3): local audio steps, only through @erp4/sdk/audio.
     rule("cli-audio-only-sdk-audio", CLI_AUDIO, { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/audio/"] }),
+    // `erp4 dev seed` (ADR-0038 §4): the manifest lists the games' `seed.ts` and speaks to them through `@erp4/sdk/seed`.
+    rule("cli-seeds-only-game-seeds", CLI_SEEDS, {
+      path: WS,
+      pathNot: ["^apps/cli/", "^games/[^/]+/seed\\.ts$", "^packages/sdk/src/seed\\.ts$"],
+    }),
     rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
 
     // Games (ADR-0028, ADR-0003 §3): module.ts and src/server only the SDK (subpaths by resolved path), their own

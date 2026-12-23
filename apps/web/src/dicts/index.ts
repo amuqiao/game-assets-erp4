@@ -79,6 +79,7 @@ export const OBJECT_KIND: Dict<Schemas["ObjectKind"]> = {
   JOB_TYPE: neutral("Job 类型"),
   PRESET: neutral("预设"),
   PLAYER: neutral("试玩器"),
+  GAME: neutral("游戏"),
 };
 
 const processing: DictEntry["tone"] = { kind: "attention", color: "processing" };
@@ -250,6 +251,8 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   PRODUCT_SYNC: neutral("同步产品声明"),
   PRODUCT_RECHECK: neutral("按新代码重校产品"),
   PRODUCT_APPLY: neutral("确认并执行产品变更"),
+  GAME_RETIRED: neutral("游戏下线"),
+  GAME_UPGRADE: neutral("游戏数据升级"),
 };
 
 /** `ProductPlanKind` (ADR-0043 §3): what waits on a product. */

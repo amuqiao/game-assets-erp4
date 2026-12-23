@@ -64,6 +64,23 @@ describe("fast-layer-timeouts", () => {
     expect(lines).toEqual([1, 2, 3, 4, 5, 6, 7, 10, 11]);
   });
 
+  test("blocks options and limits passed as a variable or a property, however they were declared", () => {
+    const lines = flaggedLines(
+      [
+        "const SLOW = { timeout: 60_000 };", // 1
+        'describe("a", SLOW, () => {});', // 2
+        'test("b", SLOW, () => {});', // 3
+        'it("c", config.slow, () => {});', // 4
+        'test("d", () => {}, LIMIT);', // 5
+        "beforeAll(() => {}, LIMIT);", // 6
+        'test.each([1])("e", SLOW, () => {});', // 7
+        "afterEach(() => {}, limits.hook);", // 8
+        "test(`t`, SLOW, () => {});", // 9
+      ].join("\n"),
+    );
+    expect(lines).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
   test("leaves ordinary tests, other options and polling timeouts alone", () => {
     const lines = flaggedLines(
       [
@@ -73,6 +90,13 @@ describe("fast-layer-timeouts", () => {
         "const wait = (ms: number) => ms;",
         "wait(5000);",
         'test.each([[1, 2]])("sum", (a, b) => {});',
+        'test("handler", handler);', // 第二个参数是回调
+        'describe("suite", suite);',
+        'test("fn", async ({ expect }) => {});',
+        'test("literal options", { tags: ["x"] }, handler);',
+        "beforeAll(setup);",
+        "const describe = (a: number, b: number, off: number) => [a, b, off];", // 同名的本地函数
+        "describe(a, b, off);",
       ].join("\n"),
     );
     expect(lines).toEqual([]);

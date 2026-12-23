@@ -413,6 +413,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/game-retirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待下线的游戏与清除计划（逐模块的行数、对象数、字节数与将删除的生成费用） */
+        get: operations["listGameRetirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/game-retirements/{game_id}:apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认下线并清除数据（对象动作 Job，不属于任何游戏） */
+        post: operations["applyGameRetirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/image-evidence": {
         parameters: {
             query?: never;
@@ -1392,7 +1426,7 @@ export interface components {
         /** @enum {string} */
         RequestSource: "WORKBENCH" | "CLI" | "SCHEDULE" | "JOB" | "STARTUP" | "DEV";
         /** @enum {string} */
-        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIO_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
+        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIO_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER" | "GAME";
         /** @enum {string} */
         RefKind: "ITEM" | "GRADE" | "IMAGE_EVIDENCE" | "AUDIO_EVIDENCE";
         JobSubmission: {
@@ -1444,7 +1478,7 @@ export interface components {
         /** @enum {string} */
         AudioProvider: "GEMINI" | "FAKE";
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY" | "GAME_RETIRED" | "GAME_UPGRADE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1455,6 +1489,10 @@ export interface components {
             input: {
                 [key: string]: unknown;
             };
+        };
+        GameRetirementApplication: {
+            /** @description G16 该游戏的 plan_digest */
+            plan_digest: string;
         };
         ImageSettingsUpdate: {
             provider: components["schemas"]["ImageProvider"];
@@ -2377,6 +2415,38 @@ export interface components {
             output: {
                 [key: string]: unknown;
             };
+        };
+        GameRetirementPage: {
+            items: components["schemas"]["GameRetirement"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        GameRetirement: {
+            game_id: string;
+            title: string;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            modules: components["schemas"]["GameRetirementModule"][];
+            /** @description 将随之删除的生图、生音累计费用；没有花费记录为 null */
+            cost: components["schemas"]["Cost"] | null;
+            /** @description G17 确认时带上 */
+            plan_digest: string;
+        };
+        GameRetirementModule: {
+            /** @description 登记清除的模块名，按清除顺序 */
+            module: string;
+            /** Format: int64 */
+            rows: number;
+            /** Format: int64 */
+            objects: number;
+            /** Format: int64 */
+            bytes: number;
         };
         EvidencePage: {
             items: components["schemas"]["Evidence"][];
@@ -5049,6 +5119,121 @@ export interface operations {
             };
             /** @description 参数不成立 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listGameRetirements: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameRetirementPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    applyGameRetirement: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameRetirementApplication"];
+            };
+        };
+        responses: {
+            /** @description 同一幂等键与参数的重放（Job，带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理（target = GAME / retire） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

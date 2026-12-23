@@ -3,7 +3,7 @@
 
 import type { Tx } from "@erp4/platform";
 import { type AlbumsDeps, albumRef, auditHead, lockForWrite } from "../deps.ts";
-import { revokeRelease } from "../release.ts";
+import { revokeRelease, unreferenceArchives } from "../release.ts";
 
 export async function deleteAlbum(
   tx: Tx,
@@ -13,8 +13,9 @@ export async function deleteAlbum(
   ifMatch: string | undefined,
 ): Promise<void> {
   const album = await lockForWrite(tx, deps, gameId, albumId, ifMatch);
-  await revokeRelease(tx, deps, album, ifMatch, "trash");
+  const released = await revokeRelease(tx, deps, album, ifMatch, "trash");
   const deleted = await deps.store.update(tx, album.id, { deleted: true });
+  await unreferenceArchives(tx, deps, released);
   await deps.audit.record(tx, {
     object: albumRef(album),
     action: "ALBUM_DELETE",

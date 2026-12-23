@@ -203,6 +203,11 @@ export interface ExporterDeclaration {
   /** 声明后，建册、设置册位和发布均限定在这些产品。 */
   readonly products?: readonly string[];
   readonly format: string;
+  /**
+   * 曾用名（规则同产品的 `formerly`）：api 启动时把册上登记的旧导出器换成新名。发布记录与归档按格式名寻址、不可改写，
+   * 旧名只要还被任一发布记录引用，改名就不生效并列入首页「待处理」（ADR-0043 §8）。
+   */
+  readonly formerly?: readonly string[];
   readonly title: string;
   readonly description: string;
   /** The curves it checks the album against (same checks as allocation: `matchesRow`, `meetsRow`). */

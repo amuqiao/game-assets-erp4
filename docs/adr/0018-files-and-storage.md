@@ -15,7 +15,8 @@
   - 原件 `blobs/sha256/<前 2 位>/<哈希>`；
   - 报告同原件（也是内容寻址）；
   - 证据 `evidence/<game_id>/<evidence_id>`（音频证据同一布局，归 `audio`，ADR-0042 §7）；
-  - Job 临时文件（导出）`exports/<job_id>/<name>`。
+  - Job 临时文件（导出）`exports/<job_id>/<name>`；
+  - 正式发布归档 `album-releases/sha256/<哈希>`，台账 `albums.archives(sha256, size_bytes, unreferenced_since)`，写入与回收顺序同原件（ADR-0026「正式发布与撤回」）。
 - 表里只存对象引用 `{ sha256, size_bytes, media_type }`，不存二进制、不存签名地址。
 - 原件台账 `items.blobs(sha256, size_bytes, unreferenced_since)`（媒体类型以件上的引用为准，同一字节可被不同媒体类型引用）。
 - 写入顺序：① 步骤在独立小事务里先登记台账（新行 `unreferenced_since = now()`；已有行若为「无引用」则刷新为 `now()`，有引用则保持空）→ ② 登记之后再判断对象是否存在，不在就写（幂等）→ ③ 建件事务把 `unreferenced_since` 置空。没被用上的对象（校验失败、取消、崩溃重跑产出不同字节）因已登记而在期满后照常回收，不会成为孤儿。

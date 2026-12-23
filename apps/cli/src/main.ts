@@ -14,6 +14,7 @@ import { audioGenerateCommand } from "./audio-generate.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
 import { machineProblem } from "./errors.ts";
+import { GAMES_COMMANDS } from "./games-commands.ts";
 import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { mcpCommand } from "./mcp.ts";
@@ -48,6 +49,7 @@ export const COMMANDS: readonly Command[] = [
   devClearItemsCommand,
   devNewGameCommand,
   ...PRODUCTS_COMMANDS,
+  ...GAMES_COMMANDS,
   ...PNG_COMMANDS,
   ...AUDIO_COMMANDS,
   helpCommand,
@@ -85,10 +87,14 @@ function commandHelp(command: Command): string {
   );
 }
 
-/** 开头的非选项词定位命令：先试两词（`job wait`），再试一词；返回命令与它占用的词数。 */
+/** 开头的非选项词定位命令：先试三词（`games retire plan`），再试两词（`job wait`），最后一词；返回命令与它占用的词数。 */
 function locate(argv: readonly string[]): { command: Command; words: number } | undefined {
-  const [first, second] = argv;
+  const [first, second, third] = argv;
   if (first === undefined || first.startsWith("-")) return undefined;
+  if (second !== undefined && third !== undefined && !second.startsWith("-") && !third.startsWith("-")) {
+    const three = COMMANDS.find((c) => c.name === `${first} ${second} ${third}`);
+    if (three !== undefined) return { command: three, words: 3 };
+  }
   if (second !== undefined && !second.startsWith("-")) {
     const two = COMMANDS.find((c) => c.name === `${first} ${second}`);
     if (two !== undefined) return { command: two, words: 2 };

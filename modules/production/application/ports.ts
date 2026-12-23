@@ -6,6 +6,7 @@ import type { GamesService } from "@erp4/mod-games";
 import type { ImagesService } from "@erp4/mod-images";
 import type { ItemsService } from "@erp4/mod-items";
 import type { Database, FrozenRegistry } from "@erp4/platform";
+import type { ImageInspector } from "../domain/image-labels.ts";
 
 export type ItemsPort = Pick<
   ItemsService,
@@ -38,9 +39,14 @@ export type AudioPort = Pick<
   "lockEvidence" | "readEvidence" | "pinEvidence" | "modelProblems" | "canTakeReferences" | "frozenProviders"
 >;
 
-export interface BlenderExecutor {
+export interface RenderExecutor {
   readonly imageId: string;
   run(imageId: string, model: Uint8Array, recipe: Uint8Array, signal: AbortSignal): Promise<Uint8Array>;
+}
+
+/** 部署的执行器。除执行外还能读取镜像标签，供受理与配置检查核对建模源码摘要。 */
+export interface BlenderExecutor extends RenderExecutor {
+  inspect: ImageInspector;
 }
 
 export interface ProductionDeps {

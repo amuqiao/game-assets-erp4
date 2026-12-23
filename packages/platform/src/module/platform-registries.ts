@@ -14,13 +14,18 @@ import type {
   References,
   TrashKind,
   TrashKinds,
+  UpgradeContract,
+  UpgradeContracts,
 } from "./define-module.ts";
+import { type GameData, type GameDataRegistry, orderGameData } from "./game-data.ts";
 
 /** What every module registered, in assembly order. */
 export interface PlatformRegistrations {
   readonly referenceCheckers: readonly ReferenceChecker[];
   readonly trashKinds: readonly TrashKind[];
   readonly configCheckers: readonly ConfigChecker[];
+  readonly gameData: readonly GameData[];
+  readonly upgradeContracts: readonly UpgradeContract[];
 }
 
 /** A configuration problem with the checker's code (one row of Y2). */
@@ -38,6 +43,8 @@ export interface PlatformRegistries {
   readonly references: References;
   readonly trash: TrashKinds;
   readonly configIssues: ConfigIssues;
+  readonly gameData: GameDataRegistry;
+  readonly upgradeContracts: UpgradeContracts;
   /** Binds the registrations and freezes; once, after phase 2. */
   freeze(registrations: PlatformRegistrations): void;
 }
@@ -75,12 +82,20 @@ export function createPlatformRegistries(): PlatformRegistries {
         return found;
       },
     }),
+    gameData: Object.freeze({
+      ordered: () => orderGameData(bound("gameData.ordered").gameData),
+    }),
+    upgradeContracts: Object.freeze({
+      get: (name: string) => bound("upgradeContracts.get").upgradeContracts.find((c) => c.name === name),
+    }),
     freeze(registrations) {
       if (frozen !== undefined) throw new Error("The platform registries are frozen already");
       frozen = Object.freeze({
         referenceCheckers: Object.freeze([...registrations.referenceCheckers]),
         trashKinds: Object.freeze([...registrations.trashKinds]),
         configCheckers: Object.freeze([...registrations.configCheckers]),
+        gameData: Object.freeze([...registrations.gameData]),
+        upgradeContracts: Object.freeze([...registrations.upgradeContracts]),
       });
     },
   };

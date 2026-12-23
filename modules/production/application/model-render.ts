@@ -4,7 +4,7 @@ import { AppError, sha256Hex, type Tx } from "@erp4/platform";
 import { type InputItem, modelAsset, RenderRecipeContent } from "@erp4/sdk";
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { z } from "zod";
-import type { BlenderExecutor, ProductionDeps } from "./ports.ts";
+import type { ProductionDeps, RenderExecutor } from "./ports.ts";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const RenderBasis = z.strictObject({
@@ -15,7 +15,7 @@ const RenderBasis = z.strictObject({
 function failed(detail: string): never {
   throw new AppError("PRODUCTION_RENDER_FAILED", { detail });
 }
-export function freezeRender(executor: BlenderExecutor | undefined, model_sha256: string, recipe: RenderRecipeContent) {
+export function freezeRender(executor: RenderExecutor | undefined, model_sha256: string, recipe: RenderRecipeContent) {
   if (!executor)
     throw new AppError("VALIDATION_FAILED", { detail: "本机未配置 Blender 渲染镜像，无法提交三维出图任务" });
   if (recipe.purpose === "RENDER" && Math.max(recipe.pixel_width, recipe.pixel_height) > 2048)
@@ -24,13 +24,13 @@ export function freezeRender(executor: BlenderExecutor | undefined, model_sha256
     });
   return RenderBasis.parse({ image_id: executor.imageId, model_sha256, recipe });
 }
-export function checkRenderEnvironment(executor: BlenderExecutor | undefined, basis: unknown) {
+export function checkRenderEnvironment(executor: RenderExecutor | undefined, basis: unknown) {
   const parsed = RenderBasis.safeParse(basis);
   if (!parsed.success || parsed.data.image_id !== executor?.imageId) failed("任务受理时的渲染环境已变化，不能继续执行");
   return parsed.data;
 }
 export async function renderOriginal(
-  executor: BlenderExecutor,
+  executor: RenderExecutor,
   model: Uint8Array,
   recipe: RenderRecipeContent,
   signal: AbortSignal,
@@ -71,7 +71,7 @@ export async function renderOriginal(
 }
 
 export async function renderBound(
-  executor: BlenderExecutor | undefined,
+  executor: RenderExecutor | undefined,
   basis: unknown,
   model: InputItem,
   signal: AbortSignal,

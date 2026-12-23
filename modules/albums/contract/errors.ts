@@ -72,6 +72,13 @@ export const ALBUMS_ERRORS = defineErrors([
     retryable: false,
   },
   { code: "EXPORTER_NOT_FOUND", status: 422, title: "导出格式不存在", retryable: false },
+  {
+    code: "EXPORTER_RENAME_BLOCKED",
+    status: 422,
+    title: "导出器改名被已发布的册挡住",
+    hint: "旧格式名仍被发布记录引用：先撤回这些发布，再重新发布，改名才会生效",
+    retryable: false,
+  },
   // Failure codes of the allocation and export Jobs.
   {
     code: "ALLOCATION_RESULT_INVALID",

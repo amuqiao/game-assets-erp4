@@ -19,7 +19,9 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 
 平台任务 `production.render_model` 以模型 ID、名称与完整渲染参数为输入，在受理时冻结模型摘要和执行环境，成功事务保存模型持有的渲染记录。详情或 CLI 可按记录 ID 下载。渲染预设的调整不改变旧图。
 
-游戏的 `model_render_source` 生产叶子通过 `ctx.readModelRender()` 读取受理时绑定的正式记录。平台核对模型归属、用途、摘要与原始字节，游戏沿用目标皮肤槽校验。转皮肤不启动 Blender。镜像与故障处理见[操作手册](../../tooling/blender/README.md)。
+游戏的 `model_render_source` 生产叶子通过 `ctx.readModelRender()` 读取受理时绑定的正式记录。平台核对模型归属、用途、摘要与原始字节，游戏沿用目标皮肤槽校验。转皮肤不启动 Blender。
+
+建模镜像带有 `erp4.source_sha256` 标签（[构建命令](../../tooling/blender/build-image.mjs)写入）。[配置检查](interface/config-checker.ts)按镜像分组核对游戏声明的建模源码摘要，错误码 `PRODUCTION_BUILDER_IMAGE_INVALID`；受理建模任务时同样比对并以 `PRODUCTION_RENDER_FAILED` 拒绝，不吞 Docker 故障。启动不探测镜像，检查执行器见 [infrastructure/blender.ts](infrastructure/blender.ts) 的 `inspectImage`。镜像与故障处理见[操作手册](../../tooling/blender/README.md)。
 
 ## 参数约定
 

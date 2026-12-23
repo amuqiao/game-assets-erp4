@@ -239,6 +239,13 @@
       "when": 1797999513122,
       "tag": "0033_album_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798016633662,
+      "tag": "0034_game_lifecycle",
+      "breakpoints": true
     }
   ]
 }

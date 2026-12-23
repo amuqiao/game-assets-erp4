@@ -58,7 +58,8 @@
           "PRODUCT",
           "JOB_TYPE",
           "PRESET",
-          "PLAYER"
+          "PLAYER",
+          "GAME"
         ]
       },
       "RefKind": {
@@ -335,7 +336,9 @@
           "AUDIT_SETTINGS_UPDATE",
           "PRODUCT_SYNC",
           "PRODUCT_RECHECK",
-          "PRODUCT_APPLY"
+          "PRODUCT_APPLY",
+          "GAME_RETIRED",
+          "GAME_UPGRADE"
         ]
       },
       "AuditExportFormat": {
@@ -383,6 +386,19 @@
         ],
         "additionalProperties": false,
         "description": "input 按工具的 input_schema 校验"
+      },
+      "GameRetirementApplication": {
+        "type": "object",
+        "properties": {
+          "plan_digest": {
+            "type": "string",
+            "description": "G16 该游戏的 plan_digest"
+          }
+        },
+        "required": [
+          "plan_digest"
+        ],
+        "additionalProperties": false
       },
       "ImageSettingsUpdate": {
         "type": "object",
@@ -4523,6 +4539,122 @@
         ],
         "additionalProperties": false,
         "description": "output 合工具的 output_schema"
+      },
+      "GameRetirementPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameRetirement"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "GameRetirement": {
+        "type": "object",
+        "properties": {
+          "game_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameRetirementModule"
+            }
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cost"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "将随之删除的生图、生音累计费用；没有花费记录为 null"
+          },
+          "plan_digest": {
+            "type": "string",
+            "description": "G17 确认时带上"
+          }
+        },
+        "required": [
+          "game_id",
+          "title",
+          "first_seen_at",
+          "last_seen_at",
+          "modules",
+          "cost",
+          "plan_digest"
+        ],
+        "additionalProperties": false
+      },
+      "GameRetirementModule": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "登记清除的模块名，按清除顺序"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "objects": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "module",
+          "rows",
+          "objects",
+          "bytes"
+        ],
+        "additionalProperties": false
       },
       "EvidencePage": {
         "type": "object",
@@ -11780,6 +11912,182 @@
           },
           "422": {
             "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game-retirements": {
+      "get": {
+        "operationId": "listGameRetirements",
+        "summary": "待下线的游戏与清除计划（逐模块的行数、对象数、字节数与将删除的生成费用）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameRetirementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game-retirements/{game_id}:apply": {
+      "post": {
+        "operationId": "applyGameRetirement",
+        "summary": "确认下线并清除数据（对象动作 Job，不属于任何游戏）",
+        "tags": [
+          "games"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameRetirementApplication"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^(?!schedule:)"
+            },
+            "in": "header",
+            "name": "idempotency-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "同一幂等键与参数的重放（Job，带 Idempotency-Replayed）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "已受理（target = GAME / retire）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态不允许",
             "content": {
               "application/problem+json": {
                 "schema": {

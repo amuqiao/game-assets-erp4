@@ -1,2 +1,2 @@
 // @erp4/mod-games/tables: the `games` schema, for migrations only.
-export { gamesSchema, productChanges, productPlans, products } from "./infrastructure/tables.ts";
+export { games, gamesSchema, productChanges, productPlans, products, upgrades } from "./infrastructure/tables.ts";

@@ -18,10 +18,11 @@ import type { GameDeclaration } from "@erp4/sdk";
 import type { Issue } from "../domain/issues.ts";
 import type { Refusal } from "../domain/rules.ts";
 import type { ProductStatus } from "../domain/structure.ts";
-import type { AlbumRecord, AlbumStore } from "./ports.ts";
+import type { AlbumRecord, AlbumStore, ArchiveLedger } from "./ports.ts";
 
 export interface AlbumsDeps {
   readonly store: AlbumStore;
+  readonly archives: ArchiveLedger;
   readonly items: Pick<
     ItemsService,
     | "lockAlive"

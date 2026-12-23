@@ -80,10 +80,13 @@ describe("assembleHost", () => {
       // limited queues, the item export one at a time, the albums object actions on their partitioned queues), then the games'
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
+      ["jobs.purge_ticks", "PLAIN", "LEAF", "jobs.default"],
       ["audio.generate", "PLAIN", "LEAF", "audio.generate"],
       ["audio.custom", "PLAIN", "ORCHESTRATED", "jobs.default"],
       ["audio.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
       ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
+      ["games.retire", "OBJECT_ACTION", "LEAF", "games.retire"],
+      ["games.upgrade", "OBJECT_ACTION", "LEAF", "games.upgrade"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["images.match", "PLAIN", "LEAF", "images.match"],
       ["images.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
@@ -94,6 +97,7 @@ describe("assembleHost", () => {
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
       ["albums.publish", "OBJECT_ACTION", "LEAF", "albums.publish"],
+      ["albums.reclaim_archives", "PLAIN", "LEAF", "jobs.default"],
       ["production.render_model", "PLAIN", "LEAF", "production.render"],
       ["products.apply", "OBJECT_ACTION", "LEAF", "products.apply"],
       ["example.notes_tally", "PLAIN", "LEAF", "jobs.default"],
@@ -170,6 +174,8 @@ describe("assembleHost", () => {
       "module items GRADE_LADDER_INVALID",
       "module albums EXPORTER_NOT_FOUND",
       "module albums ALBUM_SPEC_UNMET",
+      "module albums EXPORTER_RENAME_BLOCKED",
+      "module production PRODUCTION_BUILDER_IMAGE_INVALID",
       "module schedules SCHEDULE_DEFINITION_INVALID",
     ]);
     expect(host.queues.map((q) => q.name)).toEqual([
@@ -178,6 +184,8 @@ describe("assembleHost", () => {
       "jobs.compute",
       "jobs.compute_orchestration",
       "audio.generate",
+      "games.retire",
+      "games.upgrade",
       "images.generate",
       "images.match",
       "texts.generate",
@@ -192,10 +200,12 @@ describe("assembleHost", () => {
     // 维护定时（ADR-0017 §3）：每个都在，cron 是 6 段以内的合法写法；具体时刻是可调默认值，不在这里锁。
     expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope}`)).toEqual([
       "module jobs purge_files PLATFORM",
+      "module jobs purge_ticks PLATFORM",
       "module audio purge_evidence GAME",
       "module audit purge_expired GAME",
       "module images purge_evidence GAME",
       "module items reclaim_blobs PLATFORM",
+      "module albums reclaim_archives PLATFORM",
     ]);
     for (const s of host.assembled.schedules) expect(s.value.cron.split(" ").length).toBeGreaterThanOrEqual(5);
     expect(host.assembled.registry.games).toEqual(GAMES);
@@ -286,10 +296,13 @@ describe("game Job types", () => {
     });
     expect(host.types.map((t) => t.type)).toEqual([
       "jobs.purge_files",
+      "jobs.purge_ticks",
       "audio.generate",
       "audio.custom",
       "audio.purge_evidence",
       "audit.purge_expired",
+      "games.retire",
+      "games.upgrade",
       "images.generate",
       "images.match",
       "images.purge_evidence",
@@ -300,6 +313,7 @@ describe("game Job types", () => {
       "albums.allocate",
       "albums.export",
       "albums.publish",
+      "albums.reclaim_archives",
       "production.render_model",
       "products.apply",
       "card_lab.card_draw",
@@ -402,6 +416,7 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       host.systemSchedules.find((r) => r.game_id === gameId && r.owner === owner && r.key === key);
     expect(host.systemSchedules.map((r) => `${r.game_id ?? "-"} ${r.owner} ${r.key}`)).toEqual([
       "- jobs purge_files",
+      "- jobs purge_ticks",
       "example audio purge_evidence",
       "card-lab audio purge_evidence",
       "example audit purge_expired",
@@ -409,6 +424,7 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       "example images purge_evidence",
       "card-lab images purge_evidence",
       "- items reclaim_blobs",
+      "- albums reclaim_archives",
       "card-lab card-lab nightly",
     ]);
     expect(row(null, "jobs", "purge_files")).toEqual({

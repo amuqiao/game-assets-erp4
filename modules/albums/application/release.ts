@@ -4,30 +4,44 @@ import { checkDraft, markPublished } from "./commands/publish-album.ts";
 import { type AlbumsDeps, albumEtag, notFound, refusalError, requireGame } from "./deps.ts";
 import { type ExportIo, readContents, runExport } from "./export.ts";
 import type { AlbumRecord, Archive } from "./ports.ts";
+import { archiveKey } from "./reclaim-archives.ts";
 import { frozenRelease, releasePolicy } from "./release-formats.ts";
 import { type AlbumReview, lockReview, reviewAlbum } from "./review.ts";
 
 export const PUBLISH_JOB_TYPE = "albums.publish";
-export type ArchiveStorage = Pick<ObjectStorage, "putIfAbsent" | "readBytes">;
+export type ArchiveStorage = Pick<ObjectStorage, "putIfAbsent" | "readBytes" | "delete">;
 export interface PublishParams {
   album_id: string;
   review_digest: string;
 }
-const keyOf = (hash: string) => `album-releases/sha256/${hash}`;
 const changed = () => new AppError("ALBUM_CHANGED", { detail: "审核后内容或规则已变更，请刷新草稿并重新审核" });
 
+/**
+ * 撤回或移入回收站：删除当前修订的发布记录。返回它登记的归档，调用方在改完册之后用 `unreferenceArchives` 处理台账。
+ * 没有发布记录（草稿）时返回空。
+ */
 export async function revokeRelease(
   tx: Tx,
   deps: AlbumsDeps,
   album: AlbumRecord,
   ifMatch: string | undefined,
   action: "trash" | "withdraw",
-) {
+): Promise<readonly Archive[]> {
   const frozen = frozenRelease(requireGame(deps, album.game_id), album);
   if (frozen && action === "withdraw") throw refusalError(frozen);
-  if (!frozen && !album.archives.length) return;
+  if (!frozen && !album.archives.length) return [];
   if (ifMatch !== albumEtag(album)) throw new AppError("PRECONDITION_FAILED", { detail: "请指定当前发布修订的 ETag" });
-  if (album.archives.length) await deps.store.withdrawRelease(tx, album);
+  if (!album.archives.length) return [];
+  await deps.store.withdrawRelease(tx, album);
+  return album.archives;
+}
+
+/** 发布记录已删：锁台账行统计引用，再无修订引用的记下时刻（ADR-0026，顺序同 ADR-0018 §1）。 */
+export async function unreferenceArchives(tx: Tx, deps: AlbumsDeps, archives: readonly Archive[]) {
+  await deps.archives.unreference(
+    tx,
+    archives.map((a) => a.sha256),
+  );
 }
 
 export function reviewTag(header: string | undefined) {
@@ -101,7 +115,7 @@ export async function readCandidate(
 }
 
 export async function archiveBytes(storage: ArchiveStorage, archive: Archive) {
-  const bytes = await storage.readBytes(keyOf(archive.sha256));
+  const bytes = await storage.readBytes(archiveKey(archive.sha256));
   if (!bytes || bytes.byteLength !== archive.size || sha256Hex(bytes) !== archive.sha256)
     throw new AppError("EXPORT_OUTPUT_INVALID", { detail: `已登记的 ${archive.format} 归档缺失或校验失败` });
   return bytes;
@@ -112,6 +126,8 @@ export async function prepareRelease(
   storage: ArchiveStorage,
   io: Omit<ExportIo, "writeFile">,
   candidate: Awaited<ReturnType<typeof readCandidate>>,
+  /** 独立小事务里登记台账行；必须先于写对象（ADR-0018 §1）。 */
+  register: (sha256: string, sizeBytes: number) => Promise<void>,
 ) {
   const archives: Archive[] = [];
   for (const read of candidate.contents) {
@@ -122,7 +138,8 @@ export async function prepareRelease(
         ...io,
         writeFile: async (name, media_type, bytes) => {
           const archive = { format: read.format, size: bytes.byteLength, sha256: sha256Hex(bytes) };
-          await storage.putIfAbsent(keyOf(archive.sha256), bytes, media_type);
+          await register(archive.sha256, archive.size);
+          await storage.putIfAbsent(archiveKey(archive.sha256), bytes, media_type);
           await archiveBytes(storage, archive);
           archives.push(archive);
           return { name, media_type, size_bytes: bytes.byteLength };
@@ -164,6 +181,11 @@ export async function commitRelease(
   )
     throw changed();
   const published_at = new Date(String(basis.published_at));
+  // 锁台账行并置空，再登记修订：回收复核引用时不会漏掉本修订（行已被回收则抛错）。
+  await deps.archives.claim(
+    tx,
+    archives.map((a) => a.sha256),
+  );
   await deps.store.recordRelease(tx, album, {
     review_digest: review.digest,
     rule_version: policy.version,

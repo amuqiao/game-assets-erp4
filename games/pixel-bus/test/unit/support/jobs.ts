@@ -56,6 +56,24 @@ const fakeMatch =
     return { result: { model: "fake-clip", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : rest)) } };
   };
 
+/** 编排 Job 的结局：失败时也带着已提交的子 Job（只想验证请求参数的用例，让图片子 Job 失败即可，不必跑还原与评估）。 */
+export async function settleOrchestrated(
+  job: Job,
+  rawParams: unknown,
+  options: Omit<RunJobOptions, "stubs" | "observe"> & { readonly children?: Children } = {},
+) {
+  const submitted: ChildCall[] = [];
+  try {
+    const run = await runOrchestrated(job, rawParams, {
+      ...options,
+      observe: { submitted: (call) => submitted.push(call) },
+    });
+    return { submitted, output: run.output, error: undefined };
+  } catch (error) {
+    return { submitted, output: undefined, error };
+  }
+}
+
 export async function runOrchestrated(
   job: Job,
   rawParams: unknown,

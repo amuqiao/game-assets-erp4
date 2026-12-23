@@ -1191,3 +1191,147 @@ describe("what modules build is validated too", () => {
     ]);
   });
 });
+
+describe("a game's error prefix and local studios", () => {
+  test("the prefix may not equal the first segment of a platform error code", () => {
+    // `game` → `GAME_`，与平台的 GAME_NOT_FOUND 同段；游戏自己的码本就以 `GAME_` 开头，所以只剩前缀这一条冲突。
+    const clash: GameDeclaration = { ...validGame(), id: "game", jobs: [], schedules: [], errors: [] };
+    expect(problemsOf(() => collect(input([clash])))).toContain(
+      "game game: error code prefix GAME_ equals the first segment of platform error codes",
+    );
+    // 多段前缀不撞：`card-lab` → `CARD_LAB` 不等于任何码的首段。
+    expect(() => collect(input())).not.toThrow();
+  });
+
+  const studio = {
+    id: "atelier",
+    title: "工作室",
+    description: "说明",
+    pages: [
+      { id: "model", title: "造型" },
+      { id: "motion_2", title: "动作" },
+    ],
+  };
+  const withStudios = (studios?: GameDeclaration["studios"]) =>
+    input([studios === undefined ? validGame() : { ...validGame(), studios }]);
+
+  test("valid studios pass; a game without studios passes", () => {
+    expect(() => collect(withStudios([studio]))).not.toThrow();
+    expect(() => collect(withStudios())).not.toThrow();
+  });
+
+  test("studio and page ids: format, uniqueness (also across a studio's pages)", () => {
+    const problems = problemsOf(() =>
+      collect(
+        withStudios([
+          studio,
+          { ...studio, title: "重名" },
+          { ...studio, id: "Bad_Id", pages: [{ id: "-x", title: "页" }] },
+          {
+            ...studio,
+            id: "dup-pages",
+            pages: [
+              { id: "a", title: "甲" },
+              { id: "a", title: "乙" },
+            ],
+          },
+        ]),
+      ),
+    );
+    expect(problems).toEqual([
+      'game card-lab: duplicate studio id "atelier"',
+      "game card-lab studio \"Bad_Id\": id must be lowercase letters, digits, '-' or '_', starting with a letter or digit",
+      "game card-lab studio \"Bad_Id\": page id \"-x\" must be lowercase letters, digits, '-' or '_', starting with a letter or digit",
+      'game card-lab studio "dup-pages": duplicate page id "a"',
+    ]);
+  });
+
+  test("a studio needs a title, a description and at least one page", () => {
+    expect(problemsOf(() => collect(withStudios([{ ...studio, title: " ", description: "", pages: [] }])))).toEqual([
+      'game card-lab studio "atelier": has no title',
+      'game card-lab studio "atelier": has no description',
+      'game card-lab studio "atelier": has no pages',
+    ]);
+  });
+});
+
+describe("exporter formerly and game upgrades (ADR-0043 §8)", () => {
+  const withExporters = (...exporters: { format: string; formerly?: string[] }[]): GameDeclaration => ({
+    ...validGame(),
+    exporters: exporters.map((e) => ({
+      title: "导出",
+      description: "",
+      export: () => ({ files: [] }),
+      ...e,
+    })),
+  });
+  const upgrade = (id: string, extra: object = {}) => ({ id, title: "升级", run: async () => {}, ...extra });
+
+  test("a valid formerly and valid upgrades assemble", () => {
+    const game = {
+      ...withExporters({ format: "card-lab.sheet", formerly: ["card-lab.table"] }),
+      upgrades: [upgrade("fix_recipe"), upgrade("fix_slots")],
+    } as GameDeclaration;
+    expect(() => collect(input([game]))).not.toThrow();
+  });
+
+  test("a former name must be well formed, no longer declared and claimed once", () => {
+    const game = withExporters(
+      { format: "card-lab.sheet", formerly: ["Bad Name", "card-lab.other", "card-lab.old"] },
+      { format: "card-lab.other" },
+      { format: "card-lab.second", formerly: ["card-lab.old"] },
+    );
+    expect(problemsOf(() => collect(input([game])))).toEqual([
+      'game card-lab exporter "card-lab.sheet": formerly "Bad Name" must be lower case segments separated by dots',
+      'game card-lab exporter "card-lab.sheet": formerly "card-lab.other" is still declared',
+      'game card-lab exporter "card-lab.second": formerly "card-lab.old" is also claimed by exporter "card-lab.sheet"',
+    ]);
+  });
+
+  test("an upgrade needs a snake_case id, a title and a function, and ids are unique", () => {
+    const game = {
+      ...validGame(),
+      upgrades: [upgrade("Bad-Id"), upgrade("ok", { title: "" }), upgrade("run_x", { run: "no" }), upgrade("ok")],
+    } as unknown as GameDeclaration;
+    expect(problemsOf(() => collect(input([game])))).toEqual(
+      expect.arrayContaining([
+        'game card-lab upgrade "Bad-Id": id must be snake_case',
+        'game card-lab upgrade "ok": has no title',
+        'game card-lab upgrade "run_x": run must be a function',
+        expect.stringContaining("duplicate upgrade id"),
+      ]),
+    );
+  });
+});
+
+describe("game data of modules (ADR-0043 §8)", () => {
+  const withGameData = (name: string, gameData: object[]): HostModule => ({
+    module: defineModule({ name, depends: [], build: () => ({ gameData }) as never }),
+    packageName: `@erp4/mod-${name}`,
+    packageDependencies: ["@erp4/platform"],
+  });
+  const data = (owner: string, after: string[] = []) => ({
+    owner,
+    after,
+    inventory: async () => ({ rows: 0, objects: 0, bytes: 0, cost: null }),
+    purge: async () => {},
+  });
+
+  test("a module may only register game data under its own name", () => {
+    const collected = collect(
+      input([validGame()], [itemsModule(), jobsModule(), withGameData("probe", [data("items")])]),
+    );
+    expect(problemsOf(() => build(collected, { platform, settings: {} }))).toEqual(
+      expect.arrayContaining([expect.stringContaining("probe")]),
+    );
+  });
+
+  test("purge orders that name an unknown owner, or loop, are reported at assembly", () => {
+    const collected = collect(
+      input([validGame()], [itemsModule(), jobsModule(), withGameData("probe", [data("probe", ["ghost"])])]),
+    );
+    expect(problemsOf(() => build(collected, { platform, settings: {} }))).toEqual(
+      expect.arrayContaining([expect.stringContaining("unknown owner ghost")]),
+    );
+  });
+});

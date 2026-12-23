@@ -7,6 +7,8 @@ import type { ProductionDeps } from "../../application/ports.ts";
 import { gameJobTypes, MODEL_RENDER_QUEUE } from "../../interface/game-jobs.ts";
 
 const imageId = `sha256:${"a".repeat(64)}`;
+const labelled = (source = "b".repeat(64)) =>
+  vi.fn(async () => ({ state: "found" as const, labels: { "erp4.source_sha256": source } }));
 const params = { name: "小巴", paint: "CORAL", luggage: true };
 const job = defineJob({
   type: "lab.build",
@@ -69,7 +71,11 @@ function setup(declaration = job) {
   const pixels = new Uint8Array(512 * 512 * 4);
   pixels[1003] = 255;
   const preview = encodePng({ width: 512, height: 512, data: pixels });
-  const blender = { imageId, run: vi.fn(async (_id: string, glb: Uint8Array) => (glb.length ? preview : bytes)) };
+  const blender = {
+    imageId,
+    inspect: labelled(),
+    run: vi.fn(async (_id: string, glb: Uint8Array) => (glb.length ? preview : bytes)),
+  };
   const items = {
     saveRender: vi.fn(),
     contentMaxBytes: () => 64 * 1024 * 1024,
@@ -281,7 +287,7 @@ test("a baked image and its model share a producer, one source and the exact ori
   const deps = {
     ...f.deps,
     items: { ...f.deps.items, saveBake },
-    bake: { imageId, run },
+    bake: { imageId, inspect: labelled(), run },
     registry: { ...f.deps.registry, games: [game], game: () => game },
   };
   const type = gameJobTypes(deps)[0];
@@ -336,4 +342,13 @@ test("a builder cannot succeed with an invalid preview", async () => {
   await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
   expect(f.items.createItems).not.toHaveBeenCalled();
   expect(f.items.saveRender).not.toHaveBeenCalled();
+});
+
+test("a job whose image label disagrees with the declared source is refused at admission", async () => {
+  const f = setup();
+  f.blender.inspect = labelled("9".repeat(64));
+  await expect(f.admit()).rejects.toMatchObject({
+    code: "PRODUCTION_BUILDER_IMAGE_INVALID",
+    detail: expect.stringContaining(imageId),
+  });
 });

@@ -102,8 +102,10 @@ async function runsOf(scheduleId: string): Promise<Json[]> {
 const GAME_IDS = GAMES.map((g) => g.id);
 const EXPECTED = [
   ...GAME_IDS.flatMap((g) => [`${g}/audio/purge_evidence`, `${g}/audit/purge_expired`, `${g}/images/purge_evidence`]),
+  "/albums/reclaim_archives",
   "/items/reclaim_blobs",
   "/jobs/purge_files",
+  "/jobs/purge_ticks",
 ].sort();
 const identity = (r: Pick<Row, "game_id" | "owner" | "key">) => `${r.game_id ?? ""}/${r.owner}/${r.key}`;
 
@@ -115,7 +117,12 @@ describe("start-up sync", () => {
     expect([first.updated, first.removed]).toEqual([[], []]);
     const written = await rows();
     expect(written.map(identity).sort()).toEqual(EXPECTED);
-    expect(written.filter((r) => r.game_id === null).map((r) => r.key)).toEqual(["reclaim_blobs", "purge_files"]);
+    expect(written.filter((r) => r.game_id === null).map((r) => r.key)).toEqual([
+      "reclaim_archives",
+      "reclaim_blobs",
+      "purge_files",
+      "purge_ticks",
+    ]);
     expect(await rowOf(null, "jobs", "purge_files")).toMatchObject({
       cron: "0 * * * *",
       timezone: "UTC",
@@ -138,7 +145,7 @@ describe("start-up sync", () => {
       r.owner === "items" || r.owner === "jobs" ? { ...r, cron: "15 2 * * *" } : r,
     );
     const report = await syncRows(changed, later);
-    expect([...report.updated].sort()).toEqual(["/items/reclaim_blobs", "/jobs/purge_files"]);
+    expect([...report.updated].sort()).toEqual(["/items/reclaim_blobs", "/jobs/purge_files", "/jobs/purge_ticks"]);
     expect(await rowOf(null, "items", "reclaim_blobs")).toMatchObject({
       cron: "15 2 * * *",
       state: "PAUSED",

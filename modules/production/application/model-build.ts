@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@erp4/platform";
 import type { ModelBuilderDeclaration } from "@erp4/sdk";
 import { z } from "zod";
-import type { BlenderExecutor } from "./ports.ts";
+import { imageProblem } from "../domain/image-labels.ts";
+import type { BlenderExecutor, RenderExecutor } from "./ports.ts";
 
 const Identity = z.strictObject({
   game_id: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
@@ -33,7 +34,7 @@ export function validateBuilder(game: string, builder: ModelBuilderDeclaration):
 }
 
 export function freezeBuild(
-  executor: BlenderExecutor | undefined,
+  executor: RenderExecutor | undefined,
   game: string,
   builder: ModelBuilderDeclaration,
   params: Record<string, unknown>,
@@ -50,9 +51,24 @@ export function freezeBuild(
   });
 }
 
+/** 受理时冻结建模依据，并核对镜像标签与声明的源码摘要一致。检查失败（含 Docker 不可用）如实拒绝受理。 */
+export async function admitBuild(
+  executor: BlenderExecutor | undefined,
+  game: string,
+  builder: ModelBuilderDeclaration,
+  params: Record<string, unknown>,
+) {
+  const basis = freezeBuild(executor, game, builder, params);
+  if (!executor) throw new Error("Blender executor is not bound");
+  const problem = imageProblem(executor.imageId, builder.source_sha256, await executor.inspect(executor.imageId));
+  if (problem)
+    throw new AppError("PRODUCTION_BUILDER_IMAGE_INVALID", { detail: `${problem.title}：${problem.detail}` });
+  return basis;
+}
+
 /** 执行前与成功事务共用同一核验，不从最新环境替换历史依据。 */
 export function checkBuildEnvironment(
-  executor: BlenderExecutor | undefined,
+  executor: RenderExecutor | undefined,
   game: string,
   builder: ModelBuilderDeclaration,
   params: Record<string, unknown>,
@@ -67,7 +83,7 @@ export function checkBuildEnvironment(
 }
 
 export async function buildModel(
-  executor: BlenderExecutor | undefined,
+  executor: RenderExecutor | undefined,
   game: string,
   builder: ModelBuilderDeclaration,
   params: Record<string, unknown>,

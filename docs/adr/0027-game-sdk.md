@@ -26,7 +26,7 @@ games/<游戏>/
 ```
 
 - **静态注册**：host 的 `GAMES = [...]` 显式列出；不做目录扫描与动态加载。
-- 游戏上线 = 代码登记；下线 = 从清单移除（定时任务随之删除、接口 404、数据保留）。
+- 游戏上线 = 代码登记；下线 = 从清单移除：接口 404、定时任务随之删除，数据先保留并生成下线计划，逐个模块列出要清的数据，用户确认后由平台 Job 清除（ADR-0043 §8）。游戏 id 永久不改（本节「身份」）。
 - 平台代码不出现游戏特例。
 
 ### 2. `defineGame`
@@ -46,6 +46,10 @@ export default defineGame({
 ```
 
 声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`；M11 起 `EVIDENCE` 改名 `IMAGE_EVIDENCE` 并加 `AUDIO_EVIDENCE`，ADR-0040 §1.6）。工作台显示游戏的词而不是键（ADR-0011、ADR-0033）：每个顶层参数带中文 `title`，枚举参数用 SDK 的 `choice({ 键: "中文" })` 写（JSON Schema 为 `{ type: "string", oneOf: [{ const, title }] }`），普通 `z.enum` 与缺标题的字面量联合在装配时报错。
+
+身份（用户 2026-12-23「全部改,避免兼容式更新,避免技术债」后的 agent 裁决）：`id` 是游戏的永久标识。它决定错误码前缀（`gameErrorPrefix`）与 Job 命名空间（`jobNamespace`），并写进格式名、导出档案名、证据存储键、合同和内容寻址原件；改 `id` 就要迁移全部数据，pixel-bus 改名时为此改写了 694 个原件并重建两个镜像。所以 `id` 在 `new-game` 时定下后不再改，对外名称用可随时修改的 `title`。由 `id` 推出的名字只在 `@erp4/sdk/naming` 计算，声明里不写，装配强制每个 Job 类型落在本游戏的命名空间，并拒绝错误码前缀与平台错误码首段相同的 id（如 `game` 会得到与 `GAME_NOT_FOUND` 同段的 `GAME_`）。游戏代码里的 `id` 与格式名各只定义一处（如 pixel-bus 的 `src/shared/game.ts`）。
+
+本机工作台与种子（2026-12-23，用户「按建议收口」）：游戏在声明里写 `studios: [{ id, title, description, pages: [{ id, title }] }]`，装配校验 id 格式与唯一性。每个工作台的构建脚本在 `games/<游戏>/studios/<id>/build.mjs`，输出到 `apps/web/studios/<游戏 id>/<id>/`；`pnpm studios:build` 按声明构建，生成清单 `apps/web/studios/index.json`，并删除声明之外的目录（整个目录不入库）。开发服务只读这份清单，不扫描目录，G1 不变。种子由游戏在 `games/<游戏>/seed.ts` 提供，只用 `@erp4/sdk/seed` 的 HTTP 客户端类型与通用步骤；CLI 用一个清单编排，单元测试核对清单与 host 的 `GAMES` 一致（ADR-0038 §4）。
 
 队列（agent 裁决，B2）：Job 类型声明可带 `queue`，只能取 SDK 封闭枚举 `GAME_QUEUES`（CPU 队列 `jobs.compute` 给调用 `compute` 的叶子用；`jobs.compute_orchestration` 给子 Job 主要是 CPU 叶子的编排用，限制同时开跑的个数，ADR-0015 §3，M7）；不写时按执行形态取平台默认队列（ADR-0015 §3）。
 

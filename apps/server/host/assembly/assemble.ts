@@ -8,6 +8,8 @@ import {
   type ErrorDefinition,
   errorDefinitionProblems,
   type FrozenRegistry,
+  type GameData,
+  gameDataProblems,
   type ModuleBuild,
   type ModuleJobType,
   type ModuleQueue,
@@ -17,6 +19,7 @@ import {
   type PlatformServices,
   type ReferenceChecker,
   type TrashKind,
+  type UpgradeContract,
 } from "@erp4/platform";
 import { type GameDeclaration, gameErrorPrefix } from "@erp4/sdk";
 import { CRON_5_FIELDS, isPositiveInteger, JOB_TYPE, Problems, SNAKE } from "./problems.ts";
@@ -108,6 +111,15 @@ function checkErrors(problems: Problems, owned: readonly OwnedError[], games: re
     const prefix = prefixes.find((p) => definition.code.startsWith(`${p}_`));
     if (prefix !== undefined) problems.add(owner, `error code ${definition.code} uses game prefix ${prefix}_`);
   }
+  // 游戏前缀不得等于平台或模块错误码的首段（如游戏 id `game` 的 `GAME_` 与 `GAME_NOT_FOUND` 同段，前端按前缀归属会混淆）。
+  const heads = new Set(
+    owned.filter((o) => !o.owner.startsWith("game ")).map((o) => o.definition.code.split("_")[0] as string),
+  );
+  for (const game of games) {
+    const prefix = gameErrorPrefix(game.id);
+    if (heads.has(prefix))
+      problems.add(`game ${game.id}`, `error code prefix ${prefix}_ equals the first segment of platform error codes`);
+  }
 }
 
 /** Phase 1: validates every static declaration together and freezes the registry; throws `AssemblyError`. */
@@ -162,6 +174,8 @@ export interface Assembled {
   readonly referenceCheckers: readonly Owned<ReferenceChecker>[];
   readonly trashKinds: readonly Owned<TrashKind>[];
   readonly configCheckers: readonly Owned<ConfigChecker>[];
+  readonly gameData: readonly Owned<GameData>[];
+  readonly upgradeContracts: readonly Owned<UpgradeContract>[];
 }
 
 export interface BuildInput {
@@ -254,6 +268,11 @@ function checkBuilds(
   for (const { owner, value } of assembled.configCheckers)
     if (registry.errors.get(value.code) === undefined)
       problems.add(owner, `config checker code ${value.code} is not a registered error code`);
+
+  for (const { owner, module, value } of assembled.gameData)
+    if (value.owner !== module) problems.add(owner, `game data is registered under owner ${value.owner}`);
+  for (const problem of gameDataProblems(assembled.gameData.map((g) => g.value))) problems.add("game data", problem);
+  problems.duplicates("upgrade contracts", "upgrade contract", assembled.upgradeContracts, (c) => c.value.name);
 }
 
 /** Names that reach themselves through `edges` (members of a cycle, not the ones merely blocked by it), sorted. */
@@ -281,6 +300,8 @@ export function build(collected: Collected, input: BuildInput): Assembled {
     schedules: [] as Owned<ModuleSchedule>[],
     trashKinds: [] as Owned<TrashKind>[],
     configCheckers: [] as Owned<ConfigChecker>[],
+    gameData: [] as Owned<GameData>[],
+    upgradeContracts: [] as Owned<UpgradeContract>[],
   };
   // Reference checkers are static (phase 1): listed in build order with the rest.
   const referenceCheckers: Owned<ReferenceChecker>[] = collected.order.flatMap(({ module }) =>

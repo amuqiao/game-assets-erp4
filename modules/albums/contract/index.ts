@@ -26,8 +26,15 @@ export interface AlbumsService {
     gameId: string,
     rename: { from: string; to: string },
   ): Promise<{ albums: number; cells: number }>;
+  /**
+   * api 启动（ADR-0043 §8）：导出器声明的 `formerly` 换掉册上登记的旧导出器，每本册写一条 `ALBUM_MIGRATE_EXPORTER`；
+   * 旧名仍被发布记录引用的不动。返回每个游戏换了几本册。
+   */
+  migrateExporters(tx: Tx): Promise<ReadonlyMap<string, number>>;
 }
 
+/** 数据升级合同（ADR-0043 §8）：类型在 SDK，游戏只依赖 SDK；实现见 `application/upgrade-contract.ts`。 */
+export type { AlbumsUpgrade, PublishedSlotSpec } from "@erp4/sdk";
 export { ALBUMS_ERRORS, type AlbumsErrorCode } from "./errors.ts";
 export {
   ALBUM_LIMITS,

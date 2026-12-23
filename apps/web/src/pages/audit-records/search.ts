@@ -23,6 +23,7 @@ export const OBJECT_KINDS = [
   "JOB_TYPE",
   "PRESET",
   "PLAYER",
+  "GAME",
 ] as const satisfies readonly Schemas["ObjectKind"][];
 
 export const AUDIT_ACTIONS = [

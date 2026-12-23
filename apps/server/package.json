@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./host": "./host/index.ts",
     "./openapi": "./host/openapi.ts"
   },
   "scripts": {

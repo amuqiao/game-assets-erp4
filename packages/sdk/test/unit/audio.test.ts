@@ -16,6 +16,7 @@ import {
   SPECTROGRAM_DB_MAX,
   SPECTROGRAM_DB_MIN,
   SPECTROGRAM_MAX_COLUMNS,
+  STFT_HOP,
   seam,
   seamEnvelope,
   sniffAudio,
@@ -234,7 +235,8 @@ describe("envelope and seamEnvelope", () => {
 
 describe("spectrogram", () => {
   it("is deterministic and bounded: at most 256 columns by 64 bands, whole dB inside the range", () => {
-    const pcm = mono(sine(1000, 30, 0.5));
+    // 刚好超过列数上限的长度（约 1.5 倍），触发合并；更长的信号只是白白多算。
+    const pcm = mono(sine(1000, (1.5 * (SPECTROGRAM_MAX_COLUMNS + 1) * STFT_HOP) / RATE, 0.5));
     const a = spectrogram(pcm);
     expect(a).toEqual(spectrogram(pcm));
     expect(a.db).toHaveLength(SPECTROGRAM_BANDS);

@@ -86,7 +86,7 @@ export function prepareBodies(output, base, sha, register) {
     }
   }
   if (result.image !== image || result.script !== script || result.baseline !== baseline.hash)
-    throw Error("Stale comparison. Run pnpm --filter @erp4/game-pixel-bus studio:passengers --bodies");
+    throw Error("Stale comparison. Run pnpm studios:build --bodies");
   return [
     { ...baseline, label: "A · 原版", source: "./experiments/bodies/source.blend?v=" + original.slice(0, 12) },
     ...Object.keys(variants).map((key) => register("default", join(dir, key), false, result[key], "bodies/" + key)),

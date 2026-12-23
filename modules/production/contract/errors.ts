@@ -16,4 +16,11 @@ export const PRODUCTION_ERRORS = defineErrors([
     hint: "件数、媒体类型或内容校验不过，属于游戏代码问题",
     retryable: false,
   },
+  {
+    code: "PRODUCTION_BUILDER_IMAGE_INVALID",
+    status: 422,
+    title: "建模镜像与游戏声明不一致",
+    hint: "用 tooling/blender/build-image.mjs 重新构建镜像，更新部署配置并重启 API 与 worker；Docker 不可用时先恢复 Docker",
+    retryable: false,
+  },
 ]);

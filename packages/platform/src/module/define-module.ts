@@ -14,6 +14,7 @@ import type { Logger } from "../logging/logger.ts";
 import type { ObjectKind, Scope } from "../shared/enums.ts";
 import type { ActionState, ObjectRef } from "../shared/schemas.ts";
 import type { ObjectStorage } from "../storage/object-storage.ts";
+import type { GameData, GameDataRegistry } from "./game-data.ts";
 
 /**
  * A route the module serves; the host registers it on the api listener (OpenAPI comes from its zod schemas). A route
@@ -147,6 +148,17 @@ export interface ConfigChecker {
   check(tx: Tx, gameId: string): Promise<readonly ConfigIssue[]>;
 }
 
+/**
+ * A module's write contract for game upgrades (ADR-0043 §8): `create(gameId)` returns the object a game's `upgrade.run`
+ * reaches as `ctx.<name>`. Every call of it runs in the module's own transaction and writes its own audit record
+ * (`GAME_UPGRADE`, source `STARTUP`); the game gets no connection.
+ */
+export interface UpgradeContract {
+  /** The key on the upgrade context (`albums`, `items`); unique. */
+  readonly name: string;
+  create(gameId: string): object;
+}
+
 /** What a module hands to the platform. Every field is optional; all values are immutable. */
 export interface ModuleBuild<Service = unknown> {
   /** The module's service, given to the modules that depend on it. */
@@ -157,6 +169,9 @@ export interface ModuleBuild<Service = unknown> {
   readonly schedules?: readonly ModuleSchedule[];
   readonly trashKinds?: readonly TrashKind[];
   readonly configCheckers?: readonly ConfigChecker[];
+  /** What the module keeps per game, counted and removed when a game retires (ADR-0043 §8). */
+  readonly gameData?: readonly GameData[];
+  readonly upgradeContracts?: readonly UpgradeContract[];
 }
 
 /** The registry frozen after phase 1: game declarations and every error code. */
@@ -190,6 +205,12 @@ export interface TrashKinds {
   get(kind: string): TrashKind | undefined;
 }
 
+/** The registered upgrade contracts (the games module builds the upgrade context from them). */
+export interface UpgradeContracts {
+  /** The contract registered under `name`, or undefined. */
+  get(name: string): UpgradeContract | undefined;
+}
+
 /**
  * Platform services given to every module (Job submission is the `jobs` module's service). `references` and `trash`
  * are created before phase 2 and bound to what every module registered after it: a module keeps them while building
@@ -199,6 +220,8 @@ export interface TrashKinds {
 export interface PlatformServices extends PlatformBase {
   readonly references: References;
   readonly trash: TrashKinds;
+  readonly gameData: GameDataRegistry;
+  readonly upgradeContracts: UpgradeContracts;
 }
 
 export interface ModuleBuildContext<Settings> {

@@ -16,10 +16,18 @@ import {
 import type { JobCatalog } from "./application/ports.ts";
 import { publicProductView } from "./application/projection.ts";
 import { leftProducts } from "./application/queries.ts";
+import { registerGames } from "./application/register-games.ts";
+import type { RetireDeps, RetireJobs } from "./application/retirement.ts";
 import { isSynced, syncProducts } from "./application/sync-products.ts";
+import { submitUpgrades, type UpgradeDeps } from "./application/upgrades.ts";
 import { GAMES_ERRORS } from "./contract/errors.ts";
 import { GAMES_MODULE_ID, type GamesService } from "./contract/index.ts";
+import { gamesGameData } from "./infrastructure/game-data.ts";
+import { gameRegistrations, upgradeLedger } from "./infrastructure/game-registrations.ts";
 import { productRegistrations } from "./infrastructure/product-registrations.ts";
+import { residueScan } from "./infrastructure/residue.ts";
+import { gamesJobTypes } from "./interface/lifecycle-jobs.ts";
+import { retirementRoutes } from "./interface/retirement-routes.ts";
 import { gamesRoutes } from "./interface/routes.ts";
 
 export const gamesModule = defineModule({
@@ -29,7 +37,32 @@ export const gamesModule = defineModule({
   build(ctx) {
     const registrations = productRegistrations();
     const lifecycle: LifecycleDeps = { registry: ctx.registry, registrations, audit: ctx.platform.audit };
+    const jobs = ctx.use<JobCatalog & RetireJobs & UpgradeDeps["jobs"]>("jobs");
+    const games = gameRegistrations();
+    const retire: RetireDeps = {
+      registry: ctx.registry,
+      database: ctx.platform.database,
+      games,
+      gameData: ctx.platform.gameData,
+      residue: residueScan(ctx.platform.storage),
+      jobs,
+      audit: ctx.platform.audit,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      poll_ms: 1000,
+      wait_ms: 10 * 60 * 1000,
+    };
+    const upgrade: UpgradeDeps = {
+      registry: ctx.registry,
+      ledger: upgradeLedger(),
+      registrations,
+      jobs,
+      contracts: ctx.platform.upgradeContracts,
+      now: () => new Date(),
+    };
+    const lifecycleJobs = gamesJobTypes({ retire, upgrade });
     const service: GamesService = {
+      registerGames: (tx) => registerGames(tx, { registry: ctx.registry, games }, new Date()),
+      submitUpgrades: (tx) => submitUpgrades(tx, upgrade),
       syncProducts: (tx) =>
         syncProducts(tx, { games: ctx.registry.games, registrations, audit: ctx.platform.audit, now: new Date() }),
       staleGames: (tx) => isSynced(tx, { registrations }, ctx.registry.games),
@@ -49,13 +82,19 @@ export const gamesModule = defineModule({
     };
     return {
       service,
-      routes: gamesRoutes({
-        registry: ctx.registry,
-        database: ctx.platform.database,
-        registrations,
-        catalog: ctx.use<JobCatalog>("jobs"),
-        logger: ctx.platform.logger,
-      }),
+      routes: [
+        ...gamesRoutes({
+          registry: ctx.registry,
+          database: ctx.platform.database,
+          registrations,
+          catalog: jobs,
+          logger: ctx.platform.logger,
+        }),
+        ...retirementRoutes({ ...retire, database: ctx.platform.database }),
+      ],
+      jobs: lifecycleJobs.types,
+      queues: lifecycleJobs.queues,
+      gameData: [gamesGameData()],
     };
   },
 });

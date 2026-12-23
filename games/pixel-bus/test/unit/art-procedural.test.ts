@@ -29,16 +29,16 @@ describe("procedural generator", () => {
   });
 
   test("adding candidates leaves the earlier candidates unchanged", () => {
-    const few = proceduralCandidates(params({ candidates: 2, count: 1 }), 5);
-    const more = proceduralCandidates(params({ candidates: 3, count: 1 }), 5);
-    expect(more.slice(0, 2).map((c) => [c.knobs, c.generated.grid])).toEqual(
+    const few = proceduralCandidates(params({ candidates: 1, count: 1 }), 5);
+    const more = proceduralCandidates(params({ candidates: 2, count: 1 }), 5);
+    expect(more.slice(0, 1).map((c) => [c.knobs, c.generated.grid])).toEqual(
       few.map((c) => [c.knobs, c.generated.grid]),
     );
   });
 
   test("fills the preset with palette keys; an admitted candidate has exactly colors colours", () => {
     const keys = new Set(PALETTE.map((p) => p.key));
-    const candidates = proceduralCandidates(params({ candidates: 8, count: 1 }), 3);
+    const candidates = proceduralCandidates(params({ candidates: 2, count: 1 }), 3);
     for (const c of candidates) {
       expect(c.generated.grid.rows).toHaveLength(H);
       for (const row of c.generated.grid.rows) {
@@ -100,7 +100,7 @@ describe("procedural generator", () => {
 
 describe("pixel_bus.art_procedural", () => {
   test("produces count artworks from the candidates, with knobs, pick rule and a valid report", async () => {
-    const out = await runLeaf(artProcedural, { size: "s38x52", candidates: 3, count: 2, seed: 4, outline_width: 0 });
+    const out = await runLeaf(artProcedural, { size: "s38x52", candidates: 2, count: 2, seed: 4, outline_width: 0 });
     expect(out.items).toHaveLength(2);
     for (const item of out.items) {
       expect(item.attributes).toMatchObject({

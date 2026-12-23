@@ -19,6 +19,36 @@ export const gamesSchema = pgSchema("games");
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
+/**
+ * 每个出现过的游戏（ADR-0043 §8）：api 启动时登记代码里的游戏；已登记而代码里不再声明的游戏处于待下线。下线确认
+ * 执行完删除登记，同一 id 再出现就是全新的游戏。
+ */
+export const games = gamesSchema.table("games", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  first_seen_at: at("first_seen_at").notNull(),
+  /** 最近一次在代码里见到它；下线计划的摘要由它算出，游戏回到代码再离开会让旧确认失效。 */
+  last_seen_at: at("last_seen_at").notNull(),
+});
+
+/**
+ * 数据升级台账（ADR-0043 §8）：每个游戏的每个升级一行，记提交它的摘要与 Job；`succeeded_at` 由 `games.upgrade` 的
+ * 成功事务写入。摘要变了而上次失败，重新提交时替换这一行。
+ */
+export const upgrades = gamesSchema.table(
+  "upgrades",
+  {
+    game_id: text("game_id").notNull(),
+    upgrade_id: text("upgrade_id").notNull(),
+    /** 升级的 id、title 与 `run` 源码的摘要。 */
+    digest: text("digest").notNull(),
+    job_id: uuid("job_id").notNull(),
+    submitted_at: at("submitted_at").notNull(),
+    succeeded_at: at("succeeded_at"),
+  },
+  (t) => [primaryKey({ columns: [t.game_id, t.upgrade_id] })],
+);
+
 export const products = gamesSchema.table(
   "products",
   {

@@ -137,6 +137,10 @@ export function integrationSteps(id: string): IntegrationStep[] {
       action: { kind: "manual" },
     },
     {
+      text: `种子：games/${id}/seed.ts 是模板带来的开发数据，改写成本游戏的；在 apps/cli/package.json 加 "${name}": "workspace:*"，在 apps/cli/src/seed.ts 的清单登记 ${name}/seed 的 SEED，再 pnpm install（单元测试核对清单与 host 的 GAMES 一致）`,
+      action: { kind: "manual" },
+    },
+    {
       text: "pnpm contract:export（新游戏进入 OpenAPI，合同漂移测试才会过）",
       action: { kind: "run", command: "pnpm", args: ["contract:export"] },
     },

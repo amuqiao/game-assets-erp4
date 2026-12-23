@@ -4,7 +4,7 @@ import type { ModelBuilderDeclaration, ProductDeclaration, RenderRecipeContent }
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { commitProduction, type ProductionCommit } from "./commit.ts";
 import { renderOriginal } from "./model-render.ts";
-import type { BlenderExecutor, ProductionDeps } from "./ports.ts";
+import type { ProductionDeps, RenderExecutor } from "./ports.ts";
 import { type StoredItem, type StoredOutput, storeOutput } from "./store-output.ts";
 
 // 普通建模任务首图。专用制作包直接使用烘焙成图。
@@ -147,7 +147,7 @@ export async function commitBake(
 // 普通建模器提交前用已验证的 GLB 出首图。出图失败则整次建模失败，不能留下无图的产件。
 export async function storePreview(
   deps: ProductionDeps,
-  executor: BlenderExecutor,
+  executor: RenderExecutor,
   stored: StoredOutput,
   bytes: Uint8Array,
   signal: AbortSignal,

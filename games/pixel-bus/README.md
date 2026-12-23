@@ -91,7 +91,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `test/perf/` | 求解与出关性能门槛 |
 | `docs/` | 游戏内 ADR（B2-0001–0018）与裁定记录 |
 
-集成与端到端测试在平台目录：`apps/server/test/integration/pixel-bus-levels.test.ts`、`apps/server/test/e2e/pixel-bus.test.ts`；种子在 `apps/cli/src/seed.ts`。
+集成与端到端测试在平台目录：`apps/server/test/integration/pixel-bus-levels.test.ts`、`apps/server/test/e2e/pixel-bus.test.ts`；种子在 [seed.ts](seed.ts)（素材在 `seed-assets/`，只用 `@erp4/sdk/seed`；`./run.sh seed` 经 CLI 清单调用）。
 
 ## 产品与 Job
 
@@ -250,7 +250,7 @@ v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规
 
 在 ERP4 根目录启动本机服务后，按需运行下列命令。打开「生产 → 游戏工作台」，或访问 `/games/pixel-bus/studios`。预览与正式生产分开，只有正式发布册可以交给游戏。
 
-- `pnpm --filter @erp4/game-pixel-bus studio:passengers` 构建[乘客工作台](studios/passengers/README.md)。依赖本地烘焙原件和收据。用 `studio:check` 检查交互。
+- `pnpm studios:build` 构建[乘客工作台](studios/passengers/README.md)。依赖本地烘焙原件和收据。用 `studio:check` 检查交互。
 
 
 ### 从已发布册交付
@@ -291,6 +291,6 @@ pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only
 
 ### 注册工作台和子页
 
-各游戏维护自己的 `games/<game>/studios/<id>/`。在 [studio.json](studios/passengers/studio.json) 声明 title、description 和 pages，每页一个唯一的 id 和 title。使用小写字母、数字、短横线或下划线，首字符为字母或数字。构建到 `apps/web/studios/<game>/<id>/`，输出 index.html 和每个子页的 `<id>.html`，最后复制 studio.json。开发服务自动发现，游戏和工作台标识取自目录。无需新增产品、Job、菜单或数据库表。仅限本仓受信代码，生成物不提交、不进入发布包。
+各游戏维护自己的 `games/<game>/studios/<id>/build.mjs`。在 [src/server/studios.ts](src/server/studios.ts) 声明 id、title、description 和 pages（`module.ts` 的 `studios`），每页一个唯一的 id 和 title。使用小写字母、数字、短横线或下划线，首字符为字母或数字，装配时校验。构建脚本的路径、游戏 id 与页面清单都从声明和 `GAME_ID` 推出，输出到 `apps/web/studios/<game>/<id>/`，含 index.html 和每个子页的 `<id>.html`。根目录 `pnpm studios:build` 按 host 的游戏声明逐个构建，生成清单 `apps/web/studios/index.json` 并删除声明之外的目录，开发服务只读这份清单。额外参数（如 `--bodies`）原样交给每个构建脚本。无需新增产品、Job、菜单或数据库表。仅限本仓受信代码，生成物不提交、不进入发布包。
 
 车辆与乘客的 drive 和 portrait 分别占用一个稳定交付键，乘客可共用单独登记的 shine。drive 槽指向 car.body 或 bead.body，变体号唯一。商品身份由游戏维护。

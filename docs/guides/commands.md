@@ -30,6 +30,7 @@
 | `pnpm db:check` | 检查迁移与表定义一致 |
 | `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types`，并重生成素材包的 JSON Schema 与示例包（`packages/sdk/schema`、`packages/sdk/examples/asset-pack`） |
 | `pnpm players:build` | 构建全部游戏的试玩器（`--watch` 由 PM2 的 `players` 进程使用） |
+| `pnpm studios:build` | 按 host 的游戏声明构建各游戏的本机工作台（`games/<游戏>/studios/<id>/build.mjs` → `apps/web/studios/<游戏 id>/<id>/`），生成清单 `apps/web/studios/index.json` 并删除声明之外的目录；额外参数交给每个构建脚本；生成物不入库 |
 | `pnpm erp4` | CLI 入口，读 `.env`（见 §4） |
 
 单层或单文件测试没有专门脚本：
@@ -74,6 +75,8 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 products plan` | `products plan [--game 游戏] [--json]`：产品变更计划（G12）：待确认的影响旧件、改名、删除，含差异与不合规件样例；不传游戏列全部游戏 |
 | `erp4 products apply` | `products apply --game 游戏 --product 产品 --confirm 产品 [--backfill 属性=值]... [--backfill-file 属性=@映射.json]... [--timeout 秒] [--json]`：确认计划里该产品的一条变更并等 `products.apply` 执行完（G13）；`--confirm` 再输入一遍产品 id（改名时是旧 id），缺它退出 2；`--backfill` 给新增必填 GIVEN 属性回填一个值（值先按 JSON 读，全部缺值件同一值），`--backfill-file` 按件回填（`{ "<件 id>": 值 }`，须覆盖全部缺值件）；有持有者时 api 回 409 并列出，退出 1 |
 | `erp4 products recheck` | `products recheck --game 游戏 --product 产品 [--json]`：声明里的函数改了，把产品作为「影响旧件」条目加入计划并冻结（G14），之后用 apply 确认 |
+| `erp4 games retire plan` | `games retire plan [--json]`：待下线的游戏（已登记而代码里不再声明）与清除计划（G16）：逐模块的行数、对象数、字节数与将删除的生成费用 |
+| `erp4 games retire apply` | `games retire apply --game 游戏 --confirm 游戏 [--timeout 秒] [--json]`：带计划摘要确认下线并等 `games.retire` 执行完（G17）；`--confirm` 再输入一遍游戏 id，缺它退出 2；清除不可撤销，游戏重新出现在代码里或计划已变时 api 回 409 |
 | `erp4 png clean` | `png clean <in.png> --out <out.png> [--json]`：清 alpha 雾（零散的淡像素），近不透明的抬成不透明 |
 | `erp4 png slice` | `png slice <组图.png> --grid <行>x<列> --out <目录> [--expected n\|n,n,…] [--padding px] [--scale s] [--json]`：按网格切组图，逐块写 `cell-<i>.png` 与 `slice.json`；有问题（空格、件数不符）写进 `slice.json` 并退出 1 |
 | `erp4 png layers` | `png layers <in.png> --out <out.png> [--key #FF00FF] [--json]`：键色拆成明暗、细节、高光三层，按行叠放（分层皮肤的格式） |

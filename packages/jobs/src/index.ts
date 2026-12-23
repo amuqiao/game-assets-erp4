@@ -86,5 +86,8 @@ export {
   ORCHESTRATION_QUEUE,
   PURGE_FILES_JOB_TYPE,
   PURGE_FILES_SCHEDULE,
+  PURGE_TICKS_JOB_TYPE,
+  PURGE_TICKS_SCHEDULE,
   purgeFilesJob,
+  purgeTicksJob,
 } from "./module.ts";

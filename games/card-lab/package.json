@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./module": "./module.ts"
+    "./module": "./module.ts",
+    "./seed": "./seed.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json"

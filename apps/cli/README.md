@@ -30,6 +30,15 @@ pnpm --silent erp4 products recheck --game card-lab --product card
 
 有未结束的 Job、被别的产品的件派生或在已发布的册里时，apply 退出 1 并列出持有者：先处理它们再确认。
 
+## `erp4 dev seed`：种子在游戏目录
+
+种子归游戏：`games/<游戏>/seed.ts`（素材放在游戏目录，如 `games/pixel-bus/seed-assets/`），只用 `@erp4/sdk/seed` 的客户端类型与通用步骤。本目录的 [src/seed.ts](src/seed.ts) 只有 HTTP 客户端与一份清单（`GAME_SEEDS`），先把游戏的图像（与文本）供应商设为 FAKE 再依次运行；`tooling/test/unit/game-seeds.test.ts` 核对清单与 host 的 `GAMES` 一致。新增游戏的种子要在 `package.json` 依赖游戏包并登记清单（`.dependency-cruiser.cjs` 的 `CLI_SEEDS` 只放行这一个文件与它的测试）。
+
+```bash
+./run.sh seed                 # 全部游戏；等价于 pnpm erp4 dev seed
+pnpm erp4 dev seed pixel-bus  # 指定游戏，可重复运行
+```
+
 ## `erp4 png` 示例
 
 都在本地运行，不需要 api 在线。用法错误退出 `2`，读写或工序失败退出 `1`，错误消息是英文的一行。`erp4 png --help` 列出全部子命令。

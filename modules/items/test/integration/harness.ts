@@ -114,7 +114,7 @@ export function registryOf(games: readonly GameDeclaration[]): FrozenRegistry {
 /** The platform's `references` frozen with no other module's checker (items alone: only its own holders count). */
 export function frozenReferences() {
   const registries = createPlatformRegistries();
-  registries.freeze({ referenceCheckers: [], trashKinds: [], configCheckers: [] });
+  registries.freeze({ referenceCheckers: [], trashKinds: [], configCheckers: [], gameData: [], upgradeContracts: [] });
   return registries.references;
 }
 

@@ -8,6 +8,7 @@ import { type ReactNode, useMemo } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { type AlbumListQuery, useAlbums } from "../../api/queries/albums.ts";
 import { useConfigIssues } from "../../api/queries/config-issues.ts";
+import { useGameRetirements } from "../../api/queries/game-retirements.ts";
 import { useJobTypes, usePresets, useProducts } from "../../api/queries/games.ts";
 import { useItemSearch } from "../../api/queries/items.ts";
 import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts";
@@ -221,6 +222,43 @@ function Pending({ gameId }: { readonly gameId: string }) {
   );
 }
 
+/** 待下线的游戏（ADR-0043 §8）：代码里不再声明、数据还在；列出各模块要清的量，确认用命令行。 */
+function Retirements() {
+  const retirements = useGameRetirements();
+  const { token } = theme.useToken();
+  return (
+    <Block
+      title="待下线的游戏"
+      loading={retirements.isPending}
+      error={retirements.error}
+      empty={retirements.data?.total === 0 ? "没有待下线的游戏" : null}
+    >
+      <Flex vertical>
+        {retirements.data?.items.map((game) => (
+          <Flex
+            key={game.game_id}
+            vertical
+            style={{ padding: `${token.paddingXS}px 0`, borderBottom: `1px solid ${token.colorSplit}` }}
+          >
+            <Typography.Text strong>
+              {game.title}（{game.game_id}）
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              {game.modules.map((m) => `${m.module} ${m.rows} 行`).join("，")}
+            </Typography.Text>
+            <Typography.Text
+              type="secondary"
+              copyable={{ text: `erp4 games retire apply --game ${game.game_id} --confirm ${game.game_id}` }}
+            >
+              确认下线：erp4 games retire apply --game {game.game_id} --confirm {game.game_id}
+            </Typography.Text>
+          </Flex>
+        ))}
+      </Flex>
+    </Block>
+  );
+}
+
 export function HomePage() {
   const { gameId } = route.useParams();
   const { token } = theme.useToken();
@@ -235,6 +273,7 @@ export function HomePage() {
     <PageContainer title="首页">
       <Flex vertical gap="middle" style={{ maxWidth: 1080 }}>
         <Pending gameId={gameId} />
+        <Retirements />
         <Block
           title={`进行中${total(running.data?.total)}`}
           loading={running.isPending}

@@ -36,7 +36,15 @@
 
 ## 产品同步
 
-api 与 worker 启动时各跑一次（`source = STARTUP`，独立事务）：代码里新增的登记、仍在的刷新声明与序号（曾停用的恢复）、消失的停用（数据保留）。并发同步用事务级 advisory lock 串行。纯比较逻辑在 `domain/sync-plan.ts`。
+api 与 worker 启动时各跑一次（`source = STARTUP`，独立事务）：代码里新增的登记、仍在的刷新声明与序号；代码里消失的产品进入产品计划等用户确认（ADR-0043 §3）。整个游戏从代码消失时，它的产品不进产品计划，改由下线计划处理（ADR-0043 §8）。
+
+## 游戏级生命周期
+
+api 启动依次：登记游戏 → 同步产品 → 导出器曾用名 → 档位 → 提交升级 → 系统定时（`apps/server/host/api.ts`）。
+
+- 登记与下线：[登记](application/register-games.ts)、[下线计划与执行](application/retirement.ts)、[接口 G16–G17](interface/retirement-routes.ts)、[平台 Job](interface/lifecycle-jobs.ts)；各模块的清点与清除登记在 `gameData`（各模块 `infrastructure/game-data.ts`），残留扫描在 [residue.ts](infrastructure/residue.ts)。
+- 升级：[提交规则](application/upgrades.ts)，模块合同见 albums、items 的 `upgrade-contract.ts`。
+- 验证：`TEST_WORKERS=2 pnpm exec vitest run --project unit modules/games`；端到端 `--project integration apps/server/test/integration/game-retirement.test.ts`。并发同步用事务级 advisory lock 串行。纯比较逻辑在 `domain/sync-plan.ts`。
 
 ## 测试
 

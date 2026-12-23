@@ -16,6 +16,22 @@ export interface Release {
   readonly item_ids: string[];
   readonly published_at: Date;
 }
+/**
+ * 归档对象台账（`albums.archives`，ADR-0026「正式发布与撤回」，顺序同 ADR-0018 §1）。登记在独立小事务里，先于写对象；
+ * `claim` 与 `unreference` 在发布、撤回事务里先锁台账行再改状态；回收与它们靠行锁互斥。
+ */
+export interface ArchiveLedger {
+  /** 新行或「无引用」的行记 `unreferenced_since = now()`；有引用的保持空。 */
+  register(tx: Tx, sha256: string, sizeBytes: number): Promise<void>;
+  /** 锁行并置空（登记修订时）；行已被回收则抛错。 */
+  claim(tx: Tx, sha256s: readonly string[]): Promise<void>;
+  /** 锁行后统计引用，再无修订引用的记 `unreferenced_since = now()`（撤回删除发布记录之后）。 */
+  unreference(tx: Tx, sha256s: readonly string[]): Promise<void>;
+  /** 锁住无引用满期的行（跳过被锁的），在锁内复核无引用，最多 `limit` 行。 */
+  lockExpired(tx: Tx, cutoff: Date, limit: number): Promise<string[]>;
+  remove(tx: Tx, sha256s: readonly string[]): Promise<void>;
+}
+
 export interface AlbumRecord {
   readonly content_version: number;
   readonly archives: Archive[];
@@ -138,6 +154,7 @@ export interface PlacementRecord {
 
 export interface AlbumStore {
   recordRelease(tx: Tx, album: AlbumRecord, release: Release): Promise<void>;
+  /** 删除当前修订的发布记录（含它对件的保护）；归档台账由调用方随后处理。 */
   withdrawRelease(tx: Tx, album: AlbumRecord): Promise<void>;
   /**
    * Makes the caller's fresh transaction a consistent read-only snapshot (`REPEATABLE READ READ ONLY`): every later read

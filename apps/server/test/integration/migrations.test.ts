@@ -28,7 +28,9 @@ test("creates every module schema and table", async () => {
   );
   expect(rows.map((r) => r.name)).toEqual([
     "albums.albums",
+    "albums.archives",
     "albums.cells",
+    "albums.releases",
     "albums.slots",
     "audio.calls",
     "audio.evidence",
@@ -36,9 +38,11 @@ test("creates every module schema and table", async () => {
     "audio.settings",
     "audit.records",
     "audit.settings",
+    "games.games",
     "games.product_changes",
     "games.product_plans",
     "games.products",
+    "games.upgrades",
     "images.calls",
     "images.evidence",
     "images.evidence_pins",

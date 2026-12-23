@@ -3,13 +3,18 @@
 import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test } from "vitest";
 import { defaultLoop, descriptionOf, spectrogramOf } from "../src/lib/audio.ts";
 import { page } from "./fixtures.ts";
 import { CARD_ITEM, CARD_LADDER, cardRow, itemId } from "./item-fixtures.ts";
 import { stubMedia } from "./media.ts";
 import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
+
+// 声谱页签的热力图经 chart-lazy 懒加载 echarts，冷加载在负载高时会超过 findBy 的等待窗口：开跑前先加载一次（同 report-heatmap）。
+beforeAll(async () => {
+  await import("../src/components/report/chart-view.tsx");
+});
 
 type Schemas = components["schemas"];
 type Doc = Schemas["ReportDocument"];

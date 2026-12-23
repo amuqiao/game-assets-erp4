@@ -11,7 +11,7 @@ docker build -t erp4-blender:local tooling/blender
 docker image inspect --format '{{.Id}}' erp4-blender:local
 ```
 
-部署者将第二条命令返回的完整 `sha256:…` 填入本机 `.env` 的 `ERP4_PRODUCTION_BLENDER_IMAGE`，保持 API 与 worker 一致。留空禁用渲染。任务无法指定镜像、命令或宿主目录。启用、停用或换版之前停止提交任务，等待队列清空或取消在途任务，再运行 `./run.sh up`。没有在线撤销。配置错误会阻止服务启动，镜像不存在或 Docker 不可用则执行失败，运行时不拉取镜像。
+部署者将第二条命令返回的完整 `sha256:…` 填入本机 `.env` 的 `ERP4_PRODUCTION_BLENDER_IMAGE`，保持 API 与 worker 一致。留空禁用渲染。任务无法指定镜像、命令或宿主目录。启用、停用或换版之前停止提交任务，等待队列清空或取消在途任务，再运行 `./run.sh up`。没有在线撤销。配置格式错误会阻止服务启动。镜像不存在、Docker 不可用或标签与游戏声明不符，启动时不探测，由配置检查报告并在受理建模任务时拒绝，运行时不拉取镜像。
 
 保留需要复产的旧镜像，可用 `docker image save` 归档并用 `docker image load` 恢复，恢复后复核 ID。基础镜像和 Blender 版本固定，系统依赖仍可能更新，重新构建可能得到新 ID。环境不同需另建生产任务。只有确认不再需要旧环境复产并已停用后，才按完整 ID 管理本机旧镜像。删除镜像不会删除已登记的模型、配方或图片。
 
@@ -47,15 +47,15 @@ ERP4_TEST_BLENDER_IMAGE="$(docker image inspect --format '{{.Id}}' erp4-blender:
 1. 评审 Python、资源、许可、输入和输出。自制图的来源与使用范围随包保留。构建前校对上一节本机基础镜像的完整 ID。运行命令前确认目录内没有脚本缓存、未登记文件或链接。
 2. 用[封存命令](seal.mjs)取出制作包。例中明确选择本地快照。正式发布用完整 Git 提交号替换 `--snapshot`，从提交读制作包和入口。命令只生成归档，不建镜像或启用服务。
 3. 核对返回的 `source_sha256` 与[游戏登记摘要](../../games/pixel-bus/src/server/orchard-release.ts)一致。建模器换版时同步更新登记、任务类型和测试。服务实现或传递依赖改变建模语义时手动升 [codeVersion](../../modules/production/interface/game-jobs.ts) 的服务版本。重试指纹还包含版本、源码摘要和部署镜像。不要用新任务覆盖旧记录。
-4. 构建、隔离验收后，按上文排空并启用完整镜像 ID。归档目录、基础与最终镜像 ID、制作源码对应的游戏服务版本均须留存。清理 `var/` 前另行备份。换版或停用不清除已产模型。移除一个建模器先检查定时和批量引用，再撤下游戏任务声明，换回纯渲染镜像或其他已核准的制作包。
+4. 构建镜像用[构建命令](build-image.mjs)。它读取封存归档中的 `manifest.json` 与 `package/builder.json`，以 `--network=none --pull=false` 构建，写入 `erp4.builder=<游戏>/<建模器>@<版本>` 与 `erp4.source_sha256=<摘要>` 两个标签，只向标准输出打印完整镜像 ID。标签不进 Dockerfile，不改变封存摘要。title 烘焙镜像由 [title-image.mjs](../../games/pixel-bus/builders/title-image.mjs) 构建，写入同样的标签。工作台首页「待处理」与 `GET /config-issues` 会在镜像不存在、Docker 不可用、缺少标签或摘要与游戏声明不一致时报告；受理建模任务时做同样比对并拒绝。启动不探测镜像。
+5. 构建、隔离验收后，按上文排空并启用完整镜像 ID。归档目录、基础与最终镜像 ID、制作源码对应的游戏服务版本均须留存。清理 `var/` 前另行备份。换版或停用不清除已产模型。移除一个建模器先检查定时和批量引用，再撤下游戏任务声明，换回纯渲染镜像或其他已核准的制作包。
 
 ```sh
 release=$(node tooling/blender/seal.mjs games/pixel-bus/builders/orchard-v1 --snapshot)
 archive=$(echo "$release" | jq -er .dir)
 echo "$release" | jq .
 docker image inspect --format '{{.Id}}' erp4-blender:local
-docker build --network=none --pull=false -t erp4-blender:review "$archive"
-image=$(docker image inspect --format '{{.Id}}' erp4-blender:review)
+image=$(node tooling/blender/build-image.mjs "$archive")
 ERP4_TEST_MODEL_IMAGE="$image" pnpm exec vitest run --project integration apps/server/test/integration/pixel-bus-models.test.ts
 ```
 
@@ -86,8 +86,8 @@ node modules/production/infrastructure/artwork.mjs "$image" "$archive" var/coach
 set -e
 d=$(mktemp -d var/travel-review.XXXXXXXX)
 node tooling/blender/seal.mjs games/pixel-bus/builders/travel-v1 --snapshot > "$d/archive.json"
-image=$(docker build --network=none --pull=false -q "$(jq -er .dir "$d/archive.json")")
 archive=$(jq -er .dir "$d/archive.json")
+image=$(node tooling/blender/build-image.mjs "$archive")
 node --input-type=module - "$image" "$archive" "$d/proof.glb" <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 import {runBlender} from './modules/production/infrastructure/blender.ts';
@@ -116,7 +116,7 @@ mkdir -p var
 d=$(mktemp -d var/fleet.XXXXXXXX)
 node tooling/blender/seal.mjs games/pixel-bus/builders/fleet-v1 --snapshot > "$d/archive.json"
 archive=$(jq -er .dir "$d/archive.json")
-image=$(docker build --network=none --pull=false -q "$archive")
+image=$(node tooling/blender/build-image.mjs "$archive")
 echo "$image" > "$d/image.id"
 for style in tour swift; do
  node --input-type=module - "$image" "$archive" "$d/$style.glb" "$style" <<'JS'

@@ -17,6 +17,14 @@ type StoredConstraints = { readonly [K in keyof AttributeConstraints]?: Attribut
 export const GAMES_MODULE_ID = "games";
 
 export {
+  GAME_RETIRE_JOB_TYPE,
+  GAME_UPGRADE_JOB_TYPE,
+  GameRetirement,
+  GameRetirementApplication,
+  type GameRetirementView,
+} from "./retirement.ts";
+
+export {
   AppearanceColor,
   AppearanceIcon,
   AttributeDeclaration,
@@ -77,6 +85,13 @@ export type ProductImpact = z.output<typeof ProductPlanImpact>;
 export type EffectiveDeclaration = Decl;
 
 export interface GamesService {
+  /** api 启动：登记代码里的游戏（首次与最近见到的时间）；已登记而代码里不再声明的游戏处于待下线（ADR-0043 §8）。 */
+  registerGames(tx: Tx): Promise<void>;
+  /**
+   * api 启动：每个游戏按声明顺序提交第一个未成功的数据升级（`games.upgrade` Job），规则见 ADR-0043 §8；返回提交了
+   * 哪些（`<游戏>/<升级>`）。
+   */
+  submitUpgrades(tx: Tx): Promise<string[]>;
   /**
    * The start-up task of ADR-0043 (api only): registers new products, takes lossless differences into effect and writes
    * the change plan of every game, freezing the products it names. Runs in the caller's transaction; concurrent runs

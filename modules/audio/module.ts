@@ -37,6 +37,7 @@ import { AUDIO_ERRORS } from "./contract/errors.ts";
 import { AUDIO_MODULE_ID, type AudioProvider, type AudioService } from "./contract/index.ts";
 import { callStore, evidenceStore, settingsStore } from "./infrastructure/audio-store.ts";
 import { createFakeProvider } from "./infrastructure/fake-provider.ts";
+import { audioGameData } from "./infrastructure/game-data.ts";
 import { createGeminiProvider } from "./infrastructure/gemini-provider.ts";
 import { audioProviderChecker } from "./interface/config-checker.ts";
 import { audioJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
@@ -190,6 +191,7 @@ export function audioModuleWith(options: AudioModuleOptions) {
         queues: jobs.queues,
         schedules: [PURGE_EVIDENCE_SCHEDULE],
         configCheckers: [configChecker],
+        gameData: [audioGameData(ctx.platform.storage)],
       };
     },
   });

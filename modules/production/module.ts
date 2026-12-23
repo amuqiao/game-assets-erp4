@@ -10,7 +10,8 @@ import { AppError, defineModule } from "@erp4/platform";
 import { z } from "zod";
 import { PRODUCTION_ERRORS } from "./contract/errors.ts";
 import { PRODUCTION_MODULE_ID, type ProductionService } from "./contract/index.ts";
-import { BlenderExecutionError, runBlender } from "./infrastructure/blender.ts";
+import { BlenderExecutionError, inspectImage, runBlender } from "./infrastructure/blender.ts";
+import { builderImageChecker } from "./interface/config-checker.ts";
 import { BATCH_QUEUE, gameJobTypes, MODEL_RENDER_QUEUE } from "./interface/game-jobs.ts";
 import { modelRenderJob } from "./interface/model-jobs.ts";
 
@@ -41,8 +42,8 @@ export const productionModule = defineModule({
     const imageId = ctx.settings.blender_image;
     const bake = ctx.settings.bake_image;
     const deps = {
-      ...(bake === undefined ? {} : { bake: { imageId: bake, run: render } }),
-      ...(imageId === undefined ? {} : { blender: { imageId, run: render } }),
+      ...(bake === undefined ? {} : { bake: { imageId: bake, run: render, inspect: inspectImage } }),
+      ...(imageId === undefined ? {} : { blender: { imageId, run: render, inspect: inspectImage } }),
       items: ctx.use<ItemsService>("items"),
       images: ctx.use<ImagesService>("images"),
       audio: ctx.use<AudioService>("audio"),
@@ -52,6 +53,11 @@ export const productionModule = defineModule({
     };
     const types = gameJobTypes(deps);
     const service: ProductionService = { gameJobTypes: () => types };
-    return { service, jobs: [modelRenderJob(deps)], queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE] };
+    return {
+      service,
+      jobs: [modelRenderJob(deps)],
+      queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE],
+      configCheckers: [builderImageChecker({ registry: ctx.registry, blender: deps.blender, bake: deps.bake })],
+    };
   },
 });

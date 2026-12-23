@@ -1,23 +1,20 @@
-import { HttpResponse, http } from "msw";
-import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import {
-  httpSeedClient,
   ONCE_SCHEDULE,
   onceAt,
-  PIXEL_BUS_ALBUM,
   RESTOCK_SCHEDULE,
   SEED_ALBUM,
-  SEEDS,
   seedCardLabSchedules,
   seedCardLabTrash,
   seedCurveAlbum,
-  seedExample,
-  seedFakeImageProvider,
-  seedFakeTextProvider,
-  seedPixelBus,
   TRASH_ALBUM,
-} from "../../src/seed.ts";
+} from "@erp4/game-card-lab/seed";
+import { seedExample } from "@erp4/game-example/seed";
+import { PIXEL_BUS_ALBUM, seedPixelBus } from "@erp4/game-pixel-bus/seed";
+import { seedFakeImageProvider, seedFakeTextProvider } from "@erp4/sdk/seed";
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { httpSeedClient, SEEDS } from "../../src/seed.ts";
 
 const API = "http://127.0.0.1:5998";
 

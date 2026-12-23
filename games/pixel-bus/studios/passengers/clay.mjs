@@ -55,7 +55,7 @@ export function prepareClay(dir, release, sha) {
       last.profile !== profile ||
       files.some((name) => last.base.files[name] !== master[name]))
   )
-    throw Error("Stale clay. Run pnpm --filter @erp4/game-pixel-bus studio:passengers --clay=" + id);
+    throw Error("Stale clay. Run pnpm studios:build --clay=" + id);
   const folders = { base: ".", variant: "variant" };
   function verifyOriginals() {
     if (!last) return;

@@ -25,11 +25,11 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 
 | 页 | 模板 | 要点 | 主要资源 |
 | --- | --- | --- | --- |
-| 首页 | 卡片块页 | 待处理（未处理的失败 Job、未填满的草稿册、配置问题、暂停的定时）、进行中、最近产出、快捷生产（预设）、继续上次的册；只放链接；各块独立加载，空块折一行 | jobs、albums、config-issues、schedules、items、presets |
+| 首页 | 卡片块页 | 待处理（未处理的失败 Job、未填满的草稿册、配置问题、暂停的定时、待确认的游戏下线计划）、进行中、最近产出、快捷生产（预设）、继续上次的册；只放链接；各块独立加载，空块折一行 | jobs、albums、config-issues、schedules、items、presets、game-retirements |
 | 新建生产 | 列表页标题区 + 左右分栏 | 先选产品 → 只列能产出它的 Job 类型与预设 → rjsf 参数表单 → 执行方式（一次性 / 重复 / 条件）→ 提交前检查 | products、job-types、presets、items:search、grade-ladders、image-evidence、jobs（含 `validate_only`）、schedules（含 `validate_only`；未来几次时间前端算） |
 | 生产记录 | 列表页（可切卡片） | 默认只显示根、可展开子；根与展开的子都默认只显示公开类型（`visibility`），勾选「含内部类型」才显示内部子 Job（构造、精测、生图、写故事等纯子步骤）；筛选类型、状态、时间、来源、含子、按件反查、已处理；批量重试 / 取消 / 标记已处理 | jobs、jobs:batch-retry、jobs:batch-cancel、jobs/{id}（批量标记已处理由前端逐个 `PATCH`）、items:search（一页产出的缩略图与标题，按 `outputs.first.ref_id` 一次批量取） |
 | Job 详情 | 详情抽屉 | 产出（候选排名）、输入件、过程（尝试、步骤、子树；子树默认不显示内部类型的 Job，勾选「显示内部子 Job」才显示，当前 Job 总在）、失败、参数与结果、费用、操作记录；重试、以此参数再生产、取消、标记已处理 | jobs/{id}、attempts、jobs（子树）、items:search、image-evidence、jobs/{id}/files、audit-records |
-| 游戏工作台 | 卡片页 | 开发服务按当前游戏展示已构建的工作台和子页。静态页面在新标签打开，不增加侧栏层级。仅加载仓内受信源码构建的本机目录，禁止注册任意网址或上传脚本 | 本地 studio.json |
+| 游戏工作台 | 卡片页 | 开发服务按当前游戏展示已构建的工作台和子页。静态页面在新标签打开，不增加侧栏层级。仅加载仓内受信源码构建的本机目录，禁止注册任意网址或上传脚本 | `pnpm studios:build` 按游戏声明的 `studios` 生成的清单（ADR-0027 §2） |
 | 定时生产 | 列表页 | 只管理不新增；默认不显示已完成的一次性定时；系统定时折叠在页末 | schedules |
 | 定时详情 | 详情抽屉 | 规则、Job 与参数、条件、状态与暂停原因、执行记录、操作记录；修改（与新建同一表单）、暂停、恢复、立即执行、删除 | schedules/{id}、runs、audit-records |
 | 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选（选中档位逐个显示在框内，不折叠）、属性条件、属性列（可点表头按属性、名称、档位、创建时间排序；档位按阶梯高低，未分档在最后）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成）；`importable` 产品的页签有「导入」；音频件可试听（波形、空格试听，ADR-0042 §12，M11） | items:search、items:count、items:batch-delete、items:export（原件 ZIP）、items:import |

@@ -68,10 +68,7 @@ export function proportions(output, baseline, receipt, sha) {
   }
   const saved = JSON.parse(readFileSync(stamp));
   for (const [key, value] of Object.entries(signatures))
-    if (saved[key] !== value)
-      throw Error(
-        "Stale comparison: " + key + ". Run pnpm --filter @erp4/game-pixel-bus studio:passengers --proportions",
-      );
+    if (saved[key] !== value) throw Error("Stale comparison: " + key + ". Run pnpm studios:build --proportions");
   const records = [{ ...baseline, label: "A · 原款", shine: null }];
   function source(file) {
     const bytes = readFileSync(join(dir, file));

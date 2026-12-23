@@ -57,7 +57,7 @@ export const albums = albumsSchema.table(
   ],
 );
 
-// 撤回后仍保护所引用的件。独立于草稿的删除、还原和清理。
+// 正式发布记录：保护所引用的件，独立于草稿的删除、还原和清理。撤回删除该修订的记录。
 export const releases = albumsSchema.table(
   "releases",
   {
@@ -70,9 +70,26 @@ export const releases = albumsSchema.table(
     archives: jsonb("archives").notNull(),
     item_ids: uuid("item_ids").array().notNull(),
     published_at: at("published_at").notNull(),
-    withdrawn_at: at("withdrawn_at"),
   },
   (t) => [unique("release_revision").on(t.album_id, t.revision), index("release_items_idx").using("gin", t.item_ids)],
+);
+
+/**
+ * 归档对象台账（ADR-0026「正式发布与撤回」，顺序同 ADR-0018 §1）。`unreferenced_since` 为空表示有修订引用；
+ * 不为空表示自该时刻起无引用，满期后由 `albums.reclaim_archives` 删除对象与行。
+ */
+export const archives = albumsSchema.table(
+  "archives",
+  {
+    sha256: text("sha256").primaryKey(),
+    size_bytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    unreferenced_since: at("unreferenced_since"),
+  },
+  (t) => [
+    check("archives_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check("archives_size", sql`${t.size_bytes} >= 0`),
+    index("archives_unreferenced").on(t.unreferenced_since).where(sql`${t.unreferenced_since} IS NOT NULL`),
+  ],
 );
 
 export const slots = albumsSchema.table(

@@ -118,7 +118,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `CostStatus` | `CONFIRMED`、`PENDING` |
 | `RefKind`（`x-ref.kind`） | `ITEM`、`GRADE`、`EVIDENCE`（M11 改名 `IMAGE_EVIDENCE`）、`AUDIO_EVIDENCE`（M11）（ADR-0042 §7） |
 | `Origin` | `PLATFORM`、`GAME` |
-| `ObjectKind` | `ITEM`、`ALBUM`、`JOB`、`SCHEDULE`、`PLAY_SHARE`、`GRADE_LADDER`、`IMAGE_SETTINGS`、`TEXT_SETTINGS`、`AUDIO_SETTINGS`（M11）、`AUDIT_SETTINGS`、`PRODUCT`、`JOB_TYPE`、`PRESET`、`PLAYER` |
+| `ObjectKind` | `ITEM`、`ALBUM`、`JOB`、`SCHEDULE`、`PLAY_SHARE`、`GRADE_LADDER`、`IMAGE_SETTINGS`、`TEXT_SETTINGS`、`AUDIO_SETTINGS`（M11）、`AUDIT_SETTINGS`、`PRODUCT`、`JOB_TYPE`、`PRESET`、`PLAYER`、`GAME`（M16，游戏下线） |
 | `FieldErrorCode` | `REQUIRED`、`TYPE_MISMATCH`、`OUT_OF_RANGE`、`TOO_LONG`、`TOO_SHORT`、`PATTERN_MISMATCH`、`UNKNOWN_FIELD`、`UNKNOWN_ATTRIBUTE`、`NOT_ALLOWED`、`DUPLICATE`、`REF_NOT_FOUND`、`REF_PRODUCT_MISMATCH` |
 | `AttributeType` | `STRING`、`INTEGER`、`DECIMAL`、`BOOLEAN`、`ENUM`、`LIST` |
 | `AttributeItemType` | `STRING`、`INTEGER`、`DECIMAL`、`ENUM` |
@@ -151,7 +151,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `PlayShareState` | `ACTIVE`、`EXPIRED`、`REVOKED`（读时由 `expires_at` / `revoked_at` 算出，可筛选） |
 | `TrashKind` | `ITEM`、`ALBUM` |
 | `Scope` | `GAME`、`PLATFORM`（后者为 `game_id` 为空的平台级记录；操作记录、定时、Job 共用） |
-| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`MODEL_BAKE_IMPORT`、`MODEL_RENDER_COVER_SET`、`RENDER_PRESETS_SAVE`（M14）、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M12）、`ALBUM_MIGRATE_EXPORTER`（M13，迁移 0029 写入，ADR-0044 §7）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10；平台固定集合，中文在前端字典，ADR-0021） |
+| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`MODEL_BAKE_IMPORT`、`MODEL_RENDER_COVER_SET`、`RENDER_PRESETS_SAVE`（M14）、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M12）、`ALBUM_MIGRATE_EXPORTER`（M13 迁移 0029 写入；M16 起由导出器曾用名在启动时写入，ADR-0043 §8）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10）、`GAME_RETIRED`、`GAME_UPGRADE`（M16，ADR-0043 §8；平台固定集合，中文在前端字典，ADR-0021） |
 | `ProductPlanKind` | `IMPACT`（影响旧件）、`RENAME`（改名）、`DELETE`（删除产品）（M10，ADR-0043 §3） |
 | `ProductChangeCategory` | `LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：计划条目里一条差异的分类（M10） |
 | `ProductChangeRecordCategory` | `REGISTER`、`LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：已生效变更的类别（M10） |
@@ -215,6 +215,8 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | G13 | POST | `/products/{product_id}:apply` | 确认一条计划条目并执行（对象动作 Job，`products.apply`） | 头 `Idempotency-Key`；`{ plan_digest, backfill?: { <属性名>: 值 } }`（`plan_digest` 取自 G12 该条目的 `digest`；`backfill` 只给新增必填 `GIVEN` 属性的回填值，值是单个值或 `{ <item_id>: 值 }` 按件映射，映射须覆盖全部缺值件） | `202` + `Job`（`target = { PRODUCT, id, apply }`） | `PRODUCT_NOT_PENDING` 409、`PRODUCT_PLAN_STALE` 409（摘要已变，两人同时确认时后到者）、`PRODUCT_APPLY_BLOCKED` 409（`holders[]`：未结束的 Job、被别的产品的件派生、在已发布的册里）、`PRODUCT_BACKFILL_INVALID` 422（回填值不合声明或给了 `MEASURED`、`PRODUCED` 属性）、`IDEMPOTENCY_KEY_CONFLICT` 409 | 路径上的 `product_id` 是已登记的产品（改名为旧 id）；队列 `products.apply` 全局并发 1；Job 未结束时再次确认 `PRODUCT_PLAN_STALE`；Job 参数 = `{ product_id, plan_digest, backfill? }`；执行：事务外判定（要读原件）、事务内分批写、可续跑，不合规的件进回收站并记原因，改名与删除迁移或清理全部引用（ADR-0043 §5）；草稿册里放着转为不合规的件先摘出格再进回收站；Job 失败码 `PRODUCT_APPLY_BLOCKED`、`PRODUCT_PLAN_STALE`、`PRODUCT_NOT_PENDING`、`PRODUCT_BACKFILL_INVALID`、`ITEM_CONTENT_MISSING`、`ITEM_HAS_HOLDERS`；审计 `PRODUCT_APPLY`、变更记录同事务写入 | C-products-05 | STATE、JUDGE | M10 |
 | G14 | POST | `/products/{product_id}:recheck` | 声明里的函数（校验、测量、偏好排序）改了，按新代码重校 | — | `200` + `ProductPlan` | `PRODUCT_NOT_FOUND` 422（产品不在代码里） | 把该产品作为一条「影响旧件」条目（`recheck: true`）加入计划并冻结；已在计划里则不变（也不写审计）；审计 `PRODUCT_RECHECK` | C-products-05 | STATE | M10 |
 | G15 | GET | `/products/{product_id}/changes` | 产品详情的变更历史 | — | `Page<ProductChangeRecord>` | — | 按时间倒序；已删除的产品历史仍可查（`product_id` 不必已登记） | C-products-05 | STATE | M10 |
+| G16 | GET | `/api/game-retirements` | `erp4 games retire plan`，首页「待处理」 | — | `Page<GameRetirement>`（游戏 id、显示名、逐模块的行数、对象数、字节数、将删除的生图累计费用，计划摘要） | — | 无游戏前缀（§5.5）：待下线的游戏已不在代码里，游戏前缀的接口对它 404；读取时现算，摘要不含计数 | C-games-07 | STATE、AGG | M16 |
+| G17 | POST | `/api/game-retirements/{game_id}:apply` | 确认下线并清除数据（对象动作 Job，`games.retire`） | 头 `Idempotency-Key`；`{ plan_digest }` | `202` + `Job`（`target = { GAME, id, retire }`） | `GAME_NOT_FOUND` 404（未登记）、`GAME_NOT_RETIRED` 409（游戏仍在代码里）、`GAME_RETIREMENT_STALE` 409（摘要已变）、`GAME_RETIREMENT_RUNNING` 409、`IDEMPOTENCY_KEY_CONFLICT` 409 | 无游戏前缀（§5.5）；Job 与审计 `GAME_RETIRED` 不属于任何游戏 | C-games-07 | JUDGE | M16 |
 
 产品生命周期（ADR-0043）：api 启动时比对代码声明与登记表里已生效的声明，无损差异自动生效并写变更记录；影响旧件、删除产品、改名写进计划、冻结该产品（`PRODUCT_FROZEN` 422：受理、导入、放件、入库被拒，其他产品不受影响）。`products.apply` 是平台 Job（`kind = OBJECT_ACTION`，公开，参数 `{ product_id, plan_digest, backfill? }`，结果 `{ kind, items_affected, items_trashed }`），只经 G13 提交。
 
@@ -524,7 +526,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 | 模块 | 方法 |
 | --- | --- |
-| games | `tools/{tool_name}:call`、`products/{product_id}:apply`、`products/{product_id}:recheck`（M10） |
+| games | `tools/{tool_name}:call`、`products/{product_id}:apply`、`products/{product_id}:recheck`（M10）、`game-retirements/{game_id}:apply`（M16） |
 | jobs | `jobs/{id}:retry`、`jobs/{id}:cancel`、`jobs:batch-retry`、`jobs:batch-cancel` |
 | items | `items:search`、`items:count`、`items:batch-delete`、`items:export`、`items:import`、`items:clear`（dev）、`grade-ladders/{product_id}:preview` |
 | albums | `albums:apply-manifest`（M12）、`candidates:search`、`:set-slots`、`:publish`、`:withdraw`、`:copy`、`:set-cells`、`:allocate`、`:apply-plan`、`:export` |
@@ -553,7 +555,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 #### 5.5 无游戏前缀与单例路径（穷举）
 
-- 无游戏前缀：`/api/games`、`/api/system-status`、`/api/openapi.json`、`/api/play/*`（W1–W3）。
+- 无游戏前缀：`/api/games`、`/api/game-retirements`、`/api/game-retirements/*`（G16–G17，下线的游戏不在代码里，没有游戏前缀可用）、`/api/system-status`、`/api/openapi.json`、`/api/play/*`（W1–W3）。
 - 单例路径（不是集合，豁免「集合复数」与分页）：`/items/{id}/renders/{id}/content`、`/items/{id}/render-cover`、`/render-presets`（M14，整个游戏的预设设置）、`/items/{id}/lineage`、`/items/{id}/content`、`/items/{id}/report`、`/image-evidence/{id}/content`、`/image-settings`、`/text-settings`、`/audio-evidence/{id}/content`、`/audio-settings`（后两项 M11）、`/audit-settings`、`/product-plan`（M10）、`/audit-records/export`、`/albums/{id}/cells`、`/api/system-status`、`/api/openapi.json`、`/api/play/share`、`/api/play/content`。
 - 注册数据的标识（产品、Job 类型、预设、偏好、分配算子、导出器 `format`、试玩器、档位）是游戏声明的 slug（kebab-case 或 snake_case），不是 UUIDv7（ADR-0006 偏差）。
 

@@ -25,7 +25,9 @@ const chart = {
 } as const;
 
 // jsdom does no layout: the chart reads its container's size at init.
-beforeAll(() => {
+// 图表库（echarts）经 chart-lazy 懒加载，冷加载在负载高时会超过首个用例的 findBy 等待窗口：开跑前先加载一次（同 warm-up.tsx 的思路）。
+beforeAll(async () => {
+  await import("../src/components/report/chart-view.tsx");
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 480 });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 320 });
 });

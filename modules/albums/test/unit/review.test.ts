@@ -230,8 +230,10 @@ test("the final transaction only rechecks database facts and does not run media 
   });
   const check = vi.spyOn(publishing, "checkDraft");
   const recordRelease = vi.fn();
+  const claim = vi.fn();
   const deps = {
     ...f.deps,
+    archives: { ...f.deps.archives, claim },
     items: { ...f.deps.items, readBlob },
     store: {
       ...f.deps.store,
@@ -252,6 +254,9 @@ test("the final transaction only rechecks database facts and does not run media 
     );
     expect(result.album_revision).toBe(2);
     expect(recordRelease).toHaveBeenCalledOnce();
+    // 先锁台账行并置空，再登记修订（ADR-0026「正式发布与撤回」）。
+    expect(claim).toHaveBeenCalledWith(tx, ["c".repeat(64)]);
+    expect(claim.mock.invocationCallOrder[0]).toBeLessThan(recordRelease.mock.invocationCallOrder[0] as number);
     expect(check).not.toHaveBeenCalled();
     expect(readBlob).not.toHaveBeenCalled();
   } finally {

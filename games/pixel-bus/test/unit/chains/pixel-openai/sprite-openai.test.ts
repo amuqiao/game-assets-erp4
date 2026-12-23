@@ -2,19 +2,19 @@
 // `images.generate` 子 Job（故事的主体进提示词，背景不进）、按画面网格还原成画面大小的透明层、合格的落成角色件（属性过产品校验、原件过 validate_content、
 // 报告合法）、没有描边的不合格、同输入同输出。格距量法另测。
 import { reportProblems } from "@erp4/sdk";
-import { decodePng, encodePng } from "@erp4/sdk/png";
+import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { sprite } from "../../../../module.ts";
-import { cellPeriod, spriteLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
-import { edgeProfiles } from "../../../../src/server/art/chains/pixel-openai/restore.ts";
+import { cellPeriod } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import { OPENAI_SPRITE_ASSET, spriteOpenai } from "../../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
-import { evidence, failed, runOrchestrated, succeeded } from "../../support/jobs.ts";
+import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
 import { PIXEL_STORY, storyOk } from "../../support/plans.ts";
 import { outlinedSpriteGrid, renderFakeAi } from "./render.ts";
 
 const AI_LIKE = { jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n } as const;
-const drawn = (grid = outlinedSpriteGrid(38, 52), scale = 20) =>
+/** 小图（格宽 6 像素，228×312）：落件用例的整条链路约 0.3 s；默认的整图（格宽 20 像素）放在 integration `pixel-openai-full-size`。 */
+const drawn = (grid = outlinedSpriteGrid(38, 52), scale = 6) =>
   encodePng(renderFakeAi(grid, { ...AI_LIKE, scale }).image);
 /** 同一个小人，黑色全换成红：没有描边、也没有眼睛。 */
 const unlined = () => {
@@ -30,18 +30,19 @@ const run = (children: Children, evidences: ReturnType<typeof evidence>[], param
     { evidence: evidences, children: { story: storyOk(), ...children } },
   );
 
-const SLOW = { timeout: 60_000 };
+/** 边能量的合成剖面：每隔 `period`（取整数）一个尖峰，模拟格线处的颜色突变。 */
+const impulses = (length: number, period: number) => {
+  const profile = new Float64Array(length);
+  for (let at = period; at < length; at += period) profile[Math.round(at)] = 1;
+  return profile;
+};
 
 describe("cell period", () => {
-  test("the period is shared by both axes: box ÷ period gives the drawn cell counts at any scale", () => {
-    for (const scale of [14, 20, 24]) {
-      const image = decodePng(drawn(outlinedSpriteGrid(), scale));
-      const found = spriteLabels(image);
-      if (!found.ok) throw new Error(found.problem);
-      const edges = edgeProfiles(image, found.box);
-      const period = cellPeriod(edges.x, edges.y) as number;
-      expect(Math.abs(found.box.h / period - 40)).toBeLessThanOrEqual(1);
-      expect(Math.abs(found.box.w / period - 24)).toBeLessThanOrEqual(1);
+  test("the period is shared by both axes: the lag of the edge peaks, at any scale", () => {
+    for (const period of [6, 14, 20, 24]) {
+      // 两轴长度不同（高比宽长），格距相同：周期取两轴共同的最小滞后峰，不被倍频带走。
+      const found = cellPeriod(impulses(Math.round(period * 24), period), impulses(Math.round(period * 40), period));
+      expect(Math.abs((found ?? 0) - period)).toBeLessThanOrEqual(0.6);
     }
   });
 
@@ -50,11 +51,18 @@ describe("cell period", () => {
   });
 });
 
-describe("sprite_openai", SLOW, () => {
-  test("a story child, then one optional transparent image child; the sprite lands with the story title and card", async () => {
-    const { output, submitted, steps } = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], {
-      card: { subject: "cat" },
-    });
+/** 只看提交的请求：图片子 Job 失败，Job 在还原之前结束。 */
+const askOnly = (params: Record<string, unknown> = {}) =>
+  settleOrchestrated(
+    spriteOpenai,
+    { seed: 7, ...params },
+    { evidence: [], children: { story: storyOk(), image: failed("PROVIDER_ERROR") } },
+  );
+
+describe("sprite_openai", () => {
+  test("a story child, then one optional transparent image child asked with the story's subject only", async () => {
+    const { submitted, error } = await askOnly({ card: { subject: "cat" } });
+    expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
       ["story", "texts.generate", false],
       ["image", "images.generate", false],
@@ -65,6 +73,12 @@ describe("sprite_openai", SLOW, () => {
       prompt: expect.stringMatching(/surfing on a slice of pizza[\s\S]*38 pixels wide and 57 pixels tall/),
     });
     expect((submitted[1]?.params as { prompt: string } | undefined)?.prompt).not.toContain(PIXEL_STORY.background);
+  });
+
+  test("the sprite lands with the story title and card", async () => {
+    const { output, steps } = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], {
+      card: { subject: "cat" },
+    });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({

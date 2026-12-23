@@ -6,6 +6,7 @@ import type { ExportDeps } from "./application/export.ts";
 import type { SettingsDeps } from "./application/settings.ts";
 import { AUDIT_ERRORS } from "./contract/errors.ts";
 import { AUDIT_MODULE_ID } from "./contract/index.ts";
+import { auditGameData } from "./infrastructure/game-data.ts";
 import { settingsStore } from "./infrastructure/settings-store.ts";
 import { exportSnapshot } from "./infrastructure/snapshot.ts";
 import { AUDIT_RETENTION_SCHEDULE, auditJobTypes } from "./interface/jobs.ts";
@@ -55,5 +56,8 @@ export const auditModule = defineModule({
   name: AUDIT_MODULE_ID,
   depends: ["jobs"],
   errors: AUDIT_ERRORS,
-  build: (ctx) => auditParts({ registry: ctx.registry, database: ctx.platform.database, audit: ctx.platform.audit }),
+  build: (ctx) => ({
+    ...auditParts({ registry: ctx.registry, database: ctx.platform.database, audit: ctx.platform.audit }),
+    gameData: [auditGameData()],
+  }),
 });

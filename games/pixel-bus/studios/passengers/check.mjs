@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { basename, resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
 import { AnimationMixer, Box3, DoubleSide, Mesh, MeshBasicMaterial, Quaternion, Raycaster, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GAME_ID } from "../../src/shared/game.ts";
 
-const root = resolve(import.meta.dirname, "../../../../apps/web/studios/pixel-bus/passengers");
+const root = resolve(import.meta.dirname, "../../../../apps/web/studios", GAME_ID, basename(import.meta.dirname));
 const assets = JSON.parse(readFileSync(resolve(root, "assets.json")));
 
 // 以原版肩腕中心线为统一量尺，在三个旧接点及其两侧等距处测量原网格的半厚。

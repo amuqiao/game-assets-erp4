@@ -62,7 +62,7 @@ import {
   storeBake,
   storePreview,
 } from "../application/model-bake.ts";
-import { buildModel, checkBuildEnvironment, freezeBuild, validateBuilder } from "../application/model-build.ts";
+import { admitBuild, buildModel, checkBuildEnvironment, validateBuilder } from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
 import {
@@ -377,7 +377,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const target = request.params.target_grade as string | undefined;
     const basis =
       builder !== undefined
-        ? { ...granted, model_build: freezeBuild(executor, game.id, builder, request.params) }
+        ? { ...granted, model_build: await admitBuild(executor, game.id, builder, request.params) }
         : fromRender
           ? {
               ...granted,

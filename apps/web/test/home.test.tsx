@@ -36,6 +36,7 @@ beforeEach(() => {
       return HttpResponse.json(page(params.getAll("state").includes("FAILED") ? failed : running));
     }),
     http.get("/api/games/card-lab/config-issues", () => HttpResponse.json(page([ISSUE]))),
+    http.get("/api/game-retirements", () => HttpResponse.json(page([]))),
     http.get("/api/games/card-lab/schedules", ({ request }) => {
       scheduleQueries.push(new URL(request.url).searchParams);
       return HttpResponse.json(page([]));
@@ -96,5 +97,40 @@ test("an empty block folds to one line, a failed block shows its problem, the ot
   expect(await screen.findByText("没有进行中的 Job")).toBeDefined();
   expect(await screen.findByText("没有待处理的事")).toBeDefined();
   expect(await screen.findByText("服务内部错误")).toBeDefined();
+  expect(await screen.findByRole("link", { name: /fire-21-1/ })).toBeDefined();
+});
+
+const RETIREMENT = {
+  game_id: "old-game",
+  title: "旧游戏",
+  first_seen_at: "2026-12-01T00:00:00Z",
+  last_seen_at: "2026-12-20T00:00:00Z",
+  modules: [
+    { module: "items", rows: 12, objects: 3, bytes: 1024 },
+    { module: "jobs", rows: 40, objects: 0, bytes: 0 },
+  ],
+  cost: null,
+  plan_digest: "g1",
+};
+
+test("待下线的游戏 lists a retiring game with its rows per module and the command that confirms it", async () => {
+  server.use(http.get("/api/game-retirements", () => HttpResponse.json(page([RETIREMENT]))));
+  renderApp("/games/card-lab");
+  const retiring = within(await screen.findByRole("generic", { name: "待下线的游戏" }));
+  expect(await retiring.findByText("旧游戏（old-game）")).toBeDefined();
+  expect(retiring.getByText("items 12 行，jobs 40 行")).toBeDefined();
+  expect(retiring.getByText(/erp4 games retire apply --game old-game --confirm old-game/)).toBeDefined();
+});
+
+test("待下线的游戏 folds to one line when none is retiring, and shows its own problem when the read fails", async () => {
+  renderApp("/games/card-lab");
+  expect(await screen.findByText("没有待下线的游戏")).toBeDefined();
+});
+
+test("a failed 待下线的游戏 read stays in its own block", async () => {
+  server.use(http.get("/api/game-retirements", () => problem(500, "INTERNAL_ERROR", "服务内部错误")));
+  renderApp("/games/card-lab");
+  const retiring = within(await screen.findByRole("generic", { name: "待下线的游戏" }));
+  expect(await retiring.findByText("服务内部错误")).toBeDefined();
   expect(await screen.findByRole("link", { name: /fire-21-1/ })).toBeDefined();
 });

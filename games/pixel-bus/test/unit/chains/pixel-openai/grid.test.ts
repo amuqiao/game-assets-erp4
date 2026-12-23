@@ -16,10 +16,10 @@ import { gridAgreement, pixelArtGrid, renderFakeAi } from "./render.ts";
 const S38 = artSizeByKey("s38x52");
 const AI_LIKE = { scale: 10, jitter: 0.1, blur: 1, shift: 4, noise: 2, seed: 3n } as const;
 
-/** 把 cols×rows 的真网格按每格 10 像素画出来，取景框是整张裁成预设宽高比。 */
-function restoreDrawn(cols: number, rows: number, coarseLimit?: number) {
+/** 把 cols×rows 的真网格按每格 `scale` 像素画出来，取景框是整张裁成预设宽高比。 */
+function restoreDrawn(cols: number, rows: number, coarseLimit?: number, scale: number = AI_LIKE.scale) {
   const truth = pixelArtGrid(cols, rows, 17n);
-  const { image } = renderFakeAi(truth, AI_LIKE);
+  const { image } = renderFakeAi(truth, { ...AI_LIKE, scale });
   const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, S38.width, S38.height);
   return { truth, result: restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max, coarseLimit) };
 }
@@ -54,12 +54,16 @@ describe("restoreOnGrid", () => {
     expect(gridAgreement(result.grid, middle)).toBeGreaterThan(0.85);
   });
 
-  test("blocks much finer or coarser than the grid are not candidates", () => {
+  // 判定只看「量出的格距 ÷ 网格要求的格距」，与放大倍数无关：太细、太粗各用格宽 4、6 像素的小图（整图要几十万像素）。
+  test("blocks much finer than the grid are not candidates", () => {
     const fine = Math.round(38 / (FINE_LIMIT * 0.85));
-    const tooFine = restoreDrawn(fine, Math.round(fine * (52 / 38))).result;
+    const tooFine = restoreDrawn(fine, Math.round(fine * (52 / 38)), undefined, 4).result;
     expect(tooFine).toMatchObject({ ok: false, problem: expect.stringContaining("太细") });
+  });
+
+  test("blocks much coarser than the grid are not candidates", () => {
     const coarse = Math.round(38 / (COARSE_LIMIT * 1.15));
-    const tooCoarse = restoreDrawn(coarse, Math.round(coarse * (52 / 38))).result;
+    const tooCoarse = restoreDrawn(coarse, Math.round(coarse * (52 / 38)), undefined, 6).result;
     expect(tooCoarse).toMatchObject({ ok: false, problem: expect.stringContaining("太粗") });
   });
 
@@ -67,8 +71,8 @@ describe("restoreOnGrid", () => {
     // 方块与网格之比取在 (COARSE_LIMIT, BACKDROP_COARSE_LIMIT) 的中间。
     const coarse = Math.round(38 / ((COARSE_LIMIT + BACKDROP_COARSE_LIMIT) / 2));
     const rows = Math.round(coarse * (52 / 38));
-    expect(restoreDrawn(coarse, rows).result.ok).toBe(false);
-    const { result } = restoreDrawn(coarse, rows, BACKDROP_COARSE_LIMIT);
+    expect(restoreDrawn(coarse, rows, undefined, 6).result.ok).toBe(false);
+    const { result } = restoreDrawn(coarse, rows, BACKDROP_COARSE_LIMIT, 6);
     if (!result.ok) throw new Error(result.problem);
     expect([result.grid.width, result.grid.height, result.left, result.top]).toEqual([38, 52, 0, 0]);
   });

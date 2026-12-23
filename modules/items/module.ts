@@ -58,16 +58,19 @@ import {
   snapshotItems,
 } from "./application/queries.ts";
 import { countStock } from "./application/stock.ts";
+import { itemsUpgradeContract } from "./application/upgrade-contract.ts";
 import { summariesOf } from "./application/views.ts";
 import { ITEMS_ERRORS } from "./contract/errors.ts";
 import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemClearStore } from "./infrastructure/clear-store.ts";
+import { itemsGameData } from "./infrastructure/game-data.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
 import { ladderStore } from "./infrastructure/ladder-store.ts";
 import { itemLifecycleStore } from "./infrastructure/lifecycle-store.ts";
 import { stockQuery } from "./infrastructure/stock-query.ts";
 import { itemTrashStore } from "./infrastructure/trash-store.ts";
+import { itemsUpgradeStore } from "./infrastructure/upgrade-store.ts";
 import { gradeLadderChecker } from "./interface/config-checkers.ts";
 import { itemsJobTypes, RECLAIM_SCHEDULE } from "./interface/jobs.ts";
 import { type ItemsUseCases, itemsRoutes } from "./interface/routes.ts";
@@ -286,6 +289,14 @@ export const itemsModule = defineModule({
       jobs: jobs.types,
       queues: jobs.queues,
       schedules: [RECLAIM_SCHEDULE],
+      gameData: [itemsGameData()],
+      upgradeContracts: [
+        itemsUpgradeContract({
+          database: ctx.platform.database,
+          store: itemsUpgradeStore(),
+          audit: ctx.platform.audit,
+        }),
+      ],
     };
   },
 });

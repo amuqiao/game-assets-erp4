@@ -1,6 +1,8 @@
 // 整张出图链路的编排（B2-0017 §1、§4）：harness + 假供应商。一个种子一张图：一个写故事子 Job（键 story）与一个可选的 `images.generate`
 // 子 Job（键 image）（故事的主体与背景、画布网格写进提示词）、步骤 draw / prompt / restore、成功落件（链路属性、卡、保真分、报告）、
 // 失败码（写故事失败 / 不合格 / 生图失败 / 花费不明 / 还原不了）、给定故事不调文本模型、重放、同输入同输出。
+// 提示词与子 Job 参数的用例让图片子 Job 失败（`settleOrchestrated`），不跑还原与评估；要落件的用例用最小的 24×28 小图（格宽 4 像素），
+// 默认的 38×52 整图（380×520）落件、重放与逐字节一致放在 integration `pixel-openai-full-size`。
 import { type ReportDocument, reportProblems } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
@@ -8,12 +10,14 @@ import { describe, expect, test } from "vitest";
 import { artwork } from "../../../../module.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { CARDS } from "../../../../src/server/card/index.ts";
-import { evidence, failed, runOrchestrated, succeeded } from "../../support/jobs.ts";
+import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
 import { PIXEL_STORY, storyOk } from "../../support/plans.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
 
-const AI_LIKE = { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n } as const;
-const scene = () => encodePng(renderFakeAi(pixelArtGrid(38, 52, 21n), AI_LIKE).image);
+const AI_LIKE = { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n } as const;
+/** 最小的合法尺寸 24×28、格宽 4 像素的小图：落件用例的整条链路约 150 ms。 */
+const SMALL = "s24x28";
+const scene = () => encodePng(renderFakeAi(pixelArtGrid(24, 28, 21n), AI_LIKE).image);
 const reportOf = (bytes: Uint8Array | undefined) =>
   JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())) as ReportDocument;
 
@@ -22,17 +26,44 @@ type Children = NonNullable<NonNullable<Parameters<typeof runOrchestrated>[2]>["
 const runPixel = (children: Children, evidences: ReturnType<typeof evidence>[], params: Record<string, unknown> = {}) =>
   runOrchestrated(
     artPixelOpenai,
-    { seed: 7, ...params },
+    { seed: 7, size: SMALL, ...params },
     { evidence: evidences, children: { story: storyOk(), ...children } },
+  );
+/** 只看提交的请求：图片子 Job 失败，Job 在还原之前结束。 */
+const askOnly = (params: Record<string, unknown> = {}) =>
+  settleOrchestrated(
+    artPixelOpenai,
+    { seed: 7, ...params },
+    { evidence: [], children: { story: storyOk(), image: failed("PROVIDER_ERROR") } },
   );
 const bytesOf = (output: Awaited<ReturnType<typeof runPixel>>["output"]) =>
   Buffer.from(output.items[0]?.content.bytes ?? []);
 
-// 每个用例跑整条 Job（还原 + 评估 + 报告），机器忙时单个用例会超过默认的 5 s。
-const SLOW = { timeout: 60_000 };
+describe("art_pixel_openai", () => {
+  test("one story child then one image child; the prompt carries the story, the colors and the canvas grid", async () => {
+    const { submitted, error } = await askOnly();
+    expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
+    expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["story", "texts.generate", false],
+      ["image", "images.generate", false],
+    ]);
+    expect(submitted[0]?.params).toMatchObject({ output: { kind: "JSON", name: "bead_story_pixel" } });
+    expect(submitted[1]?.params).toEqual({
+      prompt: expect.stringMatching(
+        /^Very low-resolution pixel art for a bead puzzle game[\s\S]*38 pixels wide and 57 pixels tall/,
+      ),
+      size: "1024x1536",
+      quality: "low",
+      background: "opaque",
+    });
+    // 提示词填进故事的主体与背景；没填颜色数时写进按种子抽到的颜色数。
+    const prompt = (submitted[1]?.params as { prompt: string } | undefined)?.prompt ?? "";
+    expect(prompt).toContain(PIXEL_STORY.subject);
+    expect(prompt).toContain(PIXEL_STORY.background);
+    expect(prompt).toMatch(/about (\d+) colors in total/);
+  });
 
-describe("art_pixel_openai", SLOW, () => {
-  test("one story child then one image child; the restored grid lands as one artwork with its card", async () => {
+  test("the restored grid lands as one artwork with its card, the readability review and the report", async () => {
     const { output, submitted, steps } = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())]);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
       ["story", "texts.generate", false],
@@ -43,21 +74,7 @@ describe("art_pixel_openai", SLOW, () => {
     const labels = (submitted[2]?.params as { labels: string[] } | undefined)?.labels ?? [];
     expect(labels[0]).toBe(`pixel art of ${/subject=([^;]+);/.exec(String(output.items[0]?.attributes.card))?.[1]}`);
     expect(output.items[0]?.attributes.readable).toBe("READABLE");
-    expect(submitted[0]?.params).toMatchObject({ output: { kind: "JSON", name: "bead_story_pixel" } });
-    expect(submitted[1]?.params).toEqual({
-      prompt: expect.stringMatching(
-        /^Very low-resolution pixel art for a bead puzzle game[\s\S]*38 pixels wide and 57 pixels tall/,
-      ),
-      size: "1024x1536",
-      quality: "low",
-      background: "opaque",
-    });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
-    // 提示词填进故事的主体与背景；没填颜色数时写进按种子抽到的颜色数。
-    const prompt = (submitted[1]?.params as { prompt: string } | undefined)?.prompt ?? "";
-    expect(prompt).toContain(PIXEL_STORY.subject);
-    expect(prompt).toContain(PIXEL_STORY.background);
-    expect(prompt).toMatch(/about (\d+) colors in total/);
     expect(output.items).toHaveLength(1);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
@@ -93,12 +110,10 @@ describe("art_pixel_openai", SLOW, () => {
   });
 
   test("the card follows the seed: same seed same card, a different seed another one", async () => {
-    const cardOf = async (seed: number) =>
-      (await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())], { seed })).output.items[0]?.attributes
-        .card;
-    const [a, b] = [await cardOf(7), await cardOf(7)];
+    const storyAsk = async (seed: number) => JSON.stringify((await askOnly({ seed })).submitted[0]?.params);
+    const [a, b] = [await storyAsk(7), await storyAsk(7)];
     expect(a).toBe(b);
-    expect(await cardOf(8)).not.toBe(a);
+    expect(await storyAsk(8)).not.toBe(a);
   });
 
   test("image purchase failure is PIXEL_BUS_NO_CANDIDATE; unknown spending or a halted purchase is IMAGE_PURCHASE_HALTED", async () => {
@@ -120,10 +135,7 @@ describe("art_pixel_openai", SLOW, () => {
   });
 
   test("a given card word goes to the story writer and quality goes to the image request", async () => {
-    const { submitted } = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())], {
-      card: { subject: "sea serpent" },
-      quality: "medium",
-    });
+    const { submitted } = await askOnly({ card: { subject: "sea serpent" }, quality: "medium" });
     expect(JSON.stringify(submitted[0]?.params)).toContain("subject · subject: sea serpent");
     expect(submitted[1]?.params).toMatchObject({ quality: "medium" });
   });

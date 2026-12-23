@@ -28,7 +28,7 @@ export async function mount(root, { assets, params, set, baseline }) {
   root.classList.add("bodies-page");
   if (!assets.length) {
     root.innerHTML =
-      '<section class="panel bodies-empty"><h2>尚未生成 ABC 白模</h2><p>在项目根目录运行 <code>pnpm --filter @erp4/game-pixel-bus studio:passengers --bodies</code>，然后刷新本页。</p><a href="model.html?skin=default">返回白模造型 →</a></section>';
+      '<section class="panel bodies-empty"><h2>尚未生成 ABC 白模</h2><p>在项目根目录运行 <code>pnpm studios:build --bodies</code>，然后刷新本页。</p><a href="model.html?skin=default">返回白模造型 →</a></section>';
     return;
   }
   if (assets.length !== 3 || assets.some((asset) => asset.sprint !== 26))

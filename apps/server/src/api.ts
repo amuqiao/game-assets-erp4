@@ -9,9 +9,12 @@ import { assembleHost, clipMatcher, createAudioSends, createImageSends } from ".
 import {
   geminiAccount,
   jobsSettings,
+  migrateExporters,
   onShutdown,
   openaiAccount,
   openProcess,
+  registerGames,
+  submitUpgrades,
   syncGradeLadders,
   syncProducts,
   syncSystemSchedules,
@@ -42,8 +45,12 @@ const host = assembleHost({
 const players = playerBuilds(host.assembled.registry.games);
 const { engine } = host;
 await engine.connect();
+await registerGames(host, parts);
 await syncProducts(host, parts);
+await migrateExporters(host, parts);
 await syncGradeLadders(host, parts, { regrade: true });
+// 升级在产品同步之后：有待确认的产品计划时不提交（ADR-0043 §8）。
+await submitUpgrades(host, parts);
 // Only the api syncs system schedules (ADR-0017 §1); the worker's scan handles the rows that exist.
 await syncSystemSchedules(host, parts, new Date());
 

@@ -3,7 +3,7 @@
 // registry check; every other call throws until then. The api process `connect`s (a DBOS client for admission,
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
-import type { Audit, Database, ErrorRegistry, ItemOutcome, Logger, ObjectStorage, Tx } from "@erp4/platform";
+import type { Audit, Database, ErrorRegistry, GameData, ItemOutcome, Logger, ObjectStorage, Tx } from "@erp4/platform";
 import type pg from "pg";
 import {
   type Admitted,
@@ -16,7 +16,9 @@ import {
 import * as commands from "./application/commands.ts";
 import type { EngineCore } from "./application/core.ts";
 import { type OpenedFile, openFile, type PurgeReport, purgeExpiredFiles } from "./application/files.ts";
+import { jobsGameData } from "./application/game-data.ts";
 import { heartbeat, type ReconcileReport, reconcile, runScanners } from "./application/maintenance.ts";
+import { purgeTicks } from "./application/purge-ticks.ts";
 import {
   type AttemptView,
   attemptSteps,
@@ -171,6 +173,16 @@ export interface JobEngine {
    * registers it as a platform system schedule; not part of the minute task.
    */
   purgeExpiredFiles(): Promise<PurgeReport>;
+  /**
+   * Deletes the finished DBOS records of the minute task older than 30 days (ADR-0014 §7); the system schedule
+   * `jobs.purge_ticks` runs it. Needs the DBOS client (`connect` / `launchWorker`).
+   */
+  purgeTicks(): Promise<{ readonly deleted: number }>;
+  /**
+   * What the engine holds of a game, counted and removed when it retires (ADR-0043 §8): its Job rows and the DBOS
+   * records of their attempts. Bound to the frozen engine; calling it before `freeze` throws.
+   */
+  readonly gameData: GameData;
   /** The worker heartbeats the minute task writes (`GET /api/system-status`). */
   workerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]>;
   /** api process: the DBOS client. */
@@ -300,6 +312,11 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     inputHolders: async (tx, refKind, refIds) => inputHolders(frozen(), tx, refKind, refIds),
     openFile: async (tx, jobId, name) => openFile(frozen(), tx, jobId, name),
     purgeExpiredFiles: async () => purgeExpiredFiles(frozen()),
+    purgeTicks: async () => {
+      const core = frozen();
+      return purgeTicks(core.client(), core.now());
+    },
+    gameData: jobsGameData(frozen),
     workerHeartbeats: async (tx) => {
       frozen();
       return readWorkerHeartbeats(tx);

@@ -37,6 +37,7 @@ import { IMAGES_ERRORS } from "./contract/errors.ts";
 import { IMAGES_MODULE_ID, type ImagesService } from "./contract/index.ts";
 import type { ProviderId } from "./domain/models.ts";
 import { createFakeProvider } from "./infrastructure/fake-provider.ts";
+import { imagesGameData } from "./infrastructure/game-data.ts";
 import { callStore, evidenceStore, settingsStore } from "./infrastructure/images-store.ts";
 import { createOpenAIProvider } from "./infrastructure/openai-provider.ts";
 import { pngSize } from "./infrastructure/png.ts";
@@ -199,6 +200,7 @@ export function imagesModuleWith(options: ImagesModuleOptions) {
         queues: jobs.queues,
         schedules: [PURGE_EVIDENCE_SCHEDULE],
         configCheckers: [configChecker],
+        gameData: [imagesGameData(ctx.platform.storage)],
       };
     },
   });

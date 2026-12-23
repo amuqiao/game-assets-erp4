@@ -2,22 +2,26 @@
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { build } from "esbuild";
 import { PNG } from "pngjs";
+import { STUDIOS } from "../../src/server/studios.ts";
+import { GAME_ID } from "../../src/shared/game.ts";
 import { prepareBodies } from "./bodies.mjs";
 import { prepareClay } from "./clay.mjs";
 import { prepareDome } from "./dome.mjs";
 import { proportions } from "./proportions.mjs";
-import studio from "./studio.json" with { type: "json" };
 
 const src = import.meta.dirname;
 const root = resolve(src, "../../../..");
-const output = join(root, "apps/web/studios/pixel-bus/passengers");
+// 工作台 id 取自目录名，页面清单取自游戏声明；输出位置与 `pnpm studios:build` 约定一致。
+const studio = STUDIOS.find(({ id }) => id === basename(src));
+if (!studio) throw Error("Studio is not declared in src/server/studios.ts: " + basename(src));
+const output = join(root, "apps/web/studios", GAME_ID, studio.id);
 const receipts = resolve(process.env.PASSENGER_BAKES || join(root, "var/blender-review"));
 const release = join(receipts, "passenger-rings");
 const delivery = JSON.parse(readFileSync(join(release, "delivery-receipt.json")));
-if (delivery.game_id !== "pixel-bus" || delivery.pack !== "passengers.rings") throw Error("Unexpected review source");
+if (delivery.game_id !== GAME_ID || delivery.pack !== "passengers.rings") throw Error("Unexpected review source");
 const batches = ["default", "kitten"];
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const manifest = {};
@@ -25,7 +29,7 @@ const copies = new Map();
 
 function register(skin, dir, official, local, slot = "candidate") {
   const receipt = local ?? JSON.parse(readFileSync(join(dir, "receipt.json")));
-  if (!local && receipt.game_id !== "pixel-bus") throw Error("Wrong game in " + dir);
+  if (!local && receipt.game_id !== GAME_ID) throw Error("Wrong game in " + dir);
 
   const record = {
     label: local?.label ?? (official ? (skin === "default" ? "游戏内默认款" : "游戏内圆耳小猫") : "候选版"),
@@ -107,6 +111,7 @@ const result = await build({
   minify: true,
   write: false,
   legalComments: "inline",
+  define: { STUDIO_PAGES: JSON.stringify(studio.pages) },
 });
 for (const [path, bytes] of copies) {
   const file = join(output, path);
@@ -122,5 +127,3 @@ for (const css of ["style.css", "level.css", "compare.css", "bodies.css"]) {
   copyFileSync(join(src, css), join(output, css));
 }
 console.log("Passenger Studio · " + output + "/index.html");
-
-copyFileSync(join(src, "studio.json"), join(output, "studio.json"));

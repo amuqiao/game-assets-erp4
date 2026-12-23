@@ -30,6 +30,7 @@ import { scheduleView } from "./application/views.ts";
 import { SCHEDULES_ERRORS } from "./contract/errors.ts";
 import { SCHEDULES_MODULE_ID, type SchedulesService, SYSTEM_TIMEZONE } from "./contract/index.ts";
 import { cronProblem } from "./domain/rule.ts";
+import { schedulesGameData } from "./infrastructure/game-data.ts";
 import { scheduleStore } from "./infrastructure/schedule-store.ts";
 import { scheduleDefinitionChecker } from "./interface/config-checker.ts";
 import { type SchedulesUseCases, schedulesRoutes } from "./interface/routes.ts";
@@ -105,6 +106,6 @@ export const schedulesModule = defineModule<undefined, SchedulesService>({
       jobs: ctx.use<SchedulesJobs>("jobs"),
       items: ctx.use<ItemsService>("items"),
     });
-    return { service, routes, configCheckers: [configChecker] };
+    return { service, routes, configCheckers: [configChecker], gameData: [schedulesGameData()] };
   },
 });

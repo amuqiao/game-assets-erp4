@@ -8,6 +8,11 @@ pre-commit:
       run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
     - name: typecheck
       run: pnpm typecheck
-    - name: related-tests
+    # 相关测试拆成两步顺序跑：CPU 重的 unit/http/contract 与 jsdom 的 web 同进程池并发时，前者占满 CPU，
+    # web 用例的 findBy 等待窗口被挤掉而超时；分开跑，web 独占机器。
+    - name: related-tests-node
       glob: "*.{ts,tsx}"
-      run: pnpm exec vitest related --run --project unit --project http --project contract --project web --passWithNoTests {staged_files}
+      run: pnpm exec vitest related --run --project unit --project http --project contract --passWithNoTests {staged_files}
+    - name: related-tests-web
+      glob: "*.{ts,tsx}"
+      run: pnpm exec vitest related --run --project web --passWithNoTests {staged_files}

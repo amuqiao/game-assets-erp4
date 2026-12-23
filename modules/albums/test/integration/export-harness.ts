@@ -4,7 +4,7 @@
 // export makes is recorded: its entries (unless `recordEntries` is off: the memory measurement must not hold them), its
 // input (to look at the moved copies) and how it ended.
 import { createHash, randomUUID } from "node:crypto";
-import { createJobEngine, JOBS_ERRORS, type JobEngine, type JobView } from "@erp4/jobs";
+import { createJobEngine, DEFAULT_QUEUE, JOBS_ERRORS, type JobEngine, type JobView } from "@erp4/jobs";
 import type { SnapshotItem } from "@erp4/mod-items";
 import {
   type BlobRef,
@@ -143,7 +143,8 @@ export async function openExportHarness(): Promise<ExportHarness> {
     computeThreads: 2,
   });
   const { types, queues } = albumsJobTypes({ deps, database, storage, zip, encodeImage });
-  engine.register({ types, queues });
+  // 默认队列由 jobs 模块在 host 里声明（albums.reclaim_archives 用它），这里照 host 一并登记。
+  engine.register({ types, queues: [DEFAULT_QUEUE, ...queues] });
   engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...ALBUMS_ERRORS, ...ITEM_ERRORS]));
   await engine.launchWorker();
 

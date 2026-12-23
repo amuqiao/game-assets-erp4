@@ -17,3 +17,7 @@ export function connOf(tx: Tx): Connection {
   const state = stateOf(tx);
   return { db: state.db, client: state.client };
 }
+
+export { type GameResidue, residualGameRows } from "./game-residue.ts";
+export { countGameRows, deleteGameRows, type GameRowsTable } from "./game-rows.ts";
+export { type PurchaseLedger, purchaseGameData } from "./purchase-game-data.ts";

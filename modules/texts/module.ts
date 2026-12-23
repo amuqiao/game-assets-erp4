@@ -11,6 +11,7 @@ import { readSettings, type SettingsDeps, updateSettings } from "./application/s
 import { TEXTS_ERRORS } from "./contract/errors.ts";
 import { TEXTS_MODULE_ID } from "./contract/index.ts";
 import { createFakeTextProvider, type FakeTextOptions } from "./infrastructure/fake-provider.ts";
+import { textsGameData } from "./infrastructure/game-data.ts";
 import { createOpenAITextProvider } from "./infrastructure/openai-provider.ts";
 import { settingsStore } from "./infrastructure/texts-store.ts";
 import { textProviderChecker } from "./interface/config-checker.ts";
@@ -90,7 +91,13 @@ export function textsModuleWith(options: TextsModuleOptions) {
         audit: ctx.platform.audit,
         logger: ctx.platform.logger,
       });
-      return { routes, jobs: jobs.types, queues: jobs.queues, configCheckers: [configChecker] };
+      return {
+        routes,
+        jobs: jobs.types,
+        queues: jobs.queues,
+        configCheckers: [configChecker],
+        gameData: [textsGameData()],
+      };
     },
   });
 }

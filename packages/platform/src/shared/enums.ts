@@ -42,6 +42,7 @@ export const OBJECT_KINDS = [
   "JOB_TYPE",
   "PRESET",
   "PLAYER",
+  "GAME",
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -102,6 +103,8 @@ export const AUDIT_ACTIONS = [
   "PRODUCT_SYNC",
   "PRODUCT_RECHECK",
   "PRODUCT_APPLY",
+  "GAME_RETIRED",
+  "GAME_UPGRADE",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -448,9 +448,19 @@ test("publish refuses an ABA edit during packing, a corrupt candidate and corrup
   const released = await head(game, id);
   const withdraw = await call(h, "POST", `/albums/${id}:withdraw`, { game, ifMatch: released.etag as string });
   expect(withdraw.status).toBe(200);
+  // 撤回删除该修订的发布记录并解除它对件的保护（ADR-0026「正式发布与撤回」，用户「撤回时一并清掉」）；
+  // 归档再无修订引用，台账记下时刻，交给 albums.reclaim_archives。件不在册上、也没有发布记录引用，可以移入回收站。
+  expect((await h.sql.query("SELECT 1 FROM albums.releases WHERE album_id = $1", [id])).rowCount).toBe(0);
+  const withdrawn = (released.body.archives as { sha256: string }[]).map((a) => a.sha256);
+  expect(withdrawn.length).toBeGreaterThan(0);
+  const ledger = await h.sql.query("SELECT unreferenced_since FROM albums.archives WHERE sha256 = ANY($1)", [
+    withdrawn,
+  ]);
+  expect(ledger.rowCount).toBe(new Set(withdrawn).size);
+  expect(ledger.rows.every((r: { unreferenced_since: Date | null }) => r.unreferenced_since !== null)).toBe(true);
   await place(a, null);
   const deletion = await call(h, "DELETE", `/items/${a}`, { game });
-  expect(deletion.body.code).toBe("ITEM_HAS_HOLDERS");
+  expect(deletion.status, JSON.stringify(deletion.body)).toBe(204);
 });
 
 test("a pre-archive release stays frozen but can be trashed by exact revision and restored as a draft", async () => {

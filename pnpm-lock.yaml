@@ -193,6 +193,15 @@ importers:
       '@erp4/api-types':
         specifier: workspace:*
         version: link:../../packages/api-types
+      '@erp4/game-card-lab':
+        specifier: workspace:*
+        version: link:../../games/card-lab
+      '@erp4/game-example':
+        specifier: workspace:*
+        version: link:../../games/example
+      '@erp4/game-pixel-bus':
+        specifier: workspace:*
+        version: link:../../games/pixel-bus
       '@erp4/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -206,15 +215,15 @@ importers:
 
   apps/server:
     dependencies:
-      '@erp4/game-pixel-bus':
-        specifier: workspace:*
-        version: link:../../games/pixel-bus
       '@erp4/game-card-lab':
         specifier: workspace:*
         version: link:../../games/card-lab
       '@erp4/game-example':
         specifier: workspace:*
         version: link:../../games/example
+      '@erp4/game-pixel-bus':
+        specifier: workspace:*
+        version: link:../../games/pixel-bus
       '@erp4/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
@@ -407,6 +416,22 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(msw@3.0.7(@types/node@26.6.11)(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  games/card-lab:
+    dependencies:
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
+  games/example:
+    dependencies:
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+    devDependencies:
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+
   games/pixel-bus:
     dependencies:
       '@erp4/sdk':
@@ -437,22 +462,6 @@ importers:
       vite:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.25.12)(tsx@4.23.15)(yaml@2.9.1)
-
-  games/card-lab:
-    dependencies:
-      '@erp4/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-
-  games/example:
-    dependencies:
-      '@erp4/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-    devDependencies:
-      vite:
-        specifier: 8.4.0
-        version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
 
   migrations:
     dependencies:

@@ -2,6 +2,7 @@
 // ERP4_LOG_PRETTY, JSON Lines in var/log either way), the database pool, object storage and the audit port.
 import { fileURLToPath } from "node:url";
 import type { JobsSettings } from "@erp4/jobs";
+import type { AlbumsService } from "@erp4/mod-albums";
 import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
 import type { ProductsService } from "@erp4/mod-products";
@@ -103,6 +104,33 @@ export async function assertProductsSynced(host: Host, parts: ProcessParts): Pro
     throw new Error(
       `Product declarations of ${stale.join(", ")} differ from this code: start the api first (it syncs them)`,
     );
+}
+
+/** 启动时登记代码里的游戏（ADR-0043 §8），api 进程，STARTUP 工作单元、自己的事务；先于产品同步。 */
+export async function registerGames(host: Host, parts: ProcessParts): Promise<void> {
+  const games = host.assembled.services.get("games") as GamesService;
+  await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => games.registerGames(tx)),
+  );
+  parts.logger.info({ event: "games.registered" }, "games registered");
+}
+
+/** 启动时把册上登记的旧导出器换成新名（ADR-0043 §8），api 进程；旧名仍被发布记录引用的不动，列在配置问题里。 */
+export async function migrateExporters(host: Host, parts: ProcessParts): Promise<void> {
+  const albums = host.assembled.services.get("albums") as AlbumsService;
+  const migrated = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => albums.migrateExporters(tx)),
+  );
+  parts.logger.info({ event: "albums.exporters_migrated", albums: Object.fromEntries(migrated) }, "exporters migrated");
+}
+
+/** 启动时提交每个游戏的下一个数据升级（ADR-0043 §8），api 进程，在产品同步之后。 */
+export async function submitUpgrades(host: Host, parts: ProcessParts): Promise<void> {
+  const games = host.assembled.services.get("games") as GamesService;
+  const submitted = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => games.submitUpgrades(tx)),
+  );
+  parts.logger.info({ event: "games.upgrades_submitted", submitted }, "game upgrades submitted");
 }
 
 /** The start-up product sync (ADR-0023 §2, ADR-0043), api process only, as a STARTUP unit of work in its own transaction. */

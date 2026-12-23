@@ -19,6 +19,8 @@
 
 放错层的信号：unit 里出现 `vite build`、起容器、真实等待；integration 里在测纯业务规则。要更长的超时说明放错了层或输入太大，换层或注入小参数，而不是放宽超时。
 
+游戏编排 Job 的 unit 用例只想验证提交给子 Job 的请求（提示词、参数）时，让昂贵的子 Job 失败，用 `games/pixel-bus/test/unit/support/jobs.ts` 的 `settleOrchestrated`：失败时也返回已提交的子 Job，Job 在还原与评估之前结束；要落件的用例用最小的合法尺寸与放大倍数，整图尺寸的落件、重放、逐字节一致放 integration（pixel-bus 见 `test/integration/pixel-openai-full-size.test.ts`）。
+
 ## 怎么写
 
 - 测行为不测实现；业务规则放 unit，不为它起数据库；仓储只在真实 PostgreSQL 上测，不写内存实现。
@@ -83,11 +85,11 @@
 | 不加 `skip` / `only` | Biome `noSkippedTests`、`noFocusedTests`（error） |
 | 用例放对层 | 目录即层（`test/<层>/`）；Vitest 按目录收集 |
 | 单例不超时 | 各层 `testTimeout`；perf 600 秒只防挂死 |
-| 快层不许放宽超时 | Biome grit 插件 `tooling/biome/fast-layer-timeouts.grit`，拦截 unit、http、contract、web 测试目录里 `test` / `it` / `describe` / 各钩子的 `{ timeout }` 选项与数字型末位参数；插件有夹具测试（`tooling/test/unit/fast-layer-timeouts.test.ts`） |
+| 快层不许放宽超时 | Biome grit 插件 `tooling/biome/fast-layer-timeouts.grit`，拦截 unit、http、contract、web 测试目录里 `test` / `it` / `describe` / 各钩子的 `{ timeout }` 选项与数字型末位参数，选项位置写成变量或属性（`const SLOW = { timeout: 60_000 }; describe("x", SLOW, fn)`）同样拦截；插件有夹具测试（`tooling/test/unit/fast-layer-timeouts.test.ts`） |
 | integration、e2e 放宽须有理由 | 评审（紧邻中文注释） |
 | 外部 HTTP 一律 msw | msw `onUnhandledFrame: "error"` + 评审 |
 | 游戏 `src/shared` 确定性 | Biome 插件与 `noRestrictedGlobals`（ADR-0028） |
 | 层列表口径一致 | `tooling/test-layers.ts` 是唯一出处；`commands-index.test.ts` 比对 `test`、`test:affected`、`verify` 脚本与 lefthook 里的 `--project` 列表 |
-| 提交前相关测试通过 | lefthook pre-commit（Biome、类型、相关测试） |
+| 提交前相关测试通过 | lefthook pre-commit（Biome、类型、相关测试；相关测试分两步顺序跑：先 unit、http、contract，再 web，避免 CPU 重的用例挤占 jsdom 的 `findBy` 等待窗口） |
 | 收口全部通过且可复核 | `verify:full` 的暂存树校验与证明 |
 | 测行为不测实现、不断言默认值、不放宽断言 | 评审 |

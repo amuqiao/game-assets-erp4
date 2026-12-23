@@ -16,6 +16,7 @@ import {
   jobRoutes,
   jobsModule,
   purgeFilesJob,
+  purgeTicksJob,
   type QueueDeclaration,
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
@@ -140,7 +141,8 @@ function withEngine(module: HostModule, engine: JobEngine): HostModule {
         return {
           ...built,
           // The temporary-file cleanup wraps the engine's use case (its schedule is the module's own).
-          jobs: [...(built.jobs ?? []), purgeFilesJob(engine)],
+          jobs: [...(built.jobs ?? []), purgeFilesJob(engine), purgeTicksJob(engine)],
+          gameData: [...(built.gameData ?? []), engine.gameData],
           service,
           routes: jobRoutes({
             engine,
@@ -187,7 +189,13 @@ function engineType(type: ModuleJobType): AnyJobType {
  */
 export function assembleHost(options: HostOptions): Host {
   const registries = createPlatformRegistries();
-  const platform = { ...options.platform, references: registries.references, trash: registries.trash };
+  const platform = {
+    ...options.platform,
+    references: registries.references,
+    trash: registries.trash,
+    gameData: registries.gameData,
+    upgradeContracts: registries.upgradeContracts,
+  };
   const engine = createJobEngine({
     database: platform.database,
     databaseUrl: options.engine.databaseUrl,
@@ -224,6 +232,8 @@ export function assembleHost(options: HostOptions): Host {
     referenceCheckers: assembled.referenceCheckers.map((c) => c.value),
     trashKinds: assembled.trashKinds.map((t) => t.value),
     configCheckers: assembled.configCheckers.map((c) => c.value),
+    gameData: assembled.gameData.map((g) => g.value),
+    upgradeContracts: assembled.upgradeContracts.map((c) => c.value),
   });
   return {
     assembled,

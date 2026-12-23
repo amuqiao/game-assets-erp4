@@ -78,6 +78,17 @@ export const PURGE_FILES_SCHEDULE: ModuleSchedule = {
   job: { type: PURGE_FILES_JOB_TYPE, params: {} },
 };
 
+export const PURGE_TICKS_JOB_TYPE = "jobs.purge_ticks";
+
+/** Daily, platform-wide (ADR-0014 §7). */
+export const PURGE_TICKS_SCHEDULE: ModuleSchedule = {
+  key: "purge_ticks",
+  name: "清理引擎心跳记录",
+  scope: "PLATFORM",
+  cron: "50 3 * * *",
+  job: { type: PURGE_TICKS_JOB_TYPE, params: {} },
+};
+
 export const jobsModule = defineModule({
   name: "jobs",
   depends: [],
@@ -90,7 +101,7 @@ export const jobsModule = defineModule({
       computeQueue(ctx.settings.compute_threads),
       computeOrchestrationQueue(ctx.settings.compute_threads),
     ],
-    schedules: [PURGE_FILES_SCHEDULE],
+    schedules: [PURGE_FILES_SCHEDULE, PURGE_TICKS_SCHEDULE],
   }),
 });
 
@@ -114,6 +125,23 @@ export function purgeFilesJob(engine: Pick<JobEngine, "purgeExpiredFiles">) {
       const report = await engine.purgeExpiredFiles();
       return { deleted_files: report.files, deleted_orphans: report.orphans };
     },
+  });
+}
+
+/** The maintenance type of the heartbeat-record cleanup (INTERNAL: only its system schedule submits it, ADR-0014 §7). */
+export function purgeTicksJob(engine: Pick<JobEngine, "purgeTicks">) {
+  return defineJob({
+    type: PURGE_TICKS_JOB_TYPE,
+    title: "清理引擎心跳记录",
+    description: "删除已结束且超过 30 天的引擎心跳工作流记录",
+    visibility: "INTERNAL",
+    kind: "PLAIN",
+    execution: "LEAF",
+    params: z.strictObject({}),
+    result: z.strictObject({ deleted: z.int().min(0) }),
+    errors: [],
+    queue: DEFAULT_QUEUE.name,
+    execute: () => engine.purgeTicks(),
   });
 }
 

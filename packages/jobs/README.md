@@ -40,6 +40,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 - `jobSummaries(tx, ids)`（ADR-0040 §1.3 `JobSummary`）：一次查询读多个 Job 的摘要（类型、状态、创建与结束时刻、失败码与标题），不存在或格式不对的 id 略去；定时的响铃记录与结算用它（M5 2A）。
 - 每分钟定时依次：对账 → 心跳 → 登记的扫描器（`scan(tx, now)`，`now` 取本次 tick 的引擎时钟，同一 tick 的扫描器相同；每个一个事务，一个失败不影响其他、失败合并抛出）。worker 启动时先建 DBOS 客户端再 `applySchedules`（启动回看可能立即 tick）。扫描器重名是装配问题。
 - 类型可带 `steps: [{ key, title }]`（ADR-0027，M5）：G3 原样公布，`freeze` 校验键唯一、标题非空。
+- `purgeTicks()`（ADR-0014 §7）：删除已结束（`SUCCESS`、`ERROR`）且结束早于 30 天前的 `erp4.engine_tick` DBOS 记录。`application/purge-ticks.ts`：经 `listWorkflows({ workflowName, status, completedBefore, limit, loadInput: false, loadOutput: false })` 分批（500）取出，再 `deleteWorkflows(ids)`，取到不足一批即停；Job 的工作流记录不动。DBOS 客户端是端口 `TickPurgeClient`（单测用假实现，`test/unit/purge-ticks.test.ts`）。维护 Job 类型 `jobs.purge_ticks`（`purgeTicksJob(engine)`，`INTERNAL`）与系统定时 `PURGE_TICKS_SCHEDULE`（平台级、每天）同 `jobs.purge_files` 的接法。
 - `workerHeartbeats(tx)` 读 worker 心跳（`GET /api/system-status` 用它，不直接读表）。
 - `runMaintenance()` 是每分钟定时的同一段工作（对账 → 心跳 → 注入的扫描器），测试与启动任务可直接调用。
 
