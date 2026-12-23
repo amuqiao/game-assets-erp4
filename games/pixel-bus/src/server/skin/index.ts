@@ -46,6 +46,7 @@ import {
   readGrid,
   resizeLanczos,
 } from "@erp4/sdk/png";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { skinDelivery, uiDelivery } from "../export/asset-delivery.ts";
@@ -843,7 +844,7 @@ const skinProduction = {
 } as const;
 
 export const skinImageGenerate = defineJob({
-  type: "pixel_bus.skin_image_generate",
+  type: `${JOB_NAMESPACE}.skin_image_generate`,
   title: "游戏美术图生成",
   description:
     "按画面生成一件游戏美术图，画风与指定参考均可不选：单图，或在一张图里按网格画 N 帧再切开、对齐、拼成横条；透明底按内容底边居中留白",
@@ -853,7 +854,7 @@ export const skinImageGenerate = defineJob({
 });
 
 export const homeImageGenerate = defineJob({
-  type: "pixel_bus.home_image_generate",
+  type: `${JOB_NAMESPACE}.home_image_generate`,
   title: "首页图生成",
   description: `按自由主题创作完整首页插画，可独立指定窗口内像素画与补充创意；原生${HOME_CANVAS.width}×${HOME_CANVAS.height}不透明竖屏单图，产出一件游戏美术图`,
   ...skinProduction,
@@ -1012,7 +1013,7 @@ export const uiSubject = (prompt: string) =>
   `${prompt}. Made for 9-slice stretching: flat orthographic view with no perspective, opposite edges parallel, straight edges of constant thickness and a plain, even centre; add nothing that is not described above; no text.`;
 
 export const uiImageGenerate = defineJob({
-  type: "pixel_bus.ui_image_generate",
+  type: `${JOB_NAMESPACE}.ui_image_generate`,
   title: "界面图生成",
   description:
     "带画风生成一件界面图：按交付尺寸与九宫格边距规整四角与边带；有状态时在一张图里按网格画各状态，再拼成横条",

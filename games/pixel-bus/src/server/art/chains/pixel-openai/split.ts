@@ -2,7 +2,9 @@
 // 完整的卡与这份故事转给角色层与背景（两个单张、同一个种子），两层是同一张卡、同一个故事；两样都落件后提交合成，产出画作。子任务都是非必需：哪样没出来由这里判定并写明，已落的
 // 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。给了已买原图
 // （`sprite_evidence`、`backdrop_evidence`，重放）就转给对应子任务，那一层不买图。
+
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { CARDS, cardOverride, cardSeed, drawCard, StoryRecord, storyRequest } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
 import { TEXTS_GENERATE } from "../../jobs.ts";
@@ -14,9 +16,9 @@ import { OPENAI_SPRITE_ASSET } from "./sprite-openai.ts";
 
 export const SPLIT_KEY = "art_split_openai";
 
-const SPRITE_TYPE = `pixel_bus.${OPENAI_SPRITE_ASSET.key}`;
-const BACKDROP_TYPE = `pixel_bus.${OPENAI_BACKDROP.key}`;
-const COMPOSE_TYPE = `pixel_bus.${COMPOSE.key}`;
+const SPRITE_TYPE = `${JOB_NAMESPACE}.${OPENAI_SPRITE_ASSET.key}`;
+const BACKDROP_TYPE = `${JOB_NAMESPACE}.${OPENAI_BACKDROP.key}`;
+const COMPOSE_TYPE = `${JOB_NAMESPACE}.${COMPOSE.key}`;
 
 const { card, pools, quality } = PAID_SHAPE;
 /** 角色层与背景共用的故事配置（加载时已校验两者相同）。 */
@@ -79,7 +81,7 @@ function producedId(
 }
 
 export const artSplitOpenai = defineJob({
-  type: `pixel_bus.${SPLIT_KEY}`,
+  type: `${JOB_NAMESPACE}.${SPLIT_KEY}`,
   title: "OpenAI 分开出图",
   description:
     "按种子抽一张卡、写一次故事，角色层与背景各出一张（同卡同故事），两样都落件后合成画作；角色或背景没出来时失败并写明，已落的件留着可另配。付费（两张 low 图约 0.012 USD）",

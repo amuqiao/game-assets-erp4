@@ -64,7 +64,7 @@ const board = defineProduct({
 });
 
 const paint = defineJob({
-  type: "pic.paint",
+  type: "styles.paint",
   title: "照画风画",
   description: "读画风的参考图，带着它们买一张图",
   kind: "PRODUCTION",
@@ -114,11 +114,11 @@ const Entry = z.strictObject({
 });
 
 const paintMany = defineJob({
-  type: "pic.paint_many",
+  type: "styles.paint_many",
   title: "照画风画一批",
   description: "每个条目照一种画风画",
   kind: "BATCH",
-  entry_type: "pic.paint",
+  entry_type: "styles.paint",
   select: "ALL",
   params: z.strictObject({ entries: z.array(Entry).min(1).max(5).meta({ title: "各条" }) }),
   plan: (params) => params.entries,
@@ -237,7 +237,7 @@ test("a production binds the style's references, grants their digests and sends 
   await chooseModel("fake-flat");
   const [a, b] = [await picOf("参考甲", 10), await picOf("参考乙", 200)];
   const style = await lookOf("画风一", [b, a]);
-  const accepted = await call("POST", "/jobs", { type: "pic.paint", params: { name: "照着画", look: style } });
+  const accepted = await call("POST", "/jobs", { type: "styles.paint", params: { name: "照着画", look: style } });
   expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
   const job = await settled(accepted.body.id);
   expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
@@ -267,7 +267,7 @@ test("specified references are granted ahead of the style's, sent first, and bec
   const [a, whole] = [await picOf("指定画风参考", 15), await picOf("整车", 120)];
   const style = await lookOf("指定参考的画风", [a]);
   const accepted = await call("POST", "/jobs", {
-    type: "pic.paint",
+    type: "styles.paint",
     params: { name: "车身", derived: [whole], look: style },
   });
   expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
@@ -295,7 +295,7 @@ test("a batch binds and grants every entry's references at once", async () => {
   const [a, b] = [await picOf("批参考甲", 30), await picOf("批参考乙", 60)];
   const [one, two] = [await lookOf("批画风一", [a]), await lookOf("批画风二", [b])];
   const accepted = await call("POST", "/jobs", {
-    type: "pic.paint_many",
+    type: "styles.paint_many",
     params: { entries: [{ name: "批一", look: one }, { name: "批二", look: two }, { name: "批三" }] },
   });
   expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
@@ -315,12 +315,15 @@ test("a model that takes no references refuses at the root's admission, validate
   await chooseModel("fake-multi");
   try {
     for (const query of ["?validate_only=true", ""]) {
-      const refused = await call("POST", `/jobs${query}`, { type: "pic.paint", params: { name: "不行", look: style } });
+      const refused = await call("POST", `/jobs${query}`, {
+        type: "styles.paint",
+        params: { name: "不行", look: style },
+      });
       expect(refused.status, query).toBe(422);
       expect(refused.body).toMatchObject({ code: "IMAGE_MODEL_UNSUPPORTED" });
     }
     // Without a style nothing is referenced: accepted.
-    const plain = await call("POST", "/jobs?validate_only=true", { type: "pic.paint", params: { name: "可以" } });
+    const plain = await call("POST", "/jobs?validate_only=true", { type: "styles.paint", params: { name: "可以" } });
     expect(plain.status).toBe(200);
   } finally {
     await chooseModel("fake-flat");
@@ -347,11 +350,11 @@ test("propagated sources that are not PNG are locked and recorded as inputs, nev
     );
     // Not counted against the image model either: fake-multi takes no references and still accepts.
     const checked = await call("POST", "/jobs?validate_only=true", {
-      type: "pic.paint",
+      type: "styles.paint",
       params: { name: "可以", board: memos },
     });
     expect(checked.status, JSON.stringify(checked.body)).toBe(200);
-    const accepted = await call("POST", "/jobs", { type: "pic.paint", params: { name: "照板画", board: memos } });
+    const accepted = await call("POST", "/jobs", { type: "styles.paint", params: { name: "照板画", board: memos } });
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
     const job = await settled(accepted.body.id);
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");

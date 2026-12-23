@@ -2,8 +2,10 @@
 // 画作。三步：① 描边环——背景里与角色浅色格上下左右相邻的格改成描边色（角色最常见的深色剪影色，没有就用黑），让角色从
 // 背景里跳出来；② 颜色预算——角色的颜色（含描边色）原样保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；
 // ③ 近色归并——背景色与某角色色的色差低于同图下限时改成那个角色色。免费、确定，复用已出的角色与背景。
+
 import { defineJob, type GameContext, type InputItem, itemRef, z } from "@erp4/sdk";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
+import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../../shared/limits.ts";
 import { readArtworkPng } from "../../artwork-file.ts";
 import { paletteDistance } from "../../color.ts";
@@ -169,7 +171,7 @@ function readLayer(item: InputItem, what: string): Grid | string {
 }
 
 export const artCompose = defineJob({
-  type: `pixel_bus.${COMPOSE.key}`,
+  type: `${JOB_NAMESPACE}.${COMPOSE.key}`,
   title: COMPOSE.title,
   description:
     "把一个角色件盖在一个背景件上：背景里贴着角色浅色边的一圈改成描边色，角色颜色原样保留、背景合并到剩下的颜色预算，与角色色太近的背景色改成角色色；过共用评估器的准入后落成来源为「合成」的画作。免费、同输入同结果",

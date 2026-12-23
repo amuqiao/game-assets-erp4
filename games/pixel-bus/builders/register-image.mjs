@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { GAME_ID } from "../src/shared/game.ts";
 import { hash } from "./local-blender.mjs";
 
-const game = "pixel-bus";
+const game = GAME_ID;
 const base = new URL(process.env.ERP4_API_URL ?? "http://127.0.0.1:5401");
 if (!["127.0.0.1", "localhost", "[::1]"].includes(base.hostname)) throw Error("Local ERP4 only");
 

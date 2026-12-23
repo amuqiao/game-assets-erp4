@@ -3,6 +3,7 @@
 // 提示词 → 一个 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按链路的落件方式评估、报告、落件（默认落成
 // 画作，`ARTWORK_LANDING`）。给了已买原图（参数 `evidence`，重放）就不写故事、不买图，免费。多张交给批量（`batch.ts`）。
 // 失败码：写故事子 Job 失败 → `PIXEL_BUS_WRITE_FAILED`；故事不合格 → `PIXEL_BUS_WRITE_INVALID`；其后照原来的码。
+
 import {
   choice,
   defineJob,
@@ -13,6 +14,7 @@ import {
   z,
 } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
+import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import {
   CARDS,
   type Card,
@@ -387,7 +389,7 @@ export async function writeStory(
 export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
   const params = paidParams(spec.shape, spec.sizes);
   const job = defineJob({
-    type: `pixel_bus.${spec.chain.key}`,
+    type: `${JOB_NAMESPACE}.${spec.chain.key}`,
     title: spec.chain.title,
     description: spec.description,
     kind: "PRODUCTION",

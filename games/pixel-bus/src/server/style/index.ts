@@ -2,6 +2,7 @@
 // `style`（定版：选参考图、写说明）；「参考图生成」同一个 Job 也是「带画风生图」的最小验证：给了画风就把它的参考图
 // 经 `readInput("style.references", i)` 读出，作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
 // 报告先结论（要求、实测、判定对照），再按生产链路一步一节（ADR-0023 §2）。
+
 import {
   choice,
   defineJob,
@@ -13,6 +14,7 @@ import {
   type ReportBlock,
   z,
 } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
 import {
@@ -214,7 +216,7 @@ const report = (blocks: readonly ReportBlock[]) => ({
 });
 
 export const styleFinalize = defineJob({
-  type: "pixel_bus.style_finalize",
+  type: `${JOB_NAMESPACE}.style_finalize`,
   title: "画风定版",
   description: "选参考图、写描述、禁止事项与提示词前缀，定版成一件画风（件 id 即版本）",
   kind: "PRODUCTION",
@@ -341,7 +343,7 @@ function generateReport(
 }
 
 export const referenceImageGenerate = defineJob({
-  type: "pixel_bus.reference_image_generate",
+  type: `${JOB_NAMESPACE}.reference_image_generate`,
   title: "参考图生成",
   description: "按画面买一张图存为参考图；给了画风就带着画风的参考图与说明生图（带画风生图的验证）",
   kind: "PRODUCTION",

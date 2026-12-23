@@ -12,6 +12,7 @@ import {
   jsonSchemaOf,
   z,
 } from "@erp4/sdk";
+import { PACK_FORMAT } from "../../shared/formats.ts";
 import {
   type Level,
   levelFacts,
@@ -26,7 +27,6 @@ import { MANIFEST_FIELDS } from "./fields.ts";
 import type { ExportProfile } from "./profiles.ts";
 import { RuleVector, ruleVector } from "./rule-vector.ts";
 
-export const PACK_FORMAT = "pixel-bus-pack@2";
 const JSON_TYPE = "application/json";
 
 const PALETTE_HEX = PALETTE.map((p) => p.hex);

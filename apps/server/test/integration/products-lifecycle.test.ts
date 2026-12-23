@@ -109,7 +109,7 @@ function lifeGame(v: Variant = {}): GameDeclaration {
     sources: [{ role: "base", title: "底", product: "relic", required: false }],
   });
   const makeCard = defineJob({
-    type: "card.make",
+    type: "shelf.card_make",
     title: "做卡",
     description: "做一张卡",
     kind: "PRODUCTION",
@@ -131,7 +131,7 @@ function lifeGame(v: Variant = {}): GameDeclaration {
     },
   });
   const makeRelic = defineJob({
-    type: "relic.make",
+    type: "shelf.relic_make",
     title: "做遗物",
     description: "做一件遗物",
     kind: "PRODUCTION",
@@ -437,7 +437,7 @@ describe("deleting a product", () => {
         body: {
           name: "补遗物",
           rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-          job: { type: "relic.make", params: { name: "补" } },
+          job: { type: "shelf.relic_make", params: { name: "补" } },
           condition: { kind: "ITEMS_STOCK_BELOW", product_id: "relic", threshold: 5 },
         },
       });
@@ -550,7 +550,7 @@ describe("an unfinished Job of the product", () => {
       async (first) => {
         await cardsOf(first, 10, 80);
         const submitted = await call(first, "POST", "/jobs", {
-          body: { type: "card.make", params: { name: "新卡", power: 20 } },
+          body: { type: "shelf.card_make", params: { name: "新卡", power: 20 } },
         });
         expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
       },
@@ -566,7 +566,7 @@ describe("an unfinished Job of the product", () => {
     expect(refused.body.holders.map((x: { kind: string }) => x.kind)).toContain("JOB");
     control.gate = null;
     release();
-    const [running] = await rows(h, "SELECT id FROM jobs.jobs WHERE type = 'card.make'");
+    const [running] = await rows(h, "SELECT id FROM jobs.jobs WHERE type = 'shelf.card_make'");
     await settled(h, running?.id as string);
     const job = await confirm(h, "card");
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
@@ -589,7 +589,7 @@ describe("renaming a product and an attribute", () => {
         body: {
           name: "补卡",
           rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
-          job: { type: "card.make", params: { name: "补", power: 1 } },
+          job: { type: "shelf.card_make", params: { name: "补", power: 1 } },
           condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 5 },
         },
       });

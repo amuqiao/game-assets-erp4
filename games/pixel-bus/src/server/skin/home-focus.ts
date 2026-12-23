@@ -1,5 +1,7 @@
 // 保存取景只派生同一张 PNG 的参数件。锚点由现有 asset-pack 图片块交付。
+
 import { defineJob, formatAnchor, itemRef, z } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { HOME_CORNERS as anchorNames, FRAME_SIDE_MAX } from "./content.ts";
 
 import { HOME_COMPOSITION, HOME_FOCUS_SAMPLES, HOME_FOCUS_VIEWS } from "./home-composition.ts";
@@ -11,7 +13,7 @@ const preview = {
   match,
   anchors: anchorNames,
   ...HOME_COMPOSITION,
-  generateType: "pixel_bus.home_image_generate",
+  generateType: `${JOB_NAMESPACE}.home_image_generate`,
   samples: HOME_FOCUS_SAMPLES,
   views: HOME_FOCUS_VIEWS,
 };
@@ -34,7 +36,7 @@ const params = z
 
 const invalid = "PIXEL_BUS_HOME_FOCUS_INVALID";
 export const homeImageFocus = defineJob({
-  type: "pixel_bus.home_image_focus",
+  type: `${JOB_NAMESPACE}.home_image_focus`,
   title: "首页插画取景",
   description: "保留原图，按主体框另存一件可交付的首页插画。建议从素材详情打开取景预览。",
   kind: "PRODUCTION",

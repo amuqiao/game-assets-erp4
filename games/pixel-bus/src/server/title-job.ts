@@ -1,5 +1,5 @@
 import { choice, defineJob, z } from "@erp4/sdk";
-import { GAME_ID } from "../shared/game.ts";
+import { GAME_ID, JOB_NAMESPACE } from "../shared/game.ts";
 import { TITLE_FONT_SHA256, TITLE_SOURCE_SHA256 } from "./title-release.ts";
 
 export const TitleParams = z.strictObject({
@@ -18,7 +18,7 @@ export const TitleParams = z.strictObject({
 });
 
 export const homeTitleJob = defineJob({
-  type: "pixel_bus.home_title",
+  type: `${JOB_NAMESPACE}.home_title`,
   title: "游戏标题生产",
   description: "从游戏名称生成三维模型和透明标题图。默认 768 × 320，适配首页 home.title。",
   kind: "PRODUCTION",

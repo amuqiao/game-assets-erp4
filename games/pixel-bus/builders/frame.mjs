@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { modelAsset } from "@erp4/sdk";
 import { decodePng } from "@erp4/sdk/png";
 
+import { GAME_ID } from "../src/shared/game.ts";
 import { environment, hash, run } from "./local-blender.mjs";
 
 const json = (path) => JSON.parse(readFileSync(path));
@@ -69,7 +70,7 @@ export function review(root) {
     entries.map(([name]) => name),
   );
   assert.equal(receipt.image_id, image);
-  assert.equal(receipt.game_id, "pixel-bus");
+  assert.equal(receipt.game_id, GAME_ID);
   assert.equal(receipt.builder_id, "open_frame_macos");
   const guide = json(join(source, "frame.json"));
   const spec = json(join(source, "builder.json"));

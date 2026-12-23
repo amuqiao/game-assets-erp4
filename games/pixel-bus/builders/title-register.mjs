@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { modelAsset } from "@erp4/sdk";
 import { TITLE_SOURCE_SHA256 } from "../src/server/title-release.ts";
+import { GAME_ID, JOB_NAMESPACE } from "../src/shared/game.ts";
 import { hash } from "./local-blender.mjs";
 import { api, registerImage } from "./register-image.mjs";
 import { checkTitle, readTitle } from "./title.mjs";
@@ -24,7 +25,7 @@ export function reviewTitle(root) {
   assert.equal(hash(JSON.stringify(entries)), source_sha256);
   assert.equal(archive.source_sha256, source_sha256);
   assert.equal(receipt.source_sha256, source_sha256);
-  assert.equal(spec.game_id, "pixel-bus");
+  assert.equal(spec.game_id, GAME_ID);
   assert.ok(["home_title", "home_title_macos"].includes(spec.builder_id));
   for (const key of ["game_id", "builder_id", "version"]) assert.equal(spec[key], receipt[key]);
   assert.equal(receipt.image_id, `sha256:${hash(JSON.stringify(app))}`);
@@ -50,7 +51,7 @@ async function reviewJob(id) {
   assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
   const get = async (path) => (await api(path)).json();
   const job = await get(`/jobs/${id}`);
-  assert.equal(job.type, "pixel_bus.home_title");
+  assert.equal(job.type, `${JOB_NAMESPACE}.home_title`);
   assert.equal(job.state, "SUCCEEDED");
   const basis = job.basis.model_build;
   assert.equal(basis.source_sha256, TITLE_SOURCE_SHA256);

@@ -1,4 +1,5 @@
 // 程序动效原件只选已内置的模板与参数；两端共用此数据合同，不执行原件里的任何内容。
+import { MOTION_FORMAT } from "../formats.ts";
 import { validInk } from "./cat-v1.ts";
 import { isMotionTemplate, type MotionTemplate, motionTemplates, tunedHashes } from "./manifest.ts";
 
@@ -12,7 +13,7 @@ export const tuningLimits = {
 export type Tuning = { readonly [K in keyof typeof tuningLimits]: number };
 export const standardTuning = { stroke: 100, speed: 100, amplitude: 100 } as const;
 export type MotionConfig = {
-  readonly format: "pixel-bus.motion@1";
+  readonly format: typeof MOTION_FORMAT;
   readonly use: "departure";
   readonly template: MotionTemplate;
   readonly source_sha256: string;
@@ -31,7 +32,7 @@ function percent(name: keyof Tuning, value: unknown) {
 export function motionConfig(template: MotionTemplate, ink = "#ffffff", tuning: Tuning = standardTuning): MotionConfig {
   if (!isMotionTemplate(template) || !validInk(ink)) throw new MotionConfigError("Invalid motion template or ink");
   const { stroke, speed, amplitude } = object(tuning, ["stroke", "speed", "amplitude"], "tuning");
-  const base = { format: "pixel-bus.motion@1", use: "departure", template } as const;
+  const base = { format: MOTION_FORMAT, use: "departure", template } as const;
   if (stroke === 100 && speed === 100 && amplitude === 100)
     return Object.freeze({
       ...base,
@@ -96,7 +97,7 @@ export function readMotion(bytes: Uint8Array): MotionConfig {
     throw new MotionConfigError("Motion must be valid JSON");
   }
   const value = object(parsed, ["format", "use", "template", "version", "source_sha256", "params"], "motion");
-  if (value.format !== "pixel-bus.motion@1") throw new MotionConfigError("Unknown motion format");
+  if (value.format !== MOTION_FORMAT) throw new MotionConfigError("Unknown motion format");
   if (value.use !== "departure") throw new MotionConfigError("Unsupported motion use");
   if (!isMotionTemplate(value.template) || (value.version !== 1 && value.version !== 2))
     throw new MotionConfigError("Unknown motion template/version");

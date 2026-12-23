@@ -56,7 +56,6 @@ function stripProblems(
   return { image, problems };
 }
 
-export const PALETTE_FACE = "pixel-bus.palette-face@1";
 export const hasPaletteFace = (target: string) => ["art.cell", "bead.body", "car.body"].includes(target);
 export const paletteDeliveryCheck = (slot: DeliverySlot): ContentValidator | undefined =>
   slot.part === null && hasPaletteFace(slot.target)

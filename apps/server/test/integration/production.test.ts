@@ -205,7 +205,7 @@ test("a failing entry fails the batch; retry reruns only it, reuses the others a
     ],
     target_grade: "strong",
   };
-  const accepted = await submit("lab", "chips.batch", params);
+  const accepted = await submit("lab", "lab.chips_batch", params);
   expect(accepted.status).toBe(202);
   const failed = await settled("lab", accepted.body.id);
   expect(failed.state).toBe("FAILED");
@@ -251,7 +251,7 @@ test("a failing entry fails the batch; retry reruns only it, reuses the others a
 
 test("a ranking batch recommends the best items across its entries; a failed entry is tolerated and listed", async () => {
   control.failing.add("r1");
-  const done = await produced("lab", "chips.ranked", {
+  const done = await produced("lab", "lab.chips_ranked", {
     chips: [
       { title: "r0", power: 3 },
       { title: "r1", power: 99 },
@@ -281,21 +281,21 @@ test("a ranking batch recommends the best items across its entries; a failed ent
 
 test("a ranking batch whose entries all failed fails; recommend 0 marks nothing", async () => {
   control.failing.add("z0");
-  const accepted = await submit("lab", "chips.ranked", { chips: [{ title: "z0", power: 1 }] });
+  const accepted = await submit("lab", "lab.chips_ranked", { chips: [{ title: "z0", power: 1 }] });
   const failed = await settled("lab", accepted.body.id);
   control.failing.delete("z0");
   expect(failed.state).toBe("FAILED");
   expect(failed.failure.code).toBe("JOB_BATCH_ENTRY_FAILED");
 
-  const none = await produced("lab", "chips.ranked", { chips: [{ title: "z1", power: 1 }], recommend: 0 });
+  const none = await produced("lab", "lab.chips_ranked", { chips: [{ title: "z1", power: 1 }], recommend: 0 });
   expect(none.result.recommended).toEqual([]);
   expect((await items("lab", { id: none.result.selected })).map((i) => i.recommended)).toEqual([false]);
 });
 
 test("planned inputs are held while the batch runs: the deletion check lists the batch, and nothing after it ends", async () => {
-  const base = (await produced("lab", "chips.make", { title: "底", power: 1 })).result.items[0].item_id as string;
+  const base = (await produced("lab", "lab.chips_make", { title: "底", power: 1 })).result.items[0].item_id as string;
   const open = gate("held");
-  const accepted = await submit("lab", "chips.batch", {
+  const accepted = await submit("lab", "lab.chips_batch", {
     chips: [{ title: "held", power: 6, base }],
     target_grade: "strong",
   });
@@ -399,7 +399,7 @@ test("an input whose content is gone fails the Job with JOB_INPUT_MISSING, not r
 
 test("cancel ends a running root (J6, audited); J1 finds Jobs by input and output reference", async () => {
   const open = gate("slow");
-  const accepted = await submit("lab", "chips.make", { title: "slow", power: 1 });
+  const accepted = await submit("lab", "lab.chips_make", { title: "slow", power: 1 });
   await waitUntil(async () => (await job("lab", accepted.body.id)).state === "RUNNING");
   const canceled = await call("POST", `/api/games/lab/jobs/${accepted.body.id}:cancel`);
   expect(canceled.status).toBe(200);
@@ -413,9 +413,9 @@ test("cancel ends a running root (J6, audited); J1 finds Jobs by input and outpu
   const again = await call("POST", `/api/games/lab/jobs/${accepted.body.id}:cancel`);
   expect(again).toMatchObject({ status: 409, body: { code: "JOB_ALREADY_FINISHED" } });
 
-  const source = await produced("lab", "chips.make", { title: "源片", power: 2 });
+  const source = await produced("lab", "lab.chips_make", { title: "源片", power: 2 });
   const sourceItem = source.result.items[0].item_id as string;
-  const derived = await produced("lab", "chips.make", { title: "衍片", power: 3, base: sourceItem });
+  const derived = await produced("lab", "lab.chips_make", { title: "衍片", power: 3, base: sourceItem });
   const byOutput = (await call("GET", `/api/games/lab/jobs?output_ref_kind=ITEM&output_ref_id=${sourceItem}`)).body;
   expect(byOutput.items.map((j: Json) => j.id)).toEqual([source.id]);
   const byInput = (await call("GET", `/api/games/lab/jobs?input_ref_kind=ITEM&input_ref_id=${sourceItem}`)).body;

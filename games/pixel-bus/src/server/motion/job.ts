@@ -1,4 +1,5 @@
 import { defineJob, type GameContext, type ProductionOutput, type z } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { motionConfig, readMotion } from "../../shared/motion/config.ts";
 import type { MotionTemplate } from "../../shared/motion/manifest.ts";
 import { MotionParams } from "./params.ts";
@@ -18,7 +19,7 @@ export async function generateMotion(
 }
 
 export const motionGenerate = defineJob({
-  type: "pixel_bus.motion_generate",
+  type: `${JOB_NAMESPACE}.motion_generate`,
   title: "程序动效制作",
   description: "选用已登记的画法并调整线条、节奏与动作幅度，生成可独立预览和交付的一件程序动效。",
   kind: "PRODUCTION",

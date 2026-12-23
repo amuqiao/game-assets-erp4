@@ -2,6 +2,7 @@
 // 画风与比例才一致。组图 `asset_sheet` 是一件：原件是整张图，布局清单写在 `GIVEN` 属性里（行列、每格的目标产品与槽、
 // 锚点、键色）。切分按连通域归格（SDK `sliceSheet`），每块落成一件皮肤图或界面图，来源角色 `sliced_from` 指向组图；
 // 一个生产 Job 只产一种产品，所以切分是两个 Job：切出皮肤图的、切出界面图的，各取目标产品对得上的格。
+
 import {
   type AttributeDeclaration,
   type AttributeValues,
@@ -39,6 +40,7 @@ import {
   type SlicePiece,
   sliceSheet,
 } from "@erp4/sdk/png";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { styledPrompt } from "../style/content.ts";
@@ -563,7 +565,7 @@ function sliceStep(
 }
 
 export const assetSheetGenerate = defineJob({
-  type: "pixel_bus.asset_sheet_generate",
+  type: `${JOB_NAMESPACE}.asset_sheet_generate`,
   title: "组图生成",
   description:
     "带画风在一张透明底大图里按网格画多个物体（游戏美术图或界面图的格），落成一件组图；试切一遍，把每格的块数与越格写进报告",
@@ -811,7 +813,7 @@ function uniformFrames(
 }
 
 export const assetSheetSlice = defineJob({
-  type: "pixel_bus.asset_sheet_slice",
+  type: `${JOB_NAMESPACE}.asset_sheet_slice`,
   title: "组图切分（游戏美术图）",
   description:
     "把组图里目标为游戏美术图的格切成一块一件：按连通域归格、件数不符即失败；整张一个缩放系数或统一帧尺寸；组图带键色时拆层，锚点换算成帧坐标",
@@ -961,7 +963,7 @@ export const AssetSheetSliceUiParams = z
   });
 
 export const assetSheetSliceUi = defineJob({
-  type: "pixel_bus.asset_sheet_slice_ui",
+  type: `${JOB_NAMESPACE}.asset_sheet_slice_ui`,
   title: "组图切分（界面图）",
   description: "把组图里目标为界面图的格切成一块一件：按连通域归格、件数不符即失败；每块按交付尺寸与九宫格边距规整",
   kind: "PRODUCTION",

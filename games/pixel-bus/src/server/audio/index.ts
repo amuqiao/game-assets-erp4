@@ -3,6 +3,7 @@
 // 再规整成规范件、写 `model`）、`audio_synthesize`（本地合成音效，免费）、`audio_conform`（任一音频规整成新的规范件，可截取、可循环）。
 // 规整的目标与上限是游戏令牌（`data/audio-conform.json`，每种 `type` 一份）；工序身份与参数、原格式、增益与读数都写进报告
 // （ADR-0023 §2：先结论，再按链路一步一节）。导入的与模型返回的原件原样存，规范件由规整产出。
+
 import {
   type AttributeDeclaration,
   choice,
@@ -34,6 +35,7 @@ import {
   synthesize,
   trimPhrase,
 } from "@erp4/sdk/audio";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { audioDelivery } from "../export/asset-delivery.ts";
 import { SLOT_NAME } from "../skin/content.ts";
@@ -558,7 +560,7 @@ function synthesizedIdentity(params: AudioSynthesizeParams, preset: SfxPreset | 
 }
 
 export const audioSynthesize = defineJob({
-  type: "pixel_bus.audio_synthesize",
+  type: `${JOB_NAMESPACE}.audio_synthesize`,
   title: "音频合成（音效）",
   description: "按游戏预设类别或分层配方本地合成一段音效，规整成规范 WAV（免费、确定性）",
   kind: "PRODUCTION",
@@ -796,7 +798,7 @@ type AudioConformParams = z.output<typeof AudioConformParams>;
 const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
 export const audioConform = defineJob({
-  type: "pixel_bus.audio_conform",
+  type: `${JOB_NAMESPACE}.audio_conform`,
   title: "音频规整",
   description:
     "把一件音频（可先按乐句截取、可做循环交叉淡化）规整成规范 WAV 的新件：解码、重采样、按类型取声道、按目标响度归一、修首尾静音；来源记 derived_from",
@@ -955,7 +957,7 @@ const PASSED_ON = ["AUDIO_MODEL_UNSUPPORTED", "AUDIO_PROMPT_TOO_LONG", "AUDIO_PR
 const PURCHASE_STOPPERS = ["COST_UNKNOWN", "AUDIO_PURCHASE_HALTED"] as const;
 
 export const audioGenerate = defineJob({
-  type: "pixel_bus.audio_generate",
+  type: `${JOB_NAMESPACE}.audio_generate`,
   title: "音频生成",
   description:
     "按类型用游戏设置里的模型生成一段音频（Lyria 出音乐与音效，语音模型出人声），再规整成规范 WAV 的新件并记所用模型；请求与返回的歌词写进报告（真实供应商会花钱）",

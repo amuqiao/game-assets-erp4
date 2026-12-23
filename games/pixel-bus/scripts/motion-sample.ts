@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { GAME_ID } from "../src/shared/game.ts";
 import { motionConfig, readMotion } from "../src/shared/motion/config.ts";
 import { isMotionTemplate } from "../src/shared/motion/manifest.ts";
 
@@ -39,5 +40,5 @@ writeFileSync(contentPath, `${content}\n`, { flag: "wx" });
 writeFileSync(bodyPath, `${JSON.stringify({ metadata }, null, 2)}\n`, { flag: "wx" });
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 console.log(
-  `pnpm --silent erp4 api importItem --param game_id=pixel-bus --body ${quote(`@${bodyPath}`)} --file ${quote(`content=${contentPath}`)}`,
+  `pnpm --silent erp4 api importItem --param game_id=${GAME_ID} --body ${quote(`@${bodyPath}`)} --file ${quote(`content=${contentPath}`)}`,
 );

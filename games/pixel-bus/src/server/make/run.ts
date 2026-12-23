@@ -11,8 +11,10 @@
 //   step `fallback`：全部候选都没命中时照出最近候选，说明写进报告。
 //   step `emit`：落件——关卡原件（读回自检）+ 属性 + 报告。
 // 子 Job 的调用键与参数只由参数和种子决定：人工重试只重跑失败的那个子 Job，已成功的按调用键复用，结果与一次跑完相同。
+
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import {
   DOCKS,
   type Level,
@@ -45,8 +47,8 @@ import { levelReport, type MakeRecord, type StopReason } from "./report.ts";
 import { MECH_LEVEL_TITLE } from "./report-format.ts";
 import { unreachableNote } from "./unreachable.ts";
 
-export const LEVEL_BUILD = "pixel_bus.level_build";
-export const LEVEL_MEASURE = "pixel_bus.level_measure";
+export const LEVEL_BUILD = `${JOB_NAMESPACE}.level_build`;
+export const LEVEL_MEASURE = `${JOB_NAMESPACE}.level_measure`;
 /** 每波至多的候选数（常量，与线程数无关地在波边界判停，B2-0010 §4）。 */
 export const WAVE_SIZE = 8;
 

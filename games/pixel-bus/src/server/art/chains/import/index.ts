@@ -7,9 +7,11 @@
 //   叠回 1 珠描边），居中取景。
 // 五个预设尺寸都可导入（17×18 留空，可有空格）。原图随参数传入（base64 PNG）：平台没有上传证据的接口，导入只在 CLI、
 // 种子与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
+
 import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
+import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";
@@ -109,7 +111,7 @@ export function importCandidate(image: RgbaImage, size: ArtSize, colors: number)
 }
 
 export const artImport = defineJob({
-  type: `pixel_bus.${IMPORT.key}`,
+  type: `${JOB_NAMESPACE}.${IMPORT.key}`,
   title: "导入外部画作",
   description:
     "把一张外部原图还原成预设尺寸的格子、映射到调色板、合并到颜色上限，过共用评估器的准入后落成来源为「外部导入」的画作：像素画（一格一像素或放大过）按格还原，插画或照片按保轮廓的像素化缩成格子。免费、同图同结果",

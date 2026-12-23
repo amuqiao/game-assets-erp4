@@ -43,7 +43,7 @@ const Chip = z.strictObject({
 });
 
 const chipsMake = defineJob({
-  type: "chips.make",
+  type: "lab.chips_make",
   title: "做芯片",
   description: "做一片芯片",
   kind: "PRODUCTION",
@@ -70,11 +70,11 @@ const chipsMake = defineJob({
 });
 
 const chipsBatch = defineJob({
-  type: "chips.batch",
+  type: "lab.chips_batch",
   title: "批量做芯片",
   description: "每条做一片，只选交强芯片",
   kind: "BATCH",
-  entry_type: "chips.make",
+  entry_type: "lab.chips_make",
   select: "MATCHED",
   params: z.strictObject({ chips: z.array(Chip).min(1).max(50).meta({ title: "各片" }) }),
   plan: (params) => params.chips,
@@ -92,11 +92,11 @@ const strongest = definePreference({
 });
 
 const chipsRanked = defineJob({
-  type: "chips.ranked",
+  type: "lab.chips_ranked",
   title: "批量做芯片并推荐",
   description: "每条做一片，全部做完按功率推荐前几片",
   kind: "BATCH",
-  entry_type: "chips.make",
+  entry_type: "lab.chips_make",
   select: "ALL",
   ranking: { recommend: 1, preferences: { allowed: [strongest.id], default: strongest.id } },
   params: z.strictObject({ chips: z.array(Chip).min(1).max(50).meta({ title: "各片" }) }),

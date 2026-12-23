@@ -1,4 +1,5 @@
 // 可独立选用的一套外观，生产任务固定角色来源。换图会产生新成品，未改角色复用原件。
+
 import {
   type Condition,
   canonicalJson,
@@ -9,6 +10,8 @@ import {
   type ProductDeclaration,
   z,
 } from "@erp4/sdk";
+import { SKIN_SELECTION_FORMAT } from "../../shared/formats.ts";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import definition from "../export/contract.json" with { type: "json" };
 import { SKIN_SLOT_SPEC } from "./slot-spec.ts";
 
@@ -73,7 +76,7 @@ export const SKIN_SELECTION_PRODUCTS: ProductDeclaration[] = definitions.map(({ 
         throw error;
       }
       const parsed = z
-        .strictObject({ format: z.literal("pixel-bus.skin-selection/1"), name, roles: z.array(z.string()) })
+        .strictObject({ format: z.literal(SKIN_SELECTION_FORMAT), name, roles: z.array(z.string()) })
         .safeParse(document);
       return parsed.success &&
         parsed.data.name === attributes.name &&
@@ -87,7 +90,7 @@ export const SKIN_SELECTION_PRODUCTS: ProductDeclaration[] = definitions.map(({ 
 
 export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
   defineJob({
-    type: "pixel_bus." + id + "_compose",
+    type: `${JOB_NAMESPACE}.${id}_compose`,
     title: title + "组合",
     description: "明确选择关卡图、展示图及该产品的其他角色，生成可整套放入册的新外观。",
     kind: "PRODUCTION",
@@ -144,9 +147,7 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
             attributes: { name: p.name },
             content: {
               media_type: "application/json",
-              bytes: new TextEncoder().encode(
-                JSON.stringify({ format: "pixel-bus.skin-selection/1", name: p.name, roles }),
-              ),
+              bytes: new TextEncoder().encode(JSON.stringify({ format: SKIN_SELECTION_FORMAT, name: p.name, roles })),
             },
           },
         ],

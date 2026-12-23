@@ -1,7 +1,8 @@
 // 游戏脚本调 api 的最小封装（ADR-0038 §1：游戏专属脚本）：地址取 ERP4_API_URL，写请求带 X-Client: CLI；
 // 失败直接抛错（problem 原文），不重试、不兜底。只覆盖出图脚本用到的四个操作。
+
 import { z } from "@erp4/sdk";
-import { GAME_ID as GAME } from "../src/shared/game.ts";
+import { GAME_ID as GAME, JOB_NAMESPACE } from "../src/shared/game.ts";
 
 function base(): string {
   const url = process.env.ERP4_API_URL;
@@ -38,7 +39,7 @@ const TERMINAL = new Set(["SUCCEEDED", "FAILED", "CANCELED"]);
 /** 提交 Job；同幂等键返回已有的 Job（同参数不重复花钱）。 */
 export async function submitJob(type: string, params: Record<string, unknown>, idempotencyKey: string): Promise<Job> {
   const r = await send("POST", "/jobs", {
-    body: { type: `pixel_bus.${type}`, params },
+    body: { type: `${JOB_NAMESPACE}.${type}`, params },
     headers: { "Idempotency-Key": idempotencyKey },
   });
   return Job.parse(await r.json());

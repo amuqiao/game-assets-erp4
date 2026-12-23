@@ -1,5 +1,7 @@
 // 从模型的正式渲染记录登记交付图片，不重新启动 Blender。
+
 import { defineJob, type GameContext, itemRef, type ProductionOutput, z } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../shared/game.ts";
 import { skinClassificationOf, skinClassificationParams } from "./skin/classification.ts";
 import { SLOT_NAME } from "./skin/content.ts";
 
@@ -50,7 +52,7 @@ export function modelSkin(ctx: GameContext<Skin>, params: Skin) {
   return registerImage(ctx, params, skinClassificationOf(params));
 }
 export const modelUiJob = defineJob({
-  type: "pixel_bus.model_ui",
+  type: `${JOB_NAMESPACE}.model_ui`,
   title: "渲染图转界面图",
   description: "登记单帧界面图，保留原始 PNG，九宫格边距为零。",
   kind: "PRODUCTION",
@@ -63,7 +65,7 @@ export const modelUiJob = defineJob({
   execute: (ctx, p) => registerImage(ctx, p, { slice_top: 0, slice_right: 0, slice_bottom: 0, slice_left: 0 }),
 });
 export const modelSkinJob = defineJob({
-  type: "pixel_bus.model_skin",
+  type: `${JOB_NAMESPACE}.model_skin`,
   title: "渲染图转游戏美术图",
   description: "将模型已有的正式渲染图登记为游戏美术图，并校验目标槽规格",
   kind: "PRODUCTION",

@@ -1,6 +1,7 @@
 // 零件套生成（ADR-0042 §4、§6，M11 阶段 2a+）：一套零件（如一辆车的车身、左门、右门）在一张图里按网格一起画，画风与
 // 比例才一致；切开后每个零件按自己的交付尺寸规整成单帧皮肤图，各是一件（一槽一件），靠属性 `assembly` 与同一个产出
 // Job 关联。可选键色模式拆成三层；锚点按各零件的内容框给，换算成帧坐标写入。
+
 import { choice, defineJob, itemRef, type ReportBlock, z } from "@erp4/sdk";
 import {
   cellBox,
@@ -14,6 +15,7 @@ import {
   RESIZE_PROCESS,
   readGrid,
 } from "@erp4/sdk/png";
+import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
 import { styledPrompt } from "../style/content.ts";
@@ -104,7 +106,7 @@ export function partsPrompt(p: PartsParams, layout: GridLayout): string {
 }
 
 export const skinPartsGenerate = defineJob({
-  type: "pixel_bus.skin_parts_generate",
+  type: `${JOB_NAMESPACE}.skin_parts_generate`,
   title: "零件套生成",
   description:
     "带画风在一张图里画一套零件（如车身与左右门），切开后各按交付尺寸规整成一件单帧游戏美术图；可选键色模式拆层，锚点换算成帧坐标",

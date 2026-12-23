@@ -1,5 +1,5 @@
 import { choice, defineJob, type GameContext, type ProductionOutput, z } from "@erp4/sdk";
-import { GAME_ID } from "../shared/game.ts";
+import { GAME_ID, JOB_NAMESPACE } from "../shared/game.ts";
 import { ORCHARD_SOURCE_SHA256 } from "./orchard-release.ts";
 
 export const OrchardCoachParams = z.strictObject({
@@ -29,7 +29,7 @@ export async function orchardCoach(
 }
 
 export const orchardCoachJob = defineJob({
-  type: "pixel_bus.orchard_coach_v1",
+  type: `${JOB_NAMESPACE}.orchard_coach_v1`,
   title: "橘园小巴建模 v1",
   description: "使用已发布的橘园小巴建模器，按涂装和车顶行李生成一件独立 GLB 模型",
   kind: "PRODUCTION",

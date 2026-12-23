@@ -1,6 +1,7 @@
 // 像素画链路底座（B2-0016 §7）：每条链路是一个独立的出画 Job，只负责「出候选网格」；评估（共用评估器）、挑选（共用
 // 选择器）、报告（候选图、读数、与竞品对比）与落件由这里统一做。加一条链路 = 在 `chains/<名>/` 写生成器与 Job 声明，
 // 再在 `chains/index.ts` 的清单加一行；画作属性 `chain` 的枚举由清单推出。
+
 import {
   choice,
   defineJob,
@@ -10,6 +11,7 @@ import {
   type ReportBlock,
   z,
 } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
@@ -352,7 +354,7 @@ export function defineLeafChain<S extends z.ZodObject, P extends ChainCommon & z
   options: { readonly max_items: number; readonly timeout_ms: number } = { max_items: 16, timeout_ms: 120_000 },
 ) {
   return defineJob({
-    type: `pixel_bus.${chain.key}`,
+    type: `${JOB_NAMESPACE}.${chain.key}`,
     title: chain.title,
     description: chain.description,
     kind: "PRODUCTION",

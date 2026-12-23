@@ -1,6 +1,7 @@
 // 在仓库根目录调用已有 CLI。默认仅计划和预检，真正提交必须显式提供幂等键。
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
+import { GAME_ID } from "../src/shared/game.ts";
 
 const { values } = parseArgs({
   options: {
@@ -28,7 +29,19 @@ function api(operation: string, param: string, body: unknown) {
   return JSON.parse(
     execFileSync(
       "pnpm",
-      ["--silent", "erp4", "api", operation, "--param", "game_id=pixel-bus", "--param", param, "--body", "-", "--json"],
+      [
+        "--silent",
+        "erp4",
+        "api",
+        operation,
+        "--param",
+        `game_id=${GAME_ID}`,
+        "--param",
+        param,
+        "--body",
+        "-",
+        "--json",
+      ],
       { input: JSON.stringify(body), encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] },
     ),
   );

@@ -231,7 +231,9 @@ const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
     builds: "9aecc85d470539a3",
     measurements: "fa9144a8e3133104",
     picked: [0, 1, 8],
-    contents: ["f5fd6bf5d8516cc1", "ceb2cbf14c34c32d", "427cd157dc9b93e7"],
+    // 2026-12-23 关卡格式名改为 `pixel-bus-level@2`（游戏改名），内容里只有它一处变化：把它换回 `bead-bus2-level@2`
+    // 后摘要逐个等于旧值 f5fd6bf5…、ceb2cbf1…、427cd157…；构建、量测与选中不变。
+    contents: ["7654b05d862c25bb", "d22f244284b27c0b", "87b035db3959aa30"],
   },
 };
 

@@ -14,8 +14,9 @@ import {
   parseAnchor,
 } from "@erp4/sdk";
 import { SHADE_LAYERS } from "@erp4/sdk/png";
+import { PALETTE_FACE_FORMAT } from "../../shared/formats.ts";
 import { GAME_ID } from "../../shared/game.ts";
-import { hasPaletteFace, PALETTE_FACE } from "../skin/content.ts";
+import { hasPaletteFace } from "../skin/content.ts";
 import { ModelImage } from "../skin/slot-spec.ts";
 
 /** 扩展的命名空间：游戏的 id（ADR-0044 §2）。 */
@@ -61,7 +62,7 @@ function extensionOf(item: DeliveryItem, face = false): DeliveryExtensions {
   const attributes = item.attributes;
   const body: Record<string, unknown> = {};
   if (item.bake_output) body.model_image = modelOutput(item);
-  if (face) body.palette_face = PALETTE_FACE;
+  if (face) body.palette_face = PALETTE_FACE_FORMAT;
   if (typeof attributes.channel === "string") body.channel = attributes.channel;
   const states = stringList(attributes.states);
   if (states !== null) body.states = states;
