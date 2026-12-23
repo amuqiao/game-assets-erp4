@@ -23,9 +23,11 @@
 
 ## 怎么写
 
+- 单条可单跑，整组可乱序。只读夹具可复用，连续写入再读取的同一个场景在一个用例内通过具名函数传递结果。修复顺序依赖时先用 `-t` 单跑，再用 `--sequence.shuffle` 验证。
+- 只保留现行合同的断言。未知字段用通用非法键测试，已经退出的功能不单列回归。多候选、异常分支由低层覆盖，端到端只保留贯通真实进程的最小场景。
 - 测行为不测实现；业务规则放 unit，不为它起数据库；仓储只在真实 PostgreSQL 上测，不写内存实现。
 - Job 引擎用 `packages/testkit` 的夹具 Job 类型，不依赖真实游戏。
-- 游戏的 Job 在 unit 层经 `@erp4/sdk/testing` 的 `runJob` 跑（与引擎同形的进程内夹具），并写 `job-contract.test.ts` 接入测试（`describeJobContract`）；做法见[新增游戏](new-game.md)第 9 步。
+- 游戏的 Job 在 unit 层经 `@erp4/sdk/testing` 的 `runJob` 跑（与引擎同形的进程内夹具），并写 `job-contract.test.ts` 接入测试（`describeJobContract`）。由父用例代测的内部子任务填入 `coversChildren`，夹具逐项核对实际执行记录。做法见[新增游戏](new-game.md)第 9 步。
 - 时间用可注入时钟，等待用事件驱动断言，不按真实时间睡眠；不加 `skip` / `only`，不放宽断言或吞错。
 - 外部 HTTP 一律 msw（工作台、CLI、供应商测试都是；`onUnhandledFrame: "error"`，未处理的请求直接失败）。
 - 测行为与不变量，不断言可调的默认值（超参数、预算、区间、局数）；需要固定参数的测试自己注入。例：`pipeline-golden`（pixel-bus integration 层）的出关用例用小画作与小上限，单例 5 秒内跑完，期望摘要按组件版本为键。
@@ -37,7 +39,7 @@
 ## 工作台
 
 - 整页测试用 `test/render.tsx` 的 `renderApp(url)`（内存路由 + 真实 providers），按用户可见文字与角色查找；网址状态从返回的 `router.state.location` 断言。
-- 接口夹具写在 `test/fixtures.ts`，用 `satisfies` 对齐 `@erp4/api-types`；msw 处理器在 `test/msw.ts`，单个用例用 `server.use(...)` 覆盖（如 `problem(500, …)`）。未处理的请求直接报错。
+- 接口夹具写在 `test/fixtures.ts`，用 `satisfies` 对齐 `@erp4/api-types`；msw 处理器在 `test/msw.ts`，单个用例用 `server.use(...)` 覆盖（如 `problem(500, …)`）。未处理的请求在用例结束后统一核对，即使请求错误被 React Query 捕获也会失败。预计的 4xx、5xx 要显式提供处理器。
 - 平台枚举字典由 `test/dicts.test.ts` 对照 `openapi.json` 逐值覆盖；新增枚举要么进 `dicts/`，要么写进 `NOT_WORDED` 并给理由。
 - jsdom 量不了布局：表头吸顶、无横向滚动、列宽拖动只在 Playwright 布局检查里测，它用同一份夹具在浏览器里拦截 `/api/`，不需要运行中的 api。保持少量（当前 35 条，只覆盖布局），不扩成 UI 端到端测试。
 - 截图只用于自查与样板确认，不作验收证据。
@@ -71,7 +73,8 @@
 | `steps[]` | 每步的命令、`exit_code`、`duration_ms`；失败后没执行的步骤是 `status: "not-run"`；退出 0 却没有 reporter 数据的步骤记失败并带 `note` |
 | `layers.<层>` | 文件数、用例数、通过、失败、跳过、`duration_ms`（用例耗时合计，CPU 累计而非墙钟，同一次调用里各层并发）；步骤没跑到记 `"missing"` |
 | `layout` | 布局检查的用例数、失败数、耗时；没跑到记 `"missing"` |
-| `slowest_tests` / `slowest_files` | 最慢的 10 个用例与 10 个文件（文件耗时含环境准备、收集与钩子开销） |
+| `worker_limit` | 当次 Vitest 并发上限。比较耗时时尽量固定同一台机器和同一并发数 |
+| `slowest_tests` / `file_timings` | 最慢的 10 个用例与按耗时降序排列的全部文件。按 `layer` 筛选可单看快层。文件耗时含环境、收集与钩子开销，整轮耗时看 `duration_ms` |
 | `over_soft_budget` | 超出软预算（unit、http、web 1 秒，contract 10 秒，integration 20 秒，e2e 60 秒）的用例；超出不失败 |
 
 交付说明与提交信息的「验证：」引用证明里的数字与树哈希，不手抄日志。里程碑收口时看 `over_soft_budget`：处理（拆分、注入小参数、换层），或登记进 roadmap 待议并写触发条件。不为总耗时设门禁，也不用 Vitest 的 `slowTestThreshold`（它只能全局设一个值）。

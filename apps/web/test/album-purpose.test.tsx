@@ -2,7 +2,7 @@ import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
-import { albumHead } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD, COMBO } from "./item-fixtures.ts";
 import { server } from "./msw.ts";
@@ -66,6 +66,8 @@ const sent: unknown[] = [];
 beforeEach(() => {
   sent.length = 0;
   server.use(
+    http.get(`${LIST}/${ALBUM_ID}`, () => HttpResponse.json(albumHead(1), { headers: { ETag: '"r"' } })),
+    http.get(`${LIST}/${ALBUM_ID}/cells`, () => HttpResponse.json(albumCells(albumHead(1)))),
     http.get(LIST, () => HttpResponse.json(page([]))),
     http.get("/api/games/:gameId/exporters", () => HttpResponse.json(page(exporters))),
     http.post(LIST, async ({ request }) => {

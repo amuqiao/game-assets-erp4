@@ -1,6 +1,20 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { HttpResponse, http } from "msw";
+import { beforeEach, expect, test } from "vitest";
+import { page } from "./fixtures.ts";
+import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
+
+beforeEach(() => {
+  server.use(
+    http.get("/api/game-retirements", () => HttpResponse.json(page([]))),
+    ...["example", "card-lab"].flatMap((gameId) => [
+      http.get(`/api/games/${gameId}/jobs`, () => HttpResponse.json(page([]))),
+      http.get(`/api/games/${gameId}/presets`, () => HttpResponse.json(page([]))),
+      http.post(new RegExp(`/api/games/${gameId}/items:search$`), () => HttpResponse.json(page([]))),
+    ]),
+  );
+});
 
 test("the start page opens the first loaded game's home page", async () => {
   const router = renderApp("/");

@@ -2,7 +2,7 @@
 // rule, and the ids of both. Checked against the contract with `satisfies`. Shared by the jsdom tests (msw) and the
 // Playwright layout checks.
 import type { components } from "@erp4/api-types";
-import { itemId } from "./item-fixtures.ts";
+import { CARD_ITEM, itemId } from "./item-fixtures.ts";
 
 type Schemas = components["schemas"];
 type ItemSummary = Extract<Schemas["ItemSummary"], { purged: false }>;
@@ -71,6 +71,13 @@ export const cardSummary = (n: number, title = `card-${n}`): ItemSummary => ({
   thumbnail: null,
   deleted_at: null,
   purged: false,
+});
+
+/** 册格选中后读取的卡片详情，与格里的摘要使用同一身份。 */
+export const cardItem = (n: number): Schemas["Item"] => ({
+  ...CARD_ITEM,
+  ...cardSummary(n),
+  attributes: { ...CARD_ITEM.attributes, title: `card-${n}` },
 });
 
 /**

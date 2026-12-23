@@ -50,7 +50,14 @@ const SHEET_ITEM = {
     key_color: "#FF00FF",
     assembly: "cars",
   },
-  content: sheetPng,
+  // 生成必须匹配供应商画布，切分只依赖原件的网格。
+  content: keyedSheet(
+    sheetLayout.columns * 128,
+    sheetLayout.rows * 128,
+    sheetLayout.columns,
+    sheetLayout.rows,
+    [3, 4, 5, 6, 7, 8],
+  ),
   media_type: "image/png",
 };
 
@@ -96,10 +103,9 @@ const layerInput = (
   content: artworkPng(grid),
   media_type: "image/png",
 });
-const pixelArt = () =>
-  encodePng(
-    renderFakeAi(pixelArtGrid(38, 52, 3n), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
-  );
+const pixelArt = encodePng(
+  renderFakeAi(pixelArtGrid(24, 28, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
+);
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
 const SPRITE_PNG = encodePng(
   renderFakeAi(outlinedSpriteGrid(38, 52), { scale: 12, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
@@ -253,8 +259,8 @@ describeJobContract(pixelBusGame, [
   {
     name: "art_pixel_openai",
     type: "pixel_bus.art_pixel_openai",
-    params: { seed: 7 },
-    evidence: [evidence("ev-1", pixelArt())],
+    params: { seed: 7, size: "s24x28" },
+    evidence: [evidence("ev-1", pixelArt)],
     stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
@@ -277,8 +283,8 @@ describeJobContract(pixelBusGame, [
   {
     name: "art_pixel_openai_batch",
     type: "pixel_bus.art_pixel_openai_batch",
-    params: { seed: 7, n: 2 },
-    evidence: [evidence("ev-1", pixelArt())],
+    params: { seed: 7, n: 2, size: "s24x28" },
+    evidence: [evidence("ev-1", pixelArt)],
     stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
@@ -323,6 +329,7 @@ describeJobContract(pixelBusGame, [
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",
     type: "pixel_bus.level_make",
+    coversChildren: ["pixel_bus.level_build", "pixel_bus.level_measure"],
     params: { artwork: art.item_id, spec: "starter", seed: 7, candidates: 1, config: { stop: { evaluations: 10 } } },
     inputs: { artwork: [art] },
   },
@@ -408,7 +415,7 @@ describeJobContract(pixelBusGame, [
     type: "pixel_bus.reference_image_generate",
     params: { name: "猫", prompt: "a cat", style: STYLE_ITEM.item_id },
     inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
-    evidence: [evidence("ev-1", pixelArt())],
+    evidence: [evidence("ev-1", pixelArt)],
     stubs: { "images.generate": images },
   },
   // 皮肤图与界面图（ADR-0042 §4）：带画风买一张网格图，切成横条或九宫格规整。

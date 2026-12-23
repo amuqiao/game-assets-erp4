@@ -9,6 +9,7 @@ import {
   albumCells,
   albumHead,
   CELLS_PER_SLOT,
+  cardItem,
   cardSummary,
   cellId,
   MIXED_FILL,
@@ -78,6 +79,8 @@ beforeEach(() => {
     },
   });
   server.use(
+    http.get(`/api/games/card-lab/items/${itemId(1)}`, () => HttpResponse.json(cardItem(1))),
+    http.get(`/api/games/card-lab/items/${itemId(11)}`, () => HttpResponse.json(cardItem(11))),
     http.get(BASE, () => HttpResponse.json(head.album, { headers: { ETag: head.etag } })),
     http.get(`${BASE}/cells`, () => {
       cellReads += 1;

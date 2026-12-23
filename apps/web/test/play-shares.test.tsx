@@ -162,7 +162,9 @@ test("a row opens its item in the drawer", async () => {
   const router = renderApp("/games/card-lab/play-shares");
   fireEvent.click((await rowOf("有效")).getByText("fire-21-1"));
   await waitFor(() => expect(router.state.location.search).toEqual({ open: `item:${itemId(1)}` }));
-  expect(await screen.findByRole("dialog")).toBeDefined();
+  // 抽屉外壳先出现，等件详情返回并创建预览后再卸载，避免请求落到下一条用例。
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByTitle("预览：fire-21-1")).toBeDefined();
 });
 
 test("创建时间 and 件 filter the list through P2's created_at_from and item_id, each with a chip", async () => {

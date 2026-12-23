@@ -228,8 +228,7 @@ describe("art_pixel_openai", () => {
     expect(bytesOf(a.output)).toEqual(bytesOf(b.output));
   });
 
-  test("the removed multi-candidate parameters are refused", async () => {
-    for (const extra of [{ candidates: 2 }, { count: 1 }, { pick_craft: "x" }, { stories: [PIXEL_STORY] }])
-      await expect(runPixel({}, [], extra)).rejects.toThrow(/Unrecognized key/);
+  test("a single-image request rejects unknown fields before production", async () => {
+    await expect(runPixel({}, [], { unknown_field: true })).rejects.toThrow(/Unrecognized key/);
   });
 });

@@ -48,11 +48,14 @@ export interface Proof {
   /** 只有 full 有；步骤没跑到记 `missing`。 */
   readonly layout?: LayoutCounts | "missing";
   readonly slowest_tests: readonly SlowCase[];
-  readonly slowest_files: readonly FileTiming[];
+  readonly worker_limit: number | string;
+  /** 保留分层数据，避免数据库重测把快层热点挤出全局前十。 */
+  readonly file_timings: readonly FileTiming[];
   readonly over_soft_budget: readonly OverBudget[];
 }
 
 export interface ProofInput {
+  readonly workerLimit: number | string;
   readonly kind: ProofKind;
   readonly tree: string;
   readonly treeChanged: boolean;
@@ -102,7 +105,8 @@ export function buildProof(input: ProofInput): Proof {
     layers,
     ...(input.expectLayout ? { layout: input.layout ?? "missing" } : {}),
     slowest_tests: byDuration(cases).slice(0, SLOWEST),
-    slowest_files: byDuration(files).slice(0, SLOWEST),
+    worker_limit: input.workerLimit,
+    file_timings: byDuration(files),
     over_soft_budget: byDuration(over),
   };
 }
@@ -130,6 +134,7 @@ export function formatSummary(proof: Proof, proofPath: string): string {
     `${proof.kind === "full" ? "verify:full" : "perf"} ${proof.verdict}${proof.interrupted ? "（被中断）" : ""}  tree ${proof.tree}  ${seconds(proof.duration_ms)}`,
   ];
   if (proof.tree_changed) lines.push("  运行期间暂存树变了：结果不可信，请重跑");
+  lines.push(`  Vitest 并发上限 ${proof.worker_limit}`);
   for (const step of proof.steps) {
     const status = step.status === "not-run" ? "not-run" : `exit ${step.exit_code}`;
     lines.push(
@@ -142,6 +147,8 @@ export function formatSummary(proof: Proof, proofPath: string): string {
         ? `  层 ${layer.padEnd(12)} missing`
         : `  层 ${layer.padEnd(12)} ${counts.files} 文件 ${counts.tests} 用例（通过 ${counts.passed}，失败 ${counts.failed}，跳过 ${counts.skipped}）用例耗时合计 ${seconds(counts.duration_ms)}`,
     );
+    const slowest = proof.file_timings.find((file) => file.layer === layer);
+    if (slowest) lines.push(`    最慢文件 ${seconds(slowest.duration_ms)}  ${slowest.file}`);
   }
   if (proof.layout !== undefined)
     lines.push(

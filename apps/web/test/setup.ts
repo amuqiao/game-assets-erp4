@@ -1,6 +1,7 @@
 import { cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { server } from "./msw.ts";
+import { clearQueryClients } from "./query-clients.ts";
 import { warmUpAntd } from "./warm-up.tsx";
 
 // jsdom has no matchMedia; antd's responsive grid and Menu read it.
@@ -43,13 +44,33 @@ if (Blob.prototype.stream === undefined)
     },
   });
 
+// React Query 会接管 fetch 拒绝，必须在用例结束时单独核对未处理请求。
+const unhandledFrames: string[] = [];
+
 beforeAll(() => {
-  server.listen({ onUnhandledFrame: "error" });
+  server.listen({
+    onUnhandledFrame({ frame }) {
+      // 同步登记，避免读请求体跨过清理时机。诊断只留方法和路径。
+      const data = frame.data;
+      const request = data && typeof data === "object" && "request" in data ? data.request : undefined;
+      const message =
+        request instanceof Request
+          ? `Unhandled request: ${request.method} ${new URL(request.url).pathname}`
+          : `Unhandled network frame: ${frame.protocol}`;
+      unhandledFrames.push(message);
+      throw new Error(message);
+    },
+  });
   warmUpAntd();
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await clearQueryClients();
   server.resetHandlers();
   localStorage.clear();
+  expect(unhandledFrames.splice(0)).toEqual([]);
 });
-afterAll(() => server.close());
+afterAll(() => {
+  server.close();
+  expect(unhandledFrames).toEqual([]);
+});

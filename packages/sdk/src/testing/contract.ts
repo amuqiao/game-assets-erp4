@@ -31,6 +31,8 @@ export interface JobContractCase
   readonly name: string;
   readonly type: string;
   readonly params: unknown;
+  /** 由本用例负责覆盖的内部子 Job。实际未执行到就失败。 */
+  readonly coversChildren?: readonly string[];
 }
 
 const PLAN_MIN = 1;
@@ -93,8 +95,11 @@ export function describeJobContract(game: GameDeclaration, cases: readonly JobCo
   });
 
   describe(`${game.id} Job contract`, () => {
-    const firstRuns = new Map<string, JobRun>();
-    const executed = new Set<string>();
+    // 声明完整性与运行结果分开检查，单跑、乱序和分片都不依赖其他用例留下的状态。
+    test("the cases cover every declared Job type", () => {
+      const covered = new Set(cases.flatMap((c) => [c.type, ...(c.coversChildren ?? [])]));
+      expect([...covered].sort()).toEqual(game.jobs.map((j) => j.type).sort());
+    });
 
     for (const c of cases) {
       const job = game.jobs.find((j) => j.type === c.type);
@@ -104,34 +109,24 @@ export function describeJobContract(game: GameDeclaration, cases: readonly JobCo
           const plan = planOf(game, c.type, c.params);
           expect(planOf(game, c.type, c.params)).toEqual(plan);
           expect(plan.length).toBeGreaterThanOrEqual(PLAN_MIN);
-          executed.add(c.type);
         });
         test(`${c.name}: the first planned entry runs`, async () => {
           const [entry] = planOf(game, c.type, c.params);
           const run = await runJob(game, job.entry_type, entry, optionsOf(c));
-          for (const type of run.executed) executed.add(type);
+          for (const type of c.coversChildren ?? []) expect(run.executed).toContain(type);
           checkProduced(game, run);
         });
         continue;
       }
-      test(`${c.name}: runs${job.kind === "PRODUCTION" ? " and the produced attributes fit the product" : ""}`, async () => {
-        const run = await runJob(game, c.type, c.params, optionsOf(c));
-        firstRuns.set(c.name, run);
-        for (const type of run.executed) executed.add(type);
-        checkProduced(game, run);
-      });
-      test(`${c.name}: the same parameters, inputs and seed give the same output`, async () => {
-        const first = firstRuns.get(c.name);
-        if (first === undefined) throw new Error(`The first run of "${c.name}" failed: nothing to compare with`);
+      test(`${c.name}: the same parameters, inputs and seed give the same output with valid attributes`, async () => {
+        const first = await runJob(game, c.type, c.params, optionsOf(c));
+        for (const type of c.coversChildren ?? []) expect(first.executed).toContain(type);
+        checkProduced(game, first);
+        const expected = shapeOf(first);
         const second = await runJob(game, c.type, c.params, optionsOf(c));
-        expect(shapeOf(second)).toEqual(shapeOf(first));
+        expect(shapeOf(second)).toEqual(expected);
       });
     }
-
-    test("every declared Job type is run by at least one case (platform types do not count)", () => {
-      const missing = game.jobs.map((j) => j.type).filter((type) => !executed.has(type));
-      expect(missing).toEqual([]);
-    });
   });
 }
 

@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
 import { rememberAlbum } from "../src/app/recent-albums.ts";
-import { ALBUM_ID, albumHead, albumRow, cellId } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead, albumRow, cellId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD_ITEM, CARD_LADDER, CARD_LINEAGE, CARD_ROWS, itemId } from "./item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job } from "./job-fixtures.ts";
@@ -19,6 +19,12 @@ const OTHER_ID = "01b00000-0000-7000-8000-000000000002";
 
 beforeEach(() => {
   server.use(
+    http.get("/api/game-retirements", () => HttpResponse.json(page([]))),
+    http.get(`/api/games/card-lab/albums/${ALBUM_ID}`, () =>
+      HttpResponse.json(albumHead(3), { headers: { ETag: '"r"' } }),
+    ),
+    http.get(`/api/games/card-lab/albums/${ALBUM_ID}/cells`, () => HttpResponse.json(albumCells(albumHead(3)))),
+    http.get("/api/games/card-lab/items/:id/content", () => new HttpResponse("fire-21-1")),
     http.get("/api/games/card-lab/job-types", () => HttpResponse.json(CARD_LAB_JOB_TYPES)),
     http.get("/api/games/card-lab/presets", () => HttpResponse.json(page([]))),
     http.get("/api/games/card-lab/jobs", () => HttpResponse.json(page([]))),

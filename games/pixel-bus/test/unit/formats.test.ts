@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { pixelBusGame } from "../../module.ts";
 import {
   LEVEL_EXPORT_FORMAT,
   MOTION_FORMAT,
@@ -29,8 +28,4 @@ test("data format names keep their golden values", () => {
     level: "pixel-bus-level@2",
     publishedLevel: "pixel-bus-published-level@2",
   });
-});
-
-test("registered exporters use the golden export formats", () => {
-  expect(pixelBusGame.exporters?.map((e) => e.format).sort()).toEqual(["pixel-bus.client"]);
 });

@@ -72,7 +72,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 pixel-bus 快
   - 每个步骤：命令、退出码、耗时；失败后未执行的步骤记 `not-run`；
   - 每个 Vitest 层：文件数、用例数、通过、失败、用例耗时合计（CPU 累计，不是墙钟；同一次调用里各层并发）。数据来自一个按 Vitest 官方 Reporter API（`onTestRunEnd`，`testModule.project.name`、`diagnostic()`）写的最小 reporter——内置 `json` reporter 没有层名与文件开销；该层数据缺失（步骤没跑到）记 `missing`；
   - 布局检查：用例数、失败数、耗时（Playwright 官方 `json` reporter）；
-  - 最慢的 10 个用例与最慢的 10 个文件（含收集与钩子开销），以及超出软预算（§6）的用例。
+  - Vitest 并发上限、最慢的 10 个用例与按耗时降序排列的全部文件（含收集与钩子开销，便于分层比较），以及超出软预算（§6）的用例。
 - 交付说明与提交信息的「验证：」引用证明里的数字与树哈希；复核方式：证明的 `tree` 等于 `git rev-parse HEAD^{tree}`（提交即暂存树）。
 - 证明与日志都在 `var/`（不入库），成对保留最近 20 次，更早的一起删除。
 
@@ -90,7 +90,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 pixel-bus 快
 | 不加 `skip` / `only` | Biome `noSkippedTests`、`noFocusedTests`（error） |
 | 用例放对层 | 目录即层（`test/<层>/`）；Vitest 按目录收集 |
 | 单例不超时 | 各层 `testTimeout`（§1）；快层不许放宽（Biome grit 插件） |
-| 外部 HTTP 一律 msw | msw `onUnhandledFrame: "error"`（web 层由 `setupFiles` 全局开启；CLI 与供应商测试逐文件开启）+ 评审 |
+| 外部 HTTP 一律 msw | msw（web 层由 `setupFiles` 拒绝并在用例结束核对未匹配请求，CLI 与供应商测试逐文件开启错误策略）+ 评审 |
 | 游戏 `src/shared` 确定性 | Biome 插件与 `noRestrictedGlobals`（ADR-0028） |
 | 提交前相关测试通过 | lefthook pre-commit（Biome、类型、相关测试） |
 | 收口全部通过 | `verify:full` 的暂存树校验与证明 |

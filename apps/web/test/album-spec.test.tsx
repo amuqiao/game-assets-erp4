@@ -3,9 +3,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, expect, test } from "vitest";
-import { ALBUM_ID, albumCells, albumHead, cellId } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead, cardItem, cellId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
-import { CARD_LADDER, CARD_ROWS } from "./item-fixtures.ts";
+import { CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
 import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -31,6 +31,7 @@ test("the selected slot shows its spec and computed conditions, and the unsatisf
     { slot_index: 1, code: "SLOT_STALE", message: "册位「第 2 关」已不在清单里" },
   ]);
   server.use(
+    http.get(`/api/games/card-lab/items/${itemId(2)}`, () => HttpResponse.json(cardItem(2))),
     http.get(BASE, () => HttpResponse.json(head, { headers: { ETag: '"r"' } })),
     http.get(`${BASE}/cells`, () => HttpResponse.json(cells)),
     http.get("/api/games/card-lab/grade-ladders/card", () => HttpResponse.json(CARD_LADDER)),

@@ -11,6 +11,7 @@ import { INITIAL_RECIPE } from "../src/pages/items/model-recipe-form.tsx";
 import { ModelRenders } from "../src/pages/items/model-renders.tsx";
 import { job } from "./job-fixtures.ts";
 import { problem, server } from "./msw.ts";
+import { trackQueryClient } from "./query-clients.ts";
 
 const model = "00000000-0000-4000-8000-000000000001";
 const result = "00000000-0000-4000-8000-000000000002";
@@ -29,6 +30,7 @@ const requests: unknown[] = [];
 const covers: unknown[] = [];
 function show(children: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  trackQueryClient(client);
   return render(
     <QueryClientProvider client={client}>
       <App>{children}</App>

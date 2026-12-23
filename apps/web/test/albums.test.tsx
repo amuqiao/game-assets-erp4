@@ -2,7 +2,7 @@ import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
-import { ALBUM_ID, albumHead, albumRow } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead, albumRow } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
@@ -46,6 +46,13 @@ beforeEach(() => {
   listQueries.length = 0;
   sent.length = 0;
   server.use(
+    ...[ALBUM_ID, OTHER_ID, NEW_ID].flatMap((id) => {
+      const album = albumHead(3, { id });
+      return [
+        http.get(`${LIST}/${id}`, () => HttpResponse.json(album, { headers: { ETag: '"r"' } })),
+        http.get(`${LIST}/${id}/cells`, () => HttpResponse.json(albumCells(album))),
+      ];
+    }),
     http.get(LIST, ({ request }) => {
       listQueries.push(new URL(request.url).searchParams);
       return HttpResponse.json(page(rows));

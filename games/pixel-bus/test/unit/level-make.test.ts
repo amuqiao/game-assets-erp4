@@ -2,7 +2,7 @@
 // 目标点；不判不可达）、挑选（只有精测能命中；排序键；精测复核盲发与车位余量）、每波精测与补测、一候选一个
 // `level_build` 子 Job（调用键与参数稳定）、落件（属性全表、读回自检、报告）、不可达（全部候选没命中才按策略处理，
 // nearest 跑满候选）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
-// 子 Job 由 SDK 的 runJob 夹具按声明递归真实执行（真实的执行体与任务函数）；耗时只靠根参数 config.stop 的小上限控制。
+// 子 Job 由 SDK 的 runJob 夹具按声明递归真实执行（真实的执行体与任务函数）；编排分支用最小合法画作，真实画作保留产出与机制回归，搜索上限由根参数 config.stop 控制。
 import { createHash } from "node:crypto";
 import { GameFailure, type ReportBlock, ReportBlockSchema, ReportDocumentSchema, reportProblems } from "@erp4/sdk";
 import { attributeIssuesOf, type ChildCall } from "@erp4/sdk/testing";
@@ -45,10 +45,17 @@ import {
   specPreset,
 } from "../../src/shared/index.ts";
 import { artworkInput, contentOf, reportOf, rewriting, runMake } from "./support/make.ts";
+import { presetGrid } from "./support/presets.ts";
 
 const l2 = DIFFICULTY_RULERS.get("l2");
 
 const cat = artworkInput("s17x18", "猫");
+// 编排分支只需三种颜色各两辆车，不需要真实画作的搜索空间。保留原猫图验证完整产出与机制传递。
+const compact = artworkInput("s17x18", "猫", {
+  width: 17,
+  height: 18,
+  rows: Array.from({ length: 18 }, (_, row) => (row >= 6 && row < 12 ? "...vvv.ttt.www..." : ".".repeat(17))),
+});
 const easy = specPreset("starter");
 /**
  * The easy tier without the 17×18 difficulty override: the cat's base level wins every game (above the tier's 0.95), so
@@ -390,7 +397,7 @@ describe("ranking and measuring (pure)", () => {
 
 describe("orchestration", () => {
   test("one level_build child per candidate in one wave of 8; params from the seed; the level and its report", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 8, config: ONE_EVALUATION }, cat);
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 8, config: ONE_EVALUATION }, compact);
     const builds = run.submitted.filter((c) => c.type === "pixel_bus.level_build");
     expect(keysOf(builds)).toEqual(Array.from({ length: 8 }, (_, i) => `build:${i}`));
     builds.forEach((c, i) => {
@@ -525,7 +532,7 @@ describe("orchestration", () => {
   });
 
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
-    const run = await runMake({ spec: json(never), seed: 7, candidates: 10, config: ONE_EVALUATION }, cat, {
+    const run = await runMake({ spec: json(never), seed: 7, candidates: 10, config: ONE_EVALUATION }, compact, {
       smallStop: false,
     });
     expect(keysOf(run.submitted, "pixel_bus.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
@@ -595,7 +602,7 @@ describe("orchestration", () => {
 });
 
 describe("mechanism overlay (R51)", () => {
-  // 24×28 夹具 7 色，在该尺寸的颜色区间（R60）里。
+  // 24×28 场景夹具保留真实的依赖关系与机制摆放约束。
   const big = artworkInput("s24x28", "城");
   const regular = specPreset("regular");
   const rowOf = (output: Parameters<typeof reportOf>[0], label: string) =>
@@ -648,17 +655,24 @@ describe("mechanism overlay (R51)", () => {
     expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28", l2)));
   });
 
-  // 每档一个用例：三档串行出关在全量负载下会超过单用例时限。
+  // 重机制由上面的完整画作覆盖。轻、中机制保留场景内部的色块相邻关系，让双车有合法位置。
+  const scene = presetGrid("s24x28");
+  const smallScene = artworkInput("s24x28", "城", {
+    ...scene,
+    rows: scene.rows.map((line, i) => (i >= 3 && i < 21 ? `....${line.slice(4, 20)}....` : ".".repeat(scene.width))),
+  });
   test.each([
     ["light", "轻机制"],
     ["medium", "中机制"],
-    ["heavy", "重机制"],
   ] as const)(
     "overlay %s names itself in the title and mech_level; the placed mechanisms stay within its range",
     async (mechanisms, suffix) => {
-      const admitted = admitLevel(big.content, regular, 7n, mechanisms);
+      const admitted = admitLevel(smallScene.content, regular, 7n, mechanisms);
       if (!admitted.ok) throw new Error(admitted.detail);
-      const run = await runMake({ spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
+      const run = await runMake(
+        { spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION },
+        smallScene,
+      );
       const attributes = run.output.items[0]?.attributes ?? {};
       expect(attributes.title).toBe(`城 · 常规 · ${suffix}`);
       expect(attributes.mech_level).toBe(mechanisms);
@@ -814,7 +828,7 @@ describe("hits come only from measurements", () => {
           }
         : result,
     );
-    const run = await runMake({ spec: "starter", seed: 7 }, cat, { overrides: children });
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, compact, { overrides: children });
     expect(run.submitted.find((c) => c.type === "pixel_bus.level_measure")?.params.dock_limit).toBe(3);
     const attributes = run.output.items[0]?.attributes;
     expect(attributes).toMatchObject({ spec_hit: true, win_games: 512, readings_exact: false });
@@ -831,7 +845,7 @@ describe("hits come only from measurements", () => {
 
   test("report facts use two-column tables and keep root and candidate seeds as original text", async () => {
     const seed = 1234567;
-    const run = await runMake({ spec: "starter", seed, candidates: 1 }, cat);
+    const run = await runMake({ spec: "starter", seed, candidates: 1 }, compact);
     const flatten = (blocks: readonly ReportBlock[]): readonly ReportBlock[] =>
       blocks.flatMap((block) => (block.kind === "SECTION" ? [block, ...flatten(block.blocks)] : [block]));
     expect(flatten(reportOf(run.output).blocks).some((block) => block.kind === "METRIC")).toBe(false);
@@ -867,12 +881,16 @@ describe("hits come only from measurements", () => {
         { key: "value", label: "值" },
       ],
     });
-    expect(generation[0]?.rows).toContainEqual({ category: "内部超参数", label: "精测局数（难度模型）", value: 512 });
+    expect(generation[0]?.rows).toContainEqual({
+      category: "内部超参数",
+      label: "精测局数（难度模型）",
+      value: l2.meta.games.precise,
+    });
     expect(generation[0]?.rows).toContainEqual({ category: "任务参数", label: "候选上限", value: 1 });
   });
 
   test("the report is the conclusion followed by the production chain; detail sections are collapsed", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, cat);
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, compact);
     const blocks = reportOf(run.output).blocks;
     expect(blocks.map((block) => [block.kind, block.title])).toEqual([
       ["SECTION", "结论"],
@@ -893,7 +911,7 @@ describe("hits come only from measurements", () => {
   });
 
   test("every chart passes the SDK report schema; the steps that a chart explains carry the chart", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 3 }, cat);
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 3 }, compact);
     expect(ReportDocumentSchema.safeParse(reportOf(run.output)).success).toBe(true);
     expect(reportProblems(run.output.items[0]?.report?.bytes ?? new Uint8Array())).toEqual([]);
     const charts = chartsOf(run.output);
@@ -916,7 +934,7 @@ describe("hits come only from measurements", () => {
 
   test("the report bytes are identical for the same input", async () => {
     const [first, second] = await Promise.all(
-      [0, 1].map(() => runMake({ spec: "starter", seed: 7, candidates: 2 }, cat)),
+      [0, 1].map(() => runMake({ spec: "starter", seed: 7, candidates: 2 }, compact)),
     );
     expect(
       Buffer.from(first?.output.items[0]?.report?.bytes ?? []).equals(
@@ -927,7 +945,7 @@ describe("hits come only from measurements", () => {
   });
 
   test("steps that did not happen say why: no mechanisms, a single candidate", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, cat);
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, compact);
     expect(JSON.stringify(sectionOf(run.output, "③ 摆机制"))).toContain("本规格不放机制");
     expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("机制在开局车队里的位置");
     expect(JSON.stringify(sectionOf(run.output, "⑥ 挑选"))).toContain("只有 1 个候选，不挑选");
@@ -950,7 +968,7 @@ describe("hits come only from measurements", () => {
         ? { ...result, readings: { ...(result.readings as object), l2: { wins, games: 512 } } }
         : result,
     );
-    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { overrides: endpoint });
+    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, compact, { overrides: endpoint });
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, win_rate: wins / 512 });
     const acceptance = sectionOf(run.output, "结论");
     expect(acceptance[0]?.title).toBe("规格「自定义」 · 无机制 · 命中");
@@ -976,7 +994,7 @@ describe("hits come only from measurements", () => {
         ? { ...result, readings: { ...(result.readings as object), l2: { wins, games: 10000 } } }
         : result,
     );
-    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { overrides: outside });
+    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, compact, { overrides: outside });
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: false,
       win_rate: wins / 10000,
@@ -996,7 +1014,7 @@ describe("hits come only from measurements", () => {
         ? { index: 1, status: "READINGS_UNKNOWN", detail: "车位余量未知", evaluations: 1 }
         : result,
     );
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 2, count: 2 }, cat, { overrides: unknown });
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 2, count: 2 }, compact, { overrides: unknown });
     expect(run.output.items).toHaveLength(1);
     expect(sectionOf(run.output, "候选计数与搜索过程")[0]?.rows).toEqual(
       expect.arrayContaining([
@@ -1014,7 +1032,9 @@ describe("hits come only from measurements", () => {
         ? { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: unread }));
+    const failure = await failureOf(
+      runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: unread }),
+    );
     expect([failure.code, failure.detail]).toEqual([
       "PIXEL_BUS_READINGS_UNKNOWN",
       "2 个构造成功的候选精测都没有读数\n候选 0：精测求解预算用完，没有读数（不可挑，Q10-5）\n候选 1：精测求解预算用完，没有读数（不可挑，Q10-5）",
@@ -1027,7 +1047,7 @@ describe("hits come only from measurements", () => {
           ? { ...result, status: "UNSOLVABLE", readings: null, exact: false }
           : result,
     );
-    const other = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: mixed }));
+    const other = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: mixed }));
     expect([other.code, other.detail]).toEqual([
       "PIXEL_BUS_CONSTRAINT_UNMET",
       "2 个构造成功的候选都不可挑（违反硬约束或精测没有读数）\n候选 0：精测未找到获胜解，没有读数（不可挑，Q10-5）\n候选 1：盲发 3 > blind_max 0",
@@ -1040,7 +1060,7 @@ describe("hits come only from measurements", () => {
       structure: { ...easy.structure, blind_max: null, dock_slack_min: null },
       by_size: {},
     };
-    const run = await runMake({ spec: json(unconstrained), seed: 7, candidates: 1 }, cat);
+    const run = await runMake({ spec: json(unconstrained), seed: 7, candidates: 1 }, compact);
     const rows = sectionOf(run.output, "结论")[0]?.rows;
     expect(rows.slice(1).map((row: { verdict: string }) => row.verdict)).toEqual(["不约束", "不约束", "不约束"]);
   });
@@ -1053,7 +1073,7 @@ describe("hits come only from measurements", () => {
           ? { ...result, loss: 0, direction: "on", reached: true }
           : result,
     );
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: off });
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: off });
     // Every reached candidate of the wave was measured; none hit, so no top-up is needed (count 1).
     expect(keysOf(run.submitted, "pixel_bus.level_measure")).toEqual(["measure:0", "measure:1"]);
     expect(run.output.items[0]?.attributes).toMatchObject({
@@ -1078,7 +1098,7 @@ describe("hits come only from measurements", () => {
         readings: { ...(result.readings as object), l2: { wins: Math.round(target * 400), games: 400 } },
       };
     });
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 16, config: ONE_EVALUATION }, cat, {
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 16, config: ONE_EVALUATION }, compact, {
       overrides: onTarget,
     });
     expect(keysOf(run.submitted, "pixel_bus.level_build")).toHaveLength(8);
@@ -1107,7 +1127,7 @@ describe("hits come only from measurements", () => {
     expect(sectionOf(run.output, "生效配置")[0]?.rows).toContainEqual({
       category: "内部超参数",
       label: "精测局数（难度模型）",
-      value: 512,
+      value: l2.meta.games.precise,
     });
     const diagnostics = sectionOf(run.output, "⑥ 挑选");
     expect(chosenNote(run.output)).toMatch(/^快测 [\d.]+%\n精测损失 [\d.]+，名次 1，命中/);
@@ -1125,7 +1145,7 @@ describe("failures", () => {
         : result,
     );
     const failure = await failureOf(
-      runMake({ spec: "starter", seed: 7, candidates: 1 }, cat, { overrides: violating }),
+      runMake({ spec: "starter", seed: 7, candidates: 1 }, compact, { overrides: violating }),
     );
     expect(failure.code).toBe("PIXEL_BUS_CONSTRAINT_UNMET");
     expect(failure.detail).toContain("车位压力 4 > 3（dock_slack_min 2）");
@@ -1133,7 +1153,9 @@ describe("failures", () => {
 
   test("a failed build child fails the root with JOB_CHILD_FAILED naming its call key", async () => {
     const failing = (call: ChildCall) => (call.callKey === "build:3" ? { fail: "JOB_TIMEOUT" } : undefined);
-    const failure = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 8 }, cat, { overrides: failing }));
+    const failure = await failureOf(
+      runMake({ spec: "starter", seed: 7, candidates: 8 }, compact, { overrides: failing }),
+    );
     // 与引擎一致：必需子 Job 失败，错误详情只写调用键（失败码在子 Job 自己的记录里）。
     expect([failure.code, failure.detail]).toEqual(["JOB_CHILD_FAILED", "build:3"]);
   });
@@ -1145,7 +1167,7 @@ describe("failures", () => {
         : result,
     );
     const failure = await failureOf(
-      runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: unbuildable }),
+      runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: unbuildable }),
     );
     expect([failure.code, failure.detail]).toEqual([
       "PIXEL_BUS_BASE_UNBUILDABLE",
@@ -1160,7 +1182,9 @@ describe("failures", () => {
         ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: unknown }));
+    const failure = await failureOf(
+      runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: unknown }),
+    );
     expect([failure.code, failure.detail]).toEqual([
       "PIXEL_BUS_READINGS_UNKNOWN",
       `2 个候选的基础关快测读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
@@ -1173,7 +1197,7 @@ describe("failures", () => {
           : { index: result.index, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 }
         : result,
     );
-    const other = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, { overrides: mixed }));
+    const other = await failureOf(runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, { overrides: mixed }));
     expect(other.code).toBe("PIXEL_BUS_BASE_UNBUILDABLE");
   });
 
@@ -1183,7 +1207,7 @@ describe("failures", () => {
     );
     let submitted: readonly ChildCall[] = [];
     const failure = await failureOf(
-      runMake({ spec: "starter", seed: 7, candidates: 2 }, cat, {
+      runMake({ spec: "starter", seed: 7, candidates: 2 }, compact, {
         overrides: violating,
         onSubmitted: (s) => (submitted = s),
       }),

@@ -297,10 +297,25 @@ test.each([
   ["recipe.json", "", "application/json"],
   ["recipe.json", "application/octet-stream", "application/json"],
 ])("imports %s with browser type '%s' using the declared media type", async (name, browserType, mediaType) => {
+  const model = mediaType === "model/gltf-binary";
+  const original = model ? "original bytes" : '{"data":"cat"}';
+  const imported = {
+    ...IMPORTED,
+    media_type: mediaType,
+    content: { ...IMPORTED.content, media_type: mediaType, size_bytes: original.length },
+  };
+  answer = { status: 201, item: imported };
+  const itemPath = `/api/games/card-lab/items/${imported.id}`;
   server.use(
     http.get("/api/games/card-lab/products", () =>
       HttpResponse.json(page([{ ...REF, media: { ...REF.media, content: [mediaType] } }])),
     ),
+    http.get(itemPath, () => HttpResponse.json(imported)),
+    model
+      ? http.get(`${itemPath}/renders`, () =>
+          HttpResponse.json({ items: [], page: 1, page_size: 12, total: 0, cover_id: null }),
+        )
+      : http.get(`${itemPath}/content`, () => new HttpResponse(original, { headers: { "Content-Type": mediaType } })),
   );
   const append = vi.spyOn(FormData.prototype, "append");
   renderApp("/games/card-lab/items?product=ref");
@@ -309,7 +324,7 @@ test.each([
   const extension = name.toLowerCase().endsWith(".glb") ? ".glb" : ".json";
   expect(dialog.querySelector("input[type=file]")?.getAttribute("accept")?.split(",")).toContain(extension);
   expect(dialog.textContent).toContain(extension);
-  pick(dialog, new File(["original bytes"], name, { type: browserType, lastModified: 123 }));
+  pick(dialog, new File([original], name, { type: browserType, lastModified: 123 }));
   fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "猫" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
   await waitFor(() => expect(imports).toHaveLength(1));
@@ -321,7 +336,10 @@ test.each([
     reader.onerror = () => reject(reader.error);
     reader.readAsText(file);
   });
-  expect(text).toBe("original bytes");
+  expect(text).toBe(original);
+  // 导入会自动打开件详情，等相应的原件或空渲染列表就绪再结束。
+  if (model) expect(await screen.findByRole("button", { name: "生成默认预览" })).toBeDefined();
+  else expect(await screen.findByText(/"data":\s*"cat"/)).toBeDefined();
 });
 
 test("a conflicting GLB media type reaches the server and its error stays visible", async () => {

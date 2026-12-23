@@ -15,6 +15,7 @@ import {
   EMPTY_LADDER,
   itemId,
 } from "./item-fixtures.ts";
+import { job } from "./job-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { PLAYERS, playShare } from "./play-fixtures.ts";
 import { renderApp } from "./render.tsx";
@@ -569,6 +570,9 @@ const STEPPED_REPORT = {
 
 const steppedReport = () =>
   server.use(
+    http.get(`/api/games/card-lab/jobs/${COMBO_ITEM.producer_job_id}`, () =>
+      HttpResponse.json(job(1, { id: COMBO_ITEM.producer_job_id })),
+    ),
     http.get("/api/games/card-lab/items/:id/report", () =>
       HttpResponse.json(STEPPED_REPORT, { headers: { "Content-Type": "application/vnd.erp4.report+json" } }),
     ),

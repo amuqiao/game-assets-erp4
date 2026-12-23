@@ -28,6 +28,7 @@ const counts = (tests: number) => ({ files: 1, tests, passed: tests, failed: 0, 
 
 const input = (over: Partial<ProofInput> = {}): ProofInput => ({
   kind: "full",
+  workerLimit: "50%",
   tree: TREE,
   treeChanged: false,
   interrupted: false,
@@ -73,7 +74,7 @@ describe("buildProof", () => {
     expect("layout" in proof).toBe(false);
   });
 
-  test("lists the 10 slowest cases and files, slowest first", () => {
+  test("keeps the worker limit and all file timings across layers, with the ten slowest cases", () => {
     const cases = Array.from({ length: 15 }, (_, i) => ({
       layer: "unit",
       file: `f${i}`,
@@ -81,7 +82,17 @@ describe("buildProof", () => {
       duration_ms: i * 10,
     }));
     const files = Array.from({ length: 12 }, (_, i) => ({ layer: "unit", file: `f${i}`, duration_ms: i }));
-    const proof = buildProof(input({ reports: [{ layers: {}, cases, files }] }));
+    const heavy = [{ layer: "integration", file: "db", duration_ms: 9000 }];
+    const proof = buildProof(
+      input({
+        workerLimit: 3,
+        reports: [
+          { layers: {}, cases, files },
+          { layers: {}, cases: [], files: heavy },
+        ],
+      }),
+    );
+    expect(proof.worker_limit).toBe(3);
     expect(proof.slowest_tests.map((c) => c.name)).toEqual([
       "t14",
       "t13",
@@ -94,8 +105,7 @@ describe("buildProof", () => {
       "t6",
       "t5",
     ]);
-    expect(proof.slowest_files).toHaveLength(10);
-    expect(proof.slowest_files[0]?.file).toBe("f11");
+    expect(proof.file_timings).toEqual([...heavy, ...files.reverse()]);
   });
 
   test("lists only the cases over their layer's soft budget; the budget is exceeded, not met", () => {

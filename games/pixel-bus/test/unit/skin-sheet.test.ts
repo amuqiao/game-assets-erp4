@@ -63,7 +63,11 @@ const CELLS = [
   { target_product: "ui_image", target_slot: "ui.play", prompt: "a round play button" },
 ];
 const layout = sheetLayout({ cells: CELLS as never, grid: undefined });
-const keyed = keyedSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [3, 4, 5, 6, 7, 8]);
+// 网格切分按原件实际尺寸进行。用 128 像素的格子保留色阶、透明边和锚点，画布选型另测。
+const cell = { width: 128, height: 128 };
+const width = layout.columns * cell.width;
+const height = layout.rows * cell.height;
+const keyed = keyedSheet(width, height, layout.columns, layout.rows, [3, 4, 5, 6, 7, 8]);
 const ATTRS = {
   columns: layout.columns,
   rows: layout.rows,
@@ -101,7 +105,7 @@ describe("pixel_bus.asset_sheet_generate", () => {
         key: { regions: "the paint" },
         assembly: "cars",
       },
-      keyed,
+      keyedSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [3, 4, 5, 6, 7, 8]),
     );
     const prompt = prompts[0] ?? "";
     for (const section of [
@@ -215,7 +219,6 @@ describe("pixel_bus.asset_sheet_slice", () => {
     const { key_color: _, ...plain } = ATTRS;
     const { output } = await slice("pixel_bus.asset_sheet_slice", { scale: 0.5, padding: 0 }, sheetItem(keyed, plain));
     const sizes = (output?.items ?? []).map((i) => decodePng(i.content.bytes)).map((p) => [p.width, p.height]);
-    const cell = layout.cell;
     const block = [
       Math.round((Math.floor((cell.width * 3) / 4) - Math.floor(cell.width / 4)) / 2),
       Math.round((Math.floor((cell.height * 3) / 4) - Math.floor(cell.height / 4)) / 2),
@@ -247,14 +250,12 @@ describe("pixel_bus.asset_sheet_slice", () => {
   });
 
   test("an empty cell or an object in a cell that should be empty fails with PIXEL_BUS_SHEET_UNMET", async () => {
-    const missing = encodePng(
-      gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [1, 3, 4, 5, 6, 7, 8]),
-    );
+    const missing = encodePng(gridSheetPixels(width, height, layout.columns, layout.rows, [1, 3, 4, 5, 6, 7, 8]));
     await expect(slice("pixel_bus.asset_sheet_slice", {}, sheetItem(missing, ATTRS))).rejects.toMatchObject({
       code: "PIXEL_BUS_SHEET_UNMET",
       message: expect.stringContaining("cell 2 is empty"),
     });
-    const extra = encodePng(gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows));
+    const extra = encodePng(gridSheetPixels(width, height, layout.columns, layout.rows));
     if (layout.columns * layout.rows > 3)
       await expect(slice("pixel_bus.asset_sheet_slice", {}, sheetItem(extra, ATTRS))).rejects.toMatchObject({
         code: "PIXEL_BUS_SHEET_UNMET",
@@ -335,7 +336,6 @@ describe("cells spanning several grid slots", () => {
     { target_slot: "car.blue", prompt: "a small van" },
   ];
   const grid = { columns: 2, rows: 2 };
-  const spanLayout = sheetLayout({ cells: SPAN_CELLS as never, grid });
   const SPAN_ATTRS = {
     columns: 2,
     rows: 2,
@@ -344,8 +344,7 @@ describe("cells spanning several grid slots", () => {
   };
 
   /** The bar is one block across the top two slots (over the line between them); one car in each bottom slot. */
-  const spanSheet = () => {
-    const { width, height } = spanLayout.canvas;
+  const spanSheet = ({ width, height } = { width: grid.columns * cell.width, height: grid.rows * cell.height }) => {
     const image = blankImage(width, height);
     const [cw, ch] = [width / 2, height / 2];
     const paint = (fx: number, fy: number, fw: number, fh: number, rgb: number[]) => {
@@ -382,7 +381,7 @@ describe("cells spanning several grid slots", () => {
     prompts.length = 0;
     const { output } = await generate(
       { label: "底条", style: "st-1", prompt: "flat ui", cells: SPAN_CELLS, grid },
-      spanSheet(),
+      spanSheet(sheetLayout({ cells: SPAN_CELLS as never, grid }).canvas),
     );
     expect(prompts[0]).toContain("Cells 1, 2 (ONE wide object spanning all of them");
     expect(prompts[0]).toContain("Cell 3: a small car");

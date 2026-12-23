@@ -1,3 +1,4 @@
+import type { components } from "@erp4/api-types";
 import type { RJSFSchema } from "@rjsf/utils";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
@@ -38,6 +39,30 @@ beforeEach(() => {
   // Fake timers that still follow the clock: the check delay and the 2-second poll are jumped over.
   vi.useFakeTimers({ shouldAdvanceTime: true });
   server.use(
+    http.get("/api/games/card-lab/audio-settings", () =>
+      HttpResponse.json(
+        {
+          revision: 0,
+          sfx: { provider: null, default_model: null },
+          music: { provider: null, default_model: null },
+          voice: { provider: null, default_model: null },
+          providers: [],
+          models: [],
+        } satisfies components["schemas"]["AudioSettings"],
+        { headers: { ETag: '"a-0"' } },
+      ),
+    ),
+    http.get("/api/games/card-lab/text-settings", () =>
+      HttpResponse.json(
+        {
+          revision: 0,
+          provider: null,
+          default_model: null,
+          providers: [],
+        } satisfies components["schemas"]["TextSettings"],
+        { headers: { ETag: '"t-0"' } },
+      ),
+    ),
     http.get("/api/games/card-lab/job-types", () => HttpResponse.json(ALL_TYPES)),
     http.get("/api/games/card-lab/presets", () => HttpResponse.json(page([]))),
     http.get("/api/games/card-lab/grade-ladders/:productId", ({ params }) =>

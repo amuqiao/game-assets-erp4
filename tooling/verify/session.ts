@@ -4,6 +4,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Layer } from "../test-layers.ts";
+import { testWorkers } from "../test-workers.ts";
 import type { LayerReport } from "./layer-report.ts";
 import {
   buildProof,
@@ -52,6 +53,7 @@ export async function runSession(session: SessionSpec): Promise<number> {
     return 1;
   }
 
+  const workerLimit = session.kind === "perf" ? 1 : testWorkers();
   const startedAt = new Date();
   const time = stamp(startedAt);
   mkdirSync("var/verify", { recursive: true });
@@ -151,6 +153,7 @@ export async function runSession(session: SessionSpec): Promise<number> {
     const treeChanged = git(["write-tree"]) !== tree || git(["diff", "--name-only"]) !== "";
     const proof = buildProof({
       kind: session.kind,
+      workerLimit,
       tree,
       treeChanged,
       interrupted,

@@ -22,6 +22,7 @@ beforeEach(() => {
   scheduleQueries.length = 0;
   jobQueries.length = 0;
   server.use(
+    http.get("/api/games/example/jobs", () => HttpResponse.json(page([]))),
     http.get("/api/games/card-lab/job-types", () => HttpResponse.json(CARD_LAB_JOB_TYPES)),
     http.get("/api/games/card-lab/schedules", ({ request }) => {
       const params = new URL(request.url).searchParams;

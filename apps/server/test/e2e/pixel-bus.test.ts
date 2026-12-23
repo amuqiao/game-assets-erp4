@@ -1,9 +1,5 @@
-// pixel-bus 主链路经真实进程（ADR-0037 §1）：导入两张 17×18 画作（`art_import`，免费、确定）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
-// 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
-// 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。本机有私网
-// 地址时 api 还在那里开局域网监听（ADR-0029 §4），测试经它读网关，并确认那里只有网关与试玩器；没有时监听关闭（系统状态
-// DISABLED），路由白名单由 `test/http/lan.test.ts` 保证。只证明链路接通；规则、编排与导出校验在游戏的 unit 与 integration
-// harness 测。
+// 以一张画作、一个候选贯通真实 API、worker、计算队列和试玩网关。多候选分派与批量重放在
+// integration/pixel-bus-levels 中验证，端到端只验证实际进程间的交付与撤销。
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
@@ -51,70 +47,61 @@ function getWithHost(
   });
 }
 
-// 放宽超时的理由（ADR-0037 §1）：整条链路含真实 worker 出关搜索与精测，要几分钟，超出 e2e 默认的 120 秒。
-test("imported artworks → level_make on jobs.compute → readback wins → play gateway", {
-  timeout: 300_000,
-}, async () => {
+test("imported artwork → level_make on jobs.compute → readback wins → play gateway", async () => {
   const { json, produce } = api;
 
-  // 两张 17×18 画作：一格一像素的调色板 PNG，经「导入外部画作」免费、确定地入库。
-  const artworks: string[] = [];
-  for (const [title, file] of [
-    ["小猫", "pixel-bus-cat-17x18.png"],
-    ["热气球", "pixel-bus-balloon-17x18.png"],
-  ] as const) {
-    const image = readFileSync(new URL(`../fixtures/${file}`, import.meta.url)).toString("base64");
-    const art = await produce(
-      "pixel_bus.art_import",
-      { size: "s17x18", image, title, source: "设计包画作（测试夹具）", seed: 1 },
-      `e2e-b2-art-${file}`,
-    );
-    const id = art.result.items[0].item_id as string;
-    const item = (await json("GET", `/items/${id}`)).body;
-    expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", source_kind: "imported" } });
-    artworks.push(id);
-  }
+  const image = readFileSync(new URL("../fixtures/pixel-bus-cat-17x18.png", import.meta.url));
+  const art = await produce(
+    "pixel_bus.art_import",
+    { size: "s17x18", image: image.toString("base64"), title: "小猫", source: "设计包画作（测试夹具）", seed: 1 },
+    "e2e-b2-art",
+  );
+  const artwork = art.result.items[0].item_id as string;
+  const item = (await json("GET", `/items/${artwork}`)).body;
+  expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", source_kind: "imported" } });
 
   // 出关：编排根的 level_build / level_measure 子 Job 是内部 Job，类型登记在 `jobs.compute` 队列。
   const jobTypes = (await json("GET", "/job-types?page_size=200")).body.items as Json[];
   const queueOf = (type: string) => jobTypes.find((t) => t.type === type)?.queue;
   expect(queueOf("pixel_bus.level_build")).toBe("jobs.compute");
   expect(queueOf("pixel_bus.level_measure")).toBe("jobs.compute");
-  const levels: string[] = [];
-  for (const [i, candidates] of [8, 1].entries()) {
-    const root = await produce(
-      "pixel_bus.level_make",
-      { artwork: artworks[i], spec: "easy", seed: 9, candidates },
-      `e2e-b2-level-${candidates}`,
-    );
-    const children = await json(
-      "GET",
-      `/jobs?parent_job_id=${root.id}&visibility=INTERNAL&sort=created_at&page_size=200`,
-    );
-    expect(children.status, JSON.stringify(children.body)).toBe(200);
-    const kids = children.body.items as Json[];
-    expect(kids).toHaveLength(root.child_count);
-    for (const kid of kids) expect(kid.state, `${kid.type} ${kid.call_key}`).toBe("SUCCEEDED");
-    const builds = kids.filter((c) => c.type === "pixel_bus.level_build").map((c) => c.call_key);
-    expect(builds.sort()).toEqual(Array.from({ length: candidates }, (_, k) => `build:${k}`).sort());
-    expect(kids.some((c) => c.type === "pixel_bus.level_measure")).toBe(true);
-    const id = root.result.items[0].item_id as string;
-    const level = (await json("GET", `/items/${id}`)).body;
-    expect(level).toMatchObject({
-      product_id: "level",
-      attributes: { spec_key: "easy", size: "s17x18", seed: 9, mech_total: 0 },
-    });
-    // 读回原件：严格读取、按 5 车位重放见证获胜，★ 属性与原件一致（与平台建件时同一个 validate_content）。
-    const content = await api.call("GET", `/items/${id}/content`);
-    expect(content.status).toBe(200);
-    const bytes = new Uint8Array(await content.arrayBuffer());
-    expect(JSON.parse(new TextDecoder().decode(bytes))).toMatchObject({ format: "pixel-bus-level@2" });
-    expect(levelProduct.validate_content?.(bytes, level.attributes)).toEqual([]);
-    levels.push(id);
-  }
+  const root = await produce(
+    "pixel_bus.level_make",
+    {
+      artwork,
+      spec: "easy",
+      seed: 9,
+      candidates: 1,
+      config: { stop: { evaluations: 1 }, games: { quick: 12, extra: 16 } },
+    },
+    "e2e-b2-level",
+  );
+  const children = await json(
+    "GET",
+    `/jobs?parent_job_id=${root.id}&visibility=INTERNAL&sort=created_at&page_size=200`,
+  );
+  expect(children.status, JSON.stringify(children.body)).toBe(200);
+  const kids = children.body.items as Json[];
+  expect(kids).toHaveLength(root.child_count);
+  for (const kid of kids) expect(kid.state, `${kid.type} ${kid.call_key}`).toBe("SUCCEEDED");
+  const builds = kids.filter((c) => c.type === "pixel_bus.level_build").map((c) => c.call_key);
+  expect(builds).toEqual(["build:0"]);
+  expect(kids.some((c) => c.type === "pixel_bus.level_measure")).toBe(true);
+  const id = root.result.items[0].item_id as string;
+  const level = (await json("GET", `/items/${id}`)).body;
+  expect(level).toMatchObject({
+    product_id: "level",
+    attributes: { spec_key: "easy", size: "s17x18", seed: 9, mech_total: 0 },
+  });
+  // 读回原件：严格读取、按 5 车位重放见证获胜，★ 属性与原件一致（与平台建件时同一个 validate_content）。
+  const original = await api.call("GET", `/items/${id}/content`);
+  expect(original.status).toBe(200);
+  const bytes = new Uint8Array(await original.arrayBuffer());
+  expect(JSON.parse(new TextDecoder().decode(bytes))).toMatchObject({ format: "pixel-bus-level@2" });
+  expect(levelProduct.validate_content?.(bytes, level.attributes)).toEqual([]);
 
   // 试玩网关（ADR-0029）：第 1 关的试玩分享，凭令牌读 W1 上下文、W2 原件、W3 来源画作；撤销后全部 404。
-  const share = await json("POST", "/play-shares", { item_id: levels[0], player_id: "level_play", purpose: "PLAY" });
+  const share = await json("POST", "/play-shares", { item_id: id, player_id: "level_play", purpose: "PLAY" });
   expect(share.status, JSON.stringify(share.body)).toBe(201);
   const playUrl = new URL(share.body.play_url as string);
   expect(`${playUrl.origin}${playUrl.pathname}`).toBe(`${backend.apiUrl}/players/${GAME}/level.html`);
@@ -127,12 +114,13 @@ test("imported artworks → level_make on jobs.compute → readback wins → pla
     share: { id: share.body.id, player_id: "level_play", purpose: "PLAY" },
     game: { id: GAME },
     product: { id: "level" },
-    item: { id: levels[0], content: { media_type: "application/json" } },
-    sources: [{ role: "artwork", position: null, item_id: artworks[0], media_type: "image/png" }],
+    item: { id, content: { media_type: "application/json" } },
+    sources: [{ role: "artwork", position: null, item_id: artwork, media_type: "image/png" }],
   });
   const content = await gateway("/api/play/content");
   expect(content.status).toBe(200);
   const contentBytes = Buffer.from(await content.arrayBuffer());
+  expect(contentBytes.equals(bytes)).toBe(true);
   expect(content.headers.get("etag")).toBe(`"${sha256(contentBytes)}"`);
   // 试玩器读的是库存原件：带见证（发布文件才去掉见证）。
   expect(JSON.parse(contentBytes.toString())).toHaveProperty("witness");

@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ROW_HEIGHT } from "../src/pages/album-editor/slot-rows.tsx";
-import { ALBUM_ID, albumCells, albumHead, cellId, EXPORTERS, MIXED_FILL } from "./album-fixtures.ts";
+import { ALBUM_ID, albumCells, albumHead, cardItem, cellId, EXPORTERS, MIXED_FILL } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, cardRow, itemId } from "./item-fixtures.ts";
 import { job, jobId } from "./job-fixtures.ts";
@@ -106,6 +106,7 @@ beforeEach(() => {
     },
   });
   server.use(
+    http.get(`/api/games/card-lab/items/${itemId(10)}`, () => HttpResponse.json(cardItem(10))),
     http.get(BASE, () => HttpResponse.json(head.album, { headers: { ETag: head.etag } })),
     http.get(`${BASE}/cells`, () => {
       cellReads += 1;

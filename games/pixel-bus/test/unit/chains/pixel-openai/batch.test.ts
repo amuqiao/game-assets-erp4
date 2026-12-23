@@ -42,7 +42,8 @@ describe.each(CHAINS)("%s_batch", (key) => {
     expect(entries.map((e) => e.seed)).toEqual(entrySeeds(31, 5));
     expect(new Set(entries.map((e) => e.seed)).size).toBe(5);
     for (const entry of entries) {
-      for (const gone of ["n", "preference", "recommend", "story", "evidence"]) expect(entry).not.toHaveProperty(gone);
+      for (const field of ["n", "preference", "recommend", "story", "evidence"])
+        expect(entry).not.toHaveProperty(field);
     }
     // 排名批量的偏好与推荐数只给批量自己，不并进条目。
     expect(parsed).toHaveProperty("preference");
@@ -73,8 +74,7 @@ describe.each(CHAINS)("%s_batch", (key) => {
     expect(parse({ seed: 1, n: 0 })).toBe(false);
     expect(parse({ seed: 1, n: BATCH_IMAGES_MAX })).toBe(true);
     expect(parse({ seed: 1, n: BATCH_IMAGES_MAX + 1 })).toBe(false);
-    // 重放参数与旧的多候选参数批量里没有。
-    for (const gone of ["story", "evidence", "candidates", "count", "stories"])
-      expect(parse({ seed: 1, [gone]: gone === "count" || gone === "candidates" ? 1 : "x" })).toBe(false);
+    // 重放参数只属于单张任务。
+    for (const field of ["story", "evidence"]) expect(parse({ seed: 1, [field]: "x" })).toBe(false);
   });
 });

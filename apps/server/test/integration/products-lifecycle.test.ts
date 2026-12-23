@@ -259,7 +259,8 @@ describe("tightening a constraint", () => {
   }, 60_000);
   afterAll(() => h.close());
 
-  test("the plan counts what no longer fits, and freezes only that product", async () => {
+  test("a constraint change rejects stale and concurrent confirmations, trashes invalid items and thaws the product", async () => {
+    // 这是一次变更的完整生命周期，各步共享状态只存在于这一条测试内。
     const entry = await entryOf(h, "card");
     expect(entry).toMatchObject({ kind: "IMPACT", job_id: null, impact: { items: 4, noncompliant: 2 } });
     expect(entry.impact.samples.map((s: { item_id: string }) => s.item_id).sort()).toEqual([ids[2], ids[3]].sort());
@@ -267,20 +268,14 @@ describe("tightening a constraint", () => {
       code: "PRODUCT_FROZEN",
     });
     await expect(makeItems(h, "relic", [{ attributes: { name: "遗" } }])).resolves.toHaveLength(1);
-  });
-
-  test("a stale digest is refused, and of two confirmations at once the later one fails", async () => {
-    const entry = await entryOf(h, "card");
+    const current = await entryOf(h, "card");
     expect((await apply(h, "card", "0".repeat(64))).body).toMatchObject({ status: 409, code: "PRODUCT_PLAN_STALE" });
-    const both = await Promise.all([apply(h, "card", entry.digest), apply(h, "card", entry.digest)]);
+    const both = await Promise.all([apply(h, "card", current.digest), apply(h, "card", current.digest)]);
     expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
     expect(both.find((r) => r.status === 409)?.body.code).toBe("PRODUCT_PLAN_STALE");
     const job = await settled(h, both.find((r) => r.status === 202)?.body.id);
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
     expect(job.result).toMatchObject({ kind: "IMPACT", items_trashed: 2 });
-  });
-
-  test("the noncompliant items sit in the trash and cannot come back, the album cell is emptied and audited", async () => {
     const state = await rows(h, "SELECT id, deleted_at, deletion_reason FROM items.items WHERE product_id = 'card'");
     const trashed = state.filter((r) => r.deleted_at !== null).map((r) => r.id);
     expect(trashed.sort()).toEqual([ids[2], ids[3]].sort());
@@ -297,9 +292,6 @@ describe("tightening a constraint", () => {
       [albumId],
     );
     expect(audit.some((r) => JSON.stringify(r.after).includes("reason"))).toBe(true);
-  });
-
-  test("the entry leaves the plan, the product thaws, one change record remains", async () => {
     expect((await plan(h)).entries).toEqual([]);
     await expect(makeItems(h, "card", [{ attributes: { name: "新", power: 1 } }])).resolves.toHaveLength(1);
     const changes = (await call(h, "GET", "/products/card/changes")).body;

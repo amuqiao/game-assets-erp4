@@ -31,7 +31,7 @@ export function artworkInput(
   };
 }
 
-/** 小上限：每个候选 40 次评估，写进根参数 `config.stop.evaluations`（默认取难度模型，测试里太慢）。 */
+/** 小上限：每个候选的评估次数由下方常量给出，写进根参数 `config.stop.evaluations`（默认取难度模型，测试里太慢）。 */
 export const SMALL_EVALUATIONS = 8;
 
 /** 子 Job 照常执行后改写结果；`edit` 读得到子 Job 的调用（类型、参数、调用键），改不了它的参数。 */
