@@ -35,7 +35,7 @@ const optionalAttributes = (product: ProductDeclaration) =>
 
 describe("game", () => {
   test("珠车 2 declares its products, jobs, allocator, exporters and players", () => {
-    expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
+    expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "Pixel Bus（珠车 2）", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual([
       "artwork",
       "sprite",

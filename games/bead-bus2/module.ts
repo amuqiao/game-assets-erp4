@@ -1051,7 +1051,7 @@ const motionPlayer = definePlayer({
 
 export const beadBus2Game = defineGame({
   id: "bead-bus2",
-  title: "珠车 2",
+  title: "Pixel Bus（珠车 2）",
   errorPrefix: "BEAD_BUS2",
   products: [
     artwork,
