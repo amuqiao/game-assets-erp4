@@ -1,5 +1,7 @@
 import { commitBake } from "./application/import-bake.ts";
 import { saveRender } from "./application/model-renders.ts";
+import { audioWorkspaceStore } from "./infrastructure/audio-workspace-store.ts";
+import { audioWorkspaceRoutes } from "./interface/audio-workspace-routes.ts";
 import { modelRenderRoutes } from "./interface/model-render-routes.ts";
 // The items module (ADR-0012 §1): items, their files, sources and grades. Depends on `games` for the last declaration
 // of products that left the code and on `jobs` for the export Job (I10). Builds the items service (other modules create
@@ -20,6 +22,7 @@ import {
   type FrozenRegistry,
   integerFromText,
   type ObjectStorage,
+  type ReferenceChecker,
   type References,
 } from "@erp4/platform";
 import { z } from "zod";
@@ -255,18 +258,28 @@ export function itemsParts(options: ItemsPartsOptions) {
     deps,
     useCases,
     service,
-    routes: [...routes, ...modelRenderRoutes({ database: options.database, storage: options.storage, deps })],
+    routes: [
+      ...routes,
+      ...modelRenderRoutes({ database: options.database, storage: options.storage, deps }),
+      ...audioWorkspaceRoutes(options.database, { deps, queries, store: audioWorkspaceStore() }),
+    ],
     trashKind,
     configChecker,
     jobs,
   };
 }
 
+const audioWorkspaceHolders: ReferenceChecker = {
+  kind: "ITEM",
+  check: (tx, ids) => audioWorkspaceStore().holders(tx, ids),
+};
+
 export const itemsModule = defineModule({
   name: ITEMS_MODULE_ID,
   depends: ["games", "jobs", "images", "audio"],
   settings: ItemsSettings,
   errors: ITEMS_ERRORS,
+  referenceCheckers: [audioWorkspaceHolders],
   build(ctx) {
     const { service, routes, trashKind, configChecker, jobs } = itemsParts({
       registry: ctx.registry,

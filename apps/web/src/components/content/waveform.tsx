@@ -46,7 +46,7 @@ export function Waveform({ peaks, progress, onSeek, seam = false, height, label 
             y={(100 - bar) / 2}
             width={BAR}
             height={bar}
-            fill={index < played ? token.colorPrimary : token.colorFill}
+            fill={index < played ? token.colorPrimary : `var(--audio-wave-rest, ${token.colorFill})`}
           />
         );
       })}

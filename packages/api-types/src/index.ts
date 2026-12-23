@@ -811,6 +811,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/audio-workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 音频矩阵与选型 */
+        get: operations["getAudioWorkspace"];
+        /** 保存音频矩阵与选型 */
+        put: operations["saveAudioWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/albums": {
         parameters: {
             query?: never;
@@ -1478,7 +1496,7 @@ export interface components {
         /** @enum {string} */
         AudioProvider: "GEMINI" | "FAKE";
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY" | "GAME_RETIRED" | "GAME_UPGRADE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "AUDIO_WORKSPACE_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY" | "GAME_RETIRED" | "GAME_UPGRADE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1685,6 +1703,40 @@ export interface components {
             };
             /** Format: binary */
             content: string;
+        };
+        AudioWorkspaceInput: {
+            activation: string;
+            workspace: components["schemas"]["AudioWorkspace"];
+        };
+        AudioWorkspace: {
+            directions: {
+                id: string;
+                name: string;
+                style: string;
+                cells: {
+                    key: string;
+                    brief: string;
+                    items: string[];
+                }[];
+            }[];
+            stars: string[];
+            combinations: {
+                id: string;
+                name: string;
+                choices: {
+                    key: string;
+                    /** Format: uuid */
+                    item_id: string;
+                    direction_id: string;
+                }[];
+                baseline?: string;
+            }[];
+            reviews: {
+                combination_id: string;
+                snapshot: string;
+                scene: string;
+                note: string;
+            }[];
         };
         /** @enum {string} */
         AlbumState: "DRAFT" | "PUBLISHED";
@@ -2191,6 +2243,8 @@ export interface components {
             id: string;
             title: string;
             error_prefix: string;
+            /** Format: int64 */
+            audio_design_revision?: number;
         };
         ProductPage: {
             items: components["schemas"]["Product"][];
@@ -2900,6 +2954,38 @@ export interface components {
                     transparent: boolean;
                 };
             }[];
+        };
+        AudioWorkspaceView: {
+            activation: string;
+            design: {
+                /**
+                 * Format: double
+                 * @constant
+                 */
+                schema_version: 1;
+                game_id: string;
+                contract_id: string;
+                /** Format: int64 */
+                revision: number;
+                intent: string;
+                cues: {
+                    key: string;
+                    name: string;
+                    group: string;
+                    trigger: string;
+                    purpose: string;
+                    requirements: string[];
+                    avoid: string[];
+                    acceptance: string[];
+                    variant?: {
+                        family: string;
+                        /** Format: int64 */
+                        order: number;
+                    };
+                }[];
+            };
+            workspace: components["schemas"]["AudioWorkspace"];
+            eligible_ids: string[];
         };
         AlbumRowPage: {
             items: components["schemas"]["AlbumRow"][];
@@ -7182,6 +7268,147 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAudioWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioWorkspaceView"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saveAudioWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudioWorkspaceInput"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudioWorkspaceView"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

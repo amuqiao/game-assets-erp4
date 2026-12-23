@@ -225,6 +225,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   GRADE_LADDER_RESET: neutral("阶梯回到代码默认"),
   IMAGE_SETTINGS_UPDATE: neutral("修改生图设置"),
   TEXT_SETTINGS_UPDATE: neutral("修改文本模型设置"),
+  AUDIO_WORKSPACE_SAVE: neutral("保存音频工作台"),
   AUDIO_SETTINGS_UPDATE: neutral("修改音频设置"),
   ALBUM_CREATE: neutral("新建册"),
   ALBUM_RENAME: neutral("册改名"),

@@ -81,7 +81,7 @@ export function GameShell() {
             onClose={() => setNavOpen(false)}
             styles={{ body: { padding: 0 } }}
           >
-            <Navigation gameId={current.id} onChoose={() => setNavOpen(false)} />
+            <Navigation game={current} onChoose={() => setNavOpen(false)} />
           </Drawer>
         )}
         <Layout.Sider
@@ -89,7 +89,7 @@ export function GameShell() {
           width={180}
           style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, overflow: "auto" }}
         >
-          {current ? <Navigation gameId={current.id} /> : null}
+          {current ? <Navigation game={current} /> : null}
         </Layout.Sider>
         <Layout.Content style={{ display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" }}>
           {content}
@@ -119,7 +119,15 @@ function GameSwitcher({
       placeholder="选择游戏"
       value={gameId ?? null}
       options={games?.map((game) => ({ value: game.id, label: game.title })) ?? []}
-      onChange={(next: string) => void navigate({ to: page?.to ?? GAME_START, params: { gameId: next } })}
+      onChange={(next: string) =>
+        void navigate({
+          to:
+            page?.to === "/games/$gameId/audio" && !games?.find((g) => g.id === next)?.audio_design_revision
+              ? GAME_START
+              : (page?.to ?? GAME_START),
+          params: { gameId: next },
+        })
+      }
     />
   );
 }
@@ -129,7 +137,8 @@ function useNavPage() {
   return leaf === undefined ? undefined : navPageOf(leaf);
 }
 
-function Navigation({ gameId, onChoose }: { readonly gameId: string; readonly onChoose?: () => void }) {
+function Navigation({ game, onChoose }: { readonly game: Game; readonly onChoose?: () => void }) {
+  const gameId = game.id;
   const page = useNavPage();
   return (
     <nav aria-label="导航">
@@ -154,6 +163,7 @@ function Navigation({ gameId, onChoose }: { readonly gameId: string; readonly on
             label: group.title,
             type: "group" as const,
             children: group.pages
+              .filter((entry) => entry.to !== "/games/$gameId/audio" || game.audio_design_revision !== undefined)
               .filter((entry) => entry.to !== "/games/$gameId/studios" || studiosFor(gameId).length > 0)
               .map((entry) => ({
                 key: entry.to,

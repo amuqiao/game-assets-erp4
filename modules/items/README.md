@@ -6,6 +6,14 @@
 
 > 状态：M5 完成（2026-11-30）。I2–I11、L1–L5、D1 全部实现。M2：表、用例、服务与 I2–I7、I11、L2。M5：件删除 I8 / I9 与回收站种类 `ITEM`（2B，见下「回收站种类」）；档位阶梯编辑 L1、L3–L5、墓碑与配置检查器 `GRADE_LADDER_INVALID`（2C；阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`，迁移 `0012_grade_ladders_runtime.sql`；判档一条语句、关 JIT，十万件 L3 / L5 达标）；服务方法 `countStock`（2A：`application/stock.ts` 判定、`infrastructure/stock-query.ts` 一条语句读件数与 PENDING）；I10（`items:export`：`items.export` Job，见下「Job 类型」）、D1（`erp4 dev clear-items`）与原件回收的维护 Job `items.reclaim_blobs`（2E，系统定时由 api 启动同步）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
+## 音频矩阵与选型
+
+V5、V6 的 `/audio-workspace` 保存游戏的设计方向、按用途关联的候选、共享收藏、混搭组合和试听意见。源文件分别在 [严格输入](contract/audio-workspace.ts)、[用例](application/audio-workspace.ts)、[仓储](infrastructure/audio-workspace-store.ts)。GET 从当前游戏声明返回设计与激活摘要，依正式音频产品的册位条件实时求可选件。
+
+PUT 同时核对合同激活摘要和 `If-Match`，锁产品、候选件、编辑行后一次写入资料与引用表。已关联候选允许待加工，组合只接收用途准确且符合当前交付规格的件。无变化提交不增加修订。候选被工作台持有期间不能移到回收站，删除候选关联会在同一事务释放引用。正式册仍负责选件发布与导出。
+
+验证使用 `test/unit/audio-workspace.test.ts`、`test/http/audio-workspace.test.ts` 与 `test/integration/audio-workspace.test.ts`，分别覆盖关系和资格、请求与并发头、实际事务回滚及引用保护。迁移 `0035_modern_quicksilver.sql` 新建编辑行和引用表，游戏清除按既有生命周期一并清除本游戏工作台。
+
 ## 模型渲染记录与预设
 
 I10 省略 `model_export` 沿用原件 ZIP。选图和交接见 [model-export.ts](application/model-export.ts) 与 [ADR-0047](../../docs/adr/0047-on-demand-export.md)。工作台、CLI 和 Job 在受理与执行时使用同一套选择校验。执行入口在短事务内读取原件或渲染引用，事务结束后再读取对象、打包和写出。

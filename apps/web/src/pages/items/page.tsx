@@ -13,7 +13,14 @@ import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } fro
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
-import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
+import {
+  type ItemQuery,
+  type ItemRow,
+  useGradeLadder,
+  useImportItem,
+  useItemCounts,
+  useItemSearch,
+} from "../../api/queries/items.ts";
 import { useListen } from "../../components/content/audio-listen.tsx";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import {
@@ -22,6 +29,7 @@ import {
   cardKeyAttributes,
   listAttributes,
 } from "../../components/item/attribute-column.tsx";
+import { ImportDialog } from "../../components/item/import-dialog.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
 import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { BatchBar } from "../../components/list/batch-bar.tsx";
@@ -41,7 +49,6 @@ import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, gradeChoices, SortSelect } from "./filters.tsx";
-import { ImportDialog } from "./import-dialog.tsx";
 import { CardPlayButton } from "./play.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
@@ -74,6 +81,7 @@ export function ItemsPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const [panelOpen, setPanelOpen] = useState(search.conditions !== undefined);
+  const importItem = useImportItem(gameId);
   const [importing, setImporting] = useState(false);
   const products = useProducts(gameId);
   const active = products.data?.items.filter((p) => p.pending === null) ?? [];
@@ -334,7 +342,13 @@ export function ItemsPage() {
       extra={
         <Flex align="center" gap="small">
           {product.importable ? (
-            <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => {
+                importItem.reset();
+                setImporting(true);
+              }}
+            >
               导入
             </Button>
           ) : null}
@@ -429,7 +443,8 @@ export function ItemsPage() {
       <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
       {importing ? (
         <ImportDialog
-          gameId={gameId}
+          importItem={importItem}
+          errorTitle={errorTitle}
           product={product}
           onClose={() => setImporting(false)}
           onImported={(id) => {

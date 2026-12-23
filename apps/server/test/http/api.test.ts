@@ -29,7 +29,12 @@ test("G1 lists the registered games", async () => {
   expect(response.headers["x-request-id"]).toBeTruthy();
   // 期望从 host 的 GAMES 推出：注册哪些游戏、各自的标题与错误前缀是装配的事，不在这里写死。
   expect(response.json()).toEqual({
-    items: GAMES.map((g) => ({ id: g.id, title: g.title, error_prefix: gameErrorPrefix(g.id) })),
+    items: GAMES.map((g) => ({
+      id: g.id,
+      title: g.title,
+      error_prefix: gameErrorPrefix(g.id),
+      ...(g.audio_design ? { audio_design_revision: g.audio_design.revision } : {}),
+    })),
     total: GAMES.length,
     page: 1,
     page_size: 50,

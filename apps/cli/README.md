@@ -72,7 +72,7 @@ pnpm --silent erp4 png measure car.png out/cell-0.png
 
 ## `erp4 audio` 示例
 
-同样在本地运行，只处理文件、不认件 id。负数选项写成 `--lufs=-14`（单独的 `-14` 会被当成选项）。规整的目标与上限是游戏令牌（pixel-bus 在 `data/audio-conform.json`），这里只是试听前的快速试样。
+`normalize`、`trim`、`loop`、`measure` 和 `synth` 在本地处理文件。负数选项写成 `--lufs=-14`（单独的 `-14` 会被当成选项）。规整的目标与上限是游戏令牌（pixel-bus 在 `data/audio-conform.json`），这里只是试听前的快速试样。
 
 ```sh
 # 规整成单声道规范 WAV，目标 -14 LUFS
@@ -86,6 +86,40 @@ pnpm --silent erp4 audio loop cut.wav --crossfade 2000 --out loop.wav
 pnpm --silent erp4 audio measure loop.wav
 pnpm --silent erp4 audio synth recipe.json --out blip.wav
 ```
+
+## 音频生产、外部导入与选用
+
+以下命令经 HTTP 操作 ERP4，使用已登记的声音用途。方向保存共同风格，每个用途保存设计说明。先列出登记信息，再进行本地免费试制。目录内所有命令均支持 `--help`。
+
+```sh
+pnpm --silent erp4 audio matrix pixel-bus --json
+# 可选，取已发布的同合同素材册作为试听参照，不改变现有选用
+pnpm --silent erp4 audio reference pixel-bus <已发布素材册ID> --name '随包原声' --json
+pnpm --silent erp4 audio batch pixel-bus toy --style '轻快木质玩具' \
+  --entry sfx.car.start=car_roll --entry sfx.board=board --rounds 2 --dry-run --json
+# 核对预检后去掉 --dry-run，使用自己的稳定幂等键
+pnpm --silent erp4 audio batch pixel-bus toy --style '轻快木质玩具' \
+  --entry sfx.car.start=car_roll --entry sfx.board=board --rounds 2 --request-id toy-first --json
+
+# 外部 WAV、MP3、OGG 保留原件和来源，规整生成候选
+pnpm --silent erp4 audio import pixel-bus external sfx.car.brake ./brake.wav \
+  --style '短促玩具反馈' --origin '自制录音，拥有游戏使用权' --json
+```
+
+同一外部文件及相同描述、用途、规整参数重复执行会复用原件和规整任务。失败信息保留原件或任务 ID，先用 `erp4 job wait <游戏> <任务ID> --json` 核对结果。若任务已经失败且需要明确重做，可给导入命令一个新的 `--request-id`。批次断线时沿用原来的幂等键与参数，成功结果通过 `audio collect` 按用途关联。禁止把重试当作新一轮生产。
+
+```sh
+pnpm --silent erp4 audio collect pixel-bus toy sfx.car.start --item <候选ID> --json
+pnpm --silent erp4 audio star pixel-bus <候选ID> --json
+pnpm --silent erp4 audio mix pixel-bus audition --item <起步候选ID> --item <上车候选ID> --json
+# 在 Pixel Bus 仓库内生成独立游戏副本并实玩，保留未选用途的现用声音
+npm run audio:preview -- audition --serve
+# 回 ERP4 仓库，应用到同一合同的素材册草稿
+pnpm --silent erp4 audio apply pixel-bus audition <素材册草稿ID> --json
+pnpm --silent erp4 audio apply pixel-bus audition <素材册草稿ID> --confirm <上次返回的plan> --json
+```
+
+收藏与选用各自保存，同一用途不能从多个收藏里暗选一件。应用先返回差异和预检摘要，再凭摘要确认。写后检查整套声音，未选配乐被其他操作修改也会报错。发布与整册导入继续使用已有册流程，应用命令只修改草稿。
 
 ## 导入本地文件为件
 

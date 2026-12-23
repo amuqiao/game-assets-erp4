@@ -158,10 +158,10 @@ export const audio = defineProduct({
     }),
     given({
       name: "origin",
-      title: "来路",
+      title: "来源及授权",
       type: "STRING",
       constraints: { max_length: ORIGIN_MAX },
-      description: "如 gaa 的项目、键与版本；批量导入的键也写在这",
+      description: "写明作者、素材库或自制方式，以及使用授权或许可依据。",
     }),
     given({
       name: "loopable",

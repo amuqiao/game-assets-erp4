@@ -6,8 +6,7 @@ import { InboxOutlined, UploadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { Alert, App, Form, Input, InputNumber, Modal, Radio, Select, Typography, Upload } from "antd";
 import { useState } from "react";
-import { errorTitle } from "../../api/client.ts";
-import { useImportItem } from "../../api/queries/items.ts";
+import type { useImportItem } from "../../api/queries/items.ts";
 import { formatBytes } from "../../lib/format.ts";
 
 type Product = components["schemas"]["Product"];
@@ -21,9 +20,14 @@ const LONG_TEXT = 200;
 const FILE_EXTENSIONS: Readonly<Record<string, string>> = {
   "model/gltf-binary": ".glb",
   "application/json": ".json",
+  "audio/wav": ".wav",
+  "audio/mpeg": ".mp3",
+  "audio/ogg": ".ogg",
 };
 
 function fileForImport(file: File, mediaTypes: readonly string[]): File {
+  if (file.type === "audio/x-wav" && mediaTypes.includes("audio/wav"))
+    return new File([file], file.name, { type: "audio/wav" });
   if (file.type !== "" && file.type !== "application/octet-stream") return file;
   const mediaType = mediaTypes.find((type) => {
     const extension = FILE_EXTENSIONS[type];
@@ -85,13 +89,21 @@ function attributesOf(product: Product, values: Record<string, unknown>): Record
 }
 
 export function ImportDialog({
-  gameId,
+  importItem,
+  errorTitle,
   product,
   onClose,
   onImported,
+  initialAttributes,
+  fixedAttributes,
+  requiredAttributes,
 }: {
-  readonly gameId: string;
+  readonly importItem: ReturnType<typeof useImportItem>;
+  readonly errorTitle: (cause: unknown) => string;
   readonly product: Product;
+  readonly fixedAttributes?: Record<string, Value>;
+  readonly requiredAttributes?: readonly string[];
+  readonly initialAttributes?: Record<string, Value>;
   readonly onClose: () => void;
   readonly onImported: (itemId: string, title: string) => void;
 }) {
@@ -100,7 +112,6 @@ export function ImportDialog({
   const [file, setFile] = useState<File | null>(null);
   const [importKey] = useState(() => crypto.randomUUID());
   const [binned, setBinned] = useState(false);
-  const importItem = useImportItem(gameId);
   const given = product.attributes.filter((a) => a.source === "GIVEN");
   const limit = product.media.max_bytes;
   const tooLarge = file !== null && limit !== null && file.size > limit;
@@ -110,7 +121,7 @@ export function ImportDialog({
     if (file === null) return;
     const { item, created } = await importItem.mutateAsync({
       productId: product.id,
-      attributes: attributesOf(product, values),
+      attributes: attributesOf(product, { ...values, ...fixedAttributes }),
       file,
       importKey,
     });
@@ -132,7 +143,7 @@ export function ImportDialog({
       onCancel={onClose}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" {...(initialAttributes ? { initialValues: initialAttributes } : {})}>
         <Form.Item label="文件" required>
           <Upload.Dragger
             accept={product.media.content
@@ -167,18 +178,24 @@ export function ImportDialog({
             style={{ marginBottom: 16 }}
           />
         ) : null}
-        {given.map((attribute) => (
-          <Form.Item
-            key={attribute.name}
-            name={attribute.name}
-            label={attribute.title}
-            tooltip={attribute.description ?? undefined}
-            initialValue={attribute.type === "BOOLEAN" && !attribute.required ? "" : undefined}
-            rules={attribute.required ? [{ required: true, message: `请填写${attribute.title}` }] : []}
-          >
-            {attributeInput(attribute)}
-          </Form.Item>
-        ))}
+        {given
+          .filter((a) => !Object.hasOwn(fixedAttributes ?? {}, a.name))
+          .map((attribute) => (
+            <Form.Item
+              key={attribute.name}
+              name={attribute.name}
+              label={attribute.title}
+              tooltip={attribute.description ?? undefined}
+              initialValue={attribute.type === "BOOLEAN" && !attribute.required ? "" : undefined}
+              rules={
+                attribute.required || requiredAttributes?.includes(attribute.name)
+                  ? [{ required: true, message: `请填写${attribute.title}` }]
+                  : []
+              }
+            >
+              {attributeInput(attribute)}
+            </Form.Item>
+          ))}
       </Form>
       {importItem.isError ? <Alert type="error" showIcon title={errorTitle(importItem.error)} /> : null}
       {binned ? (

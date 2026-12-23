@@ -17,6 +17,7 @@ export type {
   AttributeValues,
   EnumValue,
 } from "./attributes.ts";
+export { type AudioDesign, AudioDesignSchema, audioActivation, checkAudioDesign } from "./audio-design.ts";
 export {
   type AttributeCheckSpec,
   type AttributeIssue,

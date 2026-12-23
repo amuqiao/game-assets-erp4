@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "game_id": "pixel-bus",
+  "contract_id": "pixel-bus",
+  "revision": 1,
+  "intent": "轻松的玩具巴士旅程。先听懂操作有没有生效，再听出乘客依次落座和整车出发。配乐留出听清这些动作的空间。",
+  "cues": [
+    {
+      "key": "sfx.car.start",
+      "name": "车辆起步",
+      "group": "车辆",
+      "trigger": "成功派车",
+      "purpose": "确认操作生效，车辆开始移动",
+      "requirements": ["开头清楚，随后有向前的动势"],
+      "avoid": ["持续低频遮住下一辆车"],
+      "acceptance": ["在配乐下连续派车，能分辨每次起步，拒绝派车不响"]
+    },
+    {
+      "key": "sfx.car.brake",
+      "name": "到站刹车",
+      "group": "车辆",
+      "trigger": "车辆到达泊位",
+      "purpose": "提示车辆已经停稳",
+      "requirements": ["动势收住，给开门声留空间"],
+      "avoid": ["与起步方向混淆或尖锐急刹"],
+      "acceptance": ["连听起步、到站、开门，能指认中间的停车动作"]
+    },
+    {
+      "key": "sfx.door.open",
+      "name": "开门",
+      "group": "车门",
+      "trigger": "到站后打开车门",
+      "purpose": "乘客可以开始上车",
+      "requirements": ["轻巧展开，与关门构成一对"],
+      "avoid": ["盖住第一声上车"],
+      "acceptance": ["到站立即上客时仍能分清开门和第一声落座"]
+    },
+    {
+      "key": "sfx.board",
+      "name": "乘客上车 1",
+      "group": "乘客",
+      "trigger": "乘客入座批次轮到第 1 声",
+      "purpose": "听到上车进度与节奏",
+      "requirements": ["建立落座的基本音色"],
+      "avoid": ["尖锐叠加或听成奖励提示"],
+      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
+      "variant": {
+        "family": "boarding",
+        "order": 1
+      }
+    },
+    {
+      "key": "sfx.board.2",
+      "name": "乘客上车 2",
+      "group": "乘客",
+      "trigger": "乘客入座批次轮到第 2 声",
+      "purpose": "听到上车进度与节奏",
+      "requirements": ["有细微变化，仍像同一个动作"],
+      "avoid": ["尖锐叠加或听成奖励提示"],
+      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
+      "variant": {
+        "family": "boarding",
+        "order": 2
+      }
+    },
+    {
+      "key": "sfx.board.3",
+      "name": "乘客上车 3",
+      "group": "乘客",
+      "trigger": "乘客入座批次轮到第 3 声",
+      "purpose": "听到上车进度与节奏",
+      "requirements": ["自然衔接回第一声，不暗示满座"],
+      "avoid": ["尖锐叠加或听成奖励提示"],
+      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
+      "variant": {
+        "family": "boarding",
+        "order": 3
+      }
+    },
+    {
+      "key": "sfx.car.load",
+      "name": "满座",
+      "group": "乘客",
+      "trigger": "最后一批乘客入座",
+      "purpose": "一车已经坐满",
+      "requirements": ["从落座声中突出，明确收尾"],
+      "avoid": ["提前产生过关感"],
+      "acceptance": ["最后一批落座与关门相邻时可辨认满座，未满时不出现"]
+    },
+    {
+      "key": "sfx.door.close",
+      "name": "关门",
+      "group": "车门",
+      "trigger": "满座后关门",
+      "purpose": "车门闭合，准备开走",
+      "requirements": ["短促闭合，与开门成对"],
+      "avoid": ["和满座声混成一声"],
+      "acceptance": ["连续听满座、关门和离站，能听出闭合时点"]
+    },
+    {
+      "key": "sfx.car.toot",
+      "name": "离站鸣笛",
+      "group": "车辆",
+      "trigger": "车辆释放泊位",
+      "purpose": "提示车辆离站，泊位空出",
+      "requirements": ["轻快、易识别"],
+      "avoid": ["长鸣或警报感"],
+      "acceptance": ["连续离站时清晰，能与下一辆起步区分"]
+    },
+    {
+      "key": "sfx.stamp",
+      "name": "落印",
+      "group": "盖章",
+      "trigger": "盖章表现首次揭示印记",
+      "purpose": "强化盖章完成感",
+      "requirements": ["有明确落点和短尾"],
+      "avoid": ["提前响或拖到后续操作"],
+      "acceptance": ["对照印记出现的画面只听到一次落印"]
+    },
+    {
+      "key": "sfx.ui.lock",
+      "name": "锁定反馈",
+      "group": "界面",
+      "trigger": "触发尚未解锁的道具或旅程操作",
+      "purpose": "告知操作受限",
+      "requirements": ["克制且有阻挡感"],
+      "avoid": ["像故障警报或购买成功"],
+      "acceptance": ["分别点锁定道具和旅程，反馈一致且与装备成功可分辨"]
+    },
+    {
+      "key": "sfx.ui.paper",
+      "name": "翻阅作品",
+      "group": "界面",
+      "trigger": "打开或切换作品详情",
+      "purpose": "提示已翻至一件作品",
+      "requirements": ["轻盈、有翻动感"],
+      "avoid": ["连续切换时刺耳"],
+      "acceptance": ["打开再切换作品均有反馈，静止重绘不重复"]
+    },
+    {
+      "key": "sfx.ui.equip",
+      "name": "装备确认",
+      "group": "界面",
+      "trigger": "商店装备实际变更",
+      "purpose": "确认已应用外观",
+      "requirements": ["轻快而简短"],
+      "avoid": ["听成付费扣款或大奖"],
+      "acceptance": ["试穿不响，实际更换响一次"]
+    },
+    {
+      "key": "music.bgm",
+      "name": "旅程配乐",
+      "group": "配乐",
+      "trigger": "音乐开启、已解锁播放且未被中断",
+      "purpose": "维持旅程氛围并衬托操作",
+      "requirements": ["长听舒适，首尾自然，给高频操作留空间"],
+      "avoid": ["密集主旋律掩盖车辆和乘客"],
+      "acceptance": ["至少跨两次接缝，叠加密集派车，暂停恢复后检查是否重复起播"]
+    }
+  ]
+}

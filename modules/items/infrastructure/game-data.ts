@@ -32,7 +32,9 @@ export function itemsGameData(): GameData {
          + (SELECT count(*) FROM items.model_renders WHERE model_id IN (${ITEM_IDS}))
          + (SELECT count(*) FROM items.grade_tombstones WHERE game_id = $1)
          + (SELECT count(*) FROM items.grade_ladders WHERE game_id = $1)
-         + (SELECT count(*) FROM items.render_presets WHERE game_id = $1) AS rows`,
+         + (SELECT count(*) FROM items.render_presets WHERE game_id = $1)
+         + (SELECT count(*) FROM items.audio_workspaces WHERE game_id = $1)
+         + (SELECT count(*) FROM items.audio_workspace_items WHERE game_id = $1) AS rows`,
         gameId,
       );
       // 清除后会被标记为「无引用」的原件：只有本游戏的件引用它。
@@ -53,6 +55,7 @@ export function itemsGameData(): GameData {
       const digests = (await client.query(GAME_DIGESTS, [gameId])).rows.map((r) => (r as { sha: string }).sha);
       // 来源链接与渲染记录随件删除级联；档位墓碑随档位级联。
       for (const text of [
+        "DELETE FROM items.audio_workspaces WHERE game_id = $1",
         "DELETE FROM items.items WHERE game_id = $1",
         "DELETE FROM items.grade_ladders WHERE game_id = $1",
         "DELETE FROM items.render_presets WHERE game_id = $1",

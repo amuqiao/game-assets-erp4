@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// erp4 CLI（ADR-0038 §3）：业务命令只经 HTTP 调 api（例外：`dev new-game` 改仓库文件，`png` 处理本地 PNG，`audio` 处理本地音频）。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
+// erp4 CLI（ADR-0038 §3）：业务命令只经 HTTP 调 api（例外：`dev new-game` 改仓库文件，`png` 处理本地 PNG，`audio` 下的文件工序处理本地音频）。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
 // 接口，`erp4 mcp` 是把游戏工具交给 agent 的 stdio MCP 服务器，`erp4 job wait` 等 Job 到终态，`erp4 image generate` 按自定义提示词生图并取回原图，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
 // `X-Client: CLI`（ADR-0039）。默认人读输出，`--json` 机读。
 // 命令表 COMMANDS 同时用于分发、生成帮助与命令索引的一致性测试（ADR-0038 §5）；每个子命令自己声明选项表，
@@ -11,6 +11,7 @@ import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { apiCommand, humanize, openapiCommand } from "./api-command.ts";
 import { AUDIO_COMMANDS } from "./audio/commands.ts";
 import { audioGenerateCommand } from "./audio-generate.ts";
+import { WORKSPACE_COMMANDS } from "./audio-workspace.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
 import { machineProblem } from "./errors.ts";
@@ -52,6 +53,7 @@ export const COMMANDS: readonly Command[] = [
   ...GAMES_COMMANDS,
   ...PNG_COMMANDS,
   ...AUDIO_COMMANDS,
+  ...WORKSPACE_COMMANDS,
   helpCommand,
 ];
 
@@ -128,7 +130,11 @@ function unknownCommand(argv: readonly string[]): UsageError {
 }
 
 export async function run(argv: readonly string[], io: Io): Promise<number> {
-  const machine = argv.includes("--json") && (argv[0] === "api" || (argv[0] === "job" && argv[1] === "wait"));
+  const machine =
+    argv.includes("--json") &&
+    (argv[0] === "api" ||
+      WORKSPACE_COMMANDS.some((c) => c.name === argv.slice(0, 2).join(" ")) ||
+      (argv[0] === "job" && argv[1] === "wait"));
   try {
     if (argv.length === 0) {
       io.err(generalHelp());

@@ -15,6 +15,7 @@ import {
   PlusSquareOutlined,
   SettingOutlined,
   ShareAltOutlined,
+  SoundOutlined,
   ToolOutlined,
 } from "@ant-design/icons";
 import type { ComponentType } from "react";
@@ -26,6 +27,7 @@ export interface NavPage {
     | "/games/$gameId/production/new"
     | "/games/$gameId/jobs"
     | "/games/$gameId/studios"
+    | "/games/$gameId/audio"
     | "/games/$gameId/items"
     | "/games/$gameId/albums"
     | "/games/$gameId/products"
@@ -59,6 +61,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     pages: [
       { to: "/games/$gameId/production/new", title: "新建生产", icon: PlusSquareOutlined },
       { to: "/games/$gameId/studios", title: "游戏工作台", icon: ToolOutlined },
+      { to: "/games/$gameId/audio", title: "音频工作台", icon: SoundOutlined },
       { to: "/games/$gameId/jobs", title: "生产记录", icon: HistoryOutlined },
       { to: "/games/$gameId/schedules", title: "定时生产", icon: ClockCircleOutlined },
     ],

@@ -1,7 +1,9 @@
 // Pixel Bus（pixel-bus）：正式游戏（B2-0001）。本文件只做装配：声明按主题放在 `src/server/` 下，
 // 产品按领域在 `products/`、`skin/`、`style/`、`audio/`、`motion/` 声明，关卡分配与导出见 `export/declarations.ts`。
 // 设计见 `docs/`。
+
 import { defineGame, modelAsset } from "@erp4/sdk";
+import { audioBatch, audioDesign } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
 import { deliveryContract } from "./src/server/export/contract.ts";
@@ -78,6 +80,7 @@ export const pixelBusGame = defineGame({
     skinPartsGenerate,
     ...SHEET_JOBS,
     ...AUDIO_JOBS,
+    audioBatch,
     modelSkinJob,
     modelUiJob,
     homeTitleJob,
@@ -86,6 +89,7 @@ export const pixelBusGame = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelAllocator],
+  audio_design: audioDesign,
   asset_contracts: [deliveryContract],
   exporters: [levelExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],

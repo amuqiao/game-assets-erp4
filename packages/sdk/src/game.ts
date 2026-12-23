@@ -3,6 +3,7 @@
 
 import type { z } from "zod";
 import { type AssetContract, contractPositions } from "./asset-contract.ts";
+import { type AudioDesign, checkAudioDesign } from "./audio-design.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import type { GameErrorDeclaration } from "./errors.ts";
 import type { JobDeclaration } from "./jobs.ts";
@@ -40,6 +41,7 @@ export interface GameDeclaration {
   /** kebab-case (`space-cats`). */
   readonly id: string;
   readonly title: string;
+  readonly audio_design?: AudioDesign;
   readonly asset_contracts?: readonly AssetContract[];
   readonly products: readonly ProductDeclaration[];
   readonly jobs: readonly AnyJobDeclaration[];
@@ -76,6 +78,8 @@ export function defineGame(declaration: GameDeclaration): GameDeclaration {
     }
     keys.add(key);
   }
+  if (declaration.audio_design)
+    checkAudioDesign(declaration.id, declaration.audio_design, declaration.asset_contracts ?? []);
   return declaration;
 }
 

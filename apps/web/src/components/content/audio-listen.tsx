@@ -25,6 +25,7 @@ export interface ListenState {
 
 export interface PlayOptions {
   readonly loop?: boolean;
+  readonly onEnded?: () => void;
   /** 从总时长的这个比例处开始（0–1）；点波形定位用。 */
   readonly from?: number;
 }
@@ -38,6 +39,7 @@ export interface Listen {
   readonly setLoop: (src: string, loop: boolean) => void;
   /** 使用方卸载：若 `src` 是当前声音就停。 */
   readonly release: (src: string) => void;
+  readonly setVolume: (volume: number) => void;
 }
 
 const IDLE: ListenState = { src: null, playing: false, time: 0, duration: 0, failed: false };
@@ -61,10 +63,12 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
   // 刚换声音时元数据还没来，定位先记着，等 `loadedmetadata`。
   const pendingFrom = useRef<number | null>(null);
   const current = useRef<string | null>(null);
+  const onEnded = useRef<(() => void) | undefined>(undefined);
 
   const start = useCallback((src: string, options: PlayOptions | undefined) => {
     const el = mounted(element);
     const loop = options?.loop ?? false;
+    onEnded.current = options?.onEnded;
     if (current.current !== src) {
       current.current = src;
       pendingFrom.current = options?.from ?? null;
@@ -73,7 +77,10 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
       setState({ ...IDLE, src });
     } else {
       el.loop = loop;
-      if (options?.from !== undefined) el.currentTime = options.from * el.duration;
+      if (options?.from !== undefined) {
+        if (Number.isFinite(el.duration)) el.currentTime = options.from * el.duration;
+        else pendingFrom.current = options.from;
+      }
     }
     el.play().catch((error: unknown) => {
       // 换声音时上一个载入被打断是正常的；其余（过期、解码失败）显示失败，不吞。
@@ -102,12 +109,17 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
     element.current?.pause();
     current.current = null;
     pendingFrom.current = null;
+    onEnded.current = undefined;
     setState(IDLE);
   }, []);
 
+  const setVolume = useCallback((volume: number) => {
+    if (element.current) element.current.volume = volume;
+  }, []);
+
   const listen = useMemo<Listen>(
-    () => ({ state, toggle, seek, setLoop, release }),
-    [state, toggle, seek, setLoop, release],
+    () => ({ state, toggle, seek, setLoop, release, setVolume }),
+    [state, toggle, seek, setLoop, release, setVolume],
   );
   return (
     <ListenContext value={listen}>
@@ -118,7 +130,10 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
         preload="none"
         onPlay={() => setState((s) => ({ ...s, playing: true, failed: false }))}
         onPause={() => setState((s) => ({ ...s, playing: false }))}
-        onEnded={() => setState((s) => ({ ...s, playing: false, time: 0 }))}
+        onEnded={() => {
+          setState((s) => ({ ...s, playing: false, time: 0 }));
+          onEnded.current?.();
+        }}
         onError={() => setState((s) => (s.src === null ? s : { ...s, playing: false, failed: true }))}
         onLoadedMetadata={(event) => {
           const el = event.currentTarget;

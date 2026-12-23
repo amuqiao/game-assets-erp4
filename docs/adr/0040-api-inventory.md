@@ -337,12 +337,19 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | `AudioEvidence` | 与 `Evidence` 同形：`id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at: string \| null`（同 `Evidence`）、`pinned` |
 | `AudioSettings` | 按 `type` 三对：`sfx: AudioTypeSetting`、`music: AudioTypeSetting`、`voice: AudioTypeSetting`（`{ provider: AudioProvider \| null, default_model \| null }`，三对一起保存：根 Job 受理时不知道子 Job 的类型，三对一并冻结；某一对可为空，`audio.generate` 受理时自己类型的一对为空即 `AUDIO_PROVIDER_NOT_SET`）、`revision: int64`、`providers: [{ id: AudioProvider, title, configured: boolean, models: [{ id, title, capabilities }] }]`（`models` 只读，`capabilities` 是能力字典的投影：服务的类型、参考图张数、时长、输出格式、歌词与段落、说话人与音色、提示词上限；ADR-0042 §7、§后果 ⑤） |
 
+| `AudioWorkspace` | `directions: [{ id, name, style, cells: [{ key, brief, items: uuid[] }] }]`、`stars: uuid[]`、`combinations: [{ id, name, choices: [{ key, item_id, direction_id }], baseline?: sha256 }]`、`reviews: [{ combination_id, snapshot, scene, note }]`。单件候选只能属于一格，组合按 key 唯一，收藏与意见须引用现存对象 |
+| `AudioWorkspaceInput` | `{ activation: string, workspace: AudioWorkspace }`；`activation` 为当前声音设计及交付合同的稳定摘要 |
+| `AudioWorkspaceView` | `{ activation, design: AudioDesign, workspace: AudioWorkspace, eligible_ids: uuid[] }`，资格从已关联音频件及当前册位条件实时派生 |
+
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | V1 | GET | `/audio-evidence` | Job 详情的音频候选、证据选择器 | `id[]`、`job_id[]`、`root_job_id` | `Page<AudioEvidence>` | — | 固定按 `-created_at`；过期行与对象一并清理；不并入 `/image-evidence`（模块归属） | C-audio-01 | STATE | M11 |
 | V2 | GET | `/audio-evidence/{evidence_id}/content` | 试听原始返回 | — | 字节流 | `EVIDENCE_EXPIRED` 410 | | C-audio-01 | BYTES | M11 |
 | V3 | GET | `/audio-settings` | 算子页音频一节 | — | `AudioSettings` + `ETag` | — | 每游戏一份；`configured` 只有服务端知道；带只读 `models`（各模型的能力字典投影，工作台按它渲染生成表单，ADR-0042 §7） | C-audio-01 | STATE、SERVER | M11 |
 | V4 | PUT | `/audio-settings` | 设置音频供应商与默认模型 | `If-Match`；`{ sfx: { provider, default_model }, music: { provider, default_model }, voice: { provider, default_model } }` | `200` + `AudioSettings` + 新 `ETag` | `PRECONDITION_*`、`AUDIO_MODEL_UNKNOWN` 422、`AUDIO_PROVIDER_NOT_CONFIGURED` 422、`AUDIO_MODEL_UNSUPPORTED` 422（默认模型不服务该对的类型） | 审计 `AUDIO_SETTINGS_UPDATE` before/after；某一对可为 `{ provider: null, default_model: null }`；已有的两对设置行由迁移补 `voice: null` | C-audio-01 | STATE | M11 |
+
+| V5 | GET | `/audio-workspace` | 音频矩阵及 CLI 读取设计、候选、收藏和组合 | — | `AudioWorkspaceView` + `ETag` | `NOT_FOUND` 404 | 每游戏一份，音频件资格从当前合同实时派生 | C-audio-02 | STATE | M16 |
+| V6 | PUT | `/audio-workspace` | 原子保存音频矩阵、收藏与选型组合 | `If-Match`，`AudioWorkspaceInput` | `AudioWorkspaceView` + 新 `ETag` | `PRECONDITION_*`、`VALIDATION_FAILED` 422 | 校验当前激活摘要、精确用途和选用资格，引用与编辑同事务；审计 `AUDIO_WORKSPACE_SAVE` | C-audio-02 | STATE | M16 |
 
 #### 2.5 albums（册、格、候选、分配、导出、所在册位）
 
@@ -556,7 +563,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 #### 5.5 无游戏前缀与单例路径（穷举）
 
 - 无游戏前缀：`/api/games`、`/api/game-retirements`、`/api/game-retirements/*`（G16–G17，下线的游戏不在代码里，没有游戏前缀可用）、`/api/system-status`、`/api/openapi.json`、`/api/play/*`（W1–W3）。
-- 单例路径（不是集合，豁免「集合复数」与分页）：`/items/{id}/renders/{id}/content`、`/items/{id}/render-cover`、`/render-presets`（M14，整个游戏的预设设置）、`/items/{id}/lineage`、`/items/{id}/content`、`/items/{id}/report`、`/image-evidence/{id}/content`、`/image-settings`、`/text-settings`、`/audio-evidence/{id}/content`、`/audio-settings`（后两项 M11）、`/audit-settings`、`/product-plan`（M10）、`/audit-records/export`、`/albums/{id}/cells`、`/api/system-status`、`/api/openapi.json`、`/api/play/share`、`/api/play/content`。
+- 单例路径（不是集合，豁免「集合复数」与分页）：`/items/{id}/renders/{id}/content`、`/items/{id}/render-cover`、`/audio-workspace`（M16，整个游戏的音频矩阵编辑状态）、`/render-presets`（M14，整个游戏的预设设置）、`/items/{id}/lineage`、`/items/{id}/content`、`/items/{id}/report`、`/image-evidence/{id}/content`、`/image-settings`、`/text-settings`、`/audio-evidence/{id}/content`、`/audio-settings`（后两项 M11）、`/audit-settings`、`/product-plan`（M10）、`/audit-records/export`、`/albums/{id}/cells`、`/api/system-status`、`/api/openapi.json`、`/api/play/share`、`/api/play/content`。
 - 注册数据的标识（产品、Job 类型、预设、偏好、分配算子、导出器 `format`、试玩器、档位）是游戏声明的 slug（kebab-case 或 snake_case），不是 UUIDv7（ADR-0006 偏差）。
 
 ## 备选方案

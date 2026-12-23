@@ -75,6 +75,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | `erp4 dev seed [游戏]...` | 种子（§4） |
 | `erp4 dev clear-items --game <游戏> --product <产品> --confirm <产品>` | 原型期清空某产品的全部件（见下） |
 | `erp4 dev new-game <id>` | 游戏脚手架（见下） |
+| `erp4 audio matrix/reference/import/collect/batch/star/mix/apply` | 通过 HTTP 操作音频工作台，沿用工作台版本、Job 和素材册预检 |
 | `erp4 audio <子命令> …` | 本地音频工序（第三个例外，只处理本地文件、不调 api，同 `png`）：`normalize`、`trim`、`loop`、`measure`、`synth` |
 | `erp4 png <子命令> …` | 本地 PNG 工序（见下）：`clean`、`slice`、`layers`、`tint`、`sheet`、`strip`、`nine`、`resize`、`measure` |
 | `erp4 help` / `-h` / `--help` | 中文帮助 |

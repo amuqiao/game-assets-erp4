@@ -151,6 +151,7 @@ describe("assembleHost", () => {
       ["pixel_bus.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.audio_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
 
       ["pixel_bus.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
@@ -161,6 +162,7 @@ describe("assembleHost", () => {
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
       "module jobs ITEM",
+      "module items ITEM",
       "module albums ITEM",
     ]);
     expect(host.assembled.trashKinds.map((t) => `${t.owner} ${t.value.kind} after [${t.value.restoreAfter}]`)).toEqual([

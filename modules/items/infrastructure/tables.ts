@@ -193,3 +193,20 @@ export const renderPresets = itemsSchema.table("render_presets", {
   presets: jsonb("presets").notNull(),
   revision: integer("revision").notNull(),
 });
+
+// 音频工作台只维护编辑资料，明确引用表参与素材删除检查。
+export const audioWorkspaces = itemsSchema.table("audio_workspaces", {
+  game_id: text("game_id").primaryKey(),
+  workspace: jsonb("workspace").notNull(),
+  revision: integer("revision").notNull(),
+});
+export const audioWorkspaceItems = itemsSchema.table(
+  "audio_workspace_items",
+  {
+    game_id: text("game_id")
+      .notNull()
+      .references(() => audioWorkspaces.game_id, { onDelete: "cascade" }),
+    item_id: uuid("item_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.game_id, t.item_id] }), index("audio_workspace_items_item").on(t.item_id)],
+);

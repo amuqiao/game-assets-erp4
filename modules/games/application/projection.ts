@@ -18,7 +18,12 @@ import type { AttributeView, GameView, JobTypeView, JsonSchemaValue } from "./vi
 export type { AttributeView, GameView, JobTypeView, ProductView } from "./views.ts";
 
 export function gameView(game: GameDeclaration): GameView {
-  return { id: game.id, title: game.title, error_prefix: gameErrorPrefix(game.id) };
+  return {
+    id: game.id,
+    title: game.title,
+    error_prefix: gameErrorPrefix(game.id),
+    ...(game.audio_design ? { audio_design_revision: game.audio_design.revision } : {}),
+  };
 }
 
 function attributeView(attribute: AttributeDeclaration): AttributeView {

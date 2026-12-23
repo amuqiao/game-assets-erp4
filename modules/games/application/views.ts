@@ -29,7 +29,12 @@ export const JsonSchema = z.record(z.string(), z.unknown()).meta({
 });
 
 export const Game = z
-  .strictObject({ id: z.string(), title: z.string(), error_prefix: z.string() })
+  .strictObject({
+    id: z.string(),
+    title: z.string(),
+    error_prefix: z.string(),
+    audio_design_revision: z.int().positive().optional(),
+  })
   .meta({ id: "Game" });
 
 export const Preference = z

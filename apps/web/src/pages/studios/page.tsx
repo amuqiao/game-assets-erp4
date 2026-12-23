@@ -1,5 +1,6 @@
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { Button, Card, Empty, Flex, Typography } from "antd";
+import { useGames } from "../../api/queries/games.ts";
 import { PageContainer } from "../../components/page-container.tsx";
 import { studiosFor } from "../../lib/studios.ts";
 
@@ -8,6 +9,7 @@ const route = getRouteApi("/games/$gameId/studios");
 export function StudiosPage() {
   const { gameId } = route.useParams();
   const studios = studiosFor(gameId);
+  const audio = useGames().data?.items.find((g) => g.id === gameId)?.audio_design_revision;
   return (
     <PageContainer
       surface
@@ -15,7 +17,21 @@ export function StudiosPage() {
       description="在新标签页打开本机制作工具。试制和预览不会替换已发布的素材。"
     >
       <Flex vertical gap="middle">
-        {studios.length === 0 && <Empty description="当前游戏尚未构建本机工作台" />}
+        {audio !== undefined && (
+          <Card
+            title="音频工作台"
+            extra={
+              <Link to="/games/$gameId/audio" params={{ gameId }}>
+                打开音频工作台
+              </Link>
+            }
+          >
+            <Typography.Paragraph>
+              按声音用途比较不同设计，循环试听、收藏候选并组合选件，再应用到素材册。
+            </Typography.Paragraph>
+          </Card>
+        )}
+        {audio === undefined && studios.length === 0 && <Empty description="当前游戏尚未构建本机工作台" />}
         {studios.map((studio) => (
           <Card
             variant="borderless"

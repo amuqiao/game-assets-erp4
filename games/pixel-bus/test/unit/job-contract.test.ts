@@ -1,3 +1,4 @@
+import { activation } from "../../src/server/audio/batch.ts";
 import { levelJson, sizePreset } from "../../src/shared/index.ts";
 import { makeLevel } from "./support/built-level.ts";
 // Job 接入测试（ADR-0027 §7）：pixel-bus 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
@@ -375,6 +376,18 @@ describeJobContract(pixelBusGame, [
     inputs: { references: [REFERENCE] },
   },
   // 音频（ADR-0042 §7）：合成不要输入；规整读一件音频；生成买一段再规整。
+  {
+    name: "audio batch with two rounds",
+    stubs: { "pixel_bus.audio_synthesize": ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
+    type: "pixel_bus.audio_batch",
+    params: {
+      activation,
+      direction_id: "toy",
+      style: "温暖",
+      rounds: 2,
+      entries: [{ key: "sfx.board", brief: "乘客落座", preset: "board" }],
+    },
+  },
   {
     name: "audio_synthesize (preset)",
     type: "pixel_bus.audio_synthesize",

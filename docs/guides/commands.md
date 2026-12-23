@@ -91,9 +91,17 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 audio loop` | `audio loop <in> --crossfade <ms> --out <out.wav> [--json]`：把尾部与开头等功率交叉淡化，首尾可接 |
 | `erp4 audio measure` | `audio measure <in.wav>…`：打印规范 WAV 的 JSON 读数：时长、声道、积分响度、真峰值、首尾静音、循环接缝、波形 |
 | `erp4 audio synth` | `audio synth <recipe.json> --out <out.wav> [--json]`：按分层配方本地合成 48 kHz 双声道 WAV（确定性，不规整） |
+| `erp4 audio reference` | 将已发布素材册中的声音作为参考候选，参数见 `--help` |
+| `erp4 audio matrix` | 读取音频矩阵，参数见 `--help` |
+| `erp4 audio import` | 外部音频导入与规整，参数见 `--help` |
+| `erp4 audio collect` | 关联已有候选，参数见 `--help` |
+| `erp4 audio batch` | 分轮本地试制，参数见 `--help` |
+| `erp4 audio star` | 收藏与取消收藏，参数见 `--help` |
+| `erp4 audio mix` | 冻结混搭选件，参数见 `--help` |
+| `erp4 audio apply` | 预检与确认写入草稿，参数见 `--help` |
 | `erp4 help` | 帮助（也可 `-h`、`--help`） |
 
-`png`、`audio` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
+`png` 与 `audio normalize/trim/loop/measure/synth` 只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
 
 交付包的同步用两个调用：`erp4 api applyManifest --param game_id=<游戏> --body @清单.json`（请求体 `{ exporter, base_digest?, manifest }`，加 `--param validate_only=true` 只看差异；已存在的册必须带上次的 `base_digest`），发布后 `erp4 api exportAlbum --param game_id=<游戏> --param album_id=<册> --body '{}'` 受理导出 Job，文件按 J12 下载，册的交付导出器是 `asset-pack` 时，包里的 `asset-pack.json` 是 `erp4.asset-pack` 1.0，用 `@erp4/sdk/asset-pack` 的 `readAssetPack` 读（ADR-0044）。
 

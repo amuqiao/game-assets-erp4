@@ -108,5 +108,10 @@ export function presetRecipe(preset: SfxPreset, overrides: PresetOverrides = {})
     preset.source === "noise"
       ? [tone]
       : [tone, { ...tone, source: "noise" as const, gain_db: db(NOISE_MIX / (1 - NOISE_MIX)) }];
-  return { duration_seconds: duration, layers, room: 0, seed: overrides.seed ?? 0 };
+  // 锯齿波的陡沿会抬高重采样后的峰值。先限制高频，保留基频与颗粒感。
+  const shaped =
+    preset.source === "saw"
+      ? layers.map((layer) => ({ ...layer, filter: "lowpass" as const, cutoff_hz: 4800, resonance_q: 0.71 }))
+      : layers;
+  return { duration_seconds: duration, layers: shaped, room: 0, seed: overrides.seed ?? 0 };
 }

@@ -48,6 +48,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
+| `ReviewGrid` | `pages/audio/review-grid.tsx` | 声音用途与设计方向交叉定位，候选键只表达试听、选用与收藏。固定详情区和播放条共用全页试听上下文 | 250 | antd、原生表格、已有 Waveform |
 | `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码；按 `SIZE` 的宽高在列宽与视口高度内等比缩放、居中；件的「试玩」按钮与对话框拆在 `play-host-button.tsx`（`PlayButton`，件详情、素材库卡片、册编辑选中格、Job 产出四处共用；同产品有多个 `PLAY` 试玩器时为拆分按钮，ADR-0029 §1；agent 裁决，M4 F3）。行数门禁按文件量（目录里以 `play-host` 开头的每个文件各守 250 行），拆文件不是绕过：每个文件都量到 | 250 | `@erp4/sdk/play`、antd（`QRCode`，agent 裁决，M4）。`QRCode` 显式传 `color="#000"`、`bgColor="#fff"`（默认前景随主题、背景透明，暗色主题下是反色码）；组件测试用 `type="svg"`（jsdom 下 canvas 画不出）；内容超出容量会抛 `RangeError`，由调用方保证 URL 长度（M4 调研） |
 | `ScheduleRuleEditor` | `components/schedule/` | 执行方式 ↔ cron 的界面与纯函数 | 250 | antd |
 | `SlotMap` | `pages/album-editor/` | 册位地图（册位概览与跳转，agent 裁决，M3） | 150 | antd |
@@ -82,14 +83,15 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | --- | --- | --- |
 | 列表页 | `PageContainer`（标题 + 至多 1 主操作 + 可选页签，无面包屑）→ 主体：`Toolbar` → `FilterChips` → `ListTable` 或 `CardGrid` → `BatchBar` | 生产记录、定时生产、素材库、册、设置各页 |
 | 详情 | `DetailDrawer` 或整页路由（整页带面包屑）：头部（缩略图、名称、状态、短码、主操作）→ 平台信息紧凑表 → 分节 内容 / 关系 / 历史；件详情的头部下是关键属性条，内容是原件、报告（结论 + 各步原地展开）与收起的全部属性（ADR-0034 §8） | 件、Job、产品、定时任务、Job 类型 |
-| 编辑器 | `PageContainer` → 左主体 + 右选中项面板 | 册编辑（唯一） |
+| 编辑器 | `PageContainer` → 左主体 + 右选中项面板 | 册编辑、音频工作台 |
 | 卡片块页 | `PageContainer` → 各自独立加载的卡片块，空块折一行 | 首页、系统状态 |
 
 新建生产用列表页标题区，主体左选择右参数表单。
 
 ### 4. 滚动与吸顶
 
-- 页头（含页签）固定在滚动区外；主体是唯一滚动区，工具栏与已选条件在主体里随内容滚动（Pro 范式，与 ERP3 最终裁定一致）。
+- 音频编辑器固定播放条，矩阵和当前声音面板各自滚动。窄屏的详情按需展开，动作列和方向表头固定。
+- 列表页页头（含页签）固定在滚动区外；主体是唯一滚动区，工具栏与已选条件在主体里随内容滚动（Pro 范式，与 ERP3 最终裁定一致）。
 - 表头单元格 `position: sticky; top: 0`，不测量高度。
 - 列表页（`ListTable`）禁止 antd `Table` 的 `scroll.x`、`scroll.y` 与 `sticky`（报告里的小表格不吸顶，可以用 `scroll.x` 让表头不折行，ADR-0023 §2）：前者让 `.ant-table-content` 成为滚动盒，表头吸顶失效；后者把表头拆成第二张表、按测量对齐，会跳动错位。宽表由主体横向滚动。
 
