@@ -2,6 +2,7 @@ node_modules/
 dist/
 var/
 .data/
+.vscode/
 coverage/
 .env
 *.log

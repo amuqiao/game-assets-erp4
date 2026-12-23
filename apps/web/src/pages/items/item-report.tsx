@@ -3,7 +3,7 @@
 import { ExpandOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Alert, Breadcrumb, Button, Flex, Result, Skeleton, Typography, theme } from "antd";
+import { Alert, Breadcrumb, Button, Card, Flex, Result, Skeleton, Typography, theme } from "antd";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { type Item, useItem, useItemReport } from "../../api/queries/items.ts";
@@ -27,7 +27,10 @@ export function KeyAttributes({ item, product }: { readonly item: Item; readonly
   const { token } = theme.useToken();
   // 没填的可选关键属性（如音乐的 BPM、调性）不占格；必填的缺了照常显示破折号。
   const keys = (product?.attributes ?? []).filter(
-    (attribute) => attribute.key && (attribute.required || item.attributes[attribute.name] !== undefined),
+    (attribute) =>
+      attribute.name !== product?.title_attribute &&
+      attribute.key &&
+      (attribute.required || item.attributes[attribute.name] !== undefined),
   );
   if (keys.length === 0) return null;
   return (
@@ -157,11 +160,13 @@ function ItemReportBody({
       <ProducerLine gameId={gameId} item={item} onJob={onJob} />
       {/* 报告整页可单独打开或分享：带上关键属性，读报告时不必回件详情查规模。 */}
       <KeyAttributes item={item} product={products.data?.items.find((p) => p.id === item.product_id)} />
-      <ReportLoader
-        gameId={gameId}
-        item={item}
-        render={(document) => <ReportView document={document} {...(step === undefined ? {} : { focus: step })} />}
-      />
+      <Card size="small">
+        <ReportLoader
+          gameId={gameId}
+          item={item}
+          render={(document) => <ReportView document={document} {...(step === undefined ? {} : { focus: step })} />}
+        />
+      </Card>
     </Flex>
   );
 }

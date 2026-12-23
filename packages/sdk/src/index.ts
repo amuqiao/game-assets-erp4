@@ -64,6 +64,7 @@ export {
   type AnyJobDeclaration,
   defineGame,
   type GameDeclaration,
+  jobProductIds,
   type StudioDeclaration,
   type StudioPageDeclaration,
 } from "./game.ts";

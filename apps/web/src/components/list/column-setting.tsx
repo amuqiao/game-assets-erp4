@@ -17,6 +17,7 @@ export interface ColumnSettingProps {
   readonly onChange: (shown: string[]) => void;
   readonly onReset: () => void;
   readonly disabled?: boolean;
+  readonly removed?: readonly string[];
 }
 
 const storageKey = (key: string) => `erp4:shown-columns:${key}`;
@@ -37,15 +38,17 @@ function readShown(key: string): string[] | null {
 export function useShownColumns(
   key: string,
   defaults: readonly string[],
-): [readonly string[], (shown: string[]) => void, () => void] {
+  available?: readonly string[],
+): [readonly string[], (shown: string[]) => void, () => void, readonly string[]] {
   const [state, setState] = useState(() => ({ key, chosen: readShown(key) }));
   let current = state;
   if (state.key !== key) {
     current = { key, chosen: readShown(key) };
     setState(current);
   }
+  const removed = current.chosen?.filter((key) => available !== undefined && !available.includes(key)) ?? [];
   return [
-    current.chosen ?? defaults,
+    (current.chosen ?? defaults).filter((key) => available === undefined || available.includes(key)),
     (shown) => {
       localStorage.setItem(storageKey(key), JSON.stringify(shown));
       setState({ key, chosen: shown });
@@ -54,10 +57,18 @@ export function useShownColumns(
       localStorage.removeItem(storageKey(key));
       setState({ key, chosen: null });
     },
+    removed,
   ];
 }
 
-export function ColumnSetting({ columns, shown, onChange, onReset, disabled = false }: ColumnSettingProps) {
+export function ColumnSetting({
+  columns,
+  shown,
+  onChange,
+  onReset,
+  disabled = false,
+  removed = [],
+}: ColumnSettingProps) {
   const button = (
     <Button icon={<SettingOutlined />} disabled={disabled} aria-label="列">
       列
@@ -76,6 +87,7 @@ export function ColumnSetting({ columns, shown, onChange, onReset, disabled = fa
       title="显示的列"
       content={
         <Flex vertical gap={4}>
+          {removed.length > 0 && <span role="status">{removed.length} 个已移除字段不再显示，请确认列设置。</span>}
           {columns.map((column) => (
             <Checkbox
               key={column.key}

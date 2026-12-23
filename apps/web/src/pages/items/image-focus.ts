@@ -67,7 +67,7 @@ export function focusDeclaration(job: JobType): FocusDeclaration | null {
     !object(marker) ||
     typeof marker.source !== "string" ||
     !/^[a-z][a-z0-9_]*$/.test(marker.source) ||
-    !job.inputs.some((x) => x.role === marker.source && x.product_id === job.product_id) ||
+    !job.inputs.some((x) => x.role === marker.source && job.product_ids.includes(x.product_id)) ||
     !object(marker.match) ||
     Object.values(marker.match).some(
       (v) => !["string", "number", "boolean"].includes(typeof v) || (typeof v === "number" && !Number.isFinite(v)),
@@ -93,7 +93,7 @@ export function focusDeclaration(job: JobType): FocusDeclaration | null {
 export function focusJob(jobs: readonly JobType[], item: Item) {
   if (item.deleted_at !== null || item.media_type !== "image/png" || item.attributes.layers !== undefined) return null;
   const matches = jobs.flatMap((job) => {
-    if (job.product_id !== item.product_id) return [];
+    if (!job.product_ids.includes(item.product_id)) return [];
     const declaration = focusDeclaration(job);
     return declaration && Object.entries(declaration.match).every(([k, v]) => item.attributes[k] === v)
       ? [{ job, declaration }]

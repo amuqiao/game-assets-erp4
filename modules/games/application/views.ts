@@ -45,7 +45,7 @@ export const JobType = z
     visibility: JobVisibility,
     kind: JobKind,
     execution: JobExecution,
-    product_id: z.string().nullable(),
+    product_ids: z.array(z.string()),
     inputs: z.array(z.strictObject({ role: z.string(), product_id: z.string() })),
     params_schema: JsonSchema,
     result_schema: JsonSchema,

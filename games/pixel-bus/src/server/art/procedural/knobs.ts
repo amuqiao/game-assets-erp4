@@ -26,7 +26,13 @@ function knob(
 ) {
   const value = (int ? z.int() : z.number()).min(bounds.min).max(bounds.max);
   return z
-    .union([value, z.tuple([value, value]).refine(([lo, hi]) => lo <= hi, "区间下限不能大于上限")])
+    .union([
+      value.meta({ title: "固定值" }),
+      z
+        .tuple([value.meta({ title: "下限" }), value.meta({ title: "上限" })])
+        .refine(([lo, hi]) => lo <= hi, "区间下限不能大于上限")
+        .meta({ title: "随机区间" }),
+    ])
     .optional()
     .meta({
       title,

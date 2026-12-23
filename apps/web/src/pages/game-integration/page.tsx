@@ -44,11 +44,16 @@ export function GameIntegrationPage() {
     id === null ? null : (products.data?.items.find((product) => product.id === id)?.title ?? id);
 
   const jobColumns: ListColumn<JobType>[] = [
-    { key: "title", title: "名称", render: (_, row) => <Typography.Text strong>{row.title}</Typography.Text> },
+    {
+      key: "title",
+      title: "名称",
+      nowrap: true,
+      render: (_, row) => <Typography.Text strong>{row.title}</Typography.Text>,
+    },
     {
       key: "type",
       title: "类型键",
-      nowrap: true,
+      responsive: ["xxl"],
       render: (_, row) => <Typography.Text code>{row.type}</Typography.Text>,
     },
     { key: "origin", title: "来源", nowrap: true, render: (_, row) => <DictTag dict={ORIGIN} value={row.origin} /> },
@@ -65,7 +70,12 @@ export function GameIntegrationPage() {
       nowrap: true,
       render: (_, row) => <DictTag dict={JOB_VISIBILITY} value={row.visibility} />,
     },
-    { key: "output", title: "产出", render: (_, row) => orDash(productTitle(row.product_id)) },
+    {
+      key: "output",
+      title: "产出",
+      nowrap: true,
+      render: (_, row) => orDash(row.product_ids.length ? row.product_ids.map(productTitle).join("、") : null),
+    },
     {
       key: "timeout",
       title: "超时",
@@ -73,14 +83,14 @@ export function GameIntegrationPage() {
       align: "right",
       render: (_, row) => (row.timeout_ms === null ? "—" : formatDuration(row.timeout_ms)),
     },
-    {
-      key: "description",
-      title: "说明",
-      render: (_, row) => <Typography.Text type="secondary">{row.description}</Typography.Text>,
-    },
   ];
   const productColumns: ListColumn<Product>[] = [
-    { key: "title", title: "名称", render: (_, row) => <Typography.Text strong>{row.title}</Typography.Text> },
+    {
+      key: "title",
+      title: "名称",
+      nowrap: true,
+      render: (_, row) => <Typography.Text strong>{row.title}</Typography.Text>,
+    },
     { key: "id", title: "产品键", nowrap: true, render: (_, row) => <Typography.Text code>{row.id}</Typography.Text> },
     {
       key: "attributes",
@@ -169,6 +179,7 @@ export function GameIntegrationPage() {
 
   return (
     <PageContainer
+      surface
       title="游戏接入"
       description={
         game ? (

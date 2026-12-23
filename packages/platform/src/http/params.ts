@@ -28,8 +28,9 @@ export function booleanParam() {
 }
 
 /** A repeated query parameter: one or more values of `item`. */
-export function arrayParam<T extends z.ZodType>(item: T) {
-  return z.preprocess(arrayFromText, z.array(item));
+export function arrayParam<T extends z.ZodType>(item: T, max?: number) {
+  const list = z.array(item);
+  return z.preprocess(arrayFromText, max === undefined ? list : list.max(max));
 }
 
 type SortValue<F extends string> = F | `-${F}`;

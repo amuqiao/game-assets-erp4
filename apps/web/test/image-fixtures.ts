@@ -14,7 +14,7 @@ const EVIDENCE_REF = { type: "string", "x-ref": { kind: "IMAGE_EVIDENCE" } };
 export const PAINT = jobType("card_lab.art_draw", "画一张卡面", {
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
-  product_id: "card",
+  product_ids: ["card"],
   child_types: ["images.generate"],
   paid: true,
   params_schema: {
@@ -31,7 +31,7 @@ export const IMAGE = jobType("images.generate", "生图", { origin: "PLATFORM", 
 
 export const PICK = jobType("card_lab.art_pick", "凭证据挑卡面", {
   kind: "PRODUCTION",
-  product_id: "card",
+  product_ids: ["card"],
   params_schema: {
     type: "object",
     properties: {
@@ -47,7 +47,7 @@ export const PICK = jobType("card_lab.art_pick", "凭证据挑卡面", {
 
 export const SELECT = jobType("card_lab.combo_select", "凭证据选组合图", {
   kind: "PRODUCTION",
-  product_id: "combo",
+  product_ids: ["combo"],
   params_schema: {
     type: "object",
     properties: { evidence: { type: "array", items: EVIDENCE_REF, minItems: 1, maxItems: 2, title: "候选图证据" } },

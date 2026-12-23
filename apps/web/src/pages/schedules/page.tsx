@@ -170,7 +170,15 @@ export function SchedulesPage() {
   else
     body = (
       <>
-        {user.length > 0 ? table(user, "schedules", false) : <Empty description="没有符合条件的用户定时生产" />}
+        {user.length > 0 ? (
+          table(user, "schedules", false)
+        ) : (
+          <Empty description="没有符合条件的用户定时生产">
+            <Button onClick={() => void navigate({ to: "/games/$gameId/production/new", params: { gameId } })}>
+              新建生产
+            </Button>
+          </Empty>
+        )}
         {system.length === 0 ? null : (
           <Collapse
             size="small"
@@ -187,7 +195,7 @@ export function SchedulesPage() {
     );
 
   return (
-    <PageContainer title="定时生产">
+    <PageContainer surface title="定时生产">
       <Flex vertical gap="small">
         <Toolbar
           search={{
@@ -201,7 +209,8 @@ export function SchedulesPage() {
                 aria-label="状态"
                 mode="multiple"
                 style={{ minWidth: 200 }}
-                maxTagCount="responsive"
+                maxTagCount={1}
+                maxTagPlaceholder={(rest) => `另 ${rest.length} 种状态`}
                 value={[...(search.state ?? DEFAULT_STATES)]}
                 options={SCHEDULE_STATES.map((s) => ({ value: s, label: SCHEDULE_STATE[s].title }))}
                 onChange={(next) =>

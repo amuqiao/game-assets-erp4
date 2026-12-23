@@ -70,6 +70,7 @@ export function ProductsPage() {
     {
       key: "title",
       title: "名称",
+      nowrap: true,
       render: (_, row) => (
         <Flex gap={6} align="center">
           <ProductIcon product={row} />
@@ -94,17 +95,22 @@ export function ProductsPage() {
     {
       key: "sources",
       title: "来源角色",
+      minWidth: 145,
       render: (_, row) => orDash(row.sources.map((source) => source.title).join("、")),
     },
     { key: "state", title: "状态", nowrap: true, render: (_, row) => <ProductState product={row} /> },
     {
       key: "description",
       title: "说明",
-      render: (_, row) => <Typography.Text type="secondary">{orDash(row.description)}</Typography.Text>,
+      render: (_, row) => (
+        <Typography.Paragraph style={{ margin: 0 }} type="secondary" ellipsis={{ rows: 2, tooltip: row.description }}>
+          {orDash(row.description)}
+        </Typography.Paragraph>
+      ),
     },
   ];
   return (
-    <PageContainer title="产品">
+    <PageContainer surface title="产品">
       <Flex vertical gap="small">
         <PlanPanel gameId={gameId} products={list} />
         <Toolbar view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }) }} />

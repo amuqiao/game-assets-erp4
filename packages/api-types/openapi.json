@@ -2102,8 +2102,13 @@
           },
           "basis": {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
+            "properties": {
+              "output_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             },
             "additionalProperties": {}
           },
@@ -4094,11 +4099,11 @@
           "execution": {
             "$ref": "#/components/schemas/JobExecution"
           },
-          "product_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "product_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "inputs": {
             "type": "array",
@@ -4265,7 +4270,7 @@
           "visibility",
           "kind",
           "execution",
-          "product_id",
+          "product_ids",
           "inputs",
           "params_schema",
           "result_schema",
@@ -9138,6 +9143,21 @@
             },
             "in": "query",
             "name": "source"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "output_type"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "output_type_known"
           },
           {
             "schema": {
@@ -15142,6 +15162,18 @@
           "albums"
         ],
         "parameters": [
+          {
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "in": "query",
+            "name": "id"
+          },
           {
             "schema": {
               "type": "array",

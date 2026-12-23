@@ -44,24 +44,14 @@ export async function fetchItemsByIds(gameId: string, ids: readonly string[]): P
   return unwrap(await api.POST("/api/games/{game_id}/items:search", { params: postParams(gameId), body })).items;
 }
 
-/** I2 by id as a query keyed by the sorted, distinct ids; disabled while there are none. */
-export const useItemsByIds = (gameId: string, ids: readonly string[]) => {
-  const distinct = [...new Set(ids)].sort();
-  return useQuery({
-    queryKey: [gameId, "items-by-id", distinct],
-    queryFn: async () => new Map((await fetchItemsByIds(gameId, distinct)).map((row) => [row.id, row])),
-    enabled: distinct.length > 0,
-  });
-};
-
 /**
  * I2 by id for any number of ids: batches of at most 200, one request each (a plan of up to 5000 cells is 25 batches,
  * roadmap M3 技术自裁), as a query keyed by the sorted, distinct ids; disabled while there are none.
  */
-export const useItemsByIdsBatched = (gameId: string, ids: readonly string[]) => {
+export const useItemsByIds = (gameId: string, ids: readonly string[]) => {
   const distinct = [...new Set(ids)].sort();
   return useQuery({
-    queryKey: [gameId, "items-by-id-batched", distinct],
+    queryKey: [gameId, "items-by-id", distinct],
     queryFn: async () => {
       const batches: string[][] = [];
       for (let at = 0; at < distinct.length; at += MAX_IDS) batches.push(distinct.slice(at, at + MAX_IDS));

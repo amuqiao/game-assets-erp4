@@ -23,6 +23,7 @@ export type AnyJobDeclaration = JobDeclaration<z.ZodObject, z.ZodType>;
 
 /** 本机工作台页面（ADR-0027 §2「本机工作台与种子」）：`id` 是页面文件名（`<id>.html`），小写字母、数字、短横线、下划线，首字符为字母或数字。 */
 export interface StudioPageDeclaration {
+  readonly group?: string;
   readonly id: string;
   readonly title: string;
 }
@@ -76,4 +77,21 @@ export function defineGame(declaration: GameDeclaration): GameDeclaration {
     keys.add(key);
   }
   return declaration;
+}
+
+/** 正式产品的唯一归属。批量按条目声明，复合不能拿调用图代替产品合同。 */
+export function jobProductIds(game: GameDeclaration, job: AnyJobDeclaration): string[] {
+  if (job.kind === "PLAIN") return [];
+  if (job.kind === "PRODUCTION") return [job.product];
+  if (job.kind === "BATCH") {
+    const entry = game.jobs.find((j) => j.type === job.entry_type);
+    if (entry?.kind !== "PRODUCTION") throw new Error(`Invalid batch entry: ${job.entry_type}`);
+    return [entry.product];
+  }
+  if (
+    new Set(job.products).size !== job.products.length ||
+    job.products.some((id) => !game.products.some((p) => p.id === id))
+  )
+    throw new Error(`Invalid formal products for ${job.type}`);
+  return [...job.products];
 }

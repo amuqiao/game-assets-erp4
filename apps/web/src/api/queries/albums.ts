@@ -78,9 +78,10 @@ function useHeadWrite<V, R>(gameId: string, albumId: string, write: (variables: 
 }
 
 /** A1: one page of albums. */
-export const useAlbums = (gameId: string, query: AlbumListQuery) =>
+export const useAlbums = (gameId: string, query: AlbumListQuery, enabled = true) =>
   useQuery({
     queryKey: [gameId, "albums", query],
+    enabled,
     queryFn: async () =>
       unwrap(await api.GET("/api/games/{game_id}/albums", { params: { path: gamePath(gameId), query } })),
     placeholderData: keepPreviousData,

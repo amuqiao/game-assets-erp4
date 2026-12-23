@@ -73,7 +73,7 @@ export function ProductDetail({
           {
             key: "made-by",
             label: "产出它的 Job",
-            children: jobLinks(jobTypes.filter((j) => j.product_id === product.id)),
+            children: jobLinks(jobTypes.filter((j) => j.product_ids.includes(product.id))),
           },
           {
             key: "used-by",

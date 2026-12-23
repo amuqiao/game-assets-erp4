@@ -44,13 +44,18 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [refusal, setRefusal] = useState<{ title: string; conflicts: readonly CellConflict[] } | null>(null);
-  const candidates = useAlbumCandidates(gameId, albumId, {
-    product_id: cell.product_id,
-    slot_id: row.slot.id,
-    ...(q === "" ? {} : { q }),
-    page,
-    page_size: CANDIDATE_PAGE_SIZE,
-  });
+  const candidates = useAlbumCandidates(
+    gameId,
+    albumId,
+    {
+      product_id: cell.product_id,
+      slot_id: row.slot.id,
+      ...(q === "" ? {} : { q }),
+      page,
+      page_size: CANDIDATE_PAGE_SIZE,
+    },
+    edit.allowed,
+  );
 
   const showError = (error: unknown) =>
     void message.error(
@@ -139,78 +144,84 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
         <CurrentItem gameId={gameId} cell={cell} product={product} ladder={ladder} />
         {cell.item === null ? null : (
           <Flex gap="small">
-            <ActionButton state={edit} loading={setCells.isPending} onClick={() => write(null, "已移出")}>
-              移出
-            </ActionButton>
+            {edit.allowed && (
+              <ActionButton state={edit} loading={setCells.isPending} onClick={() => write(null, "已移出")}>
+                移出
+              </ActionButton>
+            )}
             {cell.item.purged ? null : <CellPlay key={cell.item.id} gameId={gameId} itemId={cell.item.id} />}
           </Flex>
         )}
       </Flex>
 
-      <Flex vertical gap="small">
-        <Flex align="baseline" justify="space-between">
-          <Typography.Text strong>候选</Typography.Text>
-          {candidates.data ? <Typography.Text type="secondary">共 {candidates.data.total} 件</Typography.Text> : null}
-        </Flex>
-        <Input.Search
-          aria-label="搜索候选"
-          placeholder="名称或短码"
-          allowClear
-          onSearch={(value) => {
-            setQ(value.trim());
-            setPage(1);
-          }}
-        />
-        {candidates.isPending ? (
-          <Skeleton active paragraph={{ rows: 3 }} />
-        ) : candidates.isError ? (
-          <Alert type="error" showIcon title={errorTitle(candidates.error)} />
-        ) : candidates.data.items.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有可放入的件" />
-        ) : (
-          <Flex vertical gap="small" role="list" aria-label="候选">
-            {candidates.data.items.map((candidate) => (
-              <Candidate
-                key={candidate.id}
-                gameId={gameId}
-                candidate={candidate}
-                product={product}
-                ladder={ladder}
-                action={
-                  <Flex gap={4}>
-                    <ActionButton
-                      state={edit}
-                      size="small"
-                      loading={preview.isPending}
-                      onClick={() => inspect(candidate)}
-                    >
-                      预演
-                    </ActionButton>
-                    <ActionButton
-                      state={edit}
-                      size="small"
-                      loading={setCells.isPending}
-                      onClick={() => write(candidate.id, cell.item === null ? "已放入" : "已替换")}
-                    >
-                      {cell.item === null ? "放入" : "替换"}
-                    </ActionButton>
-                  </Flex>
-                }
-              />
-            ))}
-            {candidates.data.total > CANDIDATE_PAGE_SIZE ? (
-              <Pagination
-                size="small"
-                simple
-                current={page}
-                pageSize={CANDIDATE_PAGE_SIZE}
-                total={candidates.data.total}
-                onChange={setPage}
-              />
-            ) : null}
+      {!edit.allowed ? (
+        <Typography.Text type="secondary">{edit.reason}</Typography.Text>
+      ) : (
+        <Flex vertical gap="small">
+          <Flex align="baseline" justify="space-between">
+            <Typography.Text strong>候选</Typography.Text>
+            {candidates.data ? <Typography.Text type="secondary">共 {candidates.data.total} 件</Typography.Text> : null}
           </Flex>
-        )}
-      </Flex>
+          <Input.Search
+            aria-label="搜索候选"
+            placeholder="名称或短码"
+            allowClear
+            onSearch={(value) => {
+              setQ(value.trim());
+              setPage(1);
+            }}
+          />
+          {candidates.isPending ? (
+            <Skeleton active paragraph={{ rows: 3 }} />
+          ) : candidates.isError ? (
+            <Alert type="error" showIcon title={errorTitle(candidates.error)} />
+          ) : candidates.data.items.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有可放入的件" />
+          ) : (
+            <Flex vertical gap="small" role="list" aria-label="候选">
+              {candidates.data.items.map((candidate) => (
+                <Candidate
+                  key={candidate.id}
+                  gameId={gameId}
+                  candidate={candidate}
+                  product={product}
+                  ladder={ladder}
+                  action={
+                    <Flex gap={4}>
+                      <ActionButton
+                        state={edit}
+                        size="small"
+                        loading={preview.isPending}
+                        onClick={() => inspect(candidate)}
+                      >
+                        预演
+                      </ActionButton>
+                      <ActionButton
+                        state={edit}
+                        size="small"
+                        loading={setCells.isPending}
+                        onClick={() => write(candidate.id, cell.item === null ? "已放入" : "已替换")}
+                      >
+                        {cell.item === null ? "放入" : "替换"}
+                      </ActionButton>
+                    </Flex>
+                  }
+                />
+              ))}
+              {candidates.data.total > CANDIDATE_PAGE_SIZE ? (
+                <Pagination
+                  size="small"
+                  simple
+                  current={page}
+                  pageSize={CANDIDATE_PAGE_SIZE}
+                  total={candidates.data.total}
+                  onChange={setPage}
+                />
+              ) : null}
+            </Flex>
+          )}
+        </Flex>
+      )}
     </Flex>
   );
 }

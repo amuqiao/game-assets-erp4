@@ -201,12 +201,24 @@ export function cellCaption(cell: Cell, product: Product | undefined): string {
 function CellTile({ gameId, cell, position, product, selected, onSelect, ghost }: CellTileProps) {
   const { token } = theme.useToken();
   const item = cell.item;
+  // 检查栏打开会缩窄中列，只平移这一行，保持纵向阅读位置。
+  const tile = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = tile.current;
+    const strip = el?.parentElement;
+    if (!selected || !el || !strip) return;
+    const box = el.getBoundingClientRect();
+    const visible = strip.getBoundingClientRect();
+    if (box.right > visible.right) strip.scrollLeft += box.right - visible.right;
+    else if (box.left < visible.left) strip.scrollLeft += box.left - visible.left;
+  }, [selected]);
   const caption = cellCaption(cell, product);
   const deleted = item !== null && !item.purged && item.deleted_at !== null;
   const previewItem = item !== null && !item.purged && item.thumbnail !== null && ghost === undefined ? item : null;
   const fullName = deleted ? `${caption}（${ITEM_MARKS.deleted.title}）` : caption;
   return (
     <div
+      ref={tile}
       style={{
         position: "relative",
         width: TILE_WIDTH,

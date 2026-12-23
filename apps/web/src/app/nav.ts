@@ -1,9 +1,26 @@
 // The navigation (ADR-0036 §1), cut to the pages that exist: 首页 first, then groups whose pages appear with their page,
 // never shown disabled. The order of groups and of pages inside a group follows ADR-0036 §1.
-import { AppstoreOutlined, BookOutlined, ExperimentOutlined, HomeOutlined, SettingOutlined } from "@ant-design/icons";
+import {
+  AppstoreOutlined,
+  AuditOutlined,
+  BookOutlined,
+  ClockCircleOutlined,
+  DashboardOutlined,
+  DeleteOutlined,
+  DeploymentUnitOutlined,
+  ExperimentOutlined,
+  HistoryOutlined,
+  HomeOutlined,
+  PictureOutlined,
+  PlusSquareOutlined,
+  SettingOutlined,
+  ShareAltOutlined,
+  ToolOutlined,
+} from "@ant-design/icons";
 import type { ComponentType } from "react";
 
 export interface NavPage {
+  readonly icon: ComponentType;
   readonly to:
     | "/games/$gameId"
     | "/games/$gameId/production/new"
@@ -40,25 +57,29 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     title: "生产",
     icon: ExperimentOutlined,
     pages: [
-      { to: "/games/$gameId/production/new", title: "新建生产" },
-      { to: "/games/$gameId/studios", title: "游戏工作台" },
-      { to: "/games/$gameId/jobs", title: "生产记录" },
-      { to: "/games/$gameId/schedules", title: "定时生产" },
+      { to: "/games/$gameId/production/new", title: "新建生产", icon: PlusSquareOutlined },
+      { to: "/games/$gameId/studios", title: "游戏工作台", icon: ToolOutlined },
+      { to: "/games/$gameId/jobs", title: "生产记录", icon: HistoryOutlined },
+      { to: "/games/$gameId/schedules", title: "定时生产", icon: ClockCircleOutlined },
     ],
   },
-  { title: "素材", icon: AppstoreOutlined, pages: [{ to: "/games/$gameId/items", title: "素材库" }] },
-  { title: "编排", icon: BookOutlined, pages: [{ to: "/games/$gameId/albums", title: "册" }] },
+  {
+    title: "素材",
+    icon: AppstoreOutlined,
+    pages: [{ to: "/games/$gameId/items", title: "素材库", icon: PictureOutlined }],
+  },
+  { title: "编排", icon: BookOutlined, pages: [{ to: "/games/$gameId/albums", title: "册", icon: BookOutlined }] },
   {
     title: "设置",
     icon: SettingOutlined,
     pages: [
-      { to: "/games/$gameId/products", title: "产品" },
-      { to: "/games/$gameId/operators", title: "算子" },
-      { to: "/games/$gameId/integration", title: "游戏接入" },
-      { to: "/games/$gameId/play-shares", title: "试玩分享" },
-      { to: "/games/$gameId/trash", title: "回收站" },
-      { to: "/games/$gameId/audit-records", title: "操作记录" },
-      { to: "/games/$gameId/system-status", title: "系统状态" },
+      { to: "/games/$gameId/products", title: "产品", icon: AppstoreOutlined },
+      { to: "/games/$gameId/operators", title: "算子", icon: DeploymentUnitOutlined },
+      { to: "/games/$gameId/integration", title: "游戏接入", icon: SettingOutlined },
+      { to: "/games/$gameId/play-shares", title: "试玩分享", icon: ShareAltOutlined },
+      { to: "/games/$gameId/trash", title: "回收站", icon: DeleteOutlined },
+      { to: "/games/$gameId/audit-records", title: "操作记录", icon: AuditOutlined },
+      { to: "/games/$gameId/system-status", title: "系统状态", icon: DashboardOutlined },
     ],
   },
 ];

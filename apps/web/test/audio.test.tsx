@@ -131,6 +131,27 @@ test("the player follows the sound's time and length", () => {
   expect(screen.getByText("0:30 / 1:05")).toBeTruthy();
 });
 
+test("short sounds show milliseconds and another sound does not reuse their duration", () => {
+  wrap(
+    <>
+      <AudioPlayer src="/a.wav" label="A" peaks={PEAKS} defaultLoop={false} />
+      <AudioPlayer src="/b.wav" label="B" peaks={null} defaultLoop={false} />
+    </>,
+  );
+  expect(screen.getAllByText("0:00 / 时长待加载")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "播放 A" }));
+  const audio = audios()[0] as HTMLAudioElement;
+  Object.defineProperty(audio, "duration", { configurable: true, value: 0.318 });
+  Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: 0.127 });
+  fireEvent.loadedMetadata(audio);
+  fireEvent.timeUpdate(audio);
+  expect(screen.getByText("127 ms / 318 ms")).toBeTruthy();
+  expect(screen.getAllByText("0:00 / 时长待加载")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "播放 B" }));
+  expect(screen.queryByText("127 ms / 318 ms")).toBeNull();
+  expect(screen.getAllByText("0:00 / 时长待加载")).toHaveLength(2);
+});
+
 test("loop is on by default only when asked, marks the seam on the waveform, and can be switched", () => {
   const { unmount } = wrap(<AudioPlayer src="/a.wav" label="A" peaks={PEAKS} defaultLoop={false} />);
   expect(screen.getByRole("switch", { name: "循环" }).getAttribute("aria-checked")).toBe("false");
@@ -302,7 +323,7 @@ test("closing the drawer stops what its player plays", async () => {
   const original = within(await dialog.findByRole("region", { name: "原件" }));
   fireEvent.click(original.getByRole("button", { name: "播放 bang" }));
   expect(media.state.paused).toBe(false);
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.keyDown(original.getByRole("button", { name: "暂停 bang" }), { key: "Escape" });
   await waitFor(() => expect(router.state.location.search).toEqual({}));
   await waitFor(() => expect(media.state.paused).toBe(true));
   expect(screen.queryByRole("button", { name: "暂停 bang" })).toBeNull();

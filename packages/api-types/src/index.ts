@@ -1900,6 +1900,8 @@ export interface components {
                 [key: string]: unknown;
             };
             basis: {
+                output_types?: string[];
+            } & {
                 [key: string]: unknown;
             };
             inputs: {
@@ -2319,7 +2321,7 @@ export interface components {
             visibility: components["schemas"]["JobVisibility"];
             kind: components["schemas"]["JobKind"];
             execution: components["schemas"]["JobExecution"];
-            product_id: string | null;
+            product_ids: string[];
             inputs: {
                 role: string;
                 product_id: string;
@@ -3456,6 +3458,8 @@ export interface operations {
                 visibility?: components["schemas"]["JobVisibility"][];
                 state?: components["schemas"]["JobState"][];
                 source?: components["schemas"]["RequestSource"][];
+                output_type?: string;
+                output_type_known?: boolean;
                 root_only?: boolean;
                 parent_job_id?: string;
                 root_job_id?: string;
@@ -7226,6 +7230,7 @@ export interface operations {
     listAlbums: {
         parameters: {
             query?: {
+                id?: string[];
                 state?: components["schemas"]["AlbumState"][];
                 filled?: boolean;
                 q?: string;

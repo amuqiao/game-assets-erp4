@@ -17,7 +17,7 @@ import {
   slotId,
 } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
-import { CARD_ITEM, CARD_LAB_PRODUCTS, CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
+import { CARD_ITEM, CARD_LAB_PRODUCTS, CARD_LADDER, CARD_ROWS, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -349,8 +349,10 @@ test("publishing sends If-Match; the reread published album enables withdraw, wh
   expect(writes[0]?.ifMatch).toBe('"rev-1"');
   const withdraw = screen.getByRole("button", { name: /撤\s?回$/ });
   await waitFor(() => expect(withdraw).toHaveProperty("disabled", false));
-  expect(screen.getByRole("button", { name: /发\s?布$/ })).toHaveProperty("disabled", true);
-  expect(screen.getByRole("button", { name: /改\s?名$/ })).toHaveProperty("disabled", true);
+  expect(screen.getByText("已锁定，复制为草稿后可编辑")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /发\s?布$/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /改\s?名$/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "设置册位" })).toBeNull();
 
   fireEvent.click(withdraw);
   expect(await screen.findByText("已撤回为草稿")).toBeDefined();
@@ -602,4 +604,39 @@ test("an album with no review notes adds no warning", async () => {
   renderApp(EDITOR);
   await map();
   expect(screen.queryByRole("region", { name: "审核提醒" })).toBeNull();
+});
+
+test("the inspector gives the space back to the rows when a selection is cleared", async () => {
+  cells = albumCells(head.album, () => 1);
+  renderApp(EDITOR);
+  const slots = await map();
+  expect(screen.queryByRole("complementary", { name: "册位检查" })).toBeNull();
+  fireEvent.click(slots.getByRole("button", { name: /^#1 / }));
+  await panel();
+  fireEvent.click(screen.getByRole("button", { name: "取消选中" }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "册位检查" })).toBeNull());
+});
+
+test("clearing the selection keeps the unfilled places visible", async () => {
+  renderApp(EDITOR);
+  const slots = await map();
+  fireEvent.click(slots.getByRole("button", { name: /^#1 / }));
+  await panel();
+  fireEvent.click(screen.getByRole("button", { name: "取消选中" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "选中的格" })).toBeNull());
+  expect(screen.getByRole("region", { name: "未满足的格" })).toBeDefined();
+});
+
+test("a locked album keeps inspection but never loads replacement candidates or offers edits", async () => {
+  const album = albumHead(1, { state: "PUBLISHED", actions: { ...head.album.actions, edit: PUBLISHED_EDIT } });
+  head = { album, etag: '"rev-2"' };
+  cells = albumCells(album, () => 1);
+  server.use(http.get("/api/games/card-lab/grade-ladders/card", () => HttpResponse.json(EMPTY_LADDER("card"))));
+  renderApp(`${EDITOR}?cell=${cellId(0, 0)}`);
+  const selected = await panel();
+  expect(await selected.findByRole("link", { name: itemId(1) })).toBeDefined();
+  expect(selected.queryByRole("searchbox", { name: "搜索候选" })).toBeNull();
+  expect(selected.queryByRole("button", { name: /移\s?出/ })).toBeNull();
+  expect(selected.queryByText("未分级")).toBeNull();
+  expect(candidateQueries).toHaveLength(0);
 });

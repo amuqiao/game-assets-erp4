@@ -132,7 +132,7 @@ export const artwork = defineProduct({
       description: "只有程序生图有",
     },
     // 画面：颜色、保真与层叠（B2-0005 §6，只读数，不拦截）。
-    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     {
       name: "readable",
       title: "可读性",
@@ -300,7 +300,7 @@ export const artwork = defineProduct({
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "card", "chain", "colors", "fidelity", "picture_hit", "readable", "choice", "big_share"],
+  summary_attributes: ["size", "colors", "source_kind", "picture_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
   sources: [

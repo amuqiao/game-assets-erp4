@@ -10,7 +10,7 @@ import { Alert, Button, Dropdown, Empty, Flex, Image, Skeleton, Typography, them
 import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
 import { useEvidence } from "../../api/queries/images.ts";
-import { isUnfinished, JOB_POLL_MS, type Job, useJobs } from "../../api/queries/jobs.ts";
+import { isUnfinished, JOB_POLL_MS, type Job, useJobTree } from "../../api/queries/jobs.ts";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
 import { formatAbsolute, shortCode } from "../../lib/format.ts";
 import { evidenceContentUrl } from "../../lib/urls.ts";
@@ -26,28 +26,34 @@ export function buysImages(type: string, all: readonly JobType[], seen: Readonly
   return children.some((child) => buysImages(child, all, new Set([...seen, type])));
 }
 
-/** The product a type makes, itself or through a child type. */
-const productOf = (type: string, all: readonly JobType[]): string | null => {
-  const entry = all.find((t) => t.type === type);
-  return entry?.product_id ?? entry?.child_types.map((c) => productOf(c, all)).find((p) => p !== null) ?? null;
-};
+/** 重选沿用明确的正式产品集合，不能任取一个子任务。 */
+const productsOf = (type: string, all: readonly JobType[]): readonly string[] =>
+  all.find((entry) => entry.type === type)?.product_ids ?? [];
 
 /** The types that pick evidence again for `product`: submittable here and taking an evidence parameter. */
-export function reselectTypes(all: readonly JobType[], product: string | null): JobType[] {
+export function reselectTypes(all: readonly JobType[], product: string | readonly string[] | null): JobType[] {
   return all.filter(
     (t) =>
       t.visibility === "PUBLIC" &&
       t.kind !== "OBJECT_ACTION" &&
-      (product === null || t.product_id === product) &&
+      (product === null ||
+        t.product_ids.some((id) => (typeof product === "string" ? product === id : product.includes(id)))) &&
       evidenceParam(t.params_schema as RJSFSchema, "") !== null,
   );
 }
 
 /** The ids of `job` and every Job below it among `tree` (the root's whole tree). */
 export const subtreeOf = (job: Job, tree: readonly Job[]): string[] => {
-  const ids = [job.id];
-  for (let i = 0; i < ids.length; i++) for (const t of tree) if (t.parent_job_id === ids[i]) ids.push(t.id);
-  return ids;
+  const children = new Map<string, string[]>();
+  for (const t of tree) {
+    if (t.parent_job_id === null) continue;
+    const siblings = children.get(t.parent_job_id);
+    if (siblings) siblings.push(t.id);
+    else children.set(t.parent_job_id, [t.id]);
+  }
+  const ids = new Set([job.id]);
+  for (const id of ids) for (const child of children.get(id) ?? []) ids.add(child);
+  return [...ids];
 };
 
 export function JobEvidence({
@@ -63,11 +69,7 @@ export function JobEvidence({
   const navigate = useNavigate();
   const isRoot = job.parent_job_id === null;
   // The same query as the Job's tree (`JobTree`), so it is read once.
-  const tree = useJobs(
-    gameId,
-    { root_job_id: job.root_job_id, visibility: ["PUBLIC", "INTERNAL"], sort: ["created_at"], page_size: 200 },
-    !isRoot,
-  );
+  const tree = useJobTree(gameId, job.root_job_id, !isRoot);
   const scope = isRoot ? { root_job_id: job.id } : tree.data ? { job_id: subtreeOf(job, tree.data.items) } : undefined;
   const evidence = useEvidence(
     gameId,
@@ -76,7 +78,7 @@ export function JobEvidence({
     isUnfinished(job) ? JOB_POLL_MS : false,
   );
   const root = isRoot ? job : tree.data?.items.find((t) => t.id === job.root_job_id);
-  const types = root === undefined ? [] : reselectTypes(all, productOf(root.type, all));
+  const types = root === undefined ? [] : reselectTypes(all, productsOf(root.type, all));
   const single = types.length === 1 ? types[0] : undefined;
   const reselect = (type: string, evidenceId: string) =>
     void navigate({ to: "/games/$gameId/production/new", params: { gameId }, search: { type, evidence: evidenceId } });

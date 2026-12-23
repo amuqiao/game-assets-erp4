@@ -224,6 +224,7 @@ describe("erp4 job wait", () => {
       job("RUNNING"),
       job("SUCCEEDED", {
         finished_at: "2026-12-03T10:00:12Z",
+        basis: { output_types: ["note"] },
         outputs: { count: 2, first: { ref_kind: "ITEM", ref_id: "i1" } },
       }),
     );
@@ -233,7 +234,7 @@ describe("erp4 job wait", () => {
     expect(seen[0]?.url.pathname).toBe("/api/games/example/jobs/j1");
     expect(cli.clock.now).toBe(2000);
     expect(cli.out.join("\n")).toBe(
-      "Job j1（example.notes_write）：SUCCEEDED\n耗时 10.0 秒\n产出 2 个（首个 ITEM i1）",
+      "Job j1（example.notes_write）：SUCCEEDED\n耗时 10.0 秒\n目标产品 note\n产出 2 个（首个 ITEM i1）",
     );
   });
 
@@ -251,6 +252,32 @@ describe("erp4 job wait", () => {
     const machine = io();
     expect(await run(["job", "wait", "example", "j1", "--json"], machine.value)).toBe(1);
     expect(JSON.parse(machine.err.join(""))).toMatchObject({ state: "FAILED" });
+  });
+
+  test("export waiting describes files while JSON preserves the complete Job", async () => {
+    const exported = job("SUCCEEDED", {
+      target: { kind: "ALBUM", id: "album-a", action: "export" },
+      result: {
+        format: "example.client",
+        album_revision: 7,
+        files: [
+          {
+            name: "交付册.zip",
+            media_type: "application/zip",
+            size_bytes: 4096,
+            expires_at: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+    sequence(exported);
+    const human = io();
+    expect(await run(["job", "wait", "example", "j1"], human.value)).toBe(0);
+    expect(human.out.join("\n")).toContain("导出 1 个文件\n文件：交付册.zip");
+    expect(human.out.join("\n")).not.toContain("产出 0 个");
+    const machine = io();
+    expect(await run(["job", "wait", "example", "j1", "--json"], machine.value)).toBe(0);
+    expect(JSON.parse(machine.out.join(""))).toEqual(exported);
   });
 
   test("取消同样退出 1", async () => {

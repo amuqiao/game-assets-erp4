@@ -58,7 +58,13 @@ export function JobTypeDetail({
           {
             key: "output",
             label: "产出",
-            children: jobType.product_id === null ? "—" : productLink(jobType.product_id),
+            children: jobType.product_ids.length ? (
+              <Flex gap="small" wrap>
+                {jobType.product_ids.map(productLink)}
+              </Flex>
+            ) : (
+              "—"
+            ),
           },
           {
             key: "inputs",

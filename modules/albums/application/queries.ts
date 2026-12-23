@@ -37,6 +37,7 @@ export async function getAlbumCells(tx: Tx, deps: AlbumsDeps, gameId: string, al
 }
 
 export interface AlbumListQuery extends PageQuery {
+  readonly id?: readonly string[] | undefined;
   readonly state?: readonly AlbumStateValue[] | undefined;
   readonly filled?: boolean | undefined;
   readonly q?: string | undefined;
@@ -57,6 +58,7 @@ export async function listAlbums(
   requireGame(deps, gameId);
   const q = query.q?.trim();
   const filter: AlbumListFilter = {
+    ...(query.id === undefined ? {} : { ids: query.id }),
     game_id: gameId,
     ...(query.state === undefined ? {} : { states: query.state }),
     ...(query.filled === undefined ? {} : { filled: query.filled }),

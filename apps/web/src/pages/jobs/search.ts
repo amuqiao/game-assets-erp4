@@ -11,6 +11,8 @@ export const OPEN_REF = /^(job|item):[0-9a-f-]{36}$/;
 
 export const jobsSearch = z.strictObject({
   type: z.array(z.string().min(1)).min(1).optional(),
+  output_type: z.string().min(1).optional(),
+  output_type_known: z.boolean().optional(),
   state: z.array(z.enum(JOB_STATES)).min(1).optional(),
   source: z.array(z.enum(REQUEST_SOURCES)).min(1).optional(),
   from: z.iso.datetime().optional(),

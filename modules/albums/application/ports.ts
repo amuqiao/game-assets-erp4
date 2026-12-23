@@ -124,6 +124,7 @@ export interface AlbumListRecord extends AlbumRecord {
 }
 
 export interface AlbumListFilter {
+  readonly ids?: readonly string[];
   readonly game_id: string;
   readonly states?: readonly AlbumStateValue[];
   readonly filled?: boolean;

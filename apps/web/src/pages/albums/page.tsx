@@ -3,7 +3,7 @@
 // Enter on the highlighted one) opens the album in the editor — ADR-0034's exception: no drawer. j / k and ↑ / ↓
 // move through the rows; 「常用视图」 keeps named filter / view combinations. 新建 takes a name and a slot template; 复制
 // and 删除 follow each row's `actions`.
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { Alert, App, Button, Empty, Flex, Popconfirm, Progress, Select, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
@@ -53,6 +53,12 @@ const fillText = (row: AlbumRow) => `${formatNumber(row.fill.filled_count)} / ${
 
 function Fill({ row }: { readonly row: AlbumRow }) {
   const { cell_count: total, filled_count: filled } = row.fill;
+  if (total === filled)
+    return (
+      <Typography.Text type="secondary" aria-label={`填充 ${fillText(row)}`}>
+        {fillText(row)}
+      </Typography.Text>
+    );
   return (
     <Progress
       size="small"
@@ -87,7 +93,10 @@ function RowActions({ gameId, row }: { readonly gameId: string; readonly row: Al
     // biome-ignore lint/a11y/noStaticElementInteractions: the buttons inside are the controls
     // biome-ignore lint/a11y/useKeyWithClickEvents: as above
     <span onClick={(event) => event.stopPropagation()}>
-      <Flex gap={4}>
+      <Flex gap={4} align="center">
+        <Link to="/games/$gameId/albums/$albumId" params={{ gameId, albumId: row.id }}>
+          {row.state === "DRAFT" ? "继续编排" : "查看详情"}
+        </Link>
         {gated(
           row.actions.copy,
           <Button
@@ -115,7 +124,7 @@ function RowActions({ gameId, row }: { readonly gameId: string; readonly row: Al
             disabled={!row.actions.delete.allowed}
             onConfirm={() => remove.mutate(row.id, { onSuccess: () => void message.success("已删除"), onError: fail })}
           >
-            <Button size="small" type="link" danger disabled={!row.actions.delete.allowed} loading={remove.isPending}>
+            <Button size="small" type="text" disabled={!row.actions.delete.allowed} loading={remove.isPending}>
               删除
             </Button>
           </Popconfirm>,
@@ -237,6 +246,7 @@ export function AlbumsPage() {
 
   return (
     <PageContainer
+      surface
       title="册"
       extra={
         <Button type="primary" onClick={() => setCreating(true)}>

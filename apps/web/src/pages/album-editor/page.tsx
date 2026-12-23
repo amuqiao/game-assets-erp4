@@ -5,7 +5,7 @@
 // `412` or a refused write) and reloads keep them; a cell that no longer exists after a reread just leaves nothing
 // selected. Opening an album records it for the home page's 「继续上次的册」.
 import { getRouteApi } from "@tanstack/react-router";
-import { Alert, Flex, Skeleton, Tag, Tooltip, Typography, theme } from "antd";
+import { Alert, Button, Flex, Skeleton, Tag, Tooltip, Typography, theme } from "antd";
 import { useEffect, useMemo, useRef } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useAlbum, useAlbumCells, useExporters } from "../../api/queries/albums.ts";
@@ -109,6 +109,12 @@ export function AlbumEditorPage() {
     selected === undefined || selectedGhost === undefined
       ? undefined
       : { cellId: selected.cell.id, label: selectedGhost.label };
+  const inspecting =
+    selected !== undefined ||
+    unsatisfied.length > 0 ||
+    search.publish !== undefined ||
+    search.plan !== undefined ||
+    search.export !== undefined;
   const sticky = { position: "sticky", top: 0, alignSelf: "start" } as const;
 
   return (
@@ -158,7 +164,7 @@ export function AlbumEditorPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: `${MAP_WIDTH}px minmax(0, 1fr) ${PANEL_WIDTH}px`,
+          gridTemplateColumns: `${MAP_WIDTH}px minmax(0, 1fr)${inspecting ? ` ${PANEL_WIDTH}px` : ""}`,
           gap: token.marginMD,
           alignItems: "start",
         }}
@@ -175,56 +181,77 @@ export function AlbumEditorPage() {
           onSelect={select}
           ghostOf={search.plan === undefined ? undefined : plan.ghostOf}
         />
-        <aside style={{ ...sticky, paddingTop: token.paddingXS, display: "flex", flexDirection: "column", gap: 12 }}>
-          {search.publish === undefined ? null : (
-            <PublishPanel
-              key={search.publish}
-              gameId={gameId}
-              albumId={albumId}
-              jobId={search.publish}
-              onClose={() => patch({ publish: undefined })}
-            />
-          )}
-          {search.plan === undefined ? null : (
-            <PlanPanel
-              key={search.plan}
-              gameId={gameId}
-              albumId={albumId}
-              plan={plan}
-              locate={locate}
-              selection={planSelection}
-              onClose={() => patch({ plan: undefined })}
-            />
-          )}
-          {search.export === undefined ? null : (
-            <ExportPanel
-              key={search.export}
-              gameId={gameId}
-              jobId={search.export}
-              where={whereProblem}
-              onLocate={locateProblem}
-              onClose={() => patch({ export: undefined })}
-            />
-          )}
-          <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
-          {selected && contract && <SharedOutputs contract={contract} name={selected.row.slot.name} />}
-          {selected === undefined ? (
-            <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>
-          ) : (
-            <CellPanel
-              key={selected.cell.id}
-              gameId={gameId}
-              albumId={albumId}
-              place={selected}
-              product={productById.get(selected.cell.product_id)}
-              edit={album.actions.edit}
-              locate={locate}
-            />
-          )}
-          {selected === undefined ? null : (
-            <SlotSpec slot={selected.row.slot} conditionsOf={conditionLine(productById, selected.cell.product_id)} />
-          )}
-        </aside>
+        {inspecting && (
+          <aside
+            aria-label="册位检查"
+            style={{
+              ...sticky,
+              padding: token.paddingSM,
+              background: token.colorBgContainer,
+              borderRadius: token.borderRadiusLG,
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
+            {selected && (
+              <Flex justify="space-between" align="center">
+                <Typography.Text strong>册位检查</Typography.Text>
+                <Button type="text" size="small" onClick={() => patch({ cell: undefined })}>
+                  取消选中
+                </Button>
+              </Flex>
+            )}
+            {search.publish === undefined ? null : (
+              <PublishPanel
+                key={search.publish}
+                gameId={gameId}
+                albumId={albumId}
+                jobId={search.publish}
+                onClose={() => patch({ publish: undefined })}
+              />
+            )}
+            {search.plan === undefined ? null : (
+              <PlanPanel
+                key={search.plan}
+                gameId={gameId}
+                albumId={albumId}
+                plan={plan}
+                locate={locate}
+                selection={planSelection}
+                onClose={() => patch({ plan: undefined })}
+              />
+            )}
+            {search.export === undefined ? null : (
+              <ExportPanel
+                key={search.export}
+                gameId={gameId}
+                jobId={search.export}
+                where={whereProblem}
+                onLocate={locateProblem}
+                onClose={() => patch({ export: undefined })}
+              />
+            )}
+            <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
+            {selected && contract && <SharedOutputs contract={contract} name={selected.row.slot.name} />}
+            {selected === undefined ? (
+              <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>
+            ) : (
+              <CellPanel
+                key={selected.cell.id}
+                gameId={gameId}
+                albumId={albumId}
+                place={selected}
+                product={productById.get(selected.cell.product_id)}
+                edit={album.actions.edit}
+                locate={locate}
+              />
+            )}
+            {selected === undefined ? null : (
+              <SlotSpec slot={selected.row.slot} conditionsOf={conditionLine(productById, selected.cell.product_id)} />
+            )}
+          </aside>
+        )}
       </div>
     </PageContainer>
   );

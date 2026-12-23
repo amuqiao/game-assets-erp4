@@ -90,6 +90,7 @@ export const artSplitOpenai = defineJob({
   description:
     "按种子抽一张卡、写一次故事，角色层与背景各出一张（同卡同故事），两样都落件后合成画作；角色或背景没出来时失败并写明，已落的件留着可另配。付费（两张 low 图约 0.012 USD）",
   kind: "COMPOSITE",
+  products: ["artwork", "sprite", "backdrop"],
   execution: "ORCHESTRATED",
   // 子任务里的合成是 CPU 叶子、角色与背景是编排：不与它们共用一个限流队列（ADR-0015 §3）。
   queue: "jobs.compute_orchestration",

@@ -250,6 +250,9 @@ test("IMAGE_PROVIDER_NOT_SET from the check links to the image provider setting"
     ),
   );
   fireEvent.click(link);
+  const guard = within(await screen.findByRole("dialog"));
+  expect(guard.getByText("离开当前配置？")).toBeDefined();
+  fireEvent.click(guard.getByRole("button", { name: "确认离开" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/operators"));
   expect(router.state.location.hash).toBe("image-provider");
   expect(await screen.findByRole("region", { name: "生图供应商" })).toBeDefined();

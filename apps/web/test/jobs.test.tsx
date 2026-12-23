@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "./fixtures.ts";
+import { reselectTypes } from "../src/pages/jobs/job-evidence.tsx";
+import { jobType, page } from "./fixtures.ts";
 import { CARD_LADDER, CARD_ROWS, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
 import {
   BATCH_CHILDREN,
@@ -70,17 +71,17 @@ test("the list shows root Jobs of public types, with the first outputs read in o
   renderApp("/games/card-lab/jobs");
   expect(await screen.findByText("批量抽卡")).toBeDefined();
   expect(screen.getByText("组合两张卡")).toBeDefined();
-  // 中文名下跟类型键（代码名），沟通时可直接引用。
-  expect(screen.getAllByText("card_lab.combo_make").length).toBeGreaterThan(0);
+  // 代码标识留在详情，首屏用对象与执行动作阅读。
+  expect(screen.queryByText("card_lab.combo_make")).toBeNull();
   const [query] = rootLists();
   expect(query?.getAll("visibility")).toEqual(["PUBLIC"]);
   expect(query?.get("root_only")).toBe("true");
   // One `items:search { id[] }` for the whole page's outputs, shown by name with the rest counted.
-  expect(await screen.findByText("fire-21-1")).toBeDefined();
+  expect((await screen.findAllByText("fire-21-1")).length).toBeGreaterThan(0);
   expect(screen.getByText("等 3 件")).toBeDefined();
   const outputReads = searched.filter((body) => body.id !== undefined);
   expect(outputReads).toHaveLength(1);
-  expect(outputReads[0]?.id).toEqual([itemId(1), itemId(3)].sort());
+  expect(outputReads[0]?.id).toEqual([itemId(1), itemId(2), itemId(3)].sort());
   // Finished Jobs read as grey dots, the failed one as a red tag.
   expect(screen.getAllByText("已完成").length).toBe(2);
   expect(screen.getByText("失败")).toBeDefined();
@@ -337,4 +338,132 @@ test("常用视图 of the records keeps filters and view per game, without the t
   const list = within(await screen.findByRole("list", { name: "常用视图列表" }));
   fireEvent.click(list.getByRole("button", { name: "失败" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ state: ["FAILED"], view: "card" }));
+});
+
+test("export results identify their files in the list without per-job reads", async () => {
+  roots = [
+    job(90, {
+      type: "albums.export",
+      target: { kind: "ALBUM", id: "album-a", action: "export" },
+      result: {
+        format: "example.client",
+        album_revision: 7,
+        files: [
+          {
+            name: "游戏素材册.client.zip",
+            media_type: "application/zip",
+            size_bytes: 2048,
+            expires_at: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+      },
+    }),
+  ];
+  let detailReads = 0;
+  server.use(
+    http.get("/api/games/card-lab/jobs/:id", () => {
+      detailReads += 1;
+      return problem(404, "JOB_NOT_FOUND", "Job 不存在");
+    }),
+  );
+  renderApp("/games/card-lab/jobs");
+  expect(await screen.findByText("游戏素材册.client.zip")).toBeDefined();
+  expect(screen.getByText("第 7 版 · example.client")).toBeDefined();
+  expect(detailReads).toBe(0);
+  expect(searched).toHaveLength(0);
+});
+
+test("an invalid successful export exposes the result error instead of an empty output", async () => {
+  roots = [job(90, { type: "albums.export", target: { kind: "ALBUM", id: "album-a", action: "export" }, result: {} })];
+  renderApp("/games/card-lab/jobs");
+  expect(await screen.findByText("结果不符合导出文件的平台外壳")).toBeDefined();
+});
+
+test("record product filtering is sent to the server and never inferred from its output", async () => {
+  const router = renderApp("/games/card-lab/jobs?output_type=%22card%22");
+  await screen.findByText("组合两张卡");
+  expect(rootLists()[0]?.get("output_type")).toBe("card");
+  expect(screen.getAllByText("目标未记录").length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("button", { name: "清除全部" }));
+  await waitFor(() => expect(router.state.location.search.output_type).toBeUndefined());
+});
+
+test("an execution identity opens its Job and keeps its product target distinct from actual output", async () => {
+  roots = [{ ...DRAW_JOB, basis: { output_types: ["combo"] } }];
+  const router = renderApp("/games/card-lab/jobs");
+  const identity = (await screen.findAllByRole("link", { name: "fire-21-1" }))[0];
+  expect(identity).toBeDefined();
+  const row = identity?.closest("tr");
+  expect(row).not.toBeNull();
+  expect(within(row as HTMLElement).getByText("组合")).toBeDefined();
+  fireEvent.click(identity as HTMLElement);
+  await waitFor(() => expect(router.state.location.search.open).toBe(`job:${DRAW_JOB.id}`));
+});
+
+test("a failed root exposes committed child items while retaining its failure", async () => {
+  const failed = { ...FAILED_JOB, child_count: 201, root_job_id: FAILED_JOB.id };
+  const firstPage = Array.from({ length: 200 }, (_, i) =>
+    job(100 + i, { parent_job_id: failed.id, root_job_id: failed.id }),
+  );
+  const child = job(95, {
+    parent_job_id: failed.id,
+    root_job_id: failed.id,
+    outputs: DRAW_JOB.outputs,
+    result: DRAW_JOB.result,
+    type: DRAW_JOB.type,
+  });
+  roots = [failed];
+  server.use(
+    http.get("/api/games/card-lab/jobs/:id", ({ params }) =>
+      HttpResponse.json(params.id === failed.id ? failed : child),
+    ),
+    http.get("/api/games/card-lab/jobs", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      if (!query.has("root_job_id")) return HttpResponse.json(page([failed]));
+      return HttpResponse.json({ ...page(query.get("page") === "2" ? [child] : firstPage), total: 201 });
+    }),
+  );
+  const router = renderApp(`/games/card-lab/jobs?open="job:${failed.id}"`);
+  const panel = await drawer();
+  expect(await panel.findByText("本次执行失败，以下为子流程已保存的成果。")).toBeDefined();
+  expect(await panel.findByRole("link", { name: "fire-21-1" })).toBeDefined();
+  // 成果移入回收站后，按 ID 的查询和任务内成果一起失效。
+  server.use(http.post(SEARCH, () => HttpResponse.json(page([]))));
+  await act(async () => {
+    await router.options.context.queryClient.invalidateQueries({ queryKey: ["card-lab", "items-by-id"] });
+  });
+  await waitFor(() => expect(panel.queryByRole("link", { name: "fire-21-1" })).toBeNull());
+  expect(panel.getAllByText(/已不在/).length).toBeGreaterThan(0);
+  expect(panel.getAllByText("失败").length).toBeGreaterThan(0);
+});
+
+test("evidence reselection accepts every declared output of a composite without unrelated products", () => {
+  const schema = { type: "object", properties: { evidence: { type: "string", "x-ref": { kind: "IMAGE_EVIDENCE" } } } };
+  const entries = ["card", "combo", "poster"].map((product) =>
+    jobType(`draw.${product}`, product, { product_ids: [product], params_schema: schema }),
+  );
+  expect(reselectTypes(entries, ["card", "combo"]).map((entry) => entry.title)).toEqual(["card", "combo"]);
+  expect(reselectTypes(entries, [])).toEqual([]);
+});
+
+test("a failed tree page reports the error instead of claiming there are no saved items", async () => {
+  const failed = { ...FAILED_JOB, child_count: 201, root_job_id: FAILED_JOB.id };
+  server.use(
+    http.get("/api/games/card-lab/jobs/:id", () => HttpResponse.json(failed)),
+    http.get("/api/games/card-lab/jobs", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      if (!query.has("root_job_id")) return HttpResponse.json(page([failed]));
+      if (query.get("page") === "2") return problem(500, "INTERNAL_ERROR", "无法读取第二页");
+      return HttpResponse.json({
+        ...page(
+          Array.from({ length: 200 }, (_, i) => job(100 + i, { parent_job_id: failed.id, root_job_id: failed.id })),
+        ),
+        total: 201,
+      });
+    }),
+  );
+  renderApp(`/games/card-lab/jobs?open="job:${failed.id}"`);
+  const panel = await drawer();
+  expect((await panel.findAllByText(/无法读取第二页/)).length).toBeGreaterThan(0);
+  expect(panel.queryByText(/尚无可列出/)).toBeNull();
 });

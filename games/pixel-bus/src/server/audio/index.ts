@@ -279,7 +279,7 @@ export const audio = defineProduct({
   ],
   title_attribute: "name",
   description_attribute: "description",
-  summary_attributes: ["type", "duration_ms", "loudness_lufs", "model"],
+  summary_attributes: ["type", "duration_ms"],
   media: {
     content: AUDIO_CONTENT_MEDIA_TYPES,
     report: [REPORT_MEDIA_TYPE],

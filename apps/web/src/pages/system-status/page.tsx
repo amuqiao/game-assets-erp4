@@ -41,8 +41,8 @@ export function SystemStatusPage() {
         ) : (
           <StatusBlocks status={status.data} now={status.dataUpdatedAt} />
         )}
-        <GameSchedules gameId={gameId} />
         <ConfigIssues gameId={gameId} />
+        <GameSchedules gameId={gameId} />
         <Typography.Title level={5} style={{ margin: "8px 0 0" }}>
           平台维护
         </Typography.Title>

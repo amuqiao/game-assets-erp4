@@ -3,18 +3,16 @@
 // export). Refused by the exporter (`ALBUM_EXPORT_REJECTED`), it lists every problem of `failure.problems[]`, each
 // locating its cell (or slot) in the editor; `ALBUM_CHANGED` (the album changed while the export waited) asks for a new
 // export; any other failure shows its title.
-import { DownloadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { Alert, Button, Flex, Spin, Typography, theme } from "antd";
 import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { isUnfinished, jobFilesOf, NO_FILES_SHELL, useJob } from "../../api/queries/jobs.ts";
-import { formatBytes, shortCode } from "../../lib/format.ts";
-import { isFileExpired, jobFileUrl } from "../../lib/urls.ts";
+import { JobFiles } from "../../components/content/job-files.tsx";
+import { shortCode } from "../../lib/format.ts";
 
 type ExportProblem = components["schemas"]["ExportProblem"];
 
-export const EXPIRED_MESSAGE = "文件已过期，请重新导出";
 export const CHANGED_MESSAGE = "册在导出期间被修改，请重新导出";
 
 /** Problems carry no id; their order is the exporter's and fixed for the Job, so their place in it is their key. */
@@ -49,30 +47,7 @@ export function ExportPanel({ gameId, jobId, where, onLocate, onClose }: ExportP
       files === null ? (
         <Alert type="error" showIcon title={NO_FILES_SHELL} />
       ) : (
-        <Flex vertical gap={4} role="list" aria-label="导出的文件">
-          {files.map((file) => (
-            <Flex key={file.name} role="listitem" align="center" gap="small">
-              {isFileExpired(file.expires_at) ? (
-                <>
-                  <Button size="small" icon={<DownloadOutlined />} disabled>
-                    {file.name}
-                  </Button>
-                  <Typography.Text type="warning">{EXPIRED_MESSAGE}</Typography.Text>
-                </>
-              ) : (
-                <Button
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  href={jobFileUrl(gameId, jobId, file.name)}
-                  download={file.name}
-                >
-                  {file.name}
-                </Button>
-              )}
-              <Typography.Text type="secondary">{formatBytes(file.size_bytes)}</Typography.Text>
-            </Flex>
-          ))}
-        </Flex>
+        <JobFiles gameId={gameId} jobId={jobId} files={files} purpose="export" />
       );
   } else {
     const failure = job.data.failure;

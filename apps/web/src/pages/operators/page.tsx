@@ -115,21 +115,26 @@ export function OperatorsPage() {
   ];
   return (
     <PageContainer
+      surface
       title="算子"
       description="偏好与分配算子由游戏代码声明，这里只读；生图供应商是本游戏唯一的运行时设置。"
     >
       <Flex vertical gap="large">
         {failed ? <Alert type="error" showIcon title={errorTitle(failed)} /> : null}
-        <Section title="偏好">
-          <ListTable<PreferenceRow>
-            dataSource={preferences}
-            total={preferences.length}
-            loading={jobTypes.isPending}
-            columns={preferenceColumns}
-            rowKey={(row) => row.key}
-            widthKey={`${gameId}:operators-preferences`}
-          />
-        </Section>
+        {preferences.length > 0 || jobTypes.isPending ? (
+          <Section title="偏好">
+            <ListTable<PreferenceRow>
+              dataSource={preferences}
+              total={preferences.length}
+              loading={jobTypes.isPending}
+              columns={preferenceColumns}
+              rowKey={(row) => row.key}
+              widthKey={`${gameId}:operators-preferences`}
+            />
+          </Section>
+        ) : (
+          <Typography.Text type="secondary">当前游戏未配置偏好</Typography.Text>
+        )}
         <Section title="分配算子">
           <ListTable<Allocator>
             dataSource={allocators.data?.items ?? []}

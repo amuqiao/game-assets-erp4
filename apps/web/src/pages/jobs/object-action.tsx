@@ -2,15 +2,13 @@
 // of items: an allocation sums its plan up (mode, allocator, how many entries replace, fill or stay empty) and opens
 // the album to preview it; an export lists its files, each downloaded through J12 (an expired file, `410`, asks for a
 // new export). An export the exporter refused lists `failure.problems[]`, each linking to its cell in the editor.
-import { DownloadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { Link } from "@tanstack/react-router";
-import { Alert, Button, Descriptions, Flex, Typography, theme } from "antd";
+import { Alert, Descriptions, Flex, Typography, theme } from "antd";
 import { allocationResult, assignmentCounts, useAllocators } from "../../api/queries/albums.ts";
 import { type Job, jobFilesOf, NO_FILES_SHELL } from "../../api/queries/jobs.ts";
+import { JobFiles } from "../../components/content/job-files.tsx";
 import { ALLOCATION_MODE, ASSIGNMENT_KIND } from "../../dicts/index.ts";
-import { formatBytes } from "../../lib/format.ts";
-import { isFileExpired, jobFileUrl } from "../../lib/urls.ts";
 
 type ExportProblem = components["schemas"]["ExportProblem"];
 
@@ -59,29 +57,13 @@ function ExportFiles({ gameId, job }: { readonly gameId: string; readonly job: J
   const files = jobFilesOf(job);
   if (files === null) return <Alert type="error" showIcon title={NO_FILES_SHELL} />;
   return (
-    <Flex vertical gap={4} role="list" aria-label="导出的文件">
-      {files.map((file) => (
-        <Flex key={file.name} role="listitem" gap="small" align="center">
-          {isFileExpired(file.expires_at) ? (
-            <>
-              <Button size="small" icon={<DownloadOutlined />} disabled>
-                {file.name}
-              </Button>
-              <Typography.Text type="warning">文件已过期，请重新导出</Typography.Text>
-            </>
-          ) : (
-            <Button
-              size="small"
-              icon={<DownloadOutlined />}
-              href={jobFileUrl(gameId, job.id, file.name)}
-              download={file.name}
-            >
-              {file.name}
-            </Button>
-          )}
-          <Typography.Text type="secondary">{formatBytes(file.size_bytes)}</Typography.Text>
-        </Flex>
-      ))}
+    <Flex vertical gap="small">
+      <JobFiles gameId={gameId} jobId={job.id} files={files} purpose="export" />
+      {job.target?.kind === "ALBUM" ? (
+        <Link to="/games/$gameId/albums/$albumId" params={{ gameId, albumId: job.target.id }}>
+          查看来源册
+        </Link>
+      ) : null}
     </Flex>
   );
 }

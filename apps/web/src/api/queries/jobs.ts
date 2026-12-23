@@ -42,6 +42,37 @@ export const useJobs = (gameId: string, query: JobListQuery, enabled = true, alw
     enabled,
   });
 
+/** 过程、失败成果和证据共用完整任务树。按稳定顺序读取，不能将首页误作全部子任务。 */
+export const useJobTree = (gameId: string, rootId: string, enabled = true) =>
+  useQuery<{ items: Job[] }>({
+    queryKey: [gameId, "jobs", "tree", rootId],
+    enabled,
+    refetchInterval: (q) => pollWhile(q.state.data?.items),
+    queryFn: async ({ signal }) => {
+      const items: Job[] = [];
+      for (let page = 1; ; page++) {
+        const result = unwrap(
+          await api.GET("/api/games/{game_id}/jobs", {
+            signal,
+            params: {
+              path: gamePath(gameId),
+              query: {
+                root_job_id: rootId,
+                visibility: ["PUBLIC", "INTERNAL"],
+                sort: ["created_at"],
+                page_size: 200,
+                page,
+              },
+            },
+          }),
+        );
+        items.push(...result.items);
+        if (items.length >= result.total) return { items };
+        if (result.items.length === 0) throw new Error("任务树分页不完整，请刷新后重试");
+      }
+    },
+  });
+
 /** J2: one Job. */
 export const useJob = (gameId: string, jobId: string | undefined) =>
   useQuery({

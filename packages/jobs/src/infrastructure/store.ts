@@ -433,6 +433,8 @@ export async function readWorkers(tx: Tx): Promise<{ executor_id: string; starte
 
 /** J1 filters as the engine reads them (ADR-0040 §2.2); every field optional, all of them AND-ed. */
 export interface JobFilter {
+  readonly output_type?: string;
+  readonly output_type_known?: boolean;
   /** `null` for platform-level Jobs (`scope = PLATFORM`). */
   readonly game_id: string | null;
   readonly types?: readonly string[];
@@ -476,6 +478,12 @@ function filterSql(filter: JobFilter) {
         )})`,
     filter.states === undefined ? undefined : inArray(jobs.state, [...filter.states]),
     filter.sources === undefined ? undefined : inArray(jobs.source, [...filter.sources]),
+    filter.output_type === undefined
+      ? undefined
+      : sql`${jobs.basis} @> ${JSON.stringify({ output_types: [filter.output_type] })}::jsonb`,
+    filter.output_type_known === undefined
+      ? undefined
+      : sql`(${jobs.basis} ? 'output_types') = ${filter.output_type_known}`,
     filter.root_only === true ? sql`${jobs.parent_job_id} IS NULL` : undefined,
     filter.root_only === false ? sql`${jobs.parent_job_id} IS NOT NULL` : undefined,
     // Ids compared as text: a malformed id matches nothing instead of failing the cast.

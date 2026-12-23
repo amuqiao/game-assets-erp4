@@ -16,7 +16,7 @@ const PRODUCTION_RESULT = {
 
 export const DRAW = jobType("card_lab.card_draw", "抽卡", {
   kind: "PRODUCTION",
-  product_id: "card",
+  product_ids: ["card"],
   description: "按种子抽 1～5 张卡",
   steps: [{ key: "shuffle", title: "洗牌" }],
   params_schema: {
@@ -53,7 +53,7 @@ export const DRAW = jobType("card_lab.card_draw", "抽卡", {
 
 export const COMBO_MAKE = jobType("card_lab.combo_make", "组合两张卡", {
   kind: "PRODUCTION",
-  product_id: "combo",
+  product_ids: ["combo"],
   inputs: [
     { role: "lead", product_id: "card" },
     { role: "support", product_id: "card" },
@@ -75,6 +75,7 @@ export const COMBO_MAKE = jobType("card_lab.combo_make", "组合两张卡", {
 
 export const DRAW_BATCH = jobType("card_lab.card_draw_batch", "批量抽卡", {
   kind: "BATCH",
+  product_ids: ["card"],
   execution: "ORCHESTRATED",
   child_types: ["card_lab.card_draw"],
   params_schema: {

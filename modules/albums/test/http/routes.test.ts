@@ -406,11 +406,12 @@ test("A12 answers the changed cells; a conflict is 409 with conflicts[]; a reque
 test("A1 parses filters and sort; A18 needs item_id; A19 defaults to the business picking order", async () => {
   const list = await app.inject({
     method: "GET",
-    url: url("/albums?state=DRAFT&state=PUBLISHED&filled=true&sort=-updated_at&page_size=10"),
+    url: url("/albums?id=first&id=second&state=DRAFT&state=PUBLISHED&filled=true&sort=-updated_at&page_size=10"),
     headers: HOST,
   });
   expect(list.statusCode).toBe(200);
   expect(calls.at(-1)).toMatchObject({
+    id: ["first", "second"],
     state: ["DRAFT", "PUBLISHED"],
     filled: true,
     sort: ["-updated_at"],

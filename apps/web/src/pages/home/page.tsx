@@ -3,7 +3,7 @@
 // 最近产出（`items:search` 按创建时间）；快捷生产（预设，点开预填新建生产）；继续上次的册（本机最近打开的册）。各块独立
 // 加载，空块折成一行；块里只放链接，不放统计（ADR-0040 §3）。
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Alert, Card, Flex, Skeleton, Typography, theme } from "antd";
+import { Alert, Card, Col, Flex, Row, Skeleton, Typography, theme } from "antd";
 import { type ReactNode, useMemo } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { type AlbumListQuery, useAlbums } from "../../api/queries/albums.ts";
@@ -56,7 +56,10 @@ function Block({
       <Card size="small" aria-label={title}>
         <Flex gap="small" align="center">
           <Typography.Text strong>{title}</Typography.Text>
-          <Typography.Text type="secondary">{empty}</Typography.Text>
+          <Typography.Text type="secondary" style={{ flex: 1 }}>
+            {empty}
+          </Typography.Text>
+          {more}
         </Flex>
       </Card>
     );
@@ -271,101 +274,117 @@ export function HomePage() {
   const total = (n: number | undefined) => (n === undefined ? "" : `（${n}）`);
   return (
     <PageContainer title="首页">
-      <Flex vertical gap="middle" style={{ maxWidth: 1080 }}>
-        <Pending gameId={gameId} />
-        <Retirements />
-        <Block
-          title={`进行中${total(running.data?.total)}`}
-          loading={running.isPending}
-          error={running.error}
-          empty={running.data?.total === 0 ? "没有进行中的 Job" : null}
-          more={
-            <Link to="/games/$gameId/jobs" params={{ gameId }} search={{ state: ["QUEUED", "RUNNING"] }}>
-              全部
-            </Link>
-          }
-        >
-          <JobList gameId={gameId} jobs={running.data?.items ?? []} now={now} />
-        </Block>
-        <Block
-          title="继续上次的册"
-          loading={false}
-          error={recent.status === "discarded" ? new Error("本机记录的最近打开的册已损坏，已丢弃") : null}
-          empty={recent.status === "ok" && recent.value.length > 0 ? null : "这台电脑还没有打开过册"}
-        >
-          <AlbumLinks gameId={gameId} albums={recent.status === "ok" ? recent.value : []} />
-        </Block>
-        <Block
-          title="最近产出"
-          loading={items.isPending}
-          error={items.error}
-          empty={items.data?.total === 0 ? "还没有产出的件" : null}
-          more={
-            <Link to="/games/$gameId/items" params={{ gameId }}>
-              素材库
-            </Link>
-          }
-        >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))",
-              gap: token.marginSM,
-            }}
-          >
-            {items.data?.items.map((item) => (
-              <Link
-                key={item.id}
-                to="/games/$gameId/items"
-                params={{ gameId }}
-                search={{ product: item.product_id, open: `item:${item.id}` }}
+      <Row gutter={[token.marginMD, token.marginMD]}>
+        <Col xs={24} lg={15} xl={16} order={2}>
+          <Flex vertical gap="middle">
+            <Block
+              title="继续上次的册"
+              more={
+                recent.status === "ok" &&
+                recent.value.length === 0 && (
+                  <Link to="/games/$gameId/albums" params={{ gameId }}>
+                    全部册
+                  </Link>
+                )
+              }
+              loading={false}
+              error={recent.status === "discarded" ? new Error("本机记录的最近打开的册已损坏，已丢弃") : null}
+              empty={recent.status === "ok" && recent.value.length > 0 ? null : "这台电脑还没有打开过册"}
+            >
+              <AlbumLinks gameId={gameId} albums={recent.status === "ok" ? recent.value : []} />
+            </Block>
+            <Block
+              title="最近产出"
+              loading={items.isPending}
+              error={items.error}
+              empty={items.data?.total === 0 ? "还没有产出的件" : null}
+              more={
+                <Link to="/games/$gameId/items" params={{ gameId }}>
+                  素材库
+                </Link>
+              }
+            >
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
+                  gap: token.marginSM,
+                }}
               >
-                <Flex vertical gap={4}>
-                  <ItemThumb
-                    gameId={gameId}
-                    thumbnail={item.thumbnail}
-                    product={products.data?.items.find((p) => p.id === item.product_id)}
-                    alt={item.title}
-                    size="cover"
-                  />
-                  <Typography.Text ellipsis={{ tooltip: item.title }}>{item.title}</Typography.Text>
-                </Flex>
-              </Link>
-            ))}
-          </div>
-        </Block>
-        <Block
-          title="快捷生产"
-          loading={presets.isPending}
-          error={presets.error}
-          empty={presets.data?.total === 0 ? "这个游戏没有预设" : null}
-          more={
-            <Link to="/games/$gameId/production/new" params={{ gameId }}>
-              新建生产
-            </Link>
-          }
-        >
-          <Flex gap="small" wrap>
-            {presets.data?.items.map((preset) => (
-              <Link
-                key={preset.key}
-                to="/games/$gameId/production/new"
-                params={{ gameId }}
-                search={{ type: preset.job_type, preset: preset.key }}
-              >
-                <Card size="small" hoverable style={{ width: 220 }}>
-                  <Flex vertical gap={2}>
-                    <Typography.Text strong>{preset.title}</Typography.Text>
-                    <Typography.Text type="secondary" ellipsis={{ tooltip: preset.description }}>
-                      {preset.description}
-                    </Typography.Text>
-                  </Flex>
-                </Card>
-              </Link>
-            ))}
+                {items.data?.items.map((item) => (
+                  <Link
+                    key={item.id}
+                    to="/games/$gameId/items"
+                    params={{ gameId }}
+                    search={{ product: item.product_id, open: `item:${item.id}` }}
+                  >
+                    <Flex vertical gap={6}>
+                      <ItemThumb
+                        gameId={gameId}
+                        thumbnail={item.thumbnail}
+                        product={products.data?.items.find((p) => p.id === item.product_id)}
+                        alt={item.title}
+                        size="cover"
+                      />
+                      <Typography.Text ellipsis={{ tooltip: item.title }}>{item.title}</Typography.Text>
+                    </Flex>
+                  </Link>
+                ))}
+              </div>
+            </Block>
+            <Block
+              title="快捷生产"
+              loading={presets.isPending}
+              error={presets.error}
+              empty={presets.data?.total === 0 ? "这个游戏没有预设" : null}
+              more={
+                <Link to="/games/$gameId/production/new" params={{ gameId }}>
+                  新建生产
+                </Link>
+              }
+            >
+              <Flex gap="small" wrap>
+                {presets.data?.items.map((preset) => (
+                  <Link
+                    key={preset.key}
+                    to="/games/$gameId/production/new"
+                    params={{ gameId }}
+                    search={{ type: preset.job_type, preset: preset.key }}
+                  >
+                    <Card size="small" hoverable style={{ width: 220 }}>
+                      <Flex vertical gap={2}>
+                        <Typography.Text strong>{preset.title}</Typography.Text>
+                        <Typography.Text type="secondary" ellipsis={{ tooltip: preset.description }}>
+                          {preset.description}
+                        </Typography.Text>
+                      </Flex>
+                    </Card>
+                  </Link>
+                ))}
+              </Flex>
+            </Block>
           </Flex>
-        </Block>
-      </Flex>
+        </Col>
+        <Col xs={24} lg={9} xl={8} order={1}>
+          <Flex vertical gap="middle">
+            <Pending gameId={gameId} />
+            <Block
+              title={`进行中${total(running.data?.total)}`}
+              loading={running.isPending}
+              error={running.error}
+              empty={running.data?.total === 0 ? "没有进行中的 Job" : null}
+              more={
+                <Link to="/games/$gameId/jobs" params={{ gameId }} search={{ state: ["QUEUED", "RUNNING"] }}>
+                  全部
+                </Link>
+              }
+            >
+              <JobList gameId={gameId} jobs={running.data?.items ?? []} now={now} />
+            </Block>
+            <Retirements />
+          </Flex>
+        </Col>
+      </Row>
     </PageContainer>
   );
 }

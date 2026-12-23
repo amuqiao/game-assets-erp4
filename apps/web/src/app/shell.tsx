@@ -2,9 +2,10 @@
 // navigation; the page area, which a page fills and scrolls in its own body (`PageContainer`). The game comes from the
 // URL and is checked against the games the api has loaded. `n` anywhere (focus outside a text field, no dialog open)
 // opens 新建生产 (ADR-0034 §5).
+import { MenuOutlined } from "@ant-design/icons";
 import { getRouteApi, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
-import { Alert, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme } from "antd";
-import { type ReactNode, useEffect } from "react";
+import { Alert, Button, Drawer, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme } from "antd";
+import { type ReactNode, useEffect, useState } from "react";
 import { errorTitle } from "../api/client.ts";
 import { type Game, useGames } from "../api/queries/games.ts";
 import { studiosFor } from "../lib/studios.ts";
@@ -17,6 +18,7 @@ const gameRoute = getRouteApi("/games/$gameId");
 export function GameShell() {
   const { gameId } = gameRoute.useParams();
   const games = useGames();
+  const [navOpen, setNavOpen] = useState(false);
   const { token } = theme.useToken();
   const current = games.data?.items.find((game) => game.id === gameId);
 
@@ -46,11 +48,21 @@ export function GameShell() {
         style={{
           display: "flex",
           alignItems: "center",
-          gap: token.marginLG,
+          gap: "var(--workspace-header-gap, 24px)",
           borderBottom: `1px solid ${token.colorBorderSecondary}`,
         }}
       >
-        <Flex align="center" gap="small">
+        {current && (
+          <Button
+            className="nav-trigger"
+            aria-label="打开导航"
+            aria-expanded={navOpen}
+            type="text"
+            icon={<MenuOutlined />}
+            onClick={() => setNavOpen(true)}
+          />
+        )}
+        <Flex align="center" gap="small" className="brand">
           <BrandMark size={22} />
           <Typography.Text strong style={{ fontSize: token.fontSizeHeading4, letterSpacing: 0.5 }}>
             GAERP
@@ -59,7 +71,24 @@ export function GameShell() {
         <GameSwitcher gameId={current?.id} games={games.data?.items} loading={games.isPending} />
       </Layout.Header>
       <Layout>
-        <Layout.Sider width={200} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, overflow: "auto" }}>
+        {current && (
+          <Drawer
+            open={navOpen}
+            placement="left"
+            title="导航"
+            size={256}
+            destroyOnHidden
+            onClose={() => setNavOpen(false)}
+            styles={{ body: { padding: 0 } }}
+          >
+            <Navigation gameId={current.id} onChoose={() => setNavOpen(false)} />
+          </Drawer>
+        )}
+        <Layout.Sider
+          className="workspace-nav"
+          width={180}
+          style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, overflow: "auto" }}
+        >
           {current ? <Navigation gameId={current.id} /> : null}
         </Layout.Sider>
         <Layout.Content style={{ display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" }}>
@@ -100,15 +129,16 @@ function useNavPage() {
   return leaf === undefined ? undefined : navPageOf(leaf);
 }
 
-function Navigation({ gameId }: { readonly gameId: string }) {
+function Navigation({ gameId, onChoose }: { readonly gameId: string; readonly onChoose?: () => void }) {
   const page = useNavPage();
   return (
     <nav aria-label="导航">
       <Menu
         mode="inline"
+        inlineIndent={14}
+        {...(onChoose ? { onClick: onChoose } : {})}
         selectedKeys={page ? [page.to] : []}
-        defaultOpenKeys={NAV_GROUPS.map((group) => group.title)}
-        style={{ borderInlineEnd: "none" }}
+        style={{ borderInlineEnd: "none", paddingBlock: 8 }}
         items={[
           {
             key: NAV_HOME.to,
@@ -122,11 +152,12 @@ function Navigation({ gameId }: { readonly gameId: string }) {
           ...NAV_GROUPS.map((group) => ({
             key: group.title,
             label: group.title,
-            icon: <group.icon />,
+            type: "group" as const,
             children: group.pages
               .filter((entry) => entry.to !== "/games/$gameId/studios" || studiosFor(gameId).length > 0)
               .map((entry) => ({
                 key: entry.to,
+                icon: <entry.icon />,
                 label: (
                   <Link to={entry.to} params={{ gameId }}>
                     {entry.title}

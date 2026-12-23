@@ -26,7 +26,10 @@ export function AudioPlayer({ src, label, peaks, defaultLoop }: AudioPlayerProps
   const mine = state.src === src;
   const time = mine ? state.time : 0;
   const duration = mine ? state.duration : 0;
-  const fraction = duration > 0 ? Math.min(1, time / duration) : 0;
+  const knownDuration = Number.isFinite(duration) && duration > 0;
+  const formatTime = (seconds: number) =>
+    knownDuration && duration < 1 ? `${Math.round(seconds * 1000)} ms` : clock(seconds);
+  const fraction = knownDuration ? Math.min(1, time / duration) : 0;
   return (
     <Flex vertical gap="small" role="group" aria-label={`播放 ${label}`}>
       {peaks === null ? (
@@ -45,8 +48,8 @@ export function AudioPlayer({ src, label, peaks, defaultLoop }: AudioPlayerProps
       )}
       <Flex align="center" gap="small">
         <AudioToggle src={src} label={label} loop={loop} size="middle" />
-        <Typography.Text type="secondary" style={{ fontVariantNumeric: "tabular-nums" }}>
-          {clock(time)} / {clock(duration)}
+        <Typography.Text type="secondary" aria-label="播放进度" style={{ fontVariantNumeric: "tabular-nums" }}>
+          {formatTime(time)} / {knownDuration ? formatTime(duration) : "时长待加载"}
         </Typography.Text>
         <Flex align="center" gap={6} style={{ marginInlineStart: "auto" }}>
           <Typography.Text type="secondary">循环</Typography.Text>

@@ -46,7 +46,7 @@ if (!first) throw Error("Missing job fixture");
 const job = {
   ...first,
   type: "example.picture_focus",
-  product_id: "picture",
+  product_ids: ["picture"],
   inputs: [{ role: declaration.source, product_id: "picture" }],
   params_schema: { type: "object", properties: { left: { type: "integer", "x-image-focus": declaration } } },
 };

@@ -39,6 +39,7 @@ export function heatmapOption(block: HeatmapBlock, colors: HeatmapColors): EChar
     aria: { enabled: true, label: { description: block.summary } },
     grid: { left: 56, right: 24, top: 16, bottom: 88 },
     tooltip: {
+      confine: true,
       trigger: "item",
       renderMode: "richText",
       formatter: (params: unknown) => (params as { data: { tip: string } }).data.tip,

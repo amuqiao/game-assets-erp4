@@ -30,10 +30,32 @@ function durationSeconds(job: Job): string {
 /** 人读摘要：状态、耗时、产出与失败原因。 */
 export function summarize(job: Job): string[] {
   const lines = [`Job ${job.id}（${job.type}）：${job.state}`, `耗时 ${durationSeconds(job)} 秒`];
+  const targets = job.basis?.output_types;
+  if (targets?.length) lines.push(`目标产品 ${targets.join("、")}`);
+  if (job.target) lines.push(`操作对象 ${job.target.kind} ${job.target.id} · ${job.target.action}`);
   const { count, first } = job.outputs;
-  lines.push(
-    count === 0 || first === null ? "产出 0 个" : `产出 ${count} 个（首个 ${first.ref_kind} ${first.ref_id}）`,
-  );
+  if (job.state === "SUCCEEDED" && job.target?.kind === "ALBUM" && job.target.action === "export") {
+    const result = job.result;
+    if (typeof result !== "object" || result === null || !("files" in result) || !Array.isArray(result.files))
+      throw new Error("Export result is missing the files shell");
+    if (
+      !("album_revision" in result) ||
+      !Number.isInteger(result.album_revision) ||
+      !("format" in result) ||
+      typeof result.format !== "string"
+    )
+      throw new Error("Export result is missing its revision or format");
+    lines.push(`册版本 ${result.album_revision} · ${result.format}`, `导出 ${result.files.length} 个文件`);
+    for (const file of result.files) {
+      if (typeof file !== "object" || file === null || typeof file.name !== "string")
+        throw new Error("Export result contains an invalid file");
+      lines.push(`文件：${file.name}`);
+    }
+  } else {
+    lines.push(
+      count === 0 || first === null ? "产出 0 个" : `产出 ${count} 个（首个 ${first.ref_kind} ${first.ref_id}）`,
+    );
+  }
   if (job.failure !== null) {
     lines.push(`失败原因：${job.failure.code} ${job.failure.title}`);
     if (job.failure.detail) lines.push(job.failure.detail);

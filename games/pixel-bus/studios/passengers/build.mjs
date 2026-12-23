@@ -121,7 +121,7 @@ for (const [path, bytes] of copies) {
 copyFileSync(join(src, "../../node_modules/three/LICENSE"), join(output, "THREE-LICENSE.txt"));
 writeFileSync(join(output, "app.js"), result.outputFiles[0].contents);
 writeFileSync(join(output, "assets.json"), JSON.stringify(manifest, null, 2));
-const html = readFileSync(join(src, "index.html"), "utf8");
+const html = readFileSync(join(src, "index.html"), "utf8").replace("__STUDIO_HOME__", `/games/${GAME_ID}/studios`);
 for (const page of ["index", ...studio.pages.map((page) => page.id)]) writeFileSync(join(output, page + ".html"), html);
 for (const css of ["style.css", "level.css", "compare.css", "bodies.css"]) {
   copyFileSync(join(src, css), join(output, css));

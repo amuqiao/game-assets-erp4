@@ -118,6 +118,7 @@ const jobs = [
     title: "检查点",
     description: "编排里的步骤与 compute",
     kind: "COMPOSITE",
+    products: [],
     execution: "ORCHESTRATED",
     params: z.strictObject({ what: titled(z.enum(["ok", "date", "undefined-member", "compute-map"])).default("ok") }),
     result: z.strictObject({ value: z.int() }),
@@ -137,6 +138,7 @@ const jobs = [
     title: "父",
     description: "提交子 Job 并汇总",
     kind: "COMPOSITE",
+    products: [],
     execution: "ORCHESTRATED",
     params: z.strictObject({
       plan: titled(z.enum(["both", "undeclared", "required-fail", "optional-fail", "no-stub", "twice"])).default(

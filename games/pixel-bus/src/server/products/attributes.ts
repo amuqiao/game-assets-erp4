@@ -33,7 +33,7 @@ export const vocabVersion = (description: string) =>
 /** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手写故事、导入、合成时为空。 */
 export const cardAttribute = {
   name: "card",
-  title: "卡",
+  title: "抽卡记录",
   type: "STRING",
   constraints: { min_length: 1, max_length: CARD_MAX },
   required: false,

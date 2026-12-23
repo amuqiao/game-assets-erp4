@@ -62,3 +62,20 @@ test("ratio conditions read and are typed in percent but are stored as 0–1", (
     groups: [[{ attribute: "win_rate", op: "RANGE", value: { min: 0.25, max: 0.45 } }]],
   });
 });
+
+test("long ratios keep their precise reading and filter while the summary is compact", () => {
+  render(<AttributeValueView attribute={RATIO} value={257 / 512} />);
+  expect(screen.getByText("50.2 %").getAttribute("title")).toBe("50.1953125 %");
+  expect(describeCondition({ attribute: "win_rate", op: "EQ", value: 257 / 512 }, fields)).toContain("50.1953 %");
+});
+
+test("unknown readings and empty lists remain distinct from zero and missing required data", () => {
+  const { rerender } = render(<AttributeValueView attribute={RATIO} value={undefined} />);
+  expect(screen.getByText("缺少记录")).toBeDefined();
+  rerender(<AttributeValueView attribute={{ ...RATIO, required: false }} value={undefined} />);
+  expect(screen.getByText("—").getAttribute("title")).toBe("缺少记录");
+  rerender(<AttributeValueView attribute={{ ...RATIO, type: "LIST", item_type: "ENUM" }} value={[]} />);
+  expect(screen.getByText("无")).toBeDefined();
+  rerender(<AttributeValueView attribute={RATIO} value={0} />);
+  expect(screen.getByText("0 %")).toBeDefined();
+});

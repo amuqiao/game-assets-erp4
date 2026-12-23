@@ -353,7 +353,7 @@ export const uiImage = defineProduct({
     sliceAttribute("slice_left", "左边距"),
   ],
   title_attribute: "target_slot",
-  summary_attributes: ["frames", "width", "height", "slice_top", "slice_right", "slice_bottom", "slice_left"],
+  summary_attributes: ["width", "height", "frames"],
   media: {
     content: ["image/png"],
     report: [REPORT_MEDIA_TYPE],

@@ -7,6 +7,27 @@ body,
   overflow: hidden;
 }
 
+/* 数量与时长横向比较时保持数字等宽。 */
+.ant-table,
+.ant-statistic,
+.ant-descriptions {
+  font-variant-numeric: tabular-nums;
+}
+.ant-menu-light .ant-menu-item-selected {
+  font-weight: 600;
+}
+.ant-menu-light .ant-menu-submenu-title {
+  font-weight: 500;
+}
+.ant-drawer-title,
+.ant-drawer-body,
+[data-page-body] {
+  overflow-wrap: anywhere;
+}
+[data-page-body] :focus-visible {
+  outline-offset: 2px;
+}
+
 /* A card's selection box shows on hover, and on every card once anything is selected (ADR-0034 §3). */
 .erp4-card-check {
   opacity: 0;
@@ -46,4 +67,183 @@ body,
   outline: 1px solid var(--ant-color-error, #ff4d4f);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* 固定页头，目录与数据各自滚动。表格仍沿用页面滚动区域吸顶。 */
+.brand {
+  width: 140px;
+}
+.nav-trigger.ant-btn {
+  display: none;
+}
+.workspace-nav .ant-menu-item-group-title {
+  padding: 10px 20px 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+.workspace-heading {
+  padding: 17px 24px;
+  flex: none;
+}
+.workspace-frame {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+}
+.workspace-white {
+  background: white;
+  margin: 0 24px 20px;
+  border: 1px solid #e1e6ee;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.workspace-white .ant-table-thead th {
+  white-space: nowrap;
+}
+.product-directory {
+  flex: 0 0 185px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 10px;
+  border-right: 1px solid #e6eaf0;
+  gap: 10px;
+}
+.directory-list {
+  overflow: auto;
+  min-height: 0;
+}
+.directory-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: #334155;
+  cursor: pointer;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+}
+.directory-list button:hover {
+  background: #f4f7fa;
+}
+.directory-list button[aria-current] {
+  color: #145cc8;
+  background: #eaf2ff;
+  font-weight: 600;
+}
+.directory-list button:focus-visible {
+  outline: 2px solid #1766da;
+  outline-offset: -2px;
+}
+.directory-list button small {
+  margin-left: auto;
+  font-size: 12px;
+  color: #586679;
+  font-variant-numeric: tabular-nums;
+}
+.directory-toggle.ant-btn {
+  display: none;
+}
+@media (max-height: 780px) {
+  .workspace-nav .ant-menu-item-group-title {
+    padding-block: 4px 1px;
+  }
+  .workspace-heading {
+    padding-block: 12px;
+  }
+  .directory-list button {
+    min-height: 31px;
+    padding-block: 5px;
+  }
+}
+@media (max-width: 1366px) {
+  .workspace-heading {
+    padding-inline: 16px;
+  }
+  .workspace-white {
+    margin: 0 16px 16px;
+  }
+  .product-directory {
+    flex-basis: 172px;
+  }
+  .workspace-white .ant-table-wrapper .ant-table.ant-table-small .ant-table-cell {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1279px) {
+  .workspace-nav.ant-layout-sider {
+    display: none;
+  }
+  .nav-trigger.ant-btn {
+    display: inline-flex;
+  }
+  .brand {
+    width: auto;
+  }
+}
+@media (max-width: 959px) {
+  .workspace-heading {
+    padding: 10px 12px;
+  }
+  .workspace-white {
+    margin: 0 8px 8px;
+    flex-direction: column;
+  }
+  .product-directory {
+    padding: 8px;
+    flex: 0 0 auto;
+    max-height: 46%;
+    border: 0;
+    border-bottom: 1px solid #e6eaf0;
+    gap: 6px;
+  }
+  .directory-toggle.ant-btn {
+    display: inline-flex;
+    align-self: start;
+  }
+  .product-directory[data-open="false"] .directory-search {
+    display: none;
+  }
+  .directory-list {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .directory-list button {
+    width: auto;
+    min-height: 32px;
+    padding: 5px 10px;
+    white-space: nowrap;
+  }
+  .product-directory[data-open="false"] .directory-list {
+    flex-wrap: nowrap;
+  }
+  .workspace-white .ant-table-wrapper .ant-table-cell {
+    word-break: normal;
+  }
+}
+@media (max-width: 520px) {
+  .brand .ant-typography {
+    display: none;
+  }
+  .ant-layout .ant-layout-header {
+    padding-inline: 8px;
+    --workspace-header-gap: 8px;
+  }
+  .workspace-heading {
+    max-height: 28vh;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .workspace-frame .item-created-at {
+    display: none;
+  }
 }

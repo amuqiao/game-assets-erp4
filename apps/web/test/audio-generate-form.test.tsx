@@ -37,7 +37,7 @@ const RICH: Capabilities = {
 
 const GENERATE = jobType("audio.make", "生成音频", {
   kind: "PRODUCTION",
-  product_id: "card",
+  product_ids: ["card"],
   execution: "ORCHESTRATED",
   child_types: ["audio.generate"],
   params_schema: {

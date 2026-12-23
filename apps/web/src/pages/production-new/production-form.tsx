@@ -12,8 +12,8 @@
 // opens with that schedule's parameters and rule, offers no 立即, checks and saves with S6 (`PUT`, whole replacement)
 // and keeps no draft (the type's draft belongs to new productions).
 import type { RJSFSchema } from "@rjsf/utils";
-import { Link } from "@tanstack/react-router";
-import { Alert, App, Button, Flex, Typography } from "antd";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { Alert, App, Button, Flex, Modal, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useAudioSettings } from "../../api/queries/audio.ts";
@@ -111,6 +111,13 @@ export function ProductionForm({
   readonly editing?: Schedule | undefined;
 }) {
   const { message } = App.useApp();
+  const changed = useRef(false);
+  const completed = useRef(false);
+  const blocker = useBlocker({
+    shouldBlockFn: () => changed.current && !completed.current,
+    enableBeforeUnload: () => changed.current && !completed.current,
+    withResolver: true,
+  });
   const schema = jobType.params_schema as RJSFSchema;
   const preflightConfig = jobType.params_schema["x-preflight"];
   const seedEnabled = preflightConfig !== undefined && schema.properties?.seed !== undefined;
@@ -202,6 +209,7 @@ export function ProductionForm({
           inFlight.current = false;
         },
         onSuccess: (schedule: Schedule) => {
+          completed.current = true;
           if (editing === undefined) rememberSubmitted(gameId, jobType.type, formData);
           onScheduled(schedule);
         },
@@ -222,6 +230,7 @@ export function ProductionForm({
           inFlight.current = false;
         },
         onSuccess: (job) => {
+          completed.current = true;
           rememberSubmitted(gameId, jobType.type, formData);
           onSubmitted(job);
         },
@@ -243,7 +252,24 @@ export function ProductionForm({
   const flagged = check.state === "failed" && (general !== null || fieldErrors.length > 0);
   return (
     <Flex vertical gap="middle">
-      <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+      <Modal
+        destroyOnHidden
+        open={blocker.status === "blocked"}
+        title="离开当前配置？"
+        okText="确认离开"
+        cancelText="继续配置"
+        onOk={() => blocker.proceed?.()}
+        onCancel={() => blocker.reset?.()}
+      >
+        {editing
+          ? "尚未保存的定时规则和参数将不会生效。"
+          : "离开后需要重新选择执行计划，已保存的本机参数草稿仍可恢复。"}
+      </Modal>
+      <Typography.Paragraph
+        type="secondary"
+        ellipsis={{ rows: 3, expandable: true, symbol: "展开说明" }}
+        style={{ margin: 0 }}
+      >
         {jobType.description}
       </Typography.Paragraph>
       {source === "draft" ? (
@@ -290,6 +316,7 @@ export function ProductionForm({
                   Object.entries(params).filter(([key]) => !unsupportedFilled.includes(key)),
                 );
                 setParams(next);
+                changed.current = true;
                 setTouched(true);
                 setDirty(true);
                 if (editing === undefined) saveDraft(gameId, jobType.type, next);
@@ -308,6 +335,7 @@ export function ProductionForm({
             onChange={(next, edited) => {
               setParams(next);
               if (!edited) return;
+              changed.current = true;
               setTouched(true);
               setDirty(true);
               if (editing === undefined) saveDraft(gameId, jobType.type, next);
@@ -328,6 +356,7 @@ export function ProductionForm({
                 grades={(ladder.data?.grades ?? []).map((g) => ({ id: g.id, title: g.title }))}
                 onChange={(next) => {
                   setExecution(next);
+                  changed.current = true;
                   // Switching to a schedule checks it at once; edits of a schedule are edits of what is checked.
                   if (next.mode !== "now" || execution.mode !== "now") setDirty(true);
                 }}

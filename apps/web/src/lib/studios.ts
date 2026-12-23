@@ -8,7 +8,9 @@ const studio = z
     id: segment,
     title: z.string().trim().min(1),
     description: z.string().trim().min(1),
-    pages: z.array(z.object({ id: segment, title: z.string().trim().min(1) })).min(1),
+    pages: z
+      .array(z.object({ group: z.string().trim().min(1).optional(), id: segment, title: z.string().trim().min(1) }))
+      .min(1),
   })
   .refine(({ pages }) => new Set(pages.map((p) => p.id)).size === pages.length, "工作台子页面 ID 重复");
 const manifest = z.record(

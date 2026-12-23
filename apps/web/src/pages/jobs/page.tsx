@@ -9,6 +9,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Skeleton, Table, Tooltip, Typography } from "antd";
 import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
+import { useAlbums } from "../../api/queries/albums.ts";
 import { type JobType, useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
@@ -21,9 +22,9 @@ import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
-import { formatAbsolute, formatElapsed, formatRelative } from "../../lib/format.ts";
+import { formatAbsolute, formatElapsed, formatRelative, shortCode } from "../../lib/format.ts";
 import { JobBatchActions } from "./batch.tsx";
-import { CLEARED, filterChips, MoreFilters, StateFilter, TypeFilter } from "./filters.tsx";
+import { CLEARED, filterChips, MoreFilters, StateFilter, TargetFilter, TypeFilter } from "./filters.tsx";
 import {
   callKeyTitle,
   JobSource,
@@ -34,6 +35,7 @@ import {
   OutputCover,
   useFirstOutputs,
 } from "./parts.tsx";
+import { RecordIdentity, RecordProducts, recordTitle, useRecordItems } from "./record-identity.tsx";
 import { type JobsSearch, jobsViewOf, jobsViewSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/jobs");
@@ -55,6 +57,8 @@ export function listQuery(search: JobsSearch): JobListQuery {
     ...(search.from ? { created_at_from: search.from } : {}),
     ...(search.handled === undefined ? {} : { handled: search.handled }),
     ...(search.q ? { q: search.q } : {}),
+    ...(search.output_type ? { output_type: search.output_type } : {}),
+    ...(search.output_type_known === undefined ? {} : { output_type_known: search.output_type_known }),
     ...itemRef,
     sort: ["-created_at"],
     page: search.page ?? 1,
@@ -145,7 +149,13 @@ export function JobsPage() {
   const products = useProducts(gameId);
   const jobs = useJobs(gameId, listQuery(search));
   const rows = jobs.data?.items ?? [];
-  const outputs = useFirstOutputs(gameId, rows);
+  const outputs = useRecordItems(gameId, rows);
+  const albumIds = [...new Set(rows.flatMap((row) => (row.target?.kind === "ALBUM" ? [row.target.id] : [])))].sort();
+  const albums = useAlbums(gameId, { id: albumIds, page_size: PAGE_SIZE }, albumIds.length > 0);
+  const albumNames = new Map(albums.data?.items.map((a) => [a.id, a.name]));
+  const identity = (row: Job) =>
+    (row.target?.kind === "ALBUM" ? albumNames.get(row.target.id) : undefined) ??
+    recordTitle(row, outputs.data, jobTypeTitle(jobTypes.data?.items ?? [], row.type));
   const selection = useSelection<Job>("jobs", rows, (row) => row.id);
   const set = (patch: Partial<JobsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
@@ -178,37 +188,75 @@ export function JobsPage() {
   const now = Date.now();
   const columns: ListColumn<Job>[] = [
     {
-      key: "output",
-      title: "产出",
-      render: (_, row) => <OutputCell gameId={gameId} job={row} items={outputs.data} products={productList} />,
+      key: "identity",
+      title: "对象与执行短码",
+      render: (_, row) => (
+        <RecordIdentity job={row} title={identity(row)} onOpen={() => drawer.openFromList(`job:${row.id}`)} />
+      ),
+    },
+    {
+      key: "product",
+      title: "产品 / 类别",
+      render: (_, row) => <RecordProducts job={row} items={outputs.data} products={productList} />,
     },
     {
       key: "type",
-      title: "类型",
+      title: "执行动作",
+      render: (_, row) => <Typography.Text>{jobTypeTitle(types, row.type)}</Typography.Text>,
+    },
+    { key: "state", title: "状态", nowrap: true, render: (_, row) => <JobStateTag job={row} /> },
+    {
+      key: "output",
+      title: "结果",
       render: (_, row) => (
-        <Flex vertical>
-          <Typography.Text strong>{jobTypeTitle(types, row.type)}</Typography.Text>
-          <JobTypeKey type={row.type} />
+        <Flex vertical gap={4} style={{ minWidth: 125, maxWidth: "clamp(140px, calc(100vw - 570px), 260px)" }}>
+          <Typography.Link
+            href="#"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              drawer.openFromList(
+                row.state === "SUCCEEDED" && row.outputs.first?.ref_kind === "ITEM"
+                  ? `item:${row.outputs.first.ref_id}`
+                  : `job:${row.id}`,
+              );
+            }}
+          >
+            <OutputCell gameId={gameId} job={row} items={outputs.data} products={productList} />
+          </Typography.Link>
+          {row.state === "FAILED" ? (
+            <Typography.Link
+              href="#"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                drawer.openFromList(`job:${row.id}`);
+              }}
+            >
+              {row.child_count > 0 ? "查看原因与子流程成果" : "查看失败原因"}
+            </Typography.Link>
+          ) : null}
         </Flex>
       ),
     },
-    { key: "state", title: "状态", nowrap: true, render: (_, row) => <JobStateTag job={row} /> },
-    { key: "source", title: "来源", nowrap: true, render: (_, row) => <JobSource job={row} /> },
+    { key: "source", responsive: ["xl"], title: "触发来源", nowrap: true, render: (_, row) => <JobSource job={row} /> },
     {
       key: "created_at",
+      responsive: ["lg"],
       title: "创建时间",
       nowrap: true,
       render: (_, row) => <TimeCell iso={row.created_at} now={now} />,
     },
     {
       key: "elapsed",
+      responsive: ["xl"],
       title: "耗时",
       nowrap: true,
       align: "right",
       render: (_, row) => formatElapsed(row.started_at, row.finished_at) ?? "—",
     },
   ];
-  const chips = filterChips(search, types, set);
+  const chips = filterChips(search, types, set, productList);
   const page = {
     current: search.page ?? 1,
     pageSize: PAGE_SIZE,
@@ -248,11 +296,23 @@ export function JobsPage() {
             job={row}
             items={outputs.data}
             products={productList}
-            product={productList.find((p) => p.id === types.find((t) => t.type === row.type)?.product_id)}
+            product={productList.find(
+              (p) =>
+                p.id ===
+                (Array.isArray(row.basis.output_types) && row.basis.output_types.length === 1
+                  ? row.basis.output_types[0]
+                  : undefined),
+            )}
           />
         )}
-        title={(row) => jobTypeTitle(types, row.type)}
-        status={(row) => <JobStateTag job={row} />}
+        title={(row) => identity(row)}
+        meta={(row) => `${jobTypeTitle(types, row.type)} · #${shortCode(row.id)}`}
+        status={(row) => (
+          <Flex gap={4} wrap align="center">
+            <RecordProducts job={row} items={outputs.data} products={productList} />
+            <JobStateTag job={row} />
+          </Flex>
+        )}
         onOpen={open}
         activeKey={cursor}
         page={page}
@@ -290,6 +350,7 @@ export function JobsPage() {
   return (
     <PageContainer
       title="生产记录"
+      surface
       extra={
         <Button
           type="primary"
@@ -300,6 +361,8 @@ export function JobsPage() {
       }
     >
       <Flex vertical gap="small">
+        {albums.isError && <Alert type="error" showIcon title={errorTitle(albums.error)} />}
+        {outputs.isError && <Alert type="error" showIcon title={errorTitle(outputs.error)} />}
         <Toolbar
           search={{
             value: search.q ?? "",
@@ -308,6 +371,7 @@ export function JobsPage() {
           }}
           filters={
             <>
+              <TargetFilter products={productList} search={search} set={set} />
               <TypeFilter jobTypes={types} search={search} set={set} />
               <StateFilter search={search} set={set} />
               <MoreFilters search={search} set={set} />

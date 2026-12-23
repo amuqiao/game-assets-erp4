@@ -91,7 +91,7 @@ export const level = defineProduct({
     integer("width", "宽", LEVEL_LIMITS.side.min, LEVEL_SIDE_MAX, { unit: "格" }),
     integer("height", "高", LEVEL_LIMITS.side.min, LEVEL_SIDE_MAX, { unit: "格" }),
     integer("beads", "珠子数", 1, LEVEL_CELLS_MAX),
-    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     integer("colors_source", "原件颜色数", 1, PALETTE_SIZE),
     integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true, description: RECORD_ONLY }),
     integer("steps", "步数", 1, LEVEL_CELLS_MAX, { description: "车数 − 双车对数（见证长度）" }),
@@ -177,7 +177,7 @@ export const level = defineProduct({
     boolean("spec_hit", "原生产命中", { key: true }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "steps", "mechanisms", "difficulty_model", "win_rate", "spec_hit"],
+  summary_attributes: ["size", "steps", "difficulty_model", "win_rate", "spec_hit"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [
     { role: "artwork", title: "画作", product: "artwork", required: true },

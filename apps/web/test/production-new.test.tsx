@@ -63,8 +63,8 @@ const form = () => within(screen.getByRole("group", { name: "参数" }));
 const passCheckDelay = () => act(() => vi.advanceTimersByTimeAsync(450));
 
 test("a product lists only the public Job types that make it, then their presets", async () => {
-  renderApp("/games/card-lab/production/new");
-  const types = within(await screen.findByRole("region", { name: "Job 类型" }));
+  const router = renderApp("/games/card-lab/production/new");
+  const types = within(await screen.findByRole("region", { name: "生产方式" }));
   // card_lab.card_draw makes cards; the batch makes them through its child type; the internal type and card_lab.combo_make are absent.
   expect(types.getByText("抽卡")).toBeDefined();
   expect(types.getByText("批量抽卡")).toBeDefined();
@@ -72,10 +72,19 @@ test("a product lists only the public Job types that make it, then their presets
   expect(types.queryByText("清扫")).toBeNull();
   expect(within(screen.getByRole("region", { name: "预设" })).getByText("按元素抽卡")).toBeDefined();
 
-  fireEvent.click(screen.getByText("组合"));
-  expect(await types.findByText("组合两张卡")).toBeDefined();
-  expect(types.queryByText("抽卡")).toBeNull();
+  fireEvent.click(types.getByRole("button", { name: "抽卡" }));
+  fireEvent.change(await screen.findByLabelText("种子"), { target: { value: "123" } });
+  fireEvent.click(within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "组合" }));
+  const leave = within(await screen.findByRole("dialog"));
+  expect(leave.getByText("离开当前配置？")).toBeDefined();
+  fireEvent.click(leave.getByRole("button", { name: "确认离开" }));
+  const nextTypes = within(await screen.findByRole("region", { name: "生产方式" }));
+  expect(await nextTypes.findByText("组合两张卡")).toBeDefined();
+  expect(nextTypes.queryByText("抽卡")).toBeNull();
   expect(screen.queryByRole("region", { name: "预设" })).toBeNull();
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo" }));
+  expect(screen.queryByRole("group", { name: "参数" })).toBeNull();
+  expect(submits()).toHaveLength(0);
 });
 
 test("a preset prefills the form and leaves its fill keys to the user; enums show their words", async () => {
@@ -177,7 +186,11 @@ test("submitting sends one request under the form's idempotency key and opens th
 test("以此参数再生产 prefills the form from the Job", async () => {
   renderApp(`/games/card-lab/production/new?type="card_lab.combo_make"&from_job="${jobId(5)}"`);
   expect(((await screen.findByLabelText(/名称/)) as HTMLInputElement).value).toBe("迷雾");
-  expect(screen.getByRole("radio", { name: /组合/, checked: true })).toBeDefined();
+  expect(
+    within(screen.getByRole("navigation", { name: "产品目录" }))
+      .getByRole("button", { name: "组合" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
 });
 
 test("a blank form is not checked until a field is edited (filling in defaults is not an edit)", async () => {
@@ -346,4 +359,25 @@ test("preflight uses the original and submission seed and invalidates the previo
   fireEvent.click(btn);
   await waitFor(() => expect(submits()).toHaveLength(1));
   expect(submits()[0]?.body.params.seed).toBe(calls[0]?.seed);
+});
+
+test("an unknown product deep link does not silently choose another product", async () => {
+  renderApp('/games/card-lab/production/new?product="missing"');
+  expect(await screen.findByText("没有产品「missing」")).toBeDefined();
+  expect(screen.queryByRole("group", { name: "参数" })).toBeNull();
+});
+
+test("a composite deep link requires a visible product choice instead of picking the first output", async () => {
+  const multi = { ...CARD_LAB_JOB_TYPES.items[0], product_ids: ["card", "combo"] };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([multi]))));
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  expect(await screen.findByText("请选择这次生产的目标产品")).toBeDefined();
+  expect(screen.queryByRole("group", { name: "参数" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "组合" }));
+  expect(await screen.findByLabelText("种子")).toBeDefined();
+  expect(
+    within(screen.getByRole("navigation", { name: "产品目录" }))
+      .getByRole("button", { name: "组合" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
 });

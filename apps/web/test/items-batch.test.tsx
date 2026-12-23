@@ -196,3 +196,14 @@ test("an item's producing Job opens in the same drawer", async () => {
     expect(router.state.location.search).toEqual({ open: "job:01a22530-09d3-7366-9946-e82b11dbfc4d" }),
   );
 });
+
+test("obsolete saved columns are visible as a notice and reset to the product defaults", async () => {
+  localStorage.setItem("erp4:shown-columns:card-lab:items:card", JSON.stringify(["power", "removed_metric"]));
+  renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  expect(orderedHeaders()).toEqual(["power"]);
+  expect(screen.getByText("1 个已移除字段不再显示")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "恢复产品默认" }));
+  expect(orderedHeaders()).toEqual(CARD.attributes.filter((a) => a.name !== CARD.title_attribute).map((a) => a.name));
+  expect(localStorage.getItem("erp4:shown-columns:card-lab:items:card")).toBeNull();
+});

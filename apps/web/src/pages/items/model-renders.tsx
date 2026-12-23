@@ -281,7 +281,10 @@ export function ModelRenders({
       },
     );
   return (
-    <Flex vertical gap="middle">
+    <Flex vertical gap="middle" role="region" aria-label="渲染与烘焙">
+      <Typography.Title level={5} style={{ margin: 0 }}>
+        渲染与烘焙
+      </Typography.Title>
       <Flex gap="small" wrap>
         <Button
           type="primary"
@@ -299,7 +302,9 @@ export function ModelRenders({
         <Button disabled={deleted} onClick={() => setExporting(true)}>
           导出模型资源
         </Button>
-        <Button onClick={() => void renders.refetch()}>刷新渲染记录</Button>
+        <Button type="text" loading={renders.isFetching} onClick={() => void renders.refetch()}>
+          刷新渲染记录
+        </Button>
       </Flex>
       <Typography.Text type="secondary">
         缩略图优先使用手选封面，未指定时依次选用烘焙图、正式图、预览图。制作资料仅供美术交接，游戏从已发布的素材册取图。
@@ -327,8 +332,10 @@ export function ModelRenders({
               key={record.id}
               size="small"
               title={
-                <Flex gap="small">
-                  {record.name}
+                <Flex gap="small" wrap align="center">
+                  <Typography.Text strong style={{ overflowWrap: "anywhere" }}>
+                    {record.name}
+                  </Typography.Text>
                   {renders.data.cover_id === record.id ? <Tag color="blue">封面</Tag> : null}
                   <Tag>
                     {record.recipe.purpose === "BAKE"

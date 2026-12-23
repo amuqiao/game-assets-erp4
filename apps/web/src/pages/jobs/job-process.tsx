@@ -5,7 +5,7 @@ import { Alert, Card, Checkbox, Flex, Skeleton, Table, Timeline, Typography, the
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
-import { type Job, useJobAttempts, useJobs } from "../../api/queries/jobs.ts";
+import { type Job, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { platformStepTitle, STEP_STATE } from "../../dicts/index.ts";
@@ -120,16 +120,7 @@ export function JobTree({
   const { token } = theme.useToken();
   const [showInternal, setShowInternal] = useState(false);
   const inTree = job.child_count > 0 || job.parent_job_id !== null;
-  const tree = useJobs(
-    gameId,
-    {
-      root_job_id: job.root_job_id,
-      visibility: ["PUBLIC", "INTERNAL"],
-      sort: ["created_at"],
-      page_size: 200,
-    },
-    inTree,
-  );
+  const tree = useJobTree(gameId, job.root_job_id, inTree);
   if (!inTree) return null;
   if (tree.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
   if (tree.isError) return <Alert type="error" showIcon title={errorTitle(tree.error)} />;

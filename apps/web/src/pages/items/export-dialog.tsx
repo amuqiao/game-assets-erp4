@@ -2,15 +2,11 @@
 // `items:export` Job; this dialog watches it (J2, polled every 2 seconds until it finishes) and then offers its
 // `result.files[]` through J12 as plain links, so the browser streams the download. An expired file asks for a new
 // export; a failed Job shows its failure's title (`ITEM_EXPORT_TOO_LARGE`, `ITEM_CONTENT_MISSING`…).
-import { DownloadOutlined } from "@ant-design/icons";
 import { Alert, Button, Flex, Modal, Spin, Typography } from "antd";
 import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { isUnfinished, jobFilesOf, NO_FILES_SHELL, useJob } from "../../api/queries/jobs.ts";
-import { formatBytes } from "../../lib/format.ts";
-import { isFileExpired, jobFileUrl } from "../../lib/urls.ts";
-
-export const EXPIRED_MESSAGE = "文件已过期，请重新下载";
+import { JobFiles } from "../../components/content/job-files.tsx";
 
 export function ExportDialog({
   gameId,
@@ -41,31 +37,7 @@ export function ExportDialog({
       files === null ? (
         <Alert type="error" showIcon title={NO_FILES_SHELL} />
       ) : (
-        <Flex vertical gap={4} role="list" aria-label="下载的文件">
-          {files.map((file) => (
-            <Flex key={file.name} role="listitem" align="center" gap="small">
-              {isFileExpired(file.expires_at) ? (
-                <>
-                  <Button size="small" icon={<DownloadOutlined />} disabled>
-                    {file.name}
-                  </Button>
-                  <Typography.Text type="warning">{EXPIRED_MESSAGE}</Typography.Text>
-                </>
-              ) : (
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<DownloadOutlined />}
-                  href={jobFileUrl(gameId, jobId, file.name)}
-                  download={file.name}
-                >
-                  {file.name}
-                </Button>
-              )}
-              <Typography.Text type="secondary">{formatBytes(file.size_bytes)}</Typography.Text>
-            </Flex>
-          ))}
-        </Flex>
+        <JobFiles gameId={gameId} jobId={jobId} files={files} purpose="original" />
       );
   } else
     body = (

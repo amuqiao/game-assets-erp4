@@ -28,6 +28,7 @@ const AlbumName = z.string().trim().min(1).max(100);
 
 /** A1 filters: `filled` = every cell has an item and there is at least one cell. */
 export const AlbumListQuery = z.strictObject({
+  id: arrayParam(z.string().min(1), 200).optional(),
   state: arrayParam(AlbumStateSchema).optional(),
   filled: booleanParam().optional(),
   q: z.string().optional(),

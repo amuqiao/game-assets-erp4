@@ -1,7 +1,7 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
 // 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%；声明了 `media.fields`
 // 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」（分层的显示「分层 / 原图」），图片来源排成图墙；音频原件是 `AudioPlayer`，ADR-0042 §12）→ 报告（结论 + 各步
-// 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
+// 原地展开，右上「整页」）→ 来源链 → 所在册位 → 全部属性（收起） → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
@@ -69,9 +69,17 @@ const previewMaxHeight = () => Math.round(window.innerHeight * 0.7);
 const isText = (mediaType: string) => ["文本", "JSON"].includes(mediaTypeWord(mediaType));
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  const { token } = theme.useToken();
   return (
     <section aria-label={title}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
+      <Typography.Title
+        level={5}
+        style={{
+          marginTop: 0,
+          paddingBottom: token.paddingXS,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
         {title}
       </Typography.Title>
       {children}
@@ -466,6 +474,10 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const ladder = useGradeLadder(gameId, item.product_id);
   const description = descriptionOf(product, item.attributes);
   const jobTypes = useJobTypes(gameId);
+  const actionJobs =
+    item.deleted_at === null
+      ? (jobTypes.data?.items ?? []).filter((job) => itemAction(job)?.product === item.product_id)
+      : [];
   const navigate = useNavigate();
   return (
     <Flex vertical gap="large">
@@ -476,23 +488,6 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       )}
       <Flex gap="middle" align="flex-start">
         <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={96} preview />
-        {item.deleted_at === null &&
-          jobTypes.data?.items
-            .filter((job) => itemAction(job)?.product === item.product_id)
-            .map((job) => (
-              <Button
-                key={job.type}
-                onClick={() =>
-                  void navigate({
-                    to: "/games/$gameId/production/new",
-                    params: { gameId },
-                    search: { type: job.type, from_item: item.id },
-                  })
-                }
-              >
-                {job.title}
-              </Button>
-            ))}
         <Flex vertical gap="small" style={{ flex: 1, minWidth: 0 }}>
           <Flex gap={4} align="center" wrap>
             {hasGradeLadder(ladder.data) ? <GradeTag grade={item.grade} ladder={ladder.data} /> : null}
@@ -508,7 +503,7 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
           </Flex>
           <Descriptions
             size="small"
-            column={1}
+            column={{ xs: 1, sm: 2 }}
             items={[
               {
                 key: "product",
@@ -538,6 +533,24 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
         </Flex>
       </Flex>
       <KeyAttributes item={item} product={product} />
+      {actionJobs.length === 0 ? null : (
+        <Flex gap="small" wrap role="group" aria-label="素材操作">
+          {actionJobs.map((job) => (
+            <Button
+              key={job.type}
+              onClick={() =>
+                void navigate({
+                  to: "/games/$gameId/production/new",
+                  params: { gameId },
+                  search: { type: job.type, from_item: item.id },
+                })
+              }
+            >
+              {job.title}
+            </Button>
+          ))}
+        </Flex>
+      )}
       {isModelProduct(product) ? (
         <ModelRenders
           key={item.id}
@@ -560,6 +573,12 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
           <ItemReport gameId={gameId} item={item} />
         </Section>
       )}
+      <Section title="来源链">
+        <Lineage gameId={gameId} item={item} products={products} open={open} />
+      </Section>
+      <Section title="所在册位">
+        <Placements gameId={gameId} itemId={item.id} />
+      </Section>
       <Collapse
         size="small"
         items={[
@@ -581,12 +600,6 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
           },
         ]}
       />
-      <Section title="来源链">
-        <Lineage gameId={gameId} item={item} products={products} open={open} />
-      </Section>
-      <Section title="所在册位">
-        <Placements gameId={gameId} itemId={item.id} />
-      </Section>
       <Section title="操作记录">
         <ItemAuditTrail gameId={gameId} itemId={item.id} />
       </Section>

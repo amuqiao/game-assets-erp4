@@ -241,7 +241,7 @@ export function PlaySharesPage() {
     );
 
   return (
-    <PageContainer title="试玩分享">
+    <PageContainer surface title="试玩分享">
       <Flex vertical gap="small">
         <Toolbar
           filters={

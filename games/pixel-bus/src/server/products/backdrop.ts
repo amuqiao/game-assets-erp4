@@ -54,7 +54,7 @@ export const backdrop = defineProduct({
     },
     cardAttribute,
     vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
-    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     decimal("hard_edges", "硬边占比", 0, 1, {
       unit: "%",
       description: "与上下左右某邻珠明度差够大的珠子占比；越高越吵，会和角色抢",
@@ -83,7 +83,7 @@ export const backdrop = defineProduct({
     decimal("backdrop_loss", "背景损失", 0, undefined, { description: "各项越出区间的量 ÷ 该项尺度之和；0 即合格" }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "card", "colors", "hard_edges", "mean_region", "fidelity", "backdrop_hit"],
+  summary_attributes: ["size", "colors", "backdrop_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateBackdropContent,
   appearance: { icon: "APPSTORE", color: "CYAN" },

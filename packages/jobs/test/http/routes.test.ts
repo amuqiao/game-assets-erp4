@@ -263,7 +263,7 @@ test("J2 reads a Job of this game; another game's Job and unknown ids are 404", 
 test("J1 hands its filters, sort and page to the engine; visibility defaults to public types", async () => {
   listed.length = 0;
   const response = await get(
-    "/api/games/example/jobs?state=FAILED&state=RUNNING&root_only=true&output_ref_kind=ITEM&output_ref_id=i2&q=ABC&sort=-finished_at&page=2&page_size=10",
+    "/api/games/example/jobs?state=FAILED&state=RUNNING&root_only=true&output_type=card&output_type_known=true&output_ref_kind=ITEM&output_ref_id=i2&q=ABC&sort=-finished_at&page=2&page_size=10",
   );
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({ total: 1, page: 2, page_size: 10, items: [{ id: ID }] });
@@ -274,6 +274,8 @@ test("J1 hands its filters, sort and page to the engine; visibility defaults to 
         exclude_types: ["jobs.sweep"],
         states: ["FAILED", "RUNNING"],
         root_only: true,
+        output_type: "card",
+        output_type_known: true,
         output_ref: { kind: "ITEM", id: "i2" },
         id_suffix: "abc",
       },

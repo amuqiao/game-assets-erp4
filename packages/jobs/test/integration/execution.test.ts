@@ -166,6 +166,29 @@ test("orchestration progress is a checkpointed step (a replay does not write it 
   expect(steps.map((s) => s.name).filter((n) => n === "progress")).toHaveLength(2);
 });
 
+test("admitted output types filter entire pages and never infer an absent scope", async () => {
+  const submitScoped = (value: number, output_types: string[]) =>
+    submit(parts.engine, parts.database, "fixture.ok", { value }, { basis: { output_types } });
+  const a = await submitScoped(71, ["scope.a", "scope.b"]);
+  const b = await submitScoped(72, ["scope.b"]);
+  const other = await run("fixture.ok", { value: 73 });
+  const page = (offset: number) =>
+    parts.database.transaction((tx) =>
+      parts.engine.listJobs(tx, { game_id: "example", output_type: "scope.b", output_type_known: true }, [], {
+        offset,
+        limit: 1,
+      }),
+    );
+  const first = await page(0),
+    second = await page(1);
+  expect([first.total, second.total]).toEqual([2, 2]);
+  expect(new Set([...first.items, ...second.items].map((j) => j.id))).toEqual(new Set([a.job.id, b.job.id]));
+  const unknown = await parts.database.transaction((tx) =>
+    parts.engine.listJobs(tx, { game_id: "example", output_type_known: false }, [], { offset: 0, limit: 100 }),
+  );
+  expect(unknown.items.some((j) => j.id === other)).toBe(true);
+  expect(unknown.items.some((j) => j.id === a.job.id)).toBe(false);
+});
 test("outputs keep the registrant's order: `first` is the lowest position, not the lowest id", async () => {
   // Registered in an order that sorts differently by id, so `first` cannot come from a by-id ordering.
   const id = await run("fixture.ok", { value: 1, outputs: ["ref-b", "ref-c", "ref-a"] });

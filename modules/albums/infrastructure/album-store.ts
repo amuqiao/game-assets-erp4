@@ -443,6 +443,7 @@ export function albumStore(): AlbumStore {
         values.push(value);
         where.push(clause(values.length));
       };
+      if (f.ids !== undefined) add((n) => `a.id = ANY($${n}::uuid[])`, f.ids.filter(isUuid));
       if (f.states !== undefined) add((n) => `a.state = ANY($${n}::text[])`, f.states);
       if (f.q !== undefined) add((n) => `a.name ILIKE $${n} ESCAPE '\\'`, `%${likeLiteral(f.q)}%`);
       if (f.created_from !== undefined) add((n) => `a.created_at >= $${n}`, f.created_from);

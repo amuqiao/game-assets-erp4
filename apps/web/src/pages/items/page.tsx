@@ -1,4 +1,4 @@
-// 素材库 (ADR-0036 §2, list template): a tab per product with its item count (I3 by product), then the toolbar — name
+// 素材库（ADR-0036）：左侧可见产品目录和件数，右侧按产品摘要比较素材。工具栏保留名称
 // search, grade filter, attribute conditions, sort, table / card view — the applied-filter chips, and the items of the
 // product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
 // card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
@@ -22,7 +22,8 @@ import {
   cardKeyAttributes,
   listAttributes,
 } from "../../components/item/attribute-column.tsx";
-import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { ColumnSetting, useShownColumns } from "../../components/list/column-setting.tsx";
@@ -39,7 +40,7 @@ import { audioCoverOf } from "../../lib/audio.ts";
 import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
-import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
+import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, gradeChoices, SortSelect } from "./filters.tsx";
 import { ImportDialog } from "./import-dialog.tsx";
 import { CardPlayButton } from "./play.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
@@ -79,6 +80,10 @@ export function ItemsPage() {
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
   const ladder = useGradeLadder(gameId, product?.id);
   const graded = hasGradeLadder(ladder.data);
+  const gradeRequested = search.grade !== undefined || search.sort?.endsWith("grade") === true;
+  const invalidGrade =
+    gradeRequested &&
+    (!graded || search.grade?.some((id) => !gradeChoices(ladder.data).some((choice) => choice.id === id)));
   const filters = {
     ...(graded && search.grade ? { grade: search.grade } : {}),
     ...(search.conditions ? { conditions: search.conditions } : {}),
@@ -92,7 +97,8 @@ export function ItemsPage() {
     sort: [search.sort ?? DEFAULT_SORT],
     ...(search.sort_attribute ? { sort_attribute: search.sort_attribute } : {}),
   };
-  const items = useItemSearch(gameId, query, product !== undefined);
+  const items = useItemSearch(gameId, query, product !== undefined && !invalidGrade);
+  const visibleItems = invalidGrade || items.isPlaceholderData ? undefined : items.data;
   const productCounts = useItemCounts(gameId, { group_by: "PRODUCT", ...(search.q ? { q: search.q } : {}) });
   const { grade: _grade, ...gradeFilters } = filters;
   const gradeCounts = useItemCounts(
@@ -104,9 +110,13 @@ export function ItemsPage() {
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
-  const selection = useSelection<ItemRow>(`${product?.id}`, items.data?.items ?? [], (row) => row.id);
+  const selection = useSelection<ItemRow>(`${product?.id}`, visibleItems?.items ?? [], (row) => row.id);
   const listed = product === undefined ? { attributes: [], defaults: [] } : listAttributes(product);
-  const [shown, setShown, resetShown] = useShownColumns(`${gameId}:items:${product?.id ?? ""}`, listed.defaults);
+  const [shown, setShown, resetShown, removedColumns] = useShownColumns(
+    `${gameId}:items:${product?.id ?? ""}`,
+    listed.defaults,
+    listed.attributes.map((attribute) => attribute.name),
+  );
   const drawer = useDrawerHistory(
     openId !== undefined,
     (next, options) =>
@@ -118,12 +128,12 @@ export function ItemsPage() {
   );
   const listen = useListen();
   const cursor = useRowCursor({
-    keys: items.data?.items.map((row) => row.id) ?? [],
+    keys: visibleItems?.items.map((row) => row.id) ?? [],
     drawerOpen: search.open !== undefined,
     openKey: openId,
     onOpen: (id) => drawer.openFromList(`item:${id}`),
     onPlay: (id) => {
-      const row = items.data?.items.find((r) => r.id === id);
+      const row = visibleItems?.items.find((r) => r.id === id);
       const audio = row === undefined ? undefined : audioCoverOf(gameId, row, product);
       if (audio === undefined) return false;
       listen.toggle(audio.src, { loop: audio.loop });
@@ -155,29 +165,36 @@ export function ItemsPage() {
   const sorted = (key: string) => ({ sorter: true, sortOrder: orderOf(search, key) });
   const columns: ListColumn<ItemRow>[] = [
     {
-      key: "thumbnail",
-      title: "图",
-      render: (_, row) => (
-        <ItemThumb
-          gameId={gameId}
-          thumbnail={row.thumbnail}
-          product={product}
-          alt={row.title}
-          size={40}
-          audio={audioCoverOf(gameId, row, product)}
-        />
-      ),
-    },
-    {
       key: "title",
-      title: "名称",
+      title: "预览与名称",
       ...sorted("title"),
+      onCell: () => ({ style: { minWidth: 210, maxWidth: 320 } }),
       render: (_, row) => (
-        <Flex gap={4} align="center" wrap>
-          <Typography.Text strong>{row.title}</Typography.Text>
-          {row.recommended ? (
-            <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
-          ) : null}
+        <Flex gap={12} align="center">
+          <ItemThumb
+            gameId={gameId}
+            thumbnail={row.thumbnail}
+            product={product}
+            alt={row.title}
+            size={42}
+            audio={audioCoverOf(gameId, row, product)}
+          />
+          <Flex vertical gap={2} style={{ minWidth: 0 }}>
+            <Typography.Link
+              href="#"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                drawer.openFromList(`item:${row.id}`);
+              }}
+              style={{ fontWeight: 600, overflowWrap: "anywhere" }}
+            >
+              {row.title}
+            </Typography.Link>
+            {row.recommended ? (
+              <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
+            ) : null}
+          </Flex>
         </Flex>
       ),
     },
@@ -200,6 +217,7 @@ export function ItemsPage() {
       })),
     {
       key: "created_at",
+      className: "item-created-at",
       title: "创建时间",
       nowrap: true,
       ...sorted("created_at"),
@@ -220,12 +238,28 @@ export function ItemsPage() {
     onChange: (next: number) => set({ page: next }, false),
   };
   const view = search.view ?? "table";
-  const rows = items.data?.items ?? [];
+  const rows = visibleItems?.items ?? [];
   const filtered = chips.length > 0;
 
   let body: ReactNode;
-  if (items.isError) body = <Alert type="error" showIcon title={errorTitle(items.error)} />;
-  else if (!items.isPending && items.data.total === 0)
+  if (gradeRequested && ladder.isPending) body = <Skeleton active />;
+  else if (gradeRequested && ladder.isError) body = <Alert type="error" showIcon title={errorTitle(ladder.error)} />;
+  else if (invalidGrade)
+    body = (
+      <Result
+        status="warning"
+        title="当前产品不支持所选档位或排序"
+        extra={
+          <Button
+            onClick={() => set({ grade: undefined, sort: search.sort?.endsWith("grade") ? undefined : search.sort })}
+          >
+            清除失效档位条件
+          </Button>
+        }
+      />
+    );
+  else if (items.isError) body = <Alert type="error" showIcon title={errorTitle(items.error)} />;
+  else if (visibleItems?.total === 0)
     body = filtered ? (
       <Empty description="没有符合条件的件">
         <Button onClick={() => set({ q: undefined, grade: undefined, conditions: undefined })}>清除筛选</Button>
@@ -237,7 +271,7 @@ export function ItemsPage() {
     body = (
       <CardGrid<ItemRow>
         dataSource={rows}
-        total={items.data?.total ?? 0}
+        total={visibleItems?.total ?? 0}
         loading={items.isFetching}
         rowKey={(row) => row.id}
         cover={(row) => (
@@ -269,7 +303,7 @@ export function ItemsPage() {
     body = (
       <ListTable<ItemRow>
         dataSource={rows}
-        total={items.data?.total ?? 0}
+        total={visibleItems?.total ?? 0}
         loading={items.isFetching}
         columns={columns}
         rowKey={(row) => row.id}
@@ -282,31 +316,46 @@ export function ItemsPage() {
       />
     );
 
+  const switchProduct = (key: string) => {
+    if (key !== product.id) void navigate({ search: { product: key, ...(search.view ? { view: search.view } : {}) } });
+  };
   return (
     <PageContainer
       title="素材库"
-      tabs={active.map((p) => ({
-        key: p.id,
-        label: (
-          <Flex gap={6} align="center">
-            <ProductIcon product={p} />
-            <span>
-              {p.title} {counts.get(p.id) ?? (productCounts.data ? 0 : "")}
-            </span>
-          </Flex>
-        ),
-      }))}
-      activeTab={product.id}
-      extra={
-        product.importable ? (
-          <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
-            导入
-          </Button>
-        ) : null
+      context={`${product.title} · ${visibleItems?.total ?? "—"} 件`}
+      directory={
+        <ProductDirectory
+          products={active}
+          selected={product.id}
+          counts={Object.fromEntries(counts)}
+          onSelect={switchProduct}
+        />
       }
-      onTabChange={(key) => void navigate({ search: { product: key, ...(search.view ? { view: search.view } : {}) } })}
+      extra={
+        <Flex align="center" gap="small">
+          {product.importable ? (
+            <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
+              导入
+            </Button>
+          ) : null}
+          <Button
+            type="primary"
+            onClick={() =>
+              void navigate({
+                to: "/games/$gameId/production/new",
+                params: { gameId },
+                search: { product: product.id },
+              })
+            }
+          >
+            新建生产
+          </Button>
+        </Flex>
+      }
     >
       <Flex vertical gap="small">
+        {productCounts.isError && <Alert type="error" showIcon title={errorTitle(productCounts.error)} />}
+        {ladder.isError && !gradeRequested && <Alert type="error" showIcon title={errorTitle(ladder.error)} />}
         <Toolbar
           search={{
             value: search.q ?? "",
@@ -339,6 +388,7 @@ export function ItemsPage() {
               onChange={setShown}
               onReset={resetShown}
               disabled={view === "card"}
+              removed={removedColumns}
             />
           }
           views={
@@ -351,6 +401,17 @@ export function ItemsPage() {
             />
           }
         />
+        {removedColumns.length > 0 && (
+          <Alert
+            type="info"
+            title={`${removedColumns.length} 个已移除字段不再显示`}
+            action={
+              <Button size="small" onClick={resetShown}>
+                恢复产品默认
+              </Button>
+            }
+          />
+        )}
         {panelOpen ? (
           <ConditionPanel
             key={`${product.id}:${JSON.stringify(search.conditions ?? [])}`}

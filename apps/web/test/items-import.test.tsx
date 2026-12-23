@@ -269,7 +269,7 @@ test("a file over the product's limit is stopped before anything is sent; non-im
       .hasAttribute("disabled"),
   ).toBe(true);
   fireEvent.click(within(dialog).getByRole("button", { name: /取\s*消/ }));
-  fireEvent.click(await screen.findByRole("tab", { name: /画风/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "画风" }));
   await screen.findByText(/还没有画风/);
   expect(screen.queryByRole("button", { name: /导入/ })).toBeNull();
   expect(imports).toEqual([]);

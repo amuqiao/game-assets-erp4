@@ -6,7 +6,7 @@
 import type { components } from "@erp4/api-types";
 import { Flex, Typography } from "antd";
 import type { ReactNode } from "react";
-import { attributeNumber } from "../../lib/attribute-number.ts";
+import { attributeNumber, isRatio, shownValue } from "../../lib/attribute-number.ts";
 import { descriptionOf } from "../../lib/audio.ts";
 import type { ListColumn } from "../list-table.tsx";
 import { StatusTag } from "../status-tag.tsx";
@@ -32,6 +32,13 @@ function ScalarValue({
     return <StatusTag tone={{ kind: "enum", index: Math.max(index, 0) }}>{title}</StatusTag>;
   }
   if (typeof value === "boolean") return <>{value ? "是" : "否"}</>;
+  if (typeof value === "number" && isRatio(attribute)) {
+    const exact = shownValue(attribute, value);
+    const short = Number(exact.toFixed(2));
+    // 接近两个端点时不能把非零、未满的读数写成零或满分。
+    const shown = short === 0 || short === 100 ? exact : short;
+    return <span title={shown === exact ? undefined : `${exact} %`}>{shown} %</span>;
+  }
   if (typeof value === "number" && NUMERIC.has(type)) return <>{attributeNumber(attribute, value)}</>;
   return <>{String(value)}</>;
 }
@@ -44,10 +51,15 @@ export function AttributeValueView({
   readonly attribute: Attribute;
   readonly value: AttributeValue | undefined;
 }) {
-  if (value === undefined) return <Typography.Text type="secondary">—</Typography.Text>;
+  if (value === undefined)
+    return (
+      <Typography.Text type="secondary" title="缺少记录">
+        {attribute.required ? "缺少记录" : "—"}
+      </Typography.Text>
+    );
   if (Array.isArray(value)) {
     const type = attribute.item_type ?? "STRING";
-    if (value.length === 0) return <Typography.Text type="secondary">（空）</Typography.Text>;
+    if (value.length === 0) return <Typography.Text type="secondary">无</Typography.Text>;
     return (
       <Flex gap={4} wrap>
         {value.map((entry, index) => (
@@ -76,8 +88,22 @@ export function attributeColumn<T extends { readonly attributes: Readonly<Record
     title: attr.title,
     nowrap: attr.type !== "STRING" && attr.type !== "LIST",
     ...(numeric ? { align: "right" as const } : {}),
+    onCell: () => ({ style: { minWidth: attr.type === "STRING" ? 130 : 64, maxWidth: 240 } }),
     ...(attr.type === "LIST" ? {} : { sorter: true }),
-    render: (_: unknown, row: T) => <AttributeValueView attribute={attr} value={row.attributes[attr.name]} />,
+    render: (_: unknown, row: T) =>
+      attr.type === "ENUM" && typeof row.attributes[attr.name] === "string" ? (
+        (attr.enum_values?.find((entry) => entry.value === row.attributes[attr.name])?.title ??
+        String(row.attributes[attr.name]))
+      ) : attr.type === "STRING" && typeof row.attributes[attr.name] === "string" ? (
+        <Typography.Paragraph
+          style={{ maxWidth: 240, margin: 0 }}
+          ellipsis={{ rows: 2, expandable: true, symbol: "展开" }}
+        >
+          {String(row.attributes[attr.name])}
+        </Typography.Paragraph>
+      ) : (
+        <AttributeValueView attribute={attr} value={row.attributes[attr.name]} />
+      ),
   };
 }
 

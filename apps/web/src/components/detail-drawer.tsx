@@ -74,13 +74,26 @@ export function DetailDrawer({ open, title, history, extra, width = DRAWER_WIDTH
     <Drawer
       open={open}
       size={width}
+      styles={{ header: { paddingBlock: 16 }, body: { padding: 20 }, extra: { flexShrink: 0 } }}
       onClose={history.close}
       destroyOnHidden
       extra={extra}
       title={
         <Flex vertical gap={2}>
           {history.back === null ? null : (
-            <Button type="link" size="small" onClick={history.goBack} style={{ padding: 0, alignSelf: "flex-start" }}>
+            <Button
+              type="link"
+              size="small"
+              onClick={history.goBack}
+              style={{
+                padding: 0,
+                alignSelf: "flex-start",
+                maxWidth: "100%",
+                whiteSpace: "normal",
+                height: "auto",
+                textAlign: "start",
+              }}
+            >
               ← 返回：{history.back}
             </Button>
           )}

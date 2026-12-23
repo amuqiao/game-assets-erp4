@@ -3,7 +3,7 @@
 import { FilterOutlined } from "@ant-design/icons";
 import { Badge, Button, Checkbox, Flex, Input, Popover, Select, Typography } from "antd";
 import { useState } from "react";
-import type { JobType } from "../../api/queries/games.ts";
+import type { JobType, Product } from "../../api/queries/games.ts";
 import type { FilterChip } from "../../components/list/filter-chips.tsx";
 import { JOB_STATE, REQUEST_SOURCE } from "../../dicts/index.ts";
 import { formatAbsolute, shortCode } from "../../lib/format.ts";
@@ -38,6 +38,40 @@ export function TypeFilter({
         label: jobType.title,
       }))}
       onChange={(next) => set({ type: next.length === 0 ? undefined : next })}
+    />
+  );
+}
+
+export function TargetFilter({
+  products,
+  search,
+  set,
+}: {
+  readonly products: readonly Product[];
+  readonly search: JobsSearch;
+  readonly set: Set;
+}) {
+  return (
+    <Select<string>
+      aria-label="目标产品"
+      placeholder="全部目标产品"
+      allowClear
+      style={{ minWidth: 150 }}
+      value={
+        search.output_type ??
+        (search.output_type_known === false ? "__unknown" : search.output_type_known === true ? "__known" : null)
+      }
+      options={[
+        ...products.map((product) => ({ value: product.id, label: product.title })),
+        { value: "__unknown", label: "目标未记录" },
+        { value: "__known", label: "已记录目标" },
+      ]}
+      onChange={(value) =>
+        set({
+          output_type: value === "__unknown" || value === "__known" ? undefined : value,
+          output_type_known: value === "__unknown" ? false : value === "__known" ? true : undefined,
+        })
+      }
     />
   );
 }
@@ -159,8 +193,23 @@ export function MoreFilters({ search, set }: { readonly search: JobsSearch; read
 }
 
 /** One chip per applied filter. */
-export function filterChips(search: JobsSearch, jobTypes: readonly JobType[], set: Set): FilterChip[] {
+export function filterChips(
+  search: JobsSearch,
+  jobTypes: readonly JobType[],
+  set: Set,
+  products: readonly Product[] = [],
+): FilterChip[] {
   const chips: FilterChip[] = [];
+  if (search.output_type !== undefined || search.output_type_known !== undefined)
+    chips.push({
+      key: "output_type",
+      label: search.output_type
+        ? `目标产品：${products.find((p) => p.id === search.output_type)?.title ?? search.output_type}`
+        : search.output_type_known === false
+          ? "目标未记录"
+          : "已记录目标",
+      onClose: () => set({ output_type: undefined, output_type_known: undefined }),
+    });
   const titles = new Map(jobTypes.map((jobType) => [jobType.type, jobType.title]));
   if (search.q !== undefined)
     chips.push({ key: "q", label: `短码：${search.q}`, onClose: () => set({ q: undefined }) });
@@ -208,6 +257,8 @@ export function filterChips(search: JobsSearch, jobTypes: readonly JobType[], se
 /** The filters' part of the URL, all cleared. */
 export const CLEARED: Partial<JobsSearch> = {
   q: undefined,
+  output_type: undefined,
+  output_type_known: undefined,
   type: undefined,
   state: undefined,
   source: undefined,

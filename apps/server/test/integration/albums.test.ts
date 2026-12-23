@@ -341,6 +341,10 @@ test("A1 lists albums with fill, cover (first filled cell in album order) and fi
   await place(h, full.id, [[(await cellsOf(h, full.id))[0]?.id as string, d1 as string]]);
   await call(h, "POST", `/albums/${full.id}:publish`, { ifMatch: full.etag });
 
+  const subset = await call(h, "GET", `/albums?id=${empty.id}&id=${full.id}&id=${crypto.randomUUID()}`);
+  expect(subset.status).toBe(200);
+  expect(subset.body.total).toBe(2);
+  expect(subset.body.items.map((row: { id: string }) => row.id).sort()).toEqual([empty.id, full.id].sort());
   const list = await call(h, "GET", `/albums?q=${encodeURIComponent(tag)}&sort=name`);
   expect(list.status).toBe(200);
   expect(list.body.total).toBe(3);

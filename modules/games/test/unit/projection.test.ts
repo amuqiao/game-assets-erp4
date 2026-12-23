@@ -106,7 +106,7 @@ test("a game production type merges the engine's runtime facts with the game's d
     origin: "GAME",
     kind: "PRODUCTION",
     execution: "LEAF",
-    product_id: "album",
+    product_ids: ["album"],
     inputs: [{ role: "cover", product_id: "sticker" }],
     retry: { max: 2, backoff_ms: 1000, on: ["INTERNAL_ERROR"] },
     timeout_ms: null,
@@ -126,7 +126,7 @@ test("a game production type merges the engine's runtime facts with the game's d
 
 test("plain and platform types publish their own result schema", () => {
   const plain = jobTypeView(countType, stickers, stickers.jobs[1]);
-  expect(plain).toMatchObject({ origin: "GAME", kind: "PLAIN", product_id: null, timeout_ms: 5000, preferences: null });
+  expect(plain).toMatchObject({ origin: "GAME", kind: "PLAIN", product_ids: [], timeout_ms: 5000, preferences: null });
   expect(plain.result_schema).toMatchObject({ properties: { total: { type: "integer" } } });
   const platform = jobTypeView(exportType, undefined, undefined);
   expect(platform).toMatchObject({ origin: "PLATFORM", kind: "OBJECT_ACTION", execution: "ORCHESTRATED", paid: false });

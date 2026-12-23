@@ -4,7 +4,7 @@
 // depend on the fill) — and shows the API's reason when it is not. A `412` means the album
 // changed since it was read: it has been reread, and the viewer is told so.
 import { useNavigate } from "@tanstack/react-router";
-import { App, Flex, Form, Input, Modal } from "antd";
+import { App, Flex, Form, Input, Modal, Typography } from "antd";
 import { useState } from "react";
 import {
   type Album,
@@ -41,17 +41,26 @@ export function HeaderActions({ gameId, album, cells, products, onPlan, onExport
   const publish = usePublishAlbum(gameId, album.id);
   const withdraw = useWithdrawAlbum(gameId, album.id);
   const [dialog, setDialog] = useState<"rename" | "slots" | "allocate" | "export" | "publish" | null>(null);
+  const locked = !album.actions.edit.allowed && album.actions.edit.reason_code === "ALBUM_PUBLISHED";
   return (
-    <Flex gap="small" wrap>
-      <ActionButton state={album.actions.edit} onClick={() => setDialog("rename")}>
-        改名
-      </ActionButton>
-      <ActionButton state={album.actions.edit} onClick={() => setDialog("slots")}>
-        设置册位
-      </ActionButton>
-      <ActionButton state={album.actions.allocate} onClick={() => setDialog("allocate")}>
-        自动分配
-      </ActionButton>
+    <Flex gap="small" wrap align="center">
+      {locked ? (
+        <Typography.Text type="secondary">已锁定，复制为草稿后可编辑</Typography.Text>
+      ) : (
+        <>
+          <ActionButton state={album.actions.edit} onClick={() => setDialog("rename")}>
+            改名
+          </ActionButton>
+          <ActionButton state={album.actions.edit} onClick={() => setDialog("slots")}>
+            设置册位
+          </ActionButton>
+        </>
+      )}
+      {(!locked || album.actions.allocate.allowed) && (
+        <ActionButton state={album.actions.allocate} onClick={() => setDialog("allocate")}>
+          自动分配
+        </ActionButton>
+      )}
       <ActionButton
         state={album.actions.withdraw}
         loading={withdraw.isPending}
@@ -61,19 +70,25 @@ export function HeaderActions({ gameId, album, cells, products, onPlan, onExport
       >
         撤回
       </ActionButton>
+      {(!locked || cells.actions.publish.allowed) && (
+        <ActionButton
+          type="primary"
+          state={cells.actions.publish}
+          loading={publish.isPending}
+          onClick={() => {
+            if (album.release_formats.length > 0) setDialog("publish");
+            else
+              publish.mutate({ kind: "GENERIC" }, { onSuccess: () => void message.success("发布完成"), onError: fail });
+          }}
+        >
+          发布
+        </ActionButton>
+      )}
       <ActionButton
-        type="primary"
-        state={cells.actions.publish}
-        loading={publish.isPending}
-        onClick={() => {
-          if (album.release_formats.length > 0) setDialog("publish");
-          else
-            publish.mutate({ kind: "GENERIC" }, { onSuccess: () => void message.success("发布完成"), onError: fail });
-        }}
+        type={cells.actions.export.allowed && !cells.actions.publish.allowed ? "primary" : "default"}
+        state={cells.actions.export}
+        onClick={() => setDialog("export")}
       >
-        发布
-      </ActionButton>
-      <ActionButton state={cells.actions.export} onClick={() => setDialog("export")}>
         导出
       </ActionButton>
       <ActionButton

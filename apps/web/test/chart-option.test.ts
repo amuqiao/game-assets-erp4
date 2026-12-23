@@ -100,7 +100,8 @@ test("tooltip is rich text built from plain strings; aria describes with the sum
   const tip = option.tooltip.formatter({ data: (option.series[0] as { data: unknown[] }).data[0] });
   expect(tip).toBe("候选\n步数：1\n胜率：20%\n<b>起点</b>");
   expect(option.aria.label.description).toBe("胜率随步数上升");
-  expect(option.legend.show).toBe(true);
+  expect(option.legend).toMatchObject({ show: true, type: "scroll" });
+  expect(option.tooltip).toMatchObject({ confine: true });
   expect(build(chart({ series: [chart().series[0] as ChartBlock["series"][number]] })).legend.show).toBe(false);
 });
 

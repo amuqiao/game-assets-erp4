@@ -21,6 +21,9 @@ export interface PageContainerProps {
   readonly tabs?: readonly PageTab[];
   readonly activeTab?: string;
   readonly onTabChange?: (key: string) => void;
+  readonly context?: ReactNode;
+  readonly directory?: ReactNode;
+  readonly surface?: boolean;
   readonly children: ReactNode;
 }
 
@@ -32,24 +35,30 @@ export function PageContainer({
   tabs,
   activeTab,
   onTabChange,
+  context,
+  directory,
+  surface,
   children,
 }: PageContainerProps) {
   const { token } = theme.useToken();
   return (
     <Flex vertical style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <header
-        style={{
-          flex: "none",
-          background: token.colorBgContainer,
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          padding: `${token.paddingSM}px ${token.paddingMD}px ${tabs ? 0 : token.paddingSM}px`,
-        }}
-      >
+      <header className="workspace-heading">
         {breadcrumb ?? null}
         <Flex align="center" justify="space-between" gap="middle" wrap>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {title}
-          </Typography.Title>
+          <Flex align="center" gap="middle" wrap>
+            <Typography.Title level={4} style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere" }}>
+              {title}
+            </Typography.Title>
+            {context && (
+              <Typography.Text
+                type="secondary"
+                style={{ borderInlineStart: `1px solid ${token.colorBorder}`, paddingInlineStart: 12 }}
+              >
+                {context}
+              </Typography.Text>
+            )}
+          </Flex>
           {extra}
         </Flex>
         {description === undefined ? null : (
@@ -66,8 +75,11 @@ export function PageContainer({
           />
         ) : null}
       </header>
-      <div data-page-body="" style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        <div style={{ padding: token.paddingMD }}>{children}</div>
+      <div className={directory || surface ? "workspace-frame workspace-white" : "workspace-frame"}>
+        {directory}
+        <div data-page-body="" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto" }}>
+          <div style={{ padding: token.paddingMD }}>{children}</div>
+        </div>
       </div>
     </Flex>
   );

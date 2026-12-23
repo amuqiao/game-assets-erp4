@@ -296,15 +296,8 @@ describe("products", () => {
       "decisions",
       "blind_steps",
     ]);
-    // 列表关键列（B2-0003 §4）：规格、机制密度、胜率、命中规格、尺寸、颜色数、车数。
-    expect(level.summary_attributes).toEqual([
-      "size",
-      "steps",
-      "mechanisms",
-      "difficulty_model",
-      "win_rate",
-      "spec_hit",
-    ]);
+    // 默认列表比较尺寸、步数和测量读数；机制与其他专业属性仍可选列。
+    expect(level.summary_attributes).toEqual(["size", "steps", "difficulty_model", "win_rate", "spec_hit"]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     // 规格名是枚举：各预设加「自定义」，显示中文；尺寸只写「24×28」。
     expect(attr("spec_key")?.enum_values).toEqual([

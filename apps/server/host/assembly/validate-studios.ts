@@ -23,6 +23,8 @@ export function checkStudios(problems: Problems, game: GameDeclaration): void {
           at,
           `page id "${page.id}" must be lowercase letters, digits, '-' or '_', starting with a letter or digit`,
         );
+      if (page.group !== undefined && !isNonEmptyText(page.group))
+        problems.add(at, `page "${page.id}" has an empty group`);
       if (!isNonEmptyText(page.title)) problems.add(at, `page "${page.id}" has no title`);
     }
   }

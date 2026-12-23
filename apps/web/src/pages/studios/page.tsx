@@ -9,11 +9,17 @@ export function StudiosPage() {
   const { gameId } = route.useParams();
   const studios = studiosFor(gameId);
   return (
-    <PageContainer title="游戏工作台" description="在新标签页打开本机制作工具。试制和预览不会替换已发布的素材。">
+    <PageContainer
+      surface
+      title="游戏工作台"
+      description="在新标签页打开本机制作工具。试制和预览不会替换已发布的素材。"
+    >
       <Flex vertical gap="middle">
         {studios.length === 0 && <Empty description="当前游戏尚未构建本机工作台" />}
         {studios.map((studio) => (
           <Card
+            variant="borderless"
+            style={{ boxShadow: "none" }}
             key={studio.id}
             title={studio.title}
             extra={
@@ -23,11 +29,22 @@ export function StudiosPage() {
             }
           >
             <Typography.Paragraph>{studio.description}</Typography.Paragraph>
-            <Flex gap="small" wrap>
-              {studio.pages.map((page) => (
-                <Button key={page.id} href={studio.base + page.id + ".html"} target="_blank" rel="noopener">
-                  {page.title}
-                </Button>
+            <Flex gap="middle" vertical>
+              {Array.from(new Set(studio.pages.map((page) => page.group)), (group) => (
+                <Flex key={group ?? ""} align="center" gap="small" wrap>
+                  {group && (
+                    <Typography.Text strong style={{ minWidth: 56 }}>
+                      {group}
+                    </Typography.Text>
+                  )}
+                  {studio.pages
+                    .filter((page) => page.group === group)
+                    .map((page) => (
+                      <Button key={page.id} href={studio.base + page.id + ".html"} target="_blank" rel="noopener">
+                        {page.title}
+                      </Button>
+                    ))}
+                </Flex>
               ))}
             </Flex>
           </Card>

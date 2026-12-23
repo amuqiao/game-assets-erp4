@@ -48,7 +48,7 @@ export const sprite = defineProduct({
     },
     cardAttribute,
     vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
-    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     decimal("coverage", "覆盖率", 0, 1, { unit: "%", description: "角色珠子占画面格数的比例（取景越近越大）" }),
     decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色（空格与画外算不同）的珠子占比" }),
     decimal("outline", "描边占比", 0, 1, {
@@ -75,7 +75,7 @@ export const sprite = defineProduct({
     decimal("sprite_loss", "角色损失", 0, undefined, { description: "各项越出区间的量 ÷ 该项尺度之和；0 即合格" }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "card", "colors", "outline", "fidelity", "sprite_hit"],
+  summary_attributes: ["size", "colors", "outline", "sprite_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateSpriteContent,
   appearance: { icon: "STAR", color: "PURPLE" },

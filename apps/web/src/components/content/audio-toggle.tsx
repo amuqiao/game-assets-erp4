@@ -32,7 +32,10 @@ export function AudioToggle({ src, label, loop = false, size = "small" }: AudioT
         event.stopPropagation();
         toggle(src, { loop });
       }}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        // 播放键归按钮，Escape 交给所在抽屉或弹窗。
+        if (event.key === " " || event.key === "Enter") event.stopPropagation();
+      }}
     />
   );
   return failed ? <Tooltip title="播放失败（可能已过期）">{button}</Tooltip> : button;

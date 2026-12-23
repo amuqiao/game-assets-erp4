@@ -276,6 +276,7 @@ export function AuditRecordsPage() {
 
   return (
     <PageContainer
+      surface
       title="操作记录"
       extra={<ExportButton gameId={gameId} search={search} empty={records.data?.total === 0} />}
       description={<Retention gameId={gameId} platform={search.scope === "PLATFORM"} />}

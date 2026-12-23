@@ -31,6 +31,8 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 
 | 部件 | 位置 | 职责 | 行数上限 | 所用库 |
 | --- | --- | --- | --- | --- |
+| `ProductDirectory` | `components/item/product-directory.tsx` | 素材与生产共用的产品目录，含搜索与窄屏展开 | 110 | antd、ProductIcon |
+| `JobFiles` | `components/content/job-files.tsx` | 生产记录、册导出与素材原件共用的文件列表，统一下载、长文件名换行与过期提示 | 60 | antd、@ant-design/icons |
 | `Toolbar` | `components/list/` | 搜索、主筛选、筛选入口、排序、视图切换、列、常用视图的统一排布 | 200 | antd |
 | `FilterChips` | `components/list/` | 已选条件与清除全部 | 100 | antd |
 | `SavedViews` | `components/list/` | 常用视图（筛选 + 排序 + 视图）存本机 | 150 | antd |

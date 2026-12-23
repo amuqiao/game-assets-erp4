@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
 import { page } from "./fixtures.ts";
 import {
@@ -69,12 +69,19 @@ beforeEach(() => {
 const lastSearch = () => searches.at(-1);
 const drawer = async () => within(await screen.findByRole("dialog"));
 
-test("a tab per product carries its item count; the first product's items load with its attribute columns", async () => {
+test("a visible directory per product carries its item count; the first product's items load with its attribute columns", async () => {
   renderApp("/games/card-lab/items");
   expect(await screen.findByText("fire-21-1")).toBeDefined();
-  expect(screen.getByRole("tab", { name: "卡 31", selected: true })).toBeDefined();
-  expect(screen.getByRole("tab", { name: "组合 4" })).toBeDefined();
-  expect(screen.getByRole("tab", { name: "卡组 2" })).toBeDefined();
+  expect(
+    within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "卡", current: "page" }),
+  ).toBeDefined();
+  expect(
+    within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "组合" }),
+  ).toBeDefined();
+  expect(
+    within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "卡组" }),
+  ).toBeDefined();
+  expect(within(screen.getByRole("button", { name: "卡", current: "page" })).getByText("31")).toBeDefined();
   expect(counts).toContainEqual({ group_by: "PRODUCT" });
   expect(lastSearch()).toEqual({ product_id: "card", page: 1, page_size: 50, sort: ["-created_at"] });
   for (const name of ["名称", "档位", "元素", "稀有度", "费用", "攻击", "创建时间"])
@@ -85,10 +92,10 @@ test("a tab per product carries its item count; the first product's items load w
   expect(screen.getByText("推荐")).toBeDefined();
 });
 
-test("switching the tab loads the other product and keeps only the view", async () => {
+test("switching the product loads the other product and keeps only the view", async () => {
   const router = renderApp("/games/card-lab/items?view=%22card%22&q=%22fire%22");
-  await screen.findByRole("tab", { name: "组合 4" });
-  fireEvent.click(screen.getByRole("tab", { name: "组合 4" }));
+  await screen.findByRole("button", { name: "组合" });
+  fireEvent.click(within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "组合" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo", view: "card" }));
   await waitFor(() => expect(lastSearch()).toMatchObject({ product_id: "combo" }));
   expect(lastSearch()).not.toHaveProperty("q");
@@ -603,4 +610,28 @@ test("a report page link past its last step says so", async () => {
   steppedReport();
   renderApp(`/games/card-lab/items/${itemId(10)}/report?step=9`);
   expect(await screen.findByText("报告没有第 9 步（共 2 步）")).toBeDefined();
+});
+
+test("switching products hides the previous product while the new query loads", async () => {
+  server.use(
+    http.post(SEARCH, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      if (body.product_id === "combo") await delay(250);
+      return HttpResponse.json({ ...page(body.product_id === "card" ? CARD_ROWS : []), page_size: 50 });
+    }),
+  );
+  const router = renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  fireEvent.click(within(screen.getByRole("navigation", { name: "产品目录" })).getByRole("button", { name: "组合" }));
+  await waitFor(() => expect(router.state.location.search.product).toBe("combo"));
+  await waitFor(() => expect(screen.queryByText("fire-21-1")).toBeNull());
+  expect(await screen.findByText(/还没有组合/)).toBeDefined();
+});
+
+test("a stale grade never silently opens a broader result set", async () => {
+  renderApp("/games/card-lab/items?product=%22combo%22&grade=%5B%22retired%22%5D");
+  const clear = await screen.findByRole("button", { name: "清除失效档位条件" });
+  expect(searches).toHaveLength(0);
+  fireEvent.click(clear);
+  await waitFor(() => expect(lastSearch()).toMatchObject({ product_id: "combo" }));
 });

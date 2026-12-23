@@ -7,6 +7,7 @@ import {
   type GameDeclaration,
   gameErrorPrefix,
   type JsonSchema,
+  jobProductIds,
   jsonSchemaOf,
   type ProductDeclaration,
 } from "@erp4/sdk";
@@ -117,7 +118,7 @@ export function jobTypeView(
     visibility: type.visibility,
     kind: type.kind,
     execution: type.execution,
-    product_id: production?.product ?? null,
+    product_ids: game && declaration ? jobProductIds(game, declaration) : [],
     inputs: (production?.inputs ?? []).map((role) => ({
       role,
       product_id: assembled(

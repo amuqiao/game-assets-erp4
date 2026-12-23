@@ -38,6 +38,7 @@ import {
   type OrchestrationContext as GameOrchestrationContext,
   type InputItem,
   isGameFailure,
+  jobProductIds,
   jsonSchemaOf,
   type ProductDeclaration,
   type ProductionJobDeclaration,
@@ -287,10 +288,18 @@ function paidTypes(game: GameDeclaration): ReadonlySet<string> {
 }
 
 /** The admission hook of a game type: binds the items and evidence its parameters reference. */
-function refsAdmit(deps: ProductionDeps, game: GameDeclaration, schema: Record<string, unknown>) {
+function refsAdmit(
+  deps: ProductionDeps,
+  game: GameDeclaration,
+  schema: Record<string, unknown>,
+  outputTypes: string[],
+) {
   return async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
-    return { inputs: await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`) };
+    return {
+      basis: { output_types: outputTypes },
+      inputs: await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`),
+    };
   };
 }
 
@@ -390,7 +399,8 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
               ),
             }
           : granted;
-    if (target === undefined) return { inputs, basis };
+    const frozen = { ...basis, output_types: jobProductIds(game, declaration) };
+    if (target === undefined) return { inputs, basis: frozen };
     const snapshot = await freezeGrade(
       tx,
       deps,
@@ -400,7 +410,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       request.parent?.basis ?? null,
       "/params/target_grade",
     );
-    return { inputs, basis: { ...basis, [GRADE_LADDER]: snapshot } };
+    return { inputs, basis: { ...frozen, [GRADE_LADDER]: snapshot } };
   };
   const commit = async (tx: Tx, success: SuccessInput<Params, BuildOutput>) => {
     if (builder !== undefined)
@@ -610,7 +620,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
             };
       return {
         inputs: [...inputs, ...attached.flatMap((a) => a.inputs)],
-        basis: { [BATCH_PLAN]: plan, ...grade, ...granted },
+        basis: { [BATCH_PLAN]: plan, ...grade, ...granted, output_types: jobProductIds(game, declaration) },
       };
     },
     async run(ctx): Promise<BatchRun> {
@@ -663,7 +673,7 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
     ...common(declaration),
     kind: declaration.kind,
     result: declaration.result,
-    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input")),
+    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input"), jobProductIds(game, declaration)),
   };
   const errorsWith = (extra: readonly string[]) => unique([...(declaration.errors ?? []), ...extra]);
   const evidence: EvidenceReaders = {

@@ -11,6 +11,7 @@ import {
   type GameDeclaration,
   GameFailure,
   itemRef,
+  jobProductIds,
   productionParams,
   z,
 } from "@erp4/sdk";
@@ -60,6 +61,7 @@ const combo = defineJob({
   title: "组合",
   description: "组合",
   kind: "COMPOSITE",
+  products: ["card"],
   execution: "ORCHESTRATED",
   child_types: ["card_lab.card_draw"],
   params: z.strictObject({}),
@@ -151,6 +153,15 @@ const game: GameDeclaration = defineGame({
   jobs: [draw, drawMany, combo, rounds, sounds, reserved],
 });
 
+test("formal outputs are explicit even if an orchestrator calls additional helpers", () => {
+  expect(jobProductIds(game, draw)).toEqual(["card"]);
+  expect(jobProductIds(game, drawMany)).toEqual(["card"]);
+  expect(jobProductIds(game, combo)).toEqual(["card"]);
+  expect(jobProductIds(game, rounds)).toEqual([]);
+  if (combo.kind !== "COMPOSITE") throw Error("Expected composite");
+  for (const products of [["card", "card"], ["unknown"]])
+    expect(() => jobProductIds(game, { ...combo, products })).toThrow(/Invalid formal products/);
+});
 const evidenceReads: string[] = [];
 const audioReads: string[] = [];
 

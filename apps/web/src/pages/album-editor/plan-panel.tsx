@@ -17,7 +17,7 @@ import {
   useApplyPlan,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
-import { type ItemRow, useItemsByIdsBatched } from "../../api/queries/items.ts";
+import { type ItemRow, useItemsByIds } from "../../api/queries/items.ts";
 import { isUnfinished, type Job, useJob } from "../../api/queries/jobs.ts";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
 import { ALLOCATION_MODE, CELL_CONFLICT_REASON } from "../../dicts/index.ts";
@@ -46,7 +46,7 @@ export function usePlanPreview(
     [job.data],
   );
   const result = parsed?.success ? parsed.data : undefined;
-  const items = useItemsByIdsBatched(gameId, result ? plannedItemIds(result) : []);
+  const items = useItemsByIds(gameId, result ? plannedItemIds(result) : []);
   const entries = useMemo(() => (result ? entriesByCell(result) : undefined), [result]);
   const ghostOf =
     entries === undefined

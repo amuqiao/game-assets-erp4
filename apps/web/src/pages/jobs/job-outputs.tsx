@@ -7,7 +7,7 @@ import { z } from "zod";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType, Product } from "../../api/queries/games.ts";
 import { type ItemRow, useItemsByIds } from "../../api/queries/items.ts";
-import type { Job } from "../../api/queries/jobs.ts";
+import { type Job, useJobTree } from "../../api/queries/jobs.ts";
 import { usePlaySession } from "../../api/queries/play.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
@@ -15,6 +15,7 @@ import { PlayButton } from "../../components/play/play-host-button.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { shortCode } from "../../lib/format.ts";
+import { subtreeOf } from "./job-evidence.tsx";
 
 /** The platform's result shells (ADR-0040 §2.2); a result that does not fit is an error, never guessed at. */
 const productionResult = z.object({
@@ -25,6 +26,7 @@ const productionResult = z.object({
 const batchResult = z.object({ selected: z.array(z.string()), unavailable: z.array(z.string()) });
 
 interface Row {
+  readonly origin?: Job;
   readonly id: string;
   readonly rank?: number;
   readonly recommended?: boolean;
@@ -71,6 +73,17 @@ function ItemList({
             align="center"
             style={{ padding: `${token.paddingXS}px 0`, borderBottom: `1px solid ${token.colorSplit}` }}
           >
+            {row.origin && (
+              <Typography.Link
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (row.origin) open(`job:${row.origin.id}`, from);
+                }}
+              >
+                执行 #{shortCode(row.origin.id)} · 第 {row.origin.attempt} 次尝试
+              </Typography.Link>
+            )}
             {row.rank === undefined ? null : (
               <Typography.Text type="secondary" style={{ width: 28 }}>
                 #{row.rank}
@@ -84,7 +97,15 @@ function ItemList({
               size={40}
             />
             {item ? (
-              <Typography.Link onClick={() => open(`item:${row.id}`, from)}>{item.title}</Typography.Link>
+              <Typography.Link
+                href="#"
+                onClick={(event) => {
+                  event.preventDefault();
+                  open(`item:${row.id}`, from);
+                }}
+              >
+                {item.title}
+              </Typography.Link>
             ) : (
               <Typography.Text type="secondary">件 {shortCode(row.id)} 已不在</Typography.Text>
             )}
@@ -108,6 +129,56 @@ function ItemList({
   );
 }
 
+function SavedDescendantOutputs({
+  gameId,
+  job,
+  products,
+  open,
+  from,
+}: {
+  readonly gameId: string;
+  readonly job: Job;
+  readonly products: readonly Product[];
+  readonly open: OpenRef;
+  readonly from: string;
+}) {
+  const descendants = useJobTree(gameId, job.root_job_id);
+  if (descendants.isError) return <Alert type="error" showIcon title={errorTitle(descendants.error)} />;
+  if (descendants.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
+  const branch = new Set(subtreeOf(job, descendants.data.items));
+  const saved = descendants.data.items.filter(
+    (child) => child.id !== job.id && branch.has(child.id) && child.outputs.first?.ref_kind === "ITEM",
+  );
+  const seen = new Set<string>();
+  const rows = saved.flatMap((child) => {
+    const parsed = productionResult.safeParse(child.result);
+    const batch = batchResult.safeParse(child.result);
+    const ids = parsed.success
+      ? parsed.data.items.map((item) => item.item_id)
+      : batch.success
+        ? batch.data.selected
+        : child.outputs.first
+          ? [child.outputs.first.ref_id]
+          : [];
+    const unique = ids.filter((id) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    return unique.map((id) => ({ id, origin: child }));
+  });
+  return (
+    <Flex vertical gap="small">
+      <Typography.Text type="secondary">本次执行失败，以下为子流程已保存的成果。</Typography.Text>
+      {rows.length === 0 ? (
+        <Typography.Text type="secondary">尚无可列出的已保存成果，可在过程里检查子任务。</Typography.Text>
+      ) : (
+        <ItemList gameId={gameId} rows={rows} products={products} open={open} from={from} />
+      )}
+    </Flex>
+  );
+}
+
 export function JobOutputs({
   gameId,
   job,
@@ -123,6 +194,8 @@ export function JobOutputs({
   readonly open: OpenRef;
   readonly from: string;
 }) {
+  if (job.state === "FAILED" && job.child_count > 0)
+    return <SavedDescendantOutputs gameId={gameId} job={job} products={products} open={open} from={from} />;
   if (job.state !== "SUCCEEDED" || job.result === null)
     return <Typography.Text type="secondary">{job.state === "FAILED" ? "没有产出" : "完成后显示产出"}</Typography.Text>;
   const list = (rows: readonly Row[]) => (

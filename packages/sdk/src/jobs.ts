@@ -127,6 +127,8 @@ export type CompositeJobDeclaration<
   R extends z.ZodType = z.ZodType,
 > = JobBase<P> & {
   readonly kind: "COMPOSITE";
+  /** 本编排约定的正式产品，可为空。不包含临时证据和仅用于处理的中间件。 */
+  readonly products: readonly string[];
   readonly result: R;
 } & Orchestrated<P, z.output<R>>;
 

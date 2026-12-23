@@ -477,3 +477,74 @@ test("a card's name starts at the same place whether or not its selection box sh
   // The name starts at the body's padding, not after an invisible box.
   expect(before.x - body.x).toBeLessThanOrEqual(16);
 });
+
+test("production choices stay above the fold with a full product catalogue", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/games/card-lab/products", (route) =>
+    route.fulfill({
+      json: pageOf([
+        ...CARD_LAB_PRODUCTS.items,
+        ...Array.from({ length: 14 }, (_, i) => ({
+          ...CARD_LAB_PRODUCTS.items[0],
+          id: `extra_${i}`,
+          title: `产品 ${i}`,
+        })),
+      ]),
+    }),
+  );
+  await page.goto("/games/card-lab/production/new");
+  const action = page.getByRole("region", { name: "生产方式" }).getByRole("button", { name: "抽卡", exact: true });
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await action.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("group", { name: "参数" })).toBeVisible();
+  const seed = page.getByLabel("种子", { exact: true });
+  await seed.fill("123");
+  const combo = page.getByRole("navigation", { name: "产品目录" }).getByRole("button", { name: "组合", exact: true });
+  await combo.click();
+  const dialog = page.getByRole("dialog", { name: "离开当前配置？" });
+  await dialog.getByRole("button", { name: "继续配置" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(seed).toHaveValue("123");
+  await combo.click();
+  await dialog.getByRole("button", { name: "确认离开" }).click();
+  await expect(page.getByRole("button", { name: "组合两张卡", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "参数" })).toHaveCount(0);
+});
+
+test("a long export name fits the album inspector without changing the download name", async ({ page }) => {
+  const name = "a".repeat(160) + ".zip";
+  await page.route("**/api/games/card-lab/jobs/" + EXPORT_JOB, (route) =>
+    route.fulfill({
+      json: job(71, {
+        type: "albums.export",
+        target: { kind: "ALBUM", id: ALBUM_ID, action: "export" },
+        result: {
+          format: "zip",
+          album_revision: 1,
+          files: [{ name, media_type: "application/zip", size_bytes: 2048, expires_at: "2999-01-01T00:00:00.000Z" }],
+        },
+      }),
+    }),
+  );
+  await page.goto(EDITOR + "&export=" + encodeURIComponent(JSON.stringify(EXPORT_JOB)));
+  const files = page.getByRole("list", { name: "导出的文件" });
+  await expect(files.getByRole("link")).toHaveAttribute("download", name);
+  expect(await files.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test("the narrow product directory clears a hidden search and restores keyboard focus", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 800 });
+  await page.goto("/games/card-lab/production/new");
+  const directory = page.getByRole("navigation", { name: "产品目录" });
+  const expand = directory.getByRole("button", { name: "全部产品" });
+  await expand.click();
+  const input = directory.getByRole("searchbox", { name: "查找产品" });
+  await input.fill("not-in-catalogue");
+  await expect(directory.getByText("没有匹配产品")).toBeVisible();
+  await input.press("Escape");
+  await expect(expand).toBeFocused();
+  await expect(directory.getByRole("button", { name: "组合", exact: true })).toBeVisible();
+  await directory.getByRole("button", { name: "组合", exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "组合两张卡", exact: true })).toBeVisible();
+});

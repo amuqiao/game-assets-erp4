@@ -57,7 +57,7 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
     const style = {
       ...box,
       display: "block",
-      objectFit: thumbnail.render_id ? "contain" : "cover",
+      objectFit: "contain",
       imageRendering: thumbnail.render_id ? "auto" : "pixelated",
       background: token.colorFillQuaternary,
     } as const;
@@ -111,8 +111,9 @@ export const hasGradeLadder = (ladder: GradeLadder | undefined): ladder is Grade
 
 /** A grade by its ladder title; `UNGRADED` and `PENDING` are grey, the game's grades in the primary tint. */
 export function GradeTag({ grade, ladder }: { readonly grade: string; readonly ladder: GradeLadder | undefined }) {
+  if (!hasGradeLadder(ladder)) return null;
   const reserved = RESERVED_GRADES[grade];
   if (reserved !== undefined) return <StatusTag tone={reserved.tone}>{reserved.title}</StatusTag>;
-  const title = ladder?.grades.find((g) => g.id === grade)?.title ?? grade;
+  const title = ladder.grades.find((g) => g.id === grade)?.title ?? grade;
   return <StatusTag tone={{ kind: "grade", graded: true }}>{title}</StatusTag>;
 }

@@ -185,7 +185,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `ProductPlanImpact` | `items`（含回收站的件数）、`noncompliant`（仅按属性判定不合新声明的件数；原件内容在执行时才读）、`samples: [{ item_id, codes: string[] }]`（至多 20 件与问题码） |
 | `ProductChangeRecord` | `id`、`product_id`、`category: ProductChangeRecordCategory`、`changes: ProductPlanChange[]`、`items_affected`、`items_trashed`、`source: RequestSource`、`job_id \| null`、`created_at` |
 | `AttributeDeclaration` | `name`、`title`、`type`、`item_type \| null`、`constraints: { min?, max?, min_length?, max_length?, min_items?, max_items? }`、`enum_values: [{ value, title }] \| null`、`required`、`source: AttributeSource`、`unit \| null`、`description \| null`、`key: boolean`（不含任何 render / format / width） |
-| `JobType` | `type`、`title`、`description`、`origin`、`visibility`、`kind`、`execution`、`product_id \| null`（产出产品）、`inputs: [{ role, product_id }]`、`params_schema`、`result_schema`（JSON Schema 2020-12；件 / 档位 / 证据引用用 `x-ref { kind, product? }`）、`error_codes: string[]`、`retry: { max, backoff_ms, on: string[] } \| null`、`timeout_ms: int64 \| null`、`queue`、`child_types: string[]`、`preferences: { allowed: Preference[], default: string } \| null`、`max_items: int32 \| null`、`paid: boolean`、`target_kind: ObjectKind \| null`、`steps: [{ key, title }]`（步骤标题，J11 时间线按 `key` 显示，ADR-0027，agent 裁决，M5）（无 `ui_schema`） |
+| `JobType` | `type`、`title`、`description`、`origin`、`visibility`、`kind`、`execution`、`product_ids: string[]`（正式产出范围）、`inputs: [{ role, product_id }]`、`params_schema`、`result_schema`（JSON Schema 2020-12；件 / 档位 / 证据引用用 `x-ref { kind, product? }`）、`error_codes: string[]`、`retry: { max, backoff_ms, on: string[] } \| null`、`timeout_ms: int64 \| null`、`queue`、`child_types: string[]`、`preferences: { allowed: Preference[], default: string } \| null`、`max_items: int32 \| null`、`paid: boolean`、`target_kind: ObjectKind \| null`、`steps: [{ key, title }]`（步骤标题，J11 时间线按 `key` 显示，ADR-0027，agent 裁决，M5）（无 `ui_schema`） |
 | `Preference`（内嵌于 `JobType.preferences.allowed`，不单独成资源） | `id`、`title`、`description` |
 | `Preset` | `key`、`title`、`description`、`job_type`、`params`、`fill: string[]` |
 | `Allocator` | `id`、`title`、`description`、`origin`、`product_ids: string[]`（平台算子为 `[]`，表示全部产品）、`default: boolean` |
@@ -251,7 +251,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| J1 | GET | `/jobs` | 生产记录、首页、按件反查、子树、找回分配方案 | `scope: Scope`（默认 `GAME`）、`type[]`、`visibility[]`（缺省只 `PUBLIC`）、`state[]`、`source[]`、`root_only: boolean`、`parent_job_id`、`root_job_id`、`handled: boolean`、`target_kind`、`target_id`、`target_action`、`input_ref_kind`+`input_ref_id`、`output_ref_kind`+`output_ref_id`、`source_ref_id`、`created_at_from/to`、`finished_at_from/to`、`q`（短码后缀）；sort ∈ `created_at`、`started_at`、`finished_at` | `Page<Job>` | — | 2 秒轮询未结束项；引擎只认中性 `ref_kind/ref_id`（0012）；按 id 读单个用 J2 | C-production-16 | AGG | M2 |
+| J1 | GET | `/jobs` | 生产记录、首页、按件反查、子树、找回分配方案 | `scope: Scope`（默认 `GAME`）、`type[]`、`visibility[]`（缺省只 `PUBLIC`）、`state[]`、`source[]`、`root_only: boolean`、`parent_job_id`、`root_job_id`、`handled: boolean`、`target_kind`、`target_id`、`target_action`、`input_ref_kind`+`input_ref_id`、`output_ref_kind`+`output_ref_id`、`output_type`、`output_type_known: boolean`、`source_ref_id`、`created_at_from/to`、`finished_at_from/to`、`q`（短码后缀）；sort ∈ `created_at`、`started_at`、`finished_at` | `Page<Job>` | — | 2 秒轮询未结束项；引擎只认中性 `ref_kind/ref_id`（0012）；按 id 读单个用 J2 | C-production-16 | AGG | M2 |
 | J2 | GET | `/jobs/{job_id}` | Job 详情 | — | `Job` | — | | C-production-16 | STATE | M2 |
 | J3 | POST | `/jobs` | 新建生产（立即）；`validate_only=true` 为填写时检查 | 头 `Idempotency-Key`；查询 `validate_only?: boolean`；`{ type, params, priority?: int32(1–9，默认 5，数值越小越先出队，ADR-0015 §3) }` | `202` + `Job`；重放 `200` + `Job`；`validate_only` 时 `200 { ok: true }` | `JOB_TYPE_NOT_FOUND` 422、`JOB_TYPE_NOT_SUBMITTABLE` 422、`VALIDATION_FAILED` 422（`errors[]` 指 `/params/...`，字段码含 `REF_NOT_FOUND`/`REF_PRODUCT_MISMATCH`）、`ITEM_DELETED` 409、`GRADE_LADDER_PENDING` 409（`target_grade` 所在产品档位待判定）、`PRODUCT_FROZEN` 422、`IMAGE_PROVIDER_NOT_SET` 422、`IMAGE_MODEL_UNSUPPORTED` 422（冻结的模型收不下并入的参考张数或透明背景，M11）、`IMAGE_REFERENCE_MEDIA_TYPE` 422（并入的参考件不是 `image/png`，M11）、`IDEMPOTENCY_KEY_CONFLICT` 409（证据已过期按 `REF_NOT_FOUND` 字段错误报；`IMAGE_REFERENCE_NOT_GRANTED` 只在子 Job 受理时出现，`images.generate` 是 `INTERNAL`、经 J3 提交即 `JOB_TYPE_NOT_SUBMITTABLE`，根的生产没有继承的授予，所以 J3 不会返回它） | 唯一 `NULLS NOT DISTINCT (game_id, idempotency_key)`（0009）；受理时 `lockAlive` 锁原料件；`validate_only` 不落库不入队不花钱、忽略幂等键（0008 §4）；`kind = OBJECT_ACTION` 的类型只能经对象动作端点提交，这里返回 `JOB_TYPE_NOT_SUBMITTABLE`（0010 §2，agent 裁决，M3） | C-production-01、C-production-12 | STATE、SAME | M2 |
 | J5 | POST | `/jobs/{job_id}:retry` | 人工重试 | `{ node_job_id?: string }` | `202` + `Job`（根，新尝试号） | `JOB_NOT_RETRYABLE` 409、`JOB_RETRY_SCHEDULED` 409、`JOB_RETRY_BASIS_CHANGED` 409、`JOB_NODE_NOT_IN_CHAIN` 422 | 不用幂等键；条件更新防双击（0015 §4） | C-production-08 | JUDGE | M2 |
@@ -364,7 +364,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A1 | GET | `/albums` | 册列表、首页未填满草稿册 | `state[]`、`filled: boolean`（已填满且至少一格）、`q`、`created_at_from/to`、`updated_at_from/to`；sort ∈ `updated_at`、`created_at`、`name` | `Page<AlbumRow>` | — | `fill`、`cover` 需全量格，批量算出 | C-albums-08 | STATE、AGG | M3 |
+| A1 | GET | `/albums` | 册列表、首页未填满草稿册、执行对象名称 | `id[]`（最多 200）、`state[]`、`filled: boolean`（已填满且至少一格）、`q`、`created_at_from/to`、`updated_at_from/to`；sort ∈ `updated_at`、`created_at`、`name` | `Page<AlbumRow>` | — | `fill`、`cover` 需全量格，批量算出 | C-albums-08 | STATE、AGG | M3 |
 | A2 | POST | `/albums` | 新建 | `{ name, exporter, contract_digest?, slots?: [{ name, requirements[] }] }`（只选 G7 可新建的格式，ASSETS 必填 contract_digest，与 slots 互斥，服务端按合同生成独立清单。手工模板展开在前端；`exporter` 必填，平台 `zip` 也可，建册后不能改；不收 `spec`，M12） | `201` + `Album` + `ETag` | `EXPORTER_NOT_FOUND` 422（M12）、`ALBUM_LIMIT_EXCEEDED` 422、`PRODUCT_NOT_FOUND` 422、`PRODUCT_FROZEN` 422、`VALIDATION_FAILED` 422（同一册位内产品重复 `DUPLICATE`、`count < 1`） | 无幂等键 | C-albums-01 | STATE | M3 |
 | A3 | GET | `/albums/{album_id}` | 册编辑册头 | — | `Album` + `ETag` | — | 已删册可读 | C-albums-01 | STATE | M3 |
 | A4 | PATCH | `/albums/{album_id}` | 改名 | `If-Match`；merge-patch `{ name }` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409 | 修订号 +1 | C-albums-01 | STATE | M3 |
@@ -590,3 +590,7 @@ A11 整册级合同问题不携带 slot_index，编辑器直接展示原因。�
 ### 正式交付册审核（2026-12-23）
 
 A3 返回 release_formats 与当前修订的 archives。A11 一致快照返回 review_album、cells 与 review_digest。A8 对有正式交付格式的册要求 If-Match 携带双引号包裹的该次审核摘要，返回 202 Job，成功后再读 A3。通用册要求册头 ETag，返回 200 Album。A17 仅允许已归档的正式格式，历史任务下载同样检查发布资格。见 ADR-0026。
+
+### 正式产物口径
+
+G3 的 JobType.product_ids 列出该方式的正式产品，工具与对象操作为空数组。J1 支持中性 output_type 和 output_type_known，筛选受理时写在 basis.output_types 的输出类型范围。没有记录范围的任务不命中具体类型。计数、排序和分页使用相同条件。任务引擎不解释游戏产品。结果仍读实际提交的引用。

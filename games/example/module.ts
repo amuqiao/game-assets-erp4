@@ -285,6 +285,7 @@ export const notesMake = defineJob({
   title: "写一对便签",
   description: "同时写一张平静的、一张明快的便签（两个必需子任务）",
   kind: "COMPOSITE",
+  products: ["note"],
   execution: "ORCHESTRATED",
   child_types: ["example.notes_write"],
   params: z.strictObject({ title: Title, lines: Lines }),

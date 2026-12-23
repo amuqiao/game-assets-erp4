@@ -202,7 +202,7 @@ export function TrashPage() {
   };
 
   return (
-    <PageContainer title="回收站">
+    <PageContainer surface title="回收站">
       <Flex vertical gap="small">
         <Toolbar
           search={{
