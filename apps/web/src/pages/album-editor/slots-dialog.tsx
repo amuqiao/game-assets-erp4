@@ -16,8 +16,9 @@ import {
   useSetAlbumSlots,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
-import { ContractPosition } from "../albums/contract-position.tsx";
+import { ContractPosition } from "../../components/content/contract-position.tsx";
 import { STALE_MESSAGE } from "./feedback.ts";
+import { conditionLine, SlotSpec } from "./spec-panel.tsx";
 
 export const MAX_SLOTS = 1000;
 
@@ -48,6 +49,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
   const levels = exporter?.album_kind === "LEVELS";
   const contract = exporter?.contracts?.find((c) => c.digest === album.manifest?.contract_digest);
   const eligible = products.filter((p) => !exporter?.products || exporter.products.includes(p.id));
+  const productMap = new Map(products.map((p) => [p.id, p]));
   const required = new Set(contract?.slots.map((s) => s.name));
   const save = useSetAlbumSlots(gameId, album.id);
   const [checking, setChecking] = useState(false);
@@ -132,7 +134,16 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
         ];
 
   return (
-    <Modal open title="设置册位" width={720} onCancel={onClose} footer={footer} destroyOnHidden>
+    <Modal
+      open
+      title="设置册位"
+      centered
+      width={720}
+      styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
+      onCancel={onClose}
+      footer={footer}
+      destroyOnHidden
+    >
       {exporters.isError && (
         <Alert
           type="error"
@@ -197,7 +208,14 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
           {(fields, { add, remove }) => (
             <Flex vertical gap="small">
               {fields.map((field) => (
-                <Flex key={field.key} gap="small" align="start" role="group" aria-label={`第 ${field.name + 1} 个册位`}>
+                <Flex
+                  key={field.key}
+                  gap="small"
+                  wrap
+                  align="start"
+                  role="group"
+                  aria-label={`第 ${field.name + 1} 个册位`}
+                >
                   <Typography.Text type="secondary" style={{ width: 40, paddingTop: 5 }}>
                     #{field.name + 1}
                   </Typography.Text>
@@ -242,6 +260,22 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
                       )}
                     </>
                   )}
+                  {!contract &&
+                    album.slots
+                      .filter(
+                        (slot) =>
+                          slot.id === form.getFieldValue(["slots", field.name, "id"]) &&
+                          (slot.spec !== null || slot.conditions.length > 0),
+                      )
+                      .map((slot) => (
+                        <details key={slot.id} style={{ flexBasis: "100%" }}>
+                          <summary>已登记规格（只读）</summary>
+                          <SlotSpec
+                            slot={slot}
+                            conditionsOf={conditionLine(productMap, slot.requirements[0]?.product_id ?? "")}
+                          />
+                        </details>
+                      ))}
                 </Flex>
               ))}
               {levels && (

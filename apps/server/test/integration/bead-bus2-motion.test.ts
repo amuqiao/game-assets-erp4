@@ -140,6 +140,16 @@ test("motion: import, restore, publish a single selected config and recover orig
     ],
   });
   const manifest = { format: "erp4.slot-manifest/1", game_id: game, pack: "test.incomplete", slots };
+  const before = await api("GET", "/albums");
+  for (const suffix of ["?validate_only=true", ""]) {
+    const missing = await api("POST", "/albums:apply-manifest" + suffix, { exporter: "asset-pack", manifest });
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({
+      code: "VALIDATION_FAILED",
+      errors: [{ pointer: "/manifest/contract_digest", code: "REQUIRED" }],
+    });
+  }
+  expect((await api("GET", "/albums")).body.total).toBe(before.body.total);
   const create = (digest: string) =>
     api("POST", "/albums:apply-manifest", {
       exporter: "asset-pack",

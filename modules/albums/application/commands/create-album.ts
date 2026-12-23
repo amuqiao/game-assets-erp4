@@ -7,7 +7,7 @@ import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { checkStructure, expandStructure, type SlotInput } from "../../domain/structure.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
-import { albumKind, exporterOf, unsupportedProduct } from "../operators.ts";
+import { albumEntryIssue, unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord } from "../ports.ts";
 import { applyManifest } from "./apply-manifest.ts";
 
@@ -26,16 +26,8 @@ export async function createAlbum(
   input: CreateAlbumInput,
 ): Promise<AlbumRecord> {
   const game = requireGame(deps, gameId);
-  exporterOf(game, input.exporter);
-  const kind = albumKind(game, input.exporter);
-  if (kind === null)
-    throw issuesError("VALIDATION_FAILED", [
-      { path: ["exporter"], code: "NOT_ALLOWED", message: "该格式只用于下载交付包，请选择册的主交付用途" },
-    ]);
-  if (kind === "ASSETS" && !input.contract_digest)
-    throw issuesError("VALIDATION_FAILED", [
-      { path: ["contract_digest"], code: "REQUIRED", message: "请选择素材合同，由合同创建必需位置" },
-    ]);
+  const issue = albumEntryIssue(game, input.exporter, input.contract_digest, "form");
+  if (issue) throw issuesError("VALIDATION_FAILED", [issue]);
   if (input.contract_digest) {
     const contract = game.asset_contracts?.find((c) => c.digest === input.contract_digest);
     if (!contract || input.exporter !== ASSET_PACK || input.slots !== undefined)

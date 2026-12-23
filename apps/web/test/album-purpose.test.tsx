@@ -127,7 +127,10 @@ test("asset selection shows fixed output roles and specs and never sends stale p
   expect(dialog.getByText("vehicle.drive")).toBeDefined();
   expect(dialog.getByText("vehicle.portrait")).toBeDefined();
   expect(dialog.getAllByText(/卡/).length).toBeGreaterThan(0);
-  expect(dialog.getByText(/64/)).toBeDefined();
+  const specs = dialog.getByText(/64/).closest("details");
+  expect(specs?.open).toBe(false);
+  fireEvent.click(dialog.getAllByText("查看规格")[0] as HTMLElement);
+  expect(specs?.open).toBe(true);
   fireEvent.click(dialog.getByRole("button", { name: /新\s*建/ }));
   await waitFor(() => expect(sent).toEqual([{ name: "美术册", exporter: "images", contract_digest: contract.digest }]));
 });

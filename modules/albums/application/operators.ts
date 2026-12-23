@@ -7,6 +7,7 @@ import { contractAlbumSlots } from "@erp4/sdk";
 import type { Allocator, Exporter } from "../contract/schemas.ts";
 import { RECOMMENDED_FIRST, recommendedFirst } from "../domain/allocation.ts";
 import { GENERIC_FORMAT } from "../domain/export.ts";
+import type { Issue } from "../domain/issues.ts";
 import { ASSET_PACK, ASSET_PACK_EXPORTER, assetPackExporter } from "./asset-pack.ts";
 
 /** The platform allocator: `products = []` means every product. */
@@ -100,6 +101,25 @@ export function albumKind(game: GameDeclaration, format: string): Exporter["albu
   const exporter = exporterOf(game, format);
   if (exporter === null) throw Error("Generic exporter resolved unexpectedly");
   return exporter.album_kind === undefined ? (exporter.release ? null : "GENERAL") : exporter.album_kind;
+}
+
+/** 手工新建和清单预检、写入必须使用同一个用途判定。 */
+export function albumEntryIssue(
+  game: GameDeclaration,
+  format: string,
+  digest: string | undefined,
+  via: "form" | "manifest",
+): Issue | null {
+  const kind = albumKind(game, format);
+  if (kind === null)
+    return { path: ["exporter"], code: "NOT_ALLOWED", message: "该格式不可单独建册，请选择已登记的册用途" };
+  if (kind === "ASSETS" && !digest)
+    return {
+      path: via === "manifest" ? ["manifest", "contract_digest"] : ["contract_digest"],
+      code: "REQUIRED",
+      message: "请选择素材合同，由合同创建必需位置",
+    };
+  return null;
 }
 
 export function exporterRows(game: GameDeclaration): Exporter[] {

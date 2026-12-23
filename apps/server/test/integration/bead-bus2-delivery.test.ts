@@ -17,7 +17,8 @@ beforeAll(async () => {
   const fake = createFakeProvider();
   h = await openAlbumsHarness({
     worker: true,
-    games: [beadBus2Game],
+    // 通用生产清单覆盖未登记交付合同的游戏。有合同的完整路径见 bead-bus2-motion。
+    games: [{ ...beadBus2Game, asset_contracts: [] }],
     imageProviders: {
       FAKE: {
         async generate(request) {

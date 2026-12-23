@@ -10,8 +10,8 @@ import {
   useExporters,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
+import { ContractPosition } from "../../components/content/contract-position.tsx";
 import { validValues } from "../../lib/forms.ts";
-import { ContractPosition } from "./contract-position.tsx";
 
 export const MAX_SLOTS = 1000;
 type Kind = NonNullable<Exporter["album_kind"]>;
@@ -117,7 +117,9 @@ export function CreateAlbumDialog({
       open
       title="新建册"
       okText="新建"
+      centered
       width={720}
+      styles={{ body: { maxHeight: "65vh", overflowY: "auto", paddingRight: 8 } }}
       confirmLoading={create.isPending}
       okButtonProps={{
         disabled: exporters.isPending || exporters.isError || unavailable.length > 0 || supportedKinds.length === 0,

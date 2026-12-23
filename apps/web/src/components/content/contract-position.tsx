@@ -28,9 +28,12 @@ export function ContractPosition({
             {" "}
             · {products.find((p) => p.id === output.product_id)?.title ?? output.product_id}
           </Typography.Text>
-          <pre style={{ margin: "4px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>
-            {JSON.stringify(output.spec, null, 2)}
-          </pre>
+          <details>
+            <summary style={{ cursor: "pointer" }}>查看规格</summary>
+            <pre style={{ margin: "4px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>
+              {JSON.stringify(output.spec, null, 2)}
+            </pre>
+          </details>
         </div>
       ))}
     </Flex>

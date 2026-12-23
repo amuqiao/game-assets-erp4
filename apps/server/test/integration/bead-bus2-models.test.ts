@@ -16,7 +16,8 @@ beforeAll(async () => {
     worker: true,
     ...(blenderImage ? { blenderImage } : {}),
     games: [
-      beadBus2Game,
+      // 独立建模样例的单件清单不属于正式素材合同。
+      { ...beadBus2Game, asset_contracts: [] },
       defineGame({
         id: "studio",
         title: "试验室",
