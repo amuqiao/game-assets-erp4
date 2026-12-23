@@ -69,6 +69,15 @@ function extensionOf(item: DeliveryItem, face = false): DeliveryExtensions {
   return Object.keys(body).length === 0 ? {} : { [EXTENSION]: body };
 }
 
+function matchesBakePurpose(slot: DeliverySlot, purpose: string) {
+  // 储备位置默认没有用途限制。清单显式指定了目标时，仍须与生产用途一致。
+  if (slot.reserve) return slot.target === slot.name || slot.target === purpose;
+  return (
+    slot.target === slot.name &&
+    (purpose === slot.target || (purpose === "art.border" && /^frame\.[a-z0-9-]+\.border$/.test(slot.name)))
+  );
+}
+
 function pngOnly(item: DeliveryItem, slot: DeliverySlot): { problems: DeliveryProblem[] }["problems"] {
   if (item.bake_output) {
     const result = ModelImage.safeParse(modelOutput(item));
@@ -76,9 +85,7 @@ function pngOnly(item: DeliveryItem, slot: DeliverySlot): { problems: DeliveryPr
       !result.success ||
       result.data.item !== item.item_id ||
       result.data.product !== item.product ||
-      (result.data.slot !== slot.target &&
-        !(result.data.slot === "art.border" && /^frame\.[a-z0-9-]+\.border$/.test(slot.name))) ||
-      slot.target !== slot.name ||
+      !matchesBakePurpose(slot, result.data.slot) ||
       item.attributes.target_slot !== result.data.slot ||
       item.attributes.frames !== 1
     )

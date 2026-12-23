@@ -17,7 +17,10 @@ export function gameRegistrations(): GameRegistrations {
         .values(seen.map((g) => ({ id: g.id, title: g.title, first_seen_at: now, last_seen_at: now })))
         .onConflictDoUpdate({
           target: games.id,
-          set: { title: sql`excluded.title`, last_seen_at: sql`excluded.last_seen_at` },
+          set: {
+            title: sql`excluded.title`,
+            last_seen_at: sql`greatest(excluded.last_seen_at, ${games.last_seen_at} + interval '1 millisecond')`,
+          },
         });
     },
 

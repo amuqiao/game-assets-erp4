@@ -5,7 +5,7 @@ export {
   type AssetContract,
   type ContractDefinition,
   type ContractSelection,
-  contractAlbumSlots,
+  contractPositions,
   contractProblems,
   defineAssetContract,
 } from "./asset-contract.ts";

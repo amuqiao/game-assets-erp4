@@ -1,4 +1,4 @@
-// 游戏数据升级（ADR-0043 §8）：游戏在声明里写 `upgrades: [{ id, title, run }]`，平台以 `games.upgrade` Job 执行一次并记台账。
+// 游戏数据升级（ADR-0043 §8）：游戏在声明里写 `upgrades: [{ id, revision, title, run }]`，平台以 `games.upgrade` Job 执行一次并记台账。
 // `run(ctx)` 只能经 `ctx` 上的模块合同读写，不能写 SQL；每个写操作是所属模块的合同，在该模块自己的事务里执行并写审计
 // （动作 `GAME_UPGRADE`，来源 `STARTUP`）。合同随第一个需要它的升级加入（ADR-0041 §4），首批取自迁移 0032 的需要。
 
@@ -47,6 +47,8 @@ export interface UpgradeDeclaration {
   /** 小写 snake_case，游戏内唯一。 */
   readonly id: string;
   readonly title: string;
+  /** 正整数。修改 run 或它引用的函数、常量时递增，成功的升级应使用新 id 表达后续动作。 */
+  readonly revision: number;
   /** 可重复执行（中断后会再跑）；失败即抛错，不吞。 */
   run(ctx: UpgradeContext): Promise<void>;
 }

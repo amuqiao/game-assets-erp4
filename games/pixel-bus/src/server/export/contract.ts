@@ -47,7 +47,10 @@ export const deliveryContract = defineAssetContract(definition, (cells) => {
   for (const { slot, item, slot_index, cell_id } of cells) {
     const fail = (reason: string) =>
       problems.push({ slot_index, cell_id, code: "ASSET_ROLE_INVALID", message: `「${slot.name}」${reason}` });
-    if (!registered.has(slot.name)) continue;
+    if (!registered.has(slot.name)) {
+      if (item.bake_output && item.bake_output.sha256 !== item.sha256) fail("储备图与烘焙凭据的摘要不符");
+      continue;
+    }
     if (slot.name === "home.title" || slot.name.startsWith("frame.")) {
       const result = ModelImage.safeParse(modelOutput(item));
       const role = slot.name === "home.title" ? "home.title" : "art.border";

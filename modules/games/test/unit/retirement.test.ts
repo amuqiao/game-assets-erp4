@@ -218,10 +218,24 @@ describe("executeRetire", () => {
     });
     expect([...back.log, ...stale.log].filter((l) => l.startsWith("purge"))).toEqual([]);
   });
+  test("a renewed registration between module purges stops all later deletion and evidence sweep", async () => {
+    const h = harness();
+    const progress = async () => h.stored.set("old", row("old", "2026-12-24T00:00:00Z"));
+    await expect(
+      asRequest(() =>
+        executeRetire({ guard: async () => {}, progress } as never, h.deps, { game_id: "old", plan_digest: digest }),
+      ),
+    ).rejects.toMatchObject({ code: "GAME_RETIREMENT_STALE" });
+    expect(h.log.filter((x) => x.startsWith("purge"))).toEqual(["purge jobs old"]);
+    expect(h.log.some((x) => x.startsWith("sweep"))).toBe(false);
+  });
 });
 
 describe("commitRetire", () => {
-  const result = { plan_digest: "d", modules: [{ module: "items", rows: 1, objects: 0, bytes: 0 }] };
+  const result = {
+    plan_digest: retirementDigest(row("old"), ["items"]),
+    modules: [{ module: "items", rows: 1, objects: 0, bytes: 0 }],
+  };
 
   test("removes the registration and writes a platform GAME_RETIRED audit with the inventory", async () => {
     const h = harness();
@@ -231,9 +245,16 @@ describe("commitRetire", () => {
       {
         object: { kind: "GAME", id: "old" },
         action: "GAME_RETIRED",
-        after: { plan_digest: "d", modules: result.modules },
+        after: { plan_digest: result.plan_digest, modules: result.modules },
       },
     ]);
+  });
+
+  test("a newer registration survives a stale completion", async () => {
+    const h = harness({ rows: [row("old", "2026-12-24T00:00:00Z")] });
+    await expect(commitRetire(tx, h.deps, "old", result)).rejects.toMatchObject({ code: "GAME_RETIREMENT_STALE" });
+    expect(h.stored.has("old")).toBe(true);
+    expect(h.audits).toEqual([]);
   });
 
   test("refuses when the game is back in the code or was never registered", async () => {

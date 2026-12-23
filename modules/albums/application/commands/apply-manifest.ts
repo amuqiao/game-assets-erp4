@@ -4,7 +4,7 @@
 // first applications meet) → the album's state and the client's `base_digest` → the diff → write (revision +1) or
 // nothing at all when there is no difference.
 import { AppError, type Tx } from "@erp4/platform";
-import { canonicalJson, contractAlbumSlots, PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
+import { canonicalJson, contractPositions, PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
 import type { z } from "zod";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import type { Issue } from "../../domain/issues.ts";
@@ -79,7 +79,13 @@ function incomingSlots(deps: AlbumsDeps, gameId: string, request: ManifestReques
   const issues: Issue[] = [];
   const slots: IncomingSlot[] = [];
   const contract = game.asset_contracts?.find((c) => c.digest === request.manifest.contract_digest);
-  const declared = new Map(contract ? contractAlbumSlots(contract).map((s) => [s.name, s] as const) : []);
+  const declared = new Map(
+    contract ? contractPositions(contract, game.products).map(({ slot: s }) => [s.name, s] as const) : [],
+  );
+  for (const name of declared.keys()) {
+    if (!request.manifest.slots.some((s) => s.name === name))
+      issues.push({ path: ["manifest", "slots"], code: "NOT_ALLOWED", message: `缺少合同必需位置「${name}」` });
+  }
   for (const [i, slot] of request.manifest.slots.entries()) {
     const product = game.products.find((p) => p.id === slot.product_id);
     if (product === undefined || status(slot.product_id) === "MISSING")
@@ -204,7 +210,12 @@ export async function applyManifest(
       ),
       ...deliveryProductIssues(
         game,
-        manifest.slots.map((s, i) => ({ product_id: s.product_id, path: ["manifest", "slots", i, "product_id"] })),
+        manifest.slots.map((s, i) => ({
+          name: s.name,
+          product_id: s.product_id,
+          path: ["manifest", "slots", i, "product_id"],
+        })),
+        game.asset_contracts?.find((c) => c.digest === manifest.contract_digest),
       ),
     );
   const status = await productStatusOf(tx, deps, gameId);

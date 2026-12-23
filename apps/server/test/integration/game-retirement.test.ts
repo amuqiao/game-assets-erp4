@@ -1,4 +1,4 @@
-// 游戏下线的端到端（ADR-0043 §8，G16、G17、`games.retire`），PostgreSQL + MinIO。写好但按约定不在本轮运行：
+// 游戏下线的端到端（ADR-0043 §8，G16、G17、`games.retire`），PostgreSQL + MinIO。
 // 一个游戏的数据留在库里与对象存储里，而代码（GAMES）里已没有它：计划列出它，确认后 `games.retire` 取消未结束的 Job、
 // 按模块清除、残留检查，登记行消失，平台审计 `GAME_RETIRED` 留下；证据前缀下没有行记录的孤儿对象在残留检查前清掉。
 import { waitUntil } from "@erp4/testkit/jobs";

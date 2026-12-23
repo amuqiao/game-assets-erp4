@@ -193,7 +193,8 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
       >
         {contract ? (
           <Typography.Paragraph type="secondary">
-            {contract.id} v{contract.version} · 必需位置及规格由游戏登记。储备位置独立配置，不替换游戏已登记的输出。
+            {contract.id} v{contract.version} ·
+            必需位置及规格由游戏登记。储备位置独立配置，只能选直出产品。储备件随包交付，游戏不安装。
           </Typography.Paragraph>
         ) : levels ? (
           <Typography.Paragraph type="secondary">
@@ -224,7 +225,12 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
                       {contract.slots
                         .filter((position) => position.name === form.getFieldValue(["slots", field.name, "name"]))
                         .map((position) => (
-                          <ContractPosition key={position.name} position={position} products={products} />
+                          <ContractPosition
+                            contract={contract}
+                            key={position.name}
+                            position={position}
+                            products={products}
+                          />
                         ))}
                     </Flex>
                   ) : (

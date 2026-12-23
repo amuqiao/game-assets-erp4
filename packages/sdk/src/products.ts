@@ -154,6 +154,8 @@ export interface DeliveryItem {
 
 /** The slot an item sits in: its name (the delivery key) and the delivery fields, and the spec the manifest gave. */
 export interface DeliverySlot {
+  /** 仅合同展开器标记。储备键只标识包内文件，没有登记的游戏用途。 */
+  readonly reserve?: true;
   readonly slot_id: string;
   readonly name: string;
   readonly target: string;

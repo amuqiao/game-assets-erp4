@@ -45,11 +45,12 @@ export async function migrateExporters(tx: Tx, deps: Deps): Promise<ReadonlyMap<
   for (const game of deps.registry.games) {
     const renames = formerNames(game);
     if (renames.size === 0) continue;
-    const blocked = new Set((await deps.store.releasesUsing(tx, game.id, [...renames.keys()])).map((b) => b.format));
-    const movable = [...renames.keys()].filter((old) => !blocked.has(old));
-    if (movable.length === 0) continue;
-    const albums = await deps.store.lockWithExporter(tx, game.id, movable);
-    for (const album of albums) {
+    // 发布也要锁册。等在途发布提交后，再用独立查询读取最新的归档引用。
+    const formats = [...renames.keys()];
+    const albums = await deps.store.lockWithExporter(tx, game.id, formats);
+    const blocked = new Set((await deps.store.releasesUsing(tx, game.id, formats)).map((b) => b.format));
+    const movable = albums.filter((album) => !blocked.has(album.exporter));
+    for (const album of movable) {
       const to = renames.get(album.exporter) as string;
       await deps.store.setExporter(tx, album.id, to);
       await withContext({ game_id: game.id }, () =>
@@ -61,7 +62,7 @@ export async function migrateExporters(tx: Tx, deps: Deps): Promise<ReadonlyMap<
         }),
       );
     }
-    if (albums.length > 0) migrated.set(game.id, albums.length);
+    if (movable.length > 0) migrated.set(game.id, movable.length);
   }
   return migrated;
 }

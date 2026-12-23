@@ -1,4 +1,4 @@
-import { contractAlbumSlots, defineAssetContract, type ProductDeclaration } from "@erp4/sdk";
+import { contractPositions, defineAssetContract, type ProductDeclaration } from "@erp4/sdk";
 import type { PackCell } from "@erp4/sdk/asset-pack";
 import { expect, test } from "vitest";
 import { type DeliverySource, expandDeliverySelections } from "../../application/delivery-selections.ts";
@@ -45,8 +45,8 @@ const item = (id: string, product = "image"): PackCell["item"] => ({
   size_bytes: 1,
 });
 function fixture() {
-  const selected = contractAlbumSlots(contract).map(
-    (slot, i): PackCell => ({
+  const selected = contractPositions(contract, products).map(
+    ({ slot }, i): PackCell => ({
       slot_index: i,
       cell_id: "c" + i,
       slot: { slot_id: "s" + i, name: slot.name, target: slot.name, part: null, variant: 1, spec: slot.spec },
@@ -91,5 +91,30 @@ test("shared output cannot silently diverge and missing or nested leaves are loc
     const f = fixture();
     mutate(f);
     expect(f.expand().problems[0]).toMatchObject({ cell_id: "c0", code: "CONTRACT_SELECTION_INVALID" });
+  }
+});
+
+test("extra direct items ship without adding choices and cannot shadow outputs or hide composites", () => {
+  for (const [name, product, valid] of [
+    ["bonus", "image", true],
+    ["shared.shine", "image", false],
+    ["bonus", "skin", false],
+  ] as const) {
+    const f = fixture();
+    const first = f.selected[0];
+    if (!first) throw Error("Missing fixture");
+    f.selected.push({
+      ...first,
+      cell_id: "extra",
+      slot: { ...first.slot, name, target: name, slot_id: "extra", spec: null },
+      item: item("extra", product),
+    });
+    const result = f.expand();
+    if (valid) {
+      expect(result.problems).toEqual([]);
+      expect(result.cells.map((c) => c.slot.name)).toContain(name);
+      expect(result.cells.filter((c) => c.slot.reserve).map((c) => c.slot.name)).toEqual([name]);
+      expect(result.selections).toHaveLength(2);
+    } else expect(result.problems).toMatchObject([{ cell_id: "extra", code: "CONTRACT_SELECTION_INVALID" }]);
   }
 });

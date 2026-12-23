@@ -65,8 +65,8 @@ export async function setSlots(
 
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
   const bound = album.manifest;
+  const contract = game.asset_contracts?.find((c) => c.digest === bound?.contract_digest);
   if (bound?.contract_digest) {
-    const contract = game.asset_contracts?.find((c) => c.digest === bound.contract_digest);
     if (!contract) throw new AppError("ALBUM_MANIFEST_BOUND");
     const required = new Set(contract.definition.selections.map((s) => s.position));
     const mandatory = slots.filter((s) => required.has(s.name));
@@ -82,7 +82,7 @@ export async function setSlots(
         (s.id && mandatory.some((m) => m.id === s.id && m.name !== s.name))
       )
         throw issuesError("VALIDATION_FAILED", [
-          { path: ["slots", i], code: "NOT_ALLOWED", message: "每个素材键对应一个产品的一件输出，必需槽不可替换" },
+          { path: ["slots", i], code: "NOT_ALLOWED", message: "每个位置只能选择一件成品，必需槽不可替换" },
         ]);
     }
   } else if (bound) checkBoundEdit(input.slots, slots, cells);
@@ -117,11 +117,13 @@ export async function setSlots(
         input.slots.flatMap((s, i) =>
           bound?.contract_digest || changed[i] === true
             ? s.requirements.map((r, j) => ({
+                name: s.name,
                 product_id: r.product_id,
                 path: ["slots", i, "requirements", j, "product_id"],
               }))
             : [],
         ),
+        contract,
       ),
     ];
     if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues, "册位不能作为素材包交付");

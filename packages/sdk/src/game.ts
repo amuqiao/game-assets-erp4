@@ -2,7 +2,8 @@
 // all at assembly, reporting every problem at once.
 
 import type { z } from "zod";
-import { type AssetContract, contractAlbumSlots } from "./asset-contract.ts";
+import { type AssetContract, contractPositions } from "./asset-contract.ts";
+import { canonicalJson } from "./canonical-json.ts";
 import type { GameErrorDeclaration } from "./errors.ts";
 import type { JobDeclaration } from "./jobs.ts";
 import type {
@@ -61,18 +62,17 @@ export interface GameDeclaration {
 /** The error code prefix (`gameErrorPrefix`) and the Job namespace (`jobNamespace`) are derived from `id`, never declared. */
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
   const keys = new Set<string>();
-  for (const { definition: d } of declaration.asset_contracts ?? []) {
+  for (const contract of declaration.asset_contracts ?? []) {
+    const d = contract.definition;
     const key = d.id + "@" + d.version;
-    if (
-      d.game_id !== declaration.id ||
-      keys.has(key) ||
-      d.slots.some((s) => !declaration.products.some((p) => p.id === s.product_id && p.delivery && p.slot_spec)) ||
-      contractAlbumSlots({ definition: d }).some(
-        (s) =>
-          !declaration.products.some((p) => p.id === s.product_id && (p.delivery || p.delivery_roles) && p.slot_spec),
-      )
-    )
-      throw Error("Invalid asset contract: " + key);
+    if (d.game_id !== declaration.id || keys.has(key)) throw Error("Invalid asset contract: " + key);
+    const positions = contractPositions(contract, declaration.products);
+    for (const slot of [...d.slots, ...positions.map((p) => p.slot)]) {
+      const spec = declaration.products.find((p) => p.id === slot.product_id)?.slot_spec;
+      const parsed = spec?.schema.safeParse(slot.spec);
+      if (!parsed?.success || canonicalJson(parsed.data) !== canonicalJson(slot.spec))
+        throw Error(`Invalid asset contract: ${key} / ${slot.name} (${slot.product_id}) spec`);
+    }
     keys.add(key);
   }
   return declaration;

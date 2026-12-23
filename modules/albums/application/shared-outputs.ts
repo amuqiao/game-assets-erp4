@@ -1,6 +1,6 @@
 // 只查共享输出涉及的件与直接来源。草稿可以有空格，但已选的消费者必须指向同一叶子。
 import type { Tx } from "@erp4/platform";
-import type { GameDeclaration } from "@erp4/sdk";
+import { contractPositions, type GameDeclaration } from "@erp4/sdk";
 import type { CellChange } from "../domain/cell-changes.ts";
 import { type AlbumsDeps, issuesError } from "./deps.ts";
 import type { AlbumRecord, SlotRecord } from "./ports.ts";
@@ -27,12 +27,14 @@ export async function checkSharedOutputs(
       { path: ["changes"], code: "NOT_ALLOWED", message: "该册的交付合同已停用，请按当前合同重新组册" },
     ]);
   const outputs = new Map<string, Consumer[]>();
-  for (const s of contract.definition.selections) {
-    const roles = game.products.find((p) => p.id === s.product_id)?.delivery_roles;
-    for (const [role, key] of Object.entries(s.outputs)) {
-      const source = roles?.find((r) => r.role === role)?.source;
+  for (const position of contractPositions(contract, game.products)) {
+    for (const {
+      role,
+      source,
+      slot: { name: key },
+    } of position.outputs) {
       const consumers = outputs.get(key) ?? [];
-      consumers.push({ position: s.position, role, source });
+      consumers.push({ position: position.slot.name, role, source });
       outputs.set(key, consumers);
     }
   }

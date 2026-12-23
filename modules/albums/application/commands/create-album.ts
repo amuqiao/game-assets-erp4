@@ -2,7 +2,7 @@
 // as `:set-slots` (every slot is new, so a deactivated product cannot be asked for at all).
 
 import type { Tx } from "@erp4/platform";
-import { contractAlbumSlots } from "@erp4/sdk";
+import { contractPositions } from "@erp4/sdk";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { checkStructure, expandStructure, type SlotInput } from "../../domain/structure.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
@@ -45,7 +45,7 @@ export async function createAlbum(
           format: "erp4.slot-manifest/1",
           pack: "assets." + deps.newId(),
           contract_digest: contract.digest,
-          slots: contractAlbumSlots(contract).map((s) => ({ ...s, spec: { ...s.spec } })),
+          slots: contractPositions(contract, game.products).map(({ slot: s }) => ({ ...s, spec: { ...s.spec } })),
         },
       },
       { validateOnly: false, name: input.name },
@@ -81,6 +81,7 @@ export async function createAlbum(
         game,
         slots.flatMap((s, i) =>
           s.requirements.map((r, j) => ({
+            name: s.name,
             product_id: r.product_id,
             path: ["slots", i, "requirements", j, "product_id"],
           })),

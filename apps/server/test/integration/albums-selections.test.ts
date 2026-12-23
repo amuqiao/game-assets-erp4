@@ -1,6 +1,6 @@
 // 一格选成品，经真实册发布与导出展开叶子；换展示图复用动作图，第二游戏可直接选择单图。
 import { createHash } from "node:crypto";
-import { defineAssetContract, defineGame, defineProduct, defineSlotSpec, z } from "@erp4/sdk";
+import { contractPositions, defineAssetContract, defineGame, defineProduct, defineSlotSpec, z } from "@erp4/sdk";
 import { readAssetPack } from "@erp4/sdk/asset-pack";
 import { encodePng } from "@erp4/sdk/png";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -501,4 +501,78 @@ test("a pre-archive release stays frozen but can be trashed by exact revision an
   expect(restored.body.results).toEqual([{ id, status: 200, output: { cleared_cells: [] } }]);
   expect((await head(game, id)).body).toMatchObject({ state: "DRAFT", archives: [] });
   expect((await cells(game, id))[0].item.id).toBe(item);
+});
+
+test("A6 and A20 protect output keys, direct extras reach the archive without becoming game selections", async () => {
+  const game = "shelf";
+  const created = await call(h, "POST", "/albums", {
+    game,
+    body: { name: "储备", exporter: "asset-pack", contract_digest: grouped.digest },
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const a = created.body.id;
+  const required = contractPositions(grouped, [image, combo])[0]?.slot;
+  if (!required) throw Error("Missing contract position");
+  const setup = (name: string, product_id: string) => ({
+    slots: [
+      {
+        id: created.body.slots[0].id,
+        name: required.name,
+        requirements: [{ product_id: required.product_id, count: 1 }],
+      },
+      { name, requirements: [{ product_id, count: 1 }] },
+    ],
+  });
+  for (const [name, product_id, status] of [
+    ["vehicle.drive", "picture", 422],
+    ["bonus", "appearance", 422],
+    ["bonus", "picture", 200],
+  ] as const) {
+    const preview = await call(h, "POST", `/albums/${a}:set-slots?validate_only=true`, {
+      game,
+      body: setup(name, product_id),
+    });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(status);
+    const manifest = {
+      format: "erp4.slot-manifest/1",
+      game_id: game,
+      pack: "spare",
+      contract_digest: grouped.digest,
+      slots: [required, { name, product_id, spec: product_id === "picture" ? { width: 4 } : required.spec }],
+    };
+    const cli = await call(h, "POST", "/albums:apply-manifest?validate_only=true", {
+      game,
+      body: { exporter: "asset-pack", manifest },
+    });
+    expect(cli.status, JSON.stringify(cli.body)).toBe(status);
+  }
+  const changed = await call(h, "POST", `/albums/${a}:set-slots`, {
+    game,
+    ifMatch: (await head(game, a)).etag as string,
+    body: setup("bonus", "picture"),
+  });
+  expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+  const drive = await imported(game, "spare-drive");
+  const portrait = await imported(game, "spare-portrait");
+  const pick = await imported(game, "spare-model", "appearance", [
+    { role: "drive", item_id: drive },
+    { role: "portrait", item_id: portrait },
+  ]);
+  const bonus = await imported(game, "spare-extra");
+  const [main, extra] = await cells(game, a);
+  const placed = await call(h, "POST", `/albums/${a}:set-cells`, {
+    game,
+    body: {
+      changes: [
+        { cell_id: main.id, expected_item_id: null, item_id: pick },
+        { cell_id: extra.id, expected_item_id: null, item_id: bonus },
+      ],
+    },
+  });
+  expect(placed.status, JSON.stringify(placed.body)).toBe(200);
+  await publish(game, a);
+  const pack = await exported(game, a);
+  expect(pack.entries).toHaveLength(3);
+  expect(pack.entries).toContainEqual(expect.objectContaining({ key: "bonus", item_id: bonus, product_id: "picture" }));
+  expect(pack.selections).toMatchObject([{ position: "vehicle", item_id: pick }]);
 });

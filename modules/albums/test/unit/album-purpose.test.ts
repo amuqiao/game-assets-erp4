@@ -1,6 +1,7 @@
 import type { Tx } from "@erp4/platform";
 import { defineAssetContract, type ExporterDeclaration, type GameDeclaration } from "@erp4/sdk";
 import { expect, test, vi } from "vitest";
+import { deliveryProductIssues } from "../../application/asset-pack.ts";
 import { applyManifest } from "../../application/commands/apply-manifest.ts";
 import { createAlbum } from "../../application/commands/create-album.ts";
 import type { AlbumsDeps } from "../../application/deps.ts";
@@ -38,7 +39,11 @@ const game = {
     { id: "chapter" },
     { id: "token" },
     { id: "image", delivery: () => ({ kind: "image", blocks: {} }) },
-    { id: "vehicle", delivery_roles: [] },
+    {
+      id: "vehicle",
+      delivery_roles: ["action", "shop"].map((role) => ({ role, source: role })),
+      sources: ["action", "shop"].map((role) => ({ role, required: true, product: "image" })),
+    },
   ],
   exporters: [
     exporter("payload.public", "LEVELS"),
@@ -166,4 +171,43 @@ test("a formal group must expose a primary entry", () => {
   expect(
     reservedNameProblems([{ ...game, exporters: [exporter("payload.public", null), exporter("payload.audit", null)] }]),
   ).toContainEqual(expect.stringContaining("no album entry point"));
+});
+
+test("only mapped direct products are offered as extra slots and required keys are protected", () => {
+  const row = exporterRows(game).find((r) => r.format === "asset-pack");
+  expect(row?.products).toEqual(["image"]);
+  const check = (name: string, product_id: string) =>
+    deliveryProductIssues(game, [{ name, product_id, path: ["slots", 0] }], contract);
+  expect(check("bonus", "image")).toEqual([]);
+  expect(check("vehicle", "vehicle")).toEqual([]);
+  for (const [name, id] of [
+    ["bonus", "vehicle"],
+    ["bonus", "chapter"],
+    ["vehicle", "image"],
+    ["vehicle.shop", "image"],
+  ] as const)
+    expect(check(name, id)).toMatchObject([{ path: ["slots", 0], code: "NOT_ALLOWED" }]);
+});
+
+test("A20 cannot create an incomplete contract even during a preview", async () => {
+  const { deps, insert } = fixture();
+  await expect(
+    applyManifest(
+      tx,
+      deps,
+      "work",
+      {
+        exporter: "asset-pack",
+        manifest: {
+          game_id: "work",
+          format: "erp4.slot-manifest/1",
+          pack: "art",
+          contract_digest: contract.digest,
+          slots: [],
+        },
+      },
+      { validateOnly: true },
+    ),
+  ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  expect(insert).not.toHaveBeenCalled();
 });

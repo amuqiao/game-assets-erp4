@@ -181,8 +181,18 @@ test("motion: import, restore, publish a single selected config and recover orig
   });
   expect(forged.body.code).toBe("VALIDATION_FAILED");
   const incomplete = await create(visual.digest);
-  expect(incomplete.status).toBe(201);
-  const other = "/albums/" + incomplete.body.album.id;
+  expect(incomplete.status).toBe(422);
+  const missing = visual.definition.selections.filter((s) => !slots.some((slot) => slot.name === s.position));
+  for (const selection of missing)
+    expect(incomplete.body.errors).toContainEqual(
+      expect.objectContaining({ pointer: "/manifest/slots", message: expect.stringContaining(selection.position) }),
+    );
+  expect((await api("GET", "/albums")).body.total).toBe(before.body.total);
+  // 绕过登记校验构造损坏的草稿，确认发布仍会独立复核每个必需位置。
+  const damaged = await create(contract.digest);
+  expect(damaged.status).toBe(201);
+  await h.sql.query("UPDATE albums.albums SET contract_digest=$2 WHERE id=$1", [damaged.body.album.id, visual.digest]);
+  const other = "/albums/" + damaged.body.album.id;
   const target = (await api("GET", other + "/cells")).body.cells[0].id;
   expect((await api("POST", other + ":set-cells", { changes: [{ ...changes[0], cell_id: target }] })).status).toBe(200);
   const denied = await api(
@@ -193,7 +203,6 @@ test("motion: import, restore, publish a single selected config and recover orig
   );
   expect(denied.status).toBe(409);
   expect(denied.body.code).toBe("ALBUM_DELIVERY_UNMET");
-  const missing = visual.definition.selections.filter((s) => !slots.some((slot) => slot.name === s.position));
   expect(denied.body.problems).toHaveLength(missing.length);
   for (const selection of missing) {
     expect(denied.body.problems).toContainEqual(

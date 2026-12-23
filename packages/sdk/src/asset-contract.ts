@@ -1,8 +1,10 @@
 // 一个游戏可登记多份独立合同。摘要覆盖接收方声明，不含册号、包键和选件。
 import { createHash } from "node:crypto";
 import type { PackCell, PackProblem } from "./asset-pack/build.ts";
+import { ENTRY_KEY, ENTRY_KEY_MAX } from "./asset-pack/schema.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import type { ManifestSlot } from "./manifest.ts";
+import type { ProductDeclaration } from "./products.ts";
 
 export interface ContractDefinition {
   readonly game_id: string;
@@ -19,22 +21,58 @@ export interface ContractSelection {
   readonly outputs: Readonly<Record<string, string>>;
 }
 
-/** 将接收输出规格投影为实际册位，一格只选一个成品。 */
-export function contractAlbumSlots(contract: Pick<AssetContract, "definition">): ManifestSlot[] {
+/** 一个册位选择一件成品。发布时只展开这里解析过的固定角色，不递归解释生产来源。 */
+export function contractPositions(contract: AssetContract, products: readonly ProductDeclaration[]) {
   const { slots, selections } = contract.definition;
-  return selections.map((selection) => {
-    const outputs = Object.entries(selection.outputs);
-    const leaf = slots.find((s) => s.name === outputs[0]?.[1]);
-    if (!leaf) throw Error("Unknown contract output");
-    if (outputs.length === 1 && outputs[0]?.[0] === "main" && selection.product_id === leaf.product_id)
-      return { ...leaf, name: selection.position, target: leaf.target ?? leaf.name };
-    return {
-      name: selection.position,
-      product_id: selection.product_id,
-      spec: {
-        outputs: Object.fromEntries(outputs.map(([role, key]) => [role, slots.find((s) => s.name === key)?.spec])),
-      },
-    };
+  const leaves = new Map(slots.map((s) => [s.name, s]));
+  const declared = new Map(products.map((p) => [p.id, p]));
+  const direct = new Set<string>();
+  return selections.map(({ position, product_id, outputs: bindings }) => {
+    const product = declared.get(product_id);
+    const roles = product?.delivery_roles;
+    const invalid = (reason: string) =>
+      Error(
+        `Invalid asset contract ${contract.definition.id}@${contract.definition.version} / ${position} (${product_id}): ${reason}`,
+      );
+    if (!product || Boolean(product.delivery) === Boolean(roles)) throw invalid("expected exactly one delivery mode");
+    const keys = Object.keys(bindings);
+    if (
+      roles
+        ? !roles.length ||
+          roles.length !== keys.length ||
+          new Set(roles.map((r) => r.role)).size !== roles.length ||
+          new Set(roles.map((r) => r.source)).size !== roles.length ||
+          roles.some((r) => !Object.hasOwn(bindings, r.role))
+        : keys.length !== 1 || keys[0] !== "main"
+    )
+      throw invalid("delivery roles do not match the registered outputs");
+    const outputs = Object.entries(bindings).map(([role, key]) => {
+      const slot = leaves.get(key);
+      const leaf = slot && declared.get(slot.product_id);
+      if (!slot || !leaf?.delivery || leaf.delivery_roles) throw invalid(`expected direct output ${key}`);
+      const source = roles?.find((r) => r.role === role)?.source;
+      if (roles) {
+        const matches = product.sources?.filter((s) => s.role === source);
+        const origin = matches?.[0];
+        if (matches?.length !== 1 || !origin?.required || origin.many || origin.product !== slot.product_id)
+          throw invalid(`expected one required source for ${role} → ${key}`);
+      } else {
+        if (slot.product_id !== product_id || direct.has(key))
+          throw invalid(`invalid or repeated direct output ${key}`);
+        direct.add(key);
+      }
+      return { role, source, slot };
+    });
+    const first = outputs[0]?.slot;
+    if (!first) throw invalid("missing output");
+    const slot: ManifestSlot = roles
+      ? {
+          name: position,
+          product_id,
+          spec: { outputs: Object.fromEntries(outputs.map((o) => [o.role, o.slot.spec])) },
+        }
+      : { ...first, name: position, target: first.target ?? first.name };
+    return { slot, outputs };
   });
 }
 
@@ -48,6 +86,7 @@ export function defineAssetContract(definition: ContractDefinition, check?: Asse
   const jpeg = definition.jpeg;
   const selections = definition.selections;
   const positions = new Set(selections.map((s) => s.position));
+  const validKey = (key: string) => key.length <= ENTRY_KEY_MAX && ENTRY_KEY.test(key) && !key.includes("..");
   const bound = new Set(selections.flatMap((s) => Object.values(s.outputs)));
   if (
     !definition.id ||
@@ -55,7 +94,7 @@ export function defineAssetContract(definition: ContractDefinition, check?: Asse
     positions.size !== selections.length ||
     selections.some(
       (s) =>
-        !s.position ||
+        !validKey(s.position) ||
         !s.product_id ||
         !Object.keys(s.outputs).length ||
         Object.entries(s.outputs).some(([role, key]) => !/^[a-z][a-z0-9_]*$/.test(role) || !keys.has(key)),
@@ -64,6 +103,7 @@ export function defineAssetContract(definition: ContractDefinition, check?: Asse
     !Number.isSafeInteger(definition.version) ||
     definition.version < 1 ||
     !keys.size ||
+    definition.slots.some((s) => !validKey(s.name)) ||
     keys.size !== definition.slots.length ||
     (jpeg && (!keys.has(jpeg.key) || !Number.isInteger(jpeg.quality) || jpeg.quality < 1 || jpeg.quality > 100))
   )

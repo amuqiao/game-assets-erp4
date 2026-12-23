@@ -91,8 +91,8 @@ describe("asset-pack exporter", () => {
   });
 
   test("a slot key that is not a delivery key never reaches the pack", () => {
-    expect(deliveryProductIssues(game(), [{ product_id: "p", path: [] }])).toHaveLength(1);
-    expect(deliveryProductIssues(game(mapping), [{ product_id: "p", path: [] }])).toHaveLength(0);
+    expect(deliveryProductIssues(game(), [{ name: "p", product_id: "p", path: [] }])).toHaveLength(1);
+    expect(deliveryProductIssues(game(mapping), [{ name: "p", product_id: "p", path: [] }])).toHaveLength(0);
   });
 });
 

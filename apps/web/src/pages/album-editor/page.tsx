@@ -11,6 +11,7 @@ import { errorTitle } from "../../api/client.ts";
 import { useAlbum, useAlbumCells, useExporters } from "../../api/queries/albums.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { rememberAlbum } from "../../app/recent-albums.ts";
+import { SharedOutputs } from "../../components/content/contract-position.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { ALBUM_STATE } from "../../dicts/index.ts";
@@ -204,6 +205,7 @@ export function AlbumEditorPage() {
             />
           )}
           <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
+          {selected && contract && <SharedOutputs contract={contract} name={selected.row.slot.name} />}
           {selected === undefined ? (
             <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>
           ) : (

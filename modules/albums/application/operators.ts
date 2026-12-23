@@ -3,7 +3,7 @@
 // allocator rule applied at admission.
 import { AppError } from "@erp4/platform";
 import type { AllocationInput, AllocatorDeclaration, ExporterDeclaration, GameDeclaration } from "@erp4/sdk";
-import { contractAlbumSlots } from "@erp4/sdk";
+import { contractPositions } from "@erp4/sdk";
 import type { Allocator, Exporter } from "../contract/schemas.ts";
 import { RECOMMENDED_FIRST, recommendedFirst } from "../domain/allocation.ts";
 import { GENERIC_FORMAT } from "../domain/export.ts";
@@ -93,11 +93,7 @@ export function allocatorRows(game: GameDeclaration): Allocator[] {
 export function albumKind(game: GameDeclaration, format: string): Exporter["album_kind"] {
   if (format === GENERIC_FORMAT) return "GENERAL";
   if (format === ASSET_PACK)
-    return game.asset_contracts?.length
-      ? "ASSETS"
-      : game.products.some((p) => p.delivery || p.delivery_roles)
-        ? "GENERAL"
-        : null;
+    return game.asset_contracts?.length ? "ASSETS" : game.products.some((p) => p.delivery) ? "GENERAL" : null;
   const exporter = exporterOf(game, format);
   if (exporter === null) throw Error("Generic exporter resolved unexpectedly");
   return exporter.album_kind === undefined ? (exporter.release ? null : "GENERAL") : exporter.album_kind;
@@ -129,26 +125,23 @@ export function exporterRows(game: GameDeclaration): Exporter[] {
       ...ASSET_PACK_EXPORTER,
       album_kind: albumKind(game, ASSET_PACK),
       origin: "PLATFORM" as const,
-      products: game.products.filter((p) => p.delivery || p.delivery_roles).map((p) => p.id),
+      products: game.products.filter((p) => p.delivery).map((p) => p.id),
       ...(game.asset_contracts?.length
         ? {
             contracts: game.asset_contracts.map((contract) => ({
               digest: contract.digest,
               id: contract.definition.id,
               version: contract.definition.version,
-              slots: contractAlbumSlots(contract).map(({ name, product_id }) => {
-                const selection = contract.definition.selections.find((s) => s.position === name);
-                if (!selection) throw Error("Missing contract selection");
-                return {
-                  name,
-                  product_id,
-                  outputs: Object.entries(selection.outputs).map(([role, key]) => {
-                    const leaf = contract.definition.slots.find((s) => s.name === key);
-                    if (!leaf) throw Error("Missing contract output");
-                    return { role, key, product_id: leaf.product_id, spec: { ...leaf.spec } };
-                  }),
-                };
-              }),
+              slots: contractPositions(contract, game.products).map(({ slot, outputs }) => ({
+                name: slot.name,
+                product_id: slot.product_id,
+                outputs: outputs.map(({ role, slot: leaf }) => ({
+                  role,
+                  key: leaf.name,
+                  product_id: leaf.product_id,
+                  spec: { ...leaf.spec },
+                })),
+              })),
             })),
           }
         : {}),

@@ -9,8 +9,8 @@
 | 项 | 状态 |
 | --- | --- |
 | 设计与原则 | [需求基线](requirements.md)、[架构总览](../ARCHITECTURE.md)与 [ADR 索引](adr/README.md) |
-| 接口合同 | 已推进到 M14，以 [`tooling/contract-milestone.ts`](../tooling/contract-milestone.ts) 为准 |
-| 游戏接入验证 | Pixel Bus 已走通关卡生产、发布、导出和试玩。Pixel Bus 已消费 ERP4 交付的首页插画和出发过场。具体修订与验证见[内容生产与交付收口](#内容生产与交付收口) |
+| 接口合同 | 已推进到 M16，以 [`tooling/contract-milestone.ts`](../tooling/contract-milestone.ts) 为准 |
+| 游戏接入验证 | Pixel Bus 已走通关卡生产、发布、导出和试玩。Pixel Bus 的素材册按产品选件，交付图片、程序动效与音频，合同外储备件只随包附带。具体修订与验证见[内容生产与交付收口](#内容生产与交付收口) |
 | 属性与报告 | [ADR-0023](adr/0023-products-attributes-grades.md#产品属性与产品报告的演进) 统一属性晋升与退役规则。Pixel Bus 的新关卡报告前置规格验收，首批 9 个诊断与预留字段退出关卡属性。 |
 | ERP3 | 冻结，只作参考（`/Users/admin/Code/Game/other/game-assets-erp3`） |
 

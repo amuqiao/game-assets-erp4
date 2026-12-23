@@ -741,6 +741,7 @@ Pixel Bus 实例（roadmap 第 391 行、旧版游戏 README）：主题 → 像
 | M14 模型与按需取用 | 「产品应该是三维模型」「渲染和预览应该在详情抽屉里做」「需要支持 cli 方便 agent 操作」「同意按 M14 方案实施」 | [按需导出与册交付](adr/0047-on-demand-export.md) |
 | 游戏声音（2026-12-23） | 「冻结现在的音频」「音频允许外部导入和自己 job 生产」「并能导出册 替换游戏」「不考虑回退」，本次生产预算 5 美元 | [声音与整册交付](../games/pixel-bus/docs/adr/0013-export-and-handoff.md) |
 | 产品选件交付（2026-12-23） | 「册是按照产品添加」「关卡数据单独成册」「避免兼容式更新,避免技术债,避免隐藏入口」「旧发布可以冻结,无需支持」 | [按产品选件与按角色交付](adr/0042-content-products-and-delivery-albums.md)。旧数据保留，验收后另议清理。 |
+| 产品和册收口（2026-12-23） | 「按建议分阶段收口」「重新设计产品和册」 | [产品、册位和输出](adr/0042-content-products-and-delivery-albums.md#91-同一游戏合同下的独立素材册)统一校验角色与储备件。登记与下线共用并发保护，升级需声明修订。 |
 | 三维生产资产（2026-12-18，第一、二期） | 「erp4 不是建模编辑器」「我们可以对建模有不同的烘培方式, 规格」「建模代码呢,怎么管理和维护」「涉及整个资产生命周期,方便新增和移除」「写 adr ,然后对抗审查」「这个功能是针对 erp4 还是针对 pixel-bus 这个游戏」 | [ADR-0045](adr/0045-model-asset-lifecycle.md)、[ADR-0046](adr/0046-blender-execution.md)。用户「同意分阶段实施，先做无 Blender 的资产管理」。用户「按建议继续」「同意 Docker 隔离执行和容器内固定 Python 脚本」。第二期接通隔离预览和正式单帧渲染，建模代码与贴图烘焙留到后续。 |
 | 程序动效生产预览（2026-12-20） | 「同意，接入生产前实时预览并重载本机 ERP4」。新建生产在沙箱内预览白名单参数，调参不落库，提交才生产。 | [试玩器](adr/0029-players-and-play-gateway.md)、[表单](adr/0033-forms.md)、[Pixel Bus 动效](../games/pixel-bus/docs/adr/0019-procedural-motion.md) |
 | 首页插画取景（2026-12-20） | 用户「按建议实现 p1-p3」。支持自定义生图尺寸、首页图原生竖屏与素材详情标注，沿用游戏内按册交付。 | [生图](adr/0019-images-and-cost.md)、[图片与交付](adr/0042-content-products-and-delivery-albums.md) |

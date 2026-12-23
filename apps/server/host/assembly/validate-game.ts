@@ -419,6 +419,8 @@ function checkOperators(problems: Problems, game: GameDeclaration): void {
     const at = `${where} upgrade "${upgrade.id}"`;
     if (!SNAKE.test(upgrade.id)) problems.add(at, "id must be snake_case");
     if (!isNonEmptyText(upgrade.title)) problems.add(at, "has no title");
+    if (!Number.isSafeInteger(upgrade.revision) || upgrade.revision < 1)
+      problems.add(at, "revision must be a positive safe integer");
     if (typeof upgrade.run !== "function") problems.add(at, "run must be a function");
   }
   for (const player of game.players ?? []) {

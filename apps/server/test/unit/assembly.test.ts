@@ -1265,7 +1265,13 @@ describe("exporter formerly and game upgrades (ADR-0043 §8)", () => {
       ...e,
     })),
   });
-  const upgrade = (id: string, extra: object = {}) => ({ id, title: "升级", run: async () => {}, ...extra });
+  const upgrade = (id: string, extra: object = {}) => ({
+    id,
+    revision: 1,
+    title: "升级",
+    run: async () => {},
+    ...extra,
+  });
 
   test("a valid formerly and valid upgrades assemble", () => {
     const game = {
@@ -1287,6 +1293,16 @@ describe("exporter formerly and game upgrades (ADR-0043 §8)", () => {
       'game card-lab exporter "card-lab.second": formerly "card-lab.old" is also claimed by exporter "card-lab.sheet"',
     ]);
   });
+
+  test.each([undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    "an upgrade rejects invalid revision %s",
+    (revision) => {
+      const game = { ...validGame(), upgrades: [upgrade("repair", { revision })] } as unknown as GameDeclaration;
+      expect(problemsOf(() => collect(input([game])))).toContain(
+        'game card-lab upgrade "repair": revision must be a positive safe integer',
+      );
+    },
+  );
 
   test("an upgrade needs a snake_case id, a title and a function, and ids are unique", () => {
     const game = {

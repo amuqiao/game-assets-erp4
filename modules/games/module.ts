@@ -61,7 +61,7 @@ export const gamesModule = defineModule({
     };
     const lifecycleJobs = gamesJobTypes({ retire, upgrade });
     const service: GamesService = {
-      registerGames: (tx) => registerGames(tx, { registry: ctx.registry, games }, new Date()),
+      registerGames: (tx) => registerGames(tx, { registry: ctx.registry, games, jobs }, new Date()),
       submitUpgrades: (tx) => submitUpgrades(tx, upgrade),
       syncProducts: (tx) =>
         syncProducts(tx, { games: ctx.registry.games, registrations, audit: ctx.platform.audit, now: new Date() }),

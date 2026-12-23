@@ -1,4 +1,5 @@
 import type { DeliveryItem, DeliverySlot } from "@erp4/sdk";
+import { buildEntries, type PackCell } from "@erp4/sdk/asset-pack";
 import { describe, expect, test } from "vitest";
 import { audioDelivery, skinDelivery, uiDelivery } from "../../src/server/export/asset-delivery.ts";
 
@@ -152,4 +153,49 @@ test("palette faces carry a version on primary gameplay images only", () => {
     });
   }
   expect(skinDelivery(source, { ...slot, target: "car.body", part: "door" })).toMatchObject({ extensions: {} });
+});
+
+test("a reserve bake retains its actual title or frame purpose without replacing the main item", () => {
+  const title = (index: number, name: string, purpose: string, reserve: boolean): PackCell => {
+    const id = `10000000-0000-4000-8000-80000000000${index}`;
+    const sha256 = "b".repeat(64);
+    return {
+      slot_index: index,
+      cell_id: id,
+      slot: { ...slot, slot_id: id, name, target: name, ...(reserve ? { reserve: true as const } : {}) },
+      item: {
+        ...item({
+          target_slot: purpose,
+          frames: 1,
+          frame_width: 8,
+          width: 8,
+          height: 8,
+          slice_left: 0,
+          slice_right: 0,
+          slice_top: 0,
+          slice_bottom: 0,
+        }),
+        item_id: id,
+        product: "ui_image",
+        size_bytes: 10,
+        sha256,
+        bake_output: { item: id, model: id, bake: id, source: "a".repeat(64), sha256, details: {} },
+      },
+    };
+  };
+  const main = title(1, "home.title", "home.title", false);
+  const extra = title(2, "extra.title", "home.title", true);
+  const frame = title(3, "extra.frame", "art.border", true);
+  const pack = buildEntries([main, extra, frame], () => uiDelivery);
+  expect(pack).toMatchObject({
+    entries: [
+      { key: "extra.frame" },
+      { key: "extra.title", item_id: extra.item.item_id },
+      { key: "home.title", item_id: main.item.item_id },
+    ],
+  });
+  expect(problems(uiDelivery(extra.item, { ...extra.slot, target: "home.title" }))).toEqual([]);
+  expect(problems(uiDelivery(frame.item, { ...frame.slot, target: "art.border" }))).toEqual([]);
+  expect(problems(uiDelivery(frame.item, main.slot))).toEqual(["MODEL_IMAGE_MISMATCH"]);
+  expect(problems(uiDelivery(extra.item, { ...extra.slot, target: "art.border" }))).toEqual(["MODEL_IMAGE_MISMATCH"]);
 });

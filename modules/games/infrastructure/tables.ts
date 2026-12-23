@@ -40,7 +40,7 @@ export const upgrades = gamesSchema.table(
   {
     game_id: text("game_id").notNull(),
     upgrade_id: text("upgrade_id").notNull(),
-    /** 升级的 id、title 与 `run` 源码的摘要。 */
+    /** 升级的 id 与显式 revision 的摘要。 */
     digest: text("digest").notNull(),
     job_id: uuid("job_id").notNull(),
     submitted_at: at("submitted_at").notNull(),

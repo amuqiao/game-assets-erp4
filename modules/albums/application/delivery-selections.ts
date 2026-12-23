@@ -1,5 +1,5 @@
 // 册只选择成品，交付角色从固定来源展开。来源解释与原件来源追溯分离，平台不猜主题或文件名。
-import { type AssetContract, canonicalJson, contractAlbumSlots, type ProductDeclaration } from "@erp4/sdk";
+import { type AssetContract, canonicalJson, contractPositions, type ProductDeclaration } from "@erp4/sdk";
 import type { AssetPackSelection, PackCell, PackProblem } from "@erp4/sdk/asset-pack";
 
 export interface DeliverySource {
@@ -17,22 +17,20 @@ export function expandDeliverySelections(
   const cells: PackCell[] = [];
   const selections: AssetPackSelection[] = [];
   const problems: PackProblem[] = [];
-  const expectedSlots = contractAlbumSlots(contract);
-  for (const [i, selection] of contract.definition.selections.entries()) {
-    const matches = selected.filter((c) => c.slot.name === selection.position);
+  const positions = contractPositions(contract, products);
+  for (const { slot: expected, outputs: bindings } of positions) {
+    const matches = selected.filter((c) => c.slot.name === expected.name);
     const picked = matches[0];
     const fail = (message: string) =>
       problems.push({
         ...(picked ? { cell_id: picked.cell_id, slot_index: picked.slot_index } : {}),
         code: "CONTRACT_SELECTION_INVALID",
-        message: `位置「${selection.position}」：${message}`,
+        message: `位置「${expected.name}」：${message}`,
       });
-    const expected = expectedSlots[i];
     if (
       !picked ||
       matches.length !== 1 ||
-      picked.item.product !== selection.product_id ||
-      !expected ||
+      picked.item.product !== expected.product_id ||
       picked.slot.target !== (expected.target ?? expected.name) ||
       picked.slot.part !== (expected.part ?? null) ||
       picked.slot.variant !== (expected.variant ?? 1) ||
@@ -41,37 +39,18 @@ export function expandDeliverySelections(
       fail("成品缺失、重复或册位规格与合同不符");
       continue;
     }
-    const product = products.find((p) => p.id === selection.product_id);
-    const roles = product?.delivery_roles;
     const outputs: AssetPackSelection["outputs"] = [];
-    if (
-      roles &&
-      (roles.length !== Object.keys(selection.outputs).length || roles.some((r) => !(r.role in selection.outputs)))
-    ) {
-      fail("产品角色与合同不一致");
-      continue;
-    }
-    for (const [role, key] of Object.entries(selection.outputs)) {
-      const specification = contract.definition.slots.find((s) => s.name === key);
-      const declaredRole = roles?.find((r) => r.role === role);
-      const links = declaredRole
-        ? (sources.get(picked.item.item_id) ?? []).filter((s) => s.role === declaredRole.source)
-        : [];
-      const source = declaredRole ? product?.sources?.find((s) => s.role === declaredRole.source) : undefined;
-      const item = roles
-        ? links.length === 1 && links[0]?.position === null
-          ? items.get(links[0].item_id)
-          : undefined
-        : picked.item;
-      const leafProduct = products.find((p) => p.id === item?.product);
-      if (
-        !specification ||
-        !item ||
-        !leafProduct?.delivery ||
-        leafProduct.delivery_roles ||
-        (roles ? !source || source.many || source.product !== item.product : role !== "main") ||
-        specification.product_id !== item.product
-      ) {
+    for (const { role, source, slot: specification } of bindings) {
+      const key = specification.name;
+      const links =
+        source === undefined ? [] : (sources.get(picked.item.item_id) ?? []).filter((s) => s.role === source);
+      const item =
+        source === undefined
+          ? picked.item
+          : links.length === 1 && links[0]?.position === null
+            ? items.get(links[0].item_id)
+            : undefined;
+      if (!item || specification.product_id !== item.product) {
         fail(`角色 ${role} 缺少同游戏、规格匹配的单个叶子原件`);
         continue;
       }
@@ -98,11 +77,24 @@ export function expandDeliverySelections(
       outputs.push({ role, key, item_id: item.item_id });
     }
     selections.push({
-      position: selection.position,
-      product_id: selection.product_id,
+      position: expected.name,
+      product_id: expected.product_id,
       item_id: picked.item.item_id,
       outputs,
     });
+  }
+  const required = new Set(positions.map((p) => p.slot.name));
+  for (const extra of selected) {
+    if (required.has(extra.slot.name)) continue;
+    const reason = extraSlotIssue(contract, products, extra.slot.name, extra.item.product);
+    if (reason)
+      problems.push({
+        code: "CONTRACT_SELECTION_INVALID",
+        cell_id: extra.cell_id,
+        slot_index: extra.slot_index,
+        message: reason,
+      });
+    else cells.push({ ...extra, slot: { ...extra.slot, reserve: true } });
   }
   const selectedIds = selections.map((s) => s.item_id);
   if (new Set(selectedIds).size !== selectedIds.length)
@@ -111,4 +103,17 @@ export function expandDeliverySelections(
       message: "独立位置不能重复选择同一成品，复用须通过输出角色声明",
     });
   return { cells, selections, problems };
+}
+
+/** 储备件不增加合同选件。没有角色绑定的组合件无法展开。 */
+export function extraSlotIssue(
+  contract: AssetContract,
+  products: readonly ProductDeclaration[],
+  name: string,
+  id: string,
+) {
+  if (contract.definition.slots.some((s) => s.name === name)) return `储备位置「${name}」与合同输出键重复`;
+  const product = products.find((p) => p.id === id);
+  if (!product?.delivery || product.delivery_roles) return `储备位置「${name}」只能使用可直接交付的产品`;
+  return null;
 }

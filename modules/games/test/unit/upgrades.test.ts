@@ -18,9 +18,9 @@ const NOW = new Date("2026-12-23T00:00:00Z");
 
 type JobState = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELED";
 
-function upgrade(id: string, body = id): UpgradeDeclaration {
-  // run 的源码带上 body，改 body 就是「代码修了」。
-  return { id, title: `升级 ${id}`, run: new Function(`return "${body}";`) as UpgradeDeclaration["run"] };
+function upgrade(id: string, revision = 1): UpgradeDeclaration {
+  // 各修订保留相同的 run 源码，引用实现变化由显式修订标识。
+  return { id, revision, title: `升级 ${id}`, run: async () => {} };
 }
 
 function harness(upgrades: UpgradeDeclaration[], options: { plan?: number } = {}) {
@@ -68,6 +68,12 @@ function harness(upgrades: UpgradeDeclaration[], options: { plan?: number } = {}
   return { deps, rows, jobs, admitted, game };
 }
 
+test("a revision identifies changes in referenced helpers even when run source is identical", () => {
+  const make = (revision: number) => ({ id: "repair", title: "修正", revision, run: async () => {} });
+  expect(make(1).run.toString()).toBe(make(2).run.toString());
+  expect(upgradeDigest(make(1))).not.toBe(upgradeDigest(make(2)));
+});
+
 describe("submitUpgrades", () => {
   test("submits the first upgrade of a game, keyed by the game, the id and the digest, from STARTUP", async () => {
     const h = harness([upgrade("a"), upgrade("b")]);
@@ -102,6 +108,15 @@ describe("submitUpgrades", () => {
     expect(h.admitted).toHaveLength(2);
   });
 
+  test("increasing revision after success does not repeat a completed upgrade id", async () => {
+    const h = harness([upgrade("a")]);
+    await submitUpgrades(tx, h.deps);
+    await commitUpgrade(tx, h.deps, "g", h.admitted[0]?.params as UpgradeParams, "job-1");
+    (h.game as unknown as { upgrades: UpgradeDeclaration[] }).upgrades = [upgrade("a", 2)];
+    expect(await submitUpgrades(tx, h.deps)).toEqual([]);
+    expect(h.admitted).toHaveLength(1);
+  });
+
   test("a failed upgrade with the same digest is not resubmitted; the user retries it from the Job", async () => {
     const h = harness([upgrade("a")]);
     await submitUpgrades(tx, h.deps);
@@ -110,11 +125,11 @@ describe("submitUpgrades", () => {
     expect(h.admitted).toHaveLength(1);
   });
 
-  test("a failed upgrade whose code changed (new digest) is submitted again under a new key", async () => {
+  test("a failed upgrade whose revision changed (new digest) is submitted again under a new key", async () => {
     const h = harness([upgrade("a")]);
     await submitUpgrades(tx, h.deps);
     h.jobs.set("job-1", { state: "FAILED" });
-    (h.game as unknown as { upgrades: UpgradeDeclaration[] }).upgrades = [upgrade("a", "fixed")];
+    (h.game as unknown as { upgrades: UpgradeDeclaration[] }).upgrades = [upgrade("a", 2)];
     expect(await submitUpgrades(tx, h.deps)).toEqual(["g/a"]);
     expect(h.admitted).toHaveLength(2);
     expect(h.admitted[1]?.key).not.toBe(h.admitted[0]?.key);
@@ -124,7 +139,7 @@ describe("submitUpgrades", () => {
   test("a changed digest while the first Job still runs waits for it", async () => {
     const h = harness([upgrade("a")]);
     await submitUpgrades(tx, h.deps);
-    (h.game as unknown as { upgrades: UpgradeDeclaration[] }).upgrades = [upgrade("a", "fixed")];
+    (h.game as unknown as { upgrades: UpgradeDeclaration[] }).upgrades = [upgrade("a", 2)];
     expect(await submitUpgrades(tx, h.deps)).toEqual([]);
   });
 
@@ -149,6 +164,7 @@ describe("commitUpgrade and executeUpgrade", () => {
     const seen: unknown[] = [];
     const declared: UpgradeDeclaration = {
       id: "a",
+      revision: 1,
       title: "升级 a",
       run: async (ctx) => {
         ran++;

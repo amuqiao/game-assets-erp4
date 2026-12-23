@@ -269,7 +269,7 @@ export function CreateAlbumDialog({
                 {contract && (
                   <Flex vertical gap="middle">
                     <Typography.Text type="secondary">
-                      必需位置由合同创建。创建后选择成品，也可添加储备位置。游戏只替换已登记的输出。
+                      必需位置由合同创建，每个位置选一件成品。储备件随包交付，游戏只替换已登记的输出。
                     </Typography.Text>
                     {unavailable.length > 0 && (
                       <Alert
@@ -280,7 +280,12 @@ export function CreateAlbumDialog({
                       />
                     )}
                     {contract.slots.map((position) => (
-                      <ContractPosition key={position.name} position={position} products={products} />
+                      <ContractPosition
+                        contract={contract}
+                        key={position.name}
+                        position={position}
+                        products={products}
+                      />
                     ))}
                   </Flex>
                 )}

@@ -27,7 +27,7 @@ import {
 import type { ImageExport } from "../contract/schemas.ts";
 import type { Issue } from "../domain/issues.ts";
 import { deliveryNameIssues } from "../domain/manifest.ts";
-import { type DeliverySource, expandDeliverySelections } from "./delivery-selections.ts";
+import { type DeliverySource, expandDeliverySelections, extraSlotIssue } from "./delivery-selections.ts";
 import type { AlbumsDeps } from "./deps.ts";
 import { knownMedia, mediaOf, readsMedia } from "./media.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
@@ -320,18 +320,34 @@ export async function exportImageAssetPack(
 
 /** A product an `asset-pack` album asks for, with where the request names it. */
 export interface RequestedProduct {
+  readonly name: string;
   readonly product_id: string;
   readonly path: (string | number)[];
 }
 
 /** The issues of products without a delivery mapping. */
-export function deliveryProductIssues(game: GameDeclaration, products: readonly RequestedProduct[]): Issue[] {
-  const declared = mappingOf(game);
-  return products.flatMap((p) =>
-    declared(p.product_id) === undefined && !game.products.find((d) => d.id === p.product_id)?.delivery_roles
-      ? [{ path: p.path, code: "NOT_ALLOWED", message: `产品 ${p.product_id} 没有声明交付映射，不能放进素材包` }]
-      : [],
-  );
+export function deliveryProductIssues(
+  game: GameDeclaration,
+  products: readonly RequestedProduct[],
+  contract?: AssetContract,
+): Issue[] {
+  const issues: Issue[] = [];
+  const required = new Map(contract?.definition.selections.map((s) => [s.position, s.product_id]));
+  for (const p of products) {
+    const expected = required.get(p.name);
+    if (expected) {
+      if (expected !== p.product_id)
+        issues.push({ path: p.path, code: "NOT_ALLOWED", message: `必需位置「${p.name}」必须使用产品 ${expected}` });
+      continue;
+    }
+    const reason = contract
+      ? extraSlotIssue(contract, game.products, p.name, p.product_id)
+      : !mappingOf(game)(p.product_id)
+        ? `产品 ${p.product_id} 没有声明直接交付映射，不能放进素材包`
+        : null;
+    if (reason) issues.push({ path: p.path, code: "NOT_ALLOWED", message: reason });
+  }
+  return issues;
 }
 
 /** Issues of the slot names of an `asset-pack` album (only the `checked` slots are reported, uniqueness over all). */

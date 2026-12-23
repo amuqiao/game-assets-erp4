@@ -23,6 +23,14 @@ const contract = {
         { role: "portrait", key: "vehicle.portrait", product_id: "card", spec: { width: 256, height: 256 } },
       ],
     },
+    {
+      name: "vehicle.blue",
+      product_id: "card",
+      outputs: [
+        { role: "drive", key: "blue.drive", product_id: "card", spec: { width: 72 } },
+        { role: "portrait", key: "vehicle.portrait", product_id: "card", spec: { width: 256, height: 256 } },
+      ],
+    },
   ],
 };
 const exporters: Exporter[] = [
@@ -125,7 +133,8 @@ test("asset selection shows fixed output roles and specs and never sends stale p
   expect(dialog.queryByRole("textbox", { name: "阶段 1 名称" })).toBeNull();
   expect(dialog.getByText("vehicle")).toBeDefined();
   expect(dialog.getByText("vehicle.drive")).toBeDefined();
-  expect(dialog.getByText("vehicle.portrait")).toBeDefined();
+  expect(dialog.getAllByText("vehicle.portrait")).toHaveLength(2);
+  expect(dialog.getByText(/vehicle.portrait 与 vehicle.blue 共用原件/)).toBeDefined();
   expect(dialog.getAllByText(/卡/).length).toBeGreaterThan(0);
   const specs = dialog.getByText(/64/).closest("details");
   expect(specs?.open).toBe(false);

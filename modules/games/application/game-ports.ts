@@ -18,7 +18,7 @@ export interface UpgradeRow {
 }
 
 export interface GameRegistrations {
-  /** 登记或刷新代码里的游戏：新游戏记首次时间，已有的刷新显示名与最近时间。 */
+  /** 登记或刷新代码里的游戏：新游戏记首次时间，已有的刷新显示名与严格递增的最近时间。 */
   see(tx: Tx, games: readonly { readonly id: string; readonly title: string }[], now: Date): Promise<void>;
   list(tx: Tx): Promise<GameRow[]>;
   /** 一行；`lock` 时 FOR UPDATE，与下线的确认、执行串行。 */

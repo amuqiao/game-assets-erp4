@@ -29,7 +29,7 @@ export function exporterStore(): ExporterStore {
         tx,
         `SELECT DISTINCT r.album_id, r.album_name, f AS format
            FROM albums.releases r, unnest($2::text[]) f
-          WHERE r.game_id = $1 AND r.withdrawn_at IS NULL AND r.archives @> jsonb_build_array(jsonb_build_object('format', f))
+          WHERE r.game_id = $1 AND r.archives @> jsonb_build_array(jsonb_build_object('format', f))
           ORDER BY f, r.album_id`,
         [gameId, formats],
       );

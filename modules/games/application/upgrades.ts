@@ -1,5 +1,5 @@
 // 游戏数据升级（ADR-0043 §8，`games.upgrade`）：游戏在声明里写 `upgrades`，平台以 Job 执行一次并记台账
-// `games.upgrades`。api 启动时对每个游戏按声明顺序找出第一个未成功的升级：台账没有它，或它已失败而摘要变了（代码已
+// `games.upgrades`。api 启动时对每个游戏按声明顺序找出第一个未成功的升级：台账没有它，或它已失败而修订变了（实现已
 // 修），提交 Job；摘要没变的失败等用户在 Job 详情里重试；该游戏还有待确认的产品计划时不提交。一个升级成功后才提交
 // 下一个：成功事务里接着提交。`run(ctx)` 只拿模块合同，不拿连接。
 import type { JobEngine, LeafContext } from "@erp4/jobs";
@@ -31,9 +31,9 @@ export interface UpgradeParams {
   readonly digest: string;
 }
 
-/** 升级的摘要：id、title 与 `run` 的源码；代码修了，摘要就变。 */
+/** 升级实现由显式修订标识；引用的函数或常量变化时也必须递增修订。 */
 export const upgradeDigest = (upgrade: UpgradeDeclaration): string =>
-  digestOf({ id: upgrade.id, title: upgrade.title, run: upgrade.run.toString() });
+  digestOf({ id: upgrade.id, revision: upgrade.revision });
 
 const idempotencyKeyOf = (gameId: string, upgrade: UpgradeDeclaration, digest: string) =>
   `upgrade:${gameId}:${upgrade.id}:${digest}`;
@@ -54,7 +54,7 @@ async function nextUpgrade(tx: Tx, deps: UpgradeDeps, game: GameDeclaration): Pr
     if (row === undefined) return upgrade;
     const job = await deps.jobs.readJob(tx, row.job_id);
     const ended = job !== undefined && (job.state === "FAILED" || job.state === "CANCELED");
-    // 在执行：等它；失败而摘要变了：代码已修，重新提交；摘要没变：等用户重试。
+    // 在执行：等它；失败而摘要变了：修订已更新，重新提交；摘要没变：等用户重试。
     return ended && row.digest !== upgradeDigest(upgrade) ? upgrade : null;
   }
   return null;
