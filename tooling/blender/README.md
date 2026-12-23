@@ -42,69 +42,13 @@ ERP4_TEST_BLENDER_IMAGE="$(docker image inspect --format '{{.Id}}' erp4-blender:
 
 ## 发布一个建模器
 
-首个样例是[橘园小巴](../../games/pixel-bus/builders/orchard-v1/builder.json)。只启用一个随镜像封存的制作包。新造型可以在游戏下新建版本目录，原版本的归档独立保留。游戏注册[版本化生产任务](../../games/pixel-bus/src/server/model-builder.ts)，声明名称、涂装和行李参数。调用者只能选择声明中的参数。工作台仍然只管理三维模型。
+每个制作包由 `builder.json` 声明版本、参数、输出和文件清单。车队离线制作见下一节，服务端标题任务见[游戏声明](../../games/pixel-bus/src/server/title-job.ts)。
 
 1. 评审 Python、资源、许可、输入和输出。自制图的来源与使用范围随包保留。构建前校对上一节本机基础镜像的完整 ID。运行命令前确认目录内没有脚本缓存、未登记文件或链接。
 2. 用[封存命令](seal.mjs)取出制作包。例中明确选择本地快照。正式发布用完整 Git 提交号替换 `--snapshot`，从提交读制作包和入口。命令只生成归档，不建镜像或启用服务。
-3. 核对返回的 `source_sha256` 与[游戏登记摘要](../../games/pixel-bus/src/server/orchard-release.ts)一致。建模器换版时同步更新登记、任务类型和测试。服务实现或传递依赖改变建模语义时手动升 [codeVersion](../../modules/production/interface/game-jobs.ts) 的服务版本。重试指纹还包含版本、源码摘要和部署镜像。不要用新任务覆盖旧记录。
+3. 核对返回的 `source_sha256` 与[标题登记摘要](../../games/pixel-bus/src/server/title-release.ts)一致。建模器换版时同步更新登记、任务类型和测试。服务实现或传递依赖改变建模语义时手动升 [codeVersion](../../modules/production/interface/game-jobs.ts) 的服务版本。重试指纹还包含版本、源码摘要和部署镜像。不要用新任务覆盖旧记录。
 4. 构建镜像用[构建命令](build-image.mjs)。它读取封存归档中的 `manifest.json` 与 `package/builder.json`，以 `--network=none --pull=false` 构建，写入 `erp4.builder=<游戏>/<建模器>@<版本>` 与 `erp4.source_sha256=<摘要>` 两个标签，只向标准输出打印完整镜像 ID。标签不进 Dockerfile，不改变封存摘要。title 烘焙镜像由 [title-image.mjs](../../games/pixel-bus/builders/title-image.mjs) 构建，写入同样的标签。工作台首页「待处理」与 `GET /config-issues` 会在镜像不存在、Docker 不可用、缺少标签或摘要与游戏声明不一致时报告；受理建模任务时做同样比对并拒绝。启动不探测镜像。
 5. 构建、隔离验收后，按上文排空并启用完整镜像 ID。归档目录、基础与最终镜像 ID、制作源码对应的游戏服务版本均须留存。清理 `var/` 前另行备份。换版或停用不清除已产模型。移除一个建模器先检查定时和批量引用，再撤下游戏任务声明，换回纯渲染镜像或其他已核准的制作包。
-
-```sh
-release=$(node tooling/blender/seal.mjs games/pixel-bus/builders/orchard-v1 --snapshot)
-archive=$(echo "$release" | jq -er .dir)
-echo "$release" | jq .
-docker image inspect --format '{{.Id}}' erp4-blender:local
-image=$(node tooling/blender/build-image.mjs "$archive")
-ERP4_TEST_MODEL_IMAGE="$image" pnpm exec vitest run --project integration apps/server/test/integration/pixel-bus-models.test.ts
-```
-
-测试环境的 `ERP4_TEST_BLENDER_IMAGE` 用于旧版纯渲染镜像，`ERP4_TEST_MODEL_IMAGE` 用于支持建模的镜像。后者会用真实模型验证车灯、玻璃及原件下载。
-
-## 制作橘园首页
-
-从 ERP4 根目录运行，先按[CLI](../../apps/cli/README.md#三维原件导入与渲染)选择游戏。原件名称须唯一，任务 ID 和模型 ID 分开记录。独立模型用普通 GLB 材质，按需预览和打包。站台从同一份 GLB 恢复程序玻璃与车漆，恢复材质不新建车体网格。图标单独出图。按下列命令从已启用的镜像制作，参数 `image`、`archive` 与上方一致。
-
-```sh
-erp4_api() { pnpm --silent erp4 api "$@" --param game_id=pixel-bus --json; }
-job=$(erp4_api submitJob --param Idempotency-Key=orchard-demo-1 --body \
-  '{"type":"pixel_bus.orchard_coach_v1","params":{"name":"橘园示例车","paint":"CORAL","luggage":true}}' | jq -er .id)
-model=$(pnpm --silent erp4 job wait pixel-bus "$job" --json | jq -er '.result.items[0].item_id')
-erp4_api getItemContent --param "item_id=$model" --out var/coach.glb
-node modules/production/infrastructure/artwork.mjs "$image" "$archive" var/coach.glb var/orchard-review
-```
-
-制作命令要求新的输出目录，使用生产容器的同一组隔离限制。成功时目录内含 `station.png`、`icons.png` 和记有输入、环境与输出摘要的 `receipt.json`。失败的残余文件不能作为交付。只把验收后的两张透明图交给排版端。场景和图集不写入素材库或正式册，单车正式图与封面仍走模型详情抽屉。
-
-铭牌已栅格化。需要改字时可在 macOS 用 Pillow 运行包内的 `plaque.py`，依次传入输出目录和苹方字体文件。更新图片后重新封存，无需向容器提供字体。
-
-## 验证旅行小巴的双扇后门
-
-[旅行小巴](../../games/pixel-bus/builders/travel-v1/builder.json)是独立制作包。以下命令只构建本地审图镜像，沿用已有隔离执行器。运行前准备好 `erp4-blender:local`。每次使用新的输出目录，不切换服务镜像，不注册新任务。
-
-```sh
-set -e
-d=$(mktemp -d var/travel-review.XXXXXXXX)
-node tooling/blender/seal.mjs games/pixel-bus/builders/travel-v1 --snapshot > "$d/archive.json"
-archive=$(jq -er .dir "$d/archive.json")
-image=$(node tooling/blender/build-image.mjs "$archive")
-node --input-type=module - "$image" "$archive" "$d/proof.glb" <<'JS'
-import {readFileSync,writeFileSync} from 'node:fs';
-import {runBlender} from './modules/production/infrastructure/blender.ts';
-const [image, archive, path] = process.argv.slice(2);
-const {source_sha256}=JSON.parse(readFileSync(archive+'/manifest.json'));
-const {game_id,builder_id,version}=JSON.parse(readFileSync(archive+'/package/builder.json'));
-const command={game_id,builder_id,version,source_sha256,operation:'BUILD',params:{paint:'CORAL'}};
-const result=await runBlender(image,new Uint8Array(),Buffer.from(JSON.stringify(command)),AbortSignal.timeout(120000));
-writeFileSync(path,result,{flag:'wx'});
-JS
-node modules/production/infrastructure/artwork.mjs "$image" "$archive" "$d/proof.glb" "$d/proof"
-node games/pixel-bus/builders/check-travel.mjs "$d/proof.glb" "$d/proof"
-```
-
-`CORAL` 是珊瑚红，`NEUTRAL` 用于检查车漆明暗。车身朝 Blender −Y，两扇后门各自绕车尾转轴打开，`Boarding` 标记中央门槛。`rear.png` 从背面检查关门、半开、停稳。俯视的 `doors.png` 从左到右为 0 至 8 帧，第 7 帧稳定全开，第 8 帧仅表示回弹前的最大张角。两张图与 `receipt.json` 一起留在本地。
-
-按上文的三维原件导入流程可将 `proof.glb` 存入本机素材库，来源注明涂装和封存摘要。单帧预览用正交投影、透明背景、棚灯。商店斜侧用水平 46°、俯角 23°，关卡静帧用水平 0°、俯角 58°。静帧自动取景，动画固定取景，不能混用帧的裁切位置。后门分镜用于审图，尚未拆分运行时的车漆、固定细节和高光。
 
 ## 首发双车复产与交付
 
@@ -138,34 +82,9 @@ node games/pixel-bus/builders/check-fleet.mjs "$d"
 
 交付时分别登记三维模型及两张皮肤图。关卡用的两张 `drive.png` 同属 `car.body`，在同一册内必须填写同一个 `assembly`（本批为 `fleet.launch`），通过变体号区分车型。每列是一帧，三行依次为灰度车漆、固定细节与高光。商店用 `portrait.png` 单帧独立槽。发布后导出四个图槽，逐一核对收据中的图片摘要。模型保留在库内，无需交给游戏运行。
 
-## 方块乘客复产与验收
+## 乘客比例试制
 
-[乘客制作包](../../games/pixel-bus/builders/passenger-v1/builder.json)沿用上一节的隔离构建流程。复制上面的 Bash 段，将 `var/fleet.XXXXXXXX` 改为 `var/passengers.XXXXXXXX`，制作包改为 `passenger-v1`，首发两款的循环改为 `for style in default pixel; do`，最后用下方的乘客检查命令替换车辆检查。复产只写本地新目录，登记和发布独立进行。
-
-- [造型](../../games/pixel-bus/builders/passenger-v1/model.py)维护无装饰方块头、短躯干、收腕的拳套和厚底鞋。小旅客用圆角与鼓鞋头，像素小子用平切角。先看单色剪影能否认出拳面、拇指和鞋底，再调光照。两款共享动作。
-- [骨架与动作](../../games/pixel-bus/builders/passenger-v1/rig.py)从第 4 版起用一副 16 骨骨架驱动 10 个网格。肘膝附近的连续表面按权重弯曲，头、拳套和鞋分别跟随单骨，关节本身不可见。Blender 以 24 fps 导入后第 1 帧站立，2–9 逐格迈步，10 与 2 闭合。看跑步只循环 2–9。导出单个动画片段，保留每帧采样，避免常量通道被压缩为阶跃。复产旧版请使用对应收据的封存包。
-- [取景与烘焙](../../games/pixel-bus/builders/passenger-v1/bake.py)从同一份 GLB 输出三个视角。原色 `portrait.png` 使用第 8 帧腾空姿势，检查商店大图与货架缩略图能否分清两手两脚，`run.png` 供放大检查摆臂和蹬腿。关卡用 `drive.png`，每格 48×60，九格依次为站立与跑步八姿。站姿头部用 85°正交俯视真实渲染，跑步身体另用较低机位；九格共用同一头部渲染，保证大小、位置与倒角厚度一致。中心识色区清除光照色偏，外沿保留模型受光，边界留一圈透明。站立只露两截脚尖；手臂与脚组使用各自固定的正交机位，把八步收紧到头下九个纹素内，八个相位保持双脚轮流领先。
-- [验收](../../games/pixel-bus/builders/check-passengers.mjs)核对同批源码、收据、无装饰头部、骨架层级、蒙皮权重、肘膝相对旋转、循环、图格边界、识色、倒角明暗、站立脚尖和八步轮廓。另看前排双脚、画格接缝、起步位置和浅深色识别。游戏仅需按册取用选中的贴图，原件、放大审图和 Blender 环境留在制作端。
-
-只验收选中的原色与像素两款时，显式传入款式；省略时仍验收制作包中的全部款式。款式重复或未知会报错。
-
-```sh
-node games/pixel-bus/builders/check-passengers.mjs "$d" default pixel
-```
-
-已有原件只换取景时，先按上文封存当前制作包并构建本地隔离镜像，再把原件传给 `artwork.mjs`，输出使用新的目录；勿重新 BUILD 或覆盖历史收据。模型本身改变则从新版封存包重新 BUILD。`receipt.json` 的 `model_sha256` 应与放在同目录的 `model.glb` 一致；`source_sha256` 标识本次封存的取景脚本。只通过本地审图不会自动登记或发布。
-
-### 默认款清漆材质
-
-默认小旅客使用 [passenger-gloss](../../games/pixel-bus/builders/passenger-gloss/builder.json)。像素小子继续使用上面的 `passenger-v1`。新默认款沿用车队的隔离构建命令，将制作包换成 `passenger-gloss`，临时目录模板换成 `var/gloss.XXXXXXXX`，只迭代 `for style in default; do`，最后用下方命令验收。
-
-```sh
-node games/pixel-bus/builders/check-gloss.mjs "$d/default"
-```
-
-- `sculpt.py` 制作方块头和连体身体，`rig.py` 绑定十六根骨骼。第 0 帧站立，第 1 至 25 帧为首尾闭合的跑步周期。改造型或动作时重建 GLB。
-- `bake.py` 的商店图采用第 22 帧和清漆灯光。关卡九帧共用头顶投影，身体单独取景，站姿和跑姿都保留完整双臂。调整头宽时需同步核对游戏中的格距与手套露出量。`glint.py` 在同一投影内生成一张白色高光遮罩，中央识色区透明。只改灯光或高光时从原 GLB 重新烘焙。
-- 新版默认款素材册 `passengers.stride` 收入关卡灰度图集、商店图和单帧 `shine.png`。高光使用独立槽 `passengers.default.shine`，消费侧按每一帧的局部坐标读取透明度。模型详情关联这三件原图和仅供审图的八帧 `run.png`。
+[乘客工作台](../../games/pixel-bus/studios/passengers/README.md)的比例对照使用 [passenger_gloss@3](../../games/pixel-bus/builders/passenger-gloss/builder.json) 的封存镜像和基准收据。复产时使用上节的隔离构建流程，制作包选 `passenger-gloss`，只运行 `default` 款，输出目录须独立。用 `node games/pixel-bus/builders/check-gloss.mjs "$d/default"` 核对收据、模型与贴图。
 
 ## 从已登记烘焙记录复产
 

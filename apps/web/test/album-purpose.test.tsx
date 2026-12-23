@@ -42,16 +42,16 @@ const exporters: Exporter[] = [
     origin: "GAME",
     album_kind: "LEVELS",
     products: ["card"],
-    release_formats: ["campaign.play", "campaign.proof"],
+    release_formats: ["campaign.play", "campaign.print"],
   },
   {
-    format: "campaign.proof",
-    title: "对拍包",
+    format: "campaign.print",
+    title: "打印版",
     description: "只导出",
     origin: "GAME",
     album_kind: null,
     products: ["card"],
-    release_formats: ["campaign.play", "campaign.proof"],
+    release_formats: ["campaign.play", "campaign.print"],
   },
   {
     format: "images",
@@ -96,7 +96,7 @@ test("creation starts with an explicit purpose and lists only declared album ent
   expect(await dialog.findByText("请选择册用途")).toBeDefined();
   expect(sent).toEqual([]);
   await choose("册用途", "关卡册");
-  expect(dialog.getByText(/运行包.*对拍包/)).toBeDefined();
+  expect(dialog.getByText(/运行包.*打印版/)).toBeDefined();
   expect(dialog.queryByRole("combobox", { name: "交付方式" })).toBeNull();
 });
 

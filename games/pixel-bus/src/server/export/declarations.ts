@@ -1,21 +1,16 @@
 import { defineExporter } from "@erp4/sdk";
-import { exportFormat } from "../../shared/formats.ts";
-import { EXPORT_PROFILES, exportPack, RECEIVER_DIGEST } from "../index.ts";
+import { LEVEL_EXPORT_FORMAT } from "../../shared/formats.ts";
+import { exportPack, RECEIVER_DIGEST } from "./levels.ts";
 
-/** 分配器与导出器声明。 */
+// 发布审核与客户端的接收声明绑定。
+export const levelExporter = defineExporter({
+  format: LEVEL_EXPORT_FORMAT,
+  album_kind: "LEVELS",
+  release: { version: RECEIVER_DIGEST, formats: [LEVEL_EXPORT_FORMAT] },
+  products: ["level"],
+  title: "游戏客户端包",
+  description: "按册内顺序交付关卡清单、画作和车队。",
+  export: exportPack,
+});
 
-/** 关卡交付包（B2-0010）：清单 + 每关发布文件 + 规则核对向量；校验一次列出全部问题。 */
-/** 关卡交付包（B2-0013）：每个导出档案一个导出格式 `pixel-bus.<档案键>`，内容由档案决定。 */
-export const levelExporters = EXPORT_PROFILES.map((profile) =>
-  defineExporter({
-    format: exportFormat(profile.key),
-    album_kind: profile.key === "client" ? "LEVELS" : null,
-    release: { version: RECEIVER_DIGEST, formats: EXPORT_PROFILES.map((p) => exportFormat(p.key)) },
-    products: ["level"],
-    title: profile.title,
-    description: profile.description,
-    export: (snapshot) => exportPack(snapshot, profile),
-  }),
-);
-
-export { levelAllocator } from "../curve.ts";
+export { levelAllocator } from "../allocation.ts";

@@ -159,7 +159,7 @@ test("opening an album in the editor records it for 继续上次的册", async (
         actions: { publish: { allowed: false }, export: { allowed: false } },
         problems: [],
         review_digest: "review-fixture",
-        review_album: { name: "新手册", slots: [] },
+        review_album: { name: "新手册", notes: [], slots: [] },
       } satisfies Schemas["AlbumCells"]),
     ),
   );

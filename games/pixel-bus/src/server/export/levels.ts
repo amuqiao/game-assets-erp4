@@ -1,14 +1,10 @@
-// 关卡交付包（B2-0013）：已发布册的快照 → 按导出档案打包。导出只管数据合同：每格是关卡、原件可读且见证能赢（坏关与
-// 不可解的关不交给游戏），问题一次列全并定位到格；编册规则（曲线、节奏、先教后用）归分配与曲线，不在这里复查。
-// 关卡文件的内容固定（`pixel-bus-published-level@2`，共享读取器 `readPublishedLevel`），档案只选清单元数据、附不附
-// 解法与规则核对向量。纯函数、确定：同一代码、同一快照，字节相同（键序、数字格式、文件顺序都固定）。
+// 发布关卡册时读取原件并校验解法。交付只依赖游戏接收声明和可玩的关卡正文。
 import { createHash } from "node:crypto";
 import {
   type ExportFile,
   type ExportOutput,
   type ExportProblem,
   type ExportSnapshot,
-  type ExportSnapshotItem,
   jsonSchemaOf,
   z,
 } from "@erp4/sdk";
@@ -16,7 +12,7 @@ import { PACK_FORMAT } from "../../shared/formats.ts";
 import {
   type Level,
   levelFacts,
-  levelJson,
+  MECHANISM_KINDS,
   PALETTE,
   PUBLISHED_LEVEL_FORMAT,
   publishedLevelBody,
@@ -25,10 +21,7 @@ import {
   sizeOf,
 } from "../../shared/index.ts";
 import { PRODUCT_GRID_LIMITS } from "../../shared/sizes.ts";
-import { MANIFEST_FIELDS } from "./fields.ts";
 import target from "./level-receiver.json" with { type: "json" };
-import type { ExportProfile } from "./profiles.ts";
-import { RuleVector, ruleVector } from "./rule-vector.ts";
 
 const JSON_TYPE = "application/json";
 
@@ -79,8 +72,8 @@ export const PublishedLevelFile = z.strictObject({
   format: z.literal(PUBLISHED_LEVEL_FORMAT),
   id: z.int().min(1),
   artwork: z.strictObject({
-    width: z.int().min(1).max(38),
-    height: z.int().min(1).max(52),
+    width: z.int().min(1).max(PRODUCT_GRID_LIMITS.width),
+    height: z.int().min(1).max(PRODUCT_GRID_LIMITS.height),
     palette: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}$/)),
     rows: z.array(z.string()),
   }),
@@ -88,66 +81,34 @@ export const PublishedLevelFile = z.strictObject({
   level_seed: z.string().regex(/^(0|[1-9][0-9]{0,19})$/),
 });
 
-/** 本档案的清单合同：骨架字段 + 档案选的元数据字段（按目录顺序）。 */
-export function manifestSchema(profile: ExportProfile) {
-  const selected = Object.fromEntries(
-    (Object.keys(MANIFEST_FIELDS) as (keyof typeof MANIFEST_FIELDS)[])
-      .filter((key) => profile.manifest.includes(key))
-      .map((key) => [key, MANIFEST_FIELDS[key].schema.meta({ description: MANIFEST_FIELDS[key].title })]),
-  );
-  return z.strictObject({
-    format: z.literal(PACK_FORMAT),
-    rules_version: z.literal(RULES_VERSION),
-    receiver_digest: z.literal(RECEIVER_DIGEST),
-    profile: z.strictObject({ key: z.literal(profile.key), digest: z.string() }),
-    album: z.strictObject({
-      id: z.string(),
-      name: z.string(),
-      revision: z.int(),
-      published_at: z.string().nullable(),
-    }),
-    levels: z.array(
+export const ManifestSchema = z.strictObject({
+  format: z.literal(PACK_FORMAT),
+  rules_version: z.literal(RULES_VERSION),
+  receiver_digest: z.literal(RECEIVER_DIGEST),
+  album: z.strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    revision: z.int().nonnegative(),
+    published_at: z.iso.datetime({ offset: true }),
+  }),
+  levels: z
+    .array(
       z.strictObject({
-        index: z.int().min(1),
+        index: z.int().positive(),
         file: z.string(),
         fingerprint: z.string(),
-        ...(profile.solutions ? { solution: z.string() } : {}),
-        ...(profile.rule_vectors ? { rules: z.string() } : {}),
-        ...selected,
+        size: z.string(),
+        mechanisms: z.array(z.enum(MECHANISM_KINDS)),
+        colors: z.int(),
+        cars: z.int(),
       }),
-    ),
-  });
-}
-
-/** 包里的 schema 文件（单段文件名，一个文件一份 schema）。 */
-function schemaFiles(profile: ExportProfile): ExportFile[] {
-  const file = (name: string, schema: z.ZodType) => jsonFile(name, jsonSchemaOf(schema, "output"));
-  return [
-    file("manifest.schema.json", manifestSchema(profile)),
-    file("level.schema.json", PublishedLevelFile),
-    ...(profile.rule_vectors ? [file("rule-vector.schema.json", RuleVector)] : []),
-  ];
-}
-
-/** 档案摘要：档案内容 + 它的 schema 文件字节；字段或布局一变摘要就变，对接方按 `key` + `digest` 认形状。 */
-export function profileDigest(profile: ExportProfile): string {
-  const canonical = JSON.stringify({ ...profile, manifest: [...profile.manifest].sort() });
-  const schemas = schemaFiles(profile).map((f) => decoder.decode(f.bytes));
-  return sha256(JSON.stringify([canonical, ...schemas])).slice(0, 12);
-}
-
-// ---- 打包 ------------------------------------------------------------------------------------------------------
-
-/** 册里可交付的一关。 */
-interface Entry {
-  readonly number: number;
-  readonly item: ExportSnapshotItem;
-  readonly level: Level;
-}
+    )
+    .min(1),
+});
 
 /** 读出全部关卡格；不是关卡、原件读不出或见证不赢的格记为问题（一次列全）。 */
-function readEntries(snapshot: ExportSnapshot, problems: ExportProblem[]): Entry[] {
-  const entries: Entry[] = [];
+function readEntries(snapshot: ExportSnapshot, problems: ExportProblem[]): Level[] {
+  const entries: Level[] = [];
   let number = 0;
   snapshot.slots.forEach((slot, slot_index) => {
     for (const cell of slot.cells) {
@@ -189,7 +150,7 @@ function readEntries(snapshot: ExportSnapshot, problems: ExportProblem[]): Entry
         });
         continue;
       }
-      entries.push({ number, item: cell.item, level: read.level });
+      entries.push(read.level);
     }
   });
   return entries;
@@ -201,53 +162,34 @@ const jsonFile = (name: string, value: unknown): ExportFile => ({
   media_type: JSON_TYPE,
 });
 
-/** 按档案导出：通过时输出清单、每关发布文件、按档案附的解法与规则核对向量，以及 schema 文件。 */
-export function exportPack(snapshot: ExportSnapshot, profile: ExportProfile): ExportOutput {
+/** 同一发布快照的文件顺序和字节固定。 */
+export function exportPack(snapshot: ExportSnapshot): ExportOutput {
   const problems: ExportProblem[] = [];
   const entries = readEntries(snapshot, problems);
   if (problems.length > 0) return { problems };
-  const keys = (Object.keys(MANIFEST_FIELDS) as (keyof typeof MANIFEST_FIELDS)[]).filter((key) =>
-    profile.manifest.includes(key),
-  );
   const files: ExportFile[] = [];
-  const levels = entries.map(({ number, item, level }) => {
+  const levels = entries.map((level, i) => {
+    const index = i + 1;
     const body = publishedLevelBody(level);
-    const file = `level-${number4(number)}.json`;
-    files.push(jsonFile(file, { format: PUBLISHED_LEVEL_FORMAT, id: number, ...body }));
-    if (profile.solutions)
-      files.push({
-        name: `solution-${number4(number)}.json`,
-        bytes: encoder.encode(levelJson(level)),
-        media_type: JSON_TYPE,
-      });
-    if (profile.rule_vectors) files.push(jsonFile(`rules-${number4(number)}.json`, ruleVector(level, number)));
-    const source = item.sources.find((s) => s.role === "artwork");
-    const input = {
-      facts: levelFacts(level),
-      item,
-      artwork: source === undefined ? undefined : snapshot.sources[source.item_id],
-    };
-    return {
-      index: number,
-      file,
-      fingerprint: sha256(JSON.stringify(body)).slice(0, 16),
-      ...(profile.solutions ? { solution: `solution-${number4(number)}.json` } : {}),
-      ...(profile.rule_vectors ? { rules: `rules-${number4(number)}.json` } : {}),
-      ...Object.fromEntries(keys.map((key) => [key, MANIFEST_FIELDS[key].value(input)])),
-    };
+    const file = `level-${number4(index)}.json`;
+    files.push(jsonFile(file, { format: PUBLISHED_LEVEL_FORMAT, id: index, ...body }));
+    const { size, mechanisms, colors, cars } = levelFacts(level);
+    return { index, file, fingerprint: sha256(JSON.stringify(body)).slice(0, 16), size, mechanisms, colors, cars };
   });
-  const manifest = {
+  const { id, name, revision, published_at } = snapshot.album;
+  const manifest = ManifestSchema.parse({
     format: PACK_FORMAT,
     rules_version: RULES_VERSION,
     receiver_digest: RECEIVER_DIGEST,
-    profile: { key: profile.key, digest: profileDigest(profile) },
-    album: {
-      id: snapshot.album.id,
-      name: snapshot.album.name,
-      revision: snapshot.album.revision,
-      published_at: snapshot.album.published_at,
-    },
+    album: { id, name, revision, published_at },
     levels,
+  });
+  return {
+    files: [
+      jsonFile("manifest.json", manifest),
+      ...files,
+      jsonFile("manifest.schema.json", jsonSchemaOf(ManifestSchema, "output")),
+      jsonFile("level.schema.json", jsonSchemaOf(PublishedLevelFile, "output")),
+    ],
   };
-  return { files: [jsonFile("manifest.json", manifest), ...files, ...schemaFiles(profile)] };
 }

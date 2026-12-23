@@ -131,7 +131,7 @@ pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only
 
 ## 三维原件导入与渲染
 
-可直接导入现成 GLB，也可用生产任务从已部署的建模器生成模型。查看[建模器发布与橘园首页制作](../../tooling/blender/README.md#制作橘园首页)。两种来源共用模型抽屉、预设和交接包。
+可直接导入现成 GLB，也可用生产任务从已部署的建模器生成模型。查看[建模器发布](../../tooling/blender/README.md#发布一个建模器)。两种来源共用模型抽屉、预设和交接包。
 
 在仓库根目录执行。示例用 jq 提取 JSON 字段，Agent 也可直接解析标准输出。将 `var/bus.glb`、来源、许可和导入键换成真实值。同一次写入的网络重试复用导入键或幂等键，新一轮生产换键。
 

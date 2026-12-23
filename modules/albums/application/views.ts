@@ -102,9 +102,10 @@ export async function albumCellsView(tx: Tx, deps: AlbumsDeps, album: AlbumRecor
   const ordered = orderCells(slots, cells);
   const facts = factsOf(album);
   const checks = await publishChecks(tx, deps, album, slots, ordered);
+  const review = await reviewAlbum(tx, deps, album);
   return {
-    review_album: { name: album.name, slots: slots.map(({ id, name }) => ({ id, name })) },
-    review_digest: (await reviewAlbum(tx, deps, album)).digest,
+    review_album: { notes: review.notes, name: album.name, slots: slots.map(({ id, name }) => ({ id, name })) },
+    review_digest: review.digest,
     cells: await cellViews(tx, deps, album.game_id, ordered),
     actions: {
       publish: actionState(deps.registry.errors, publishRefusal(facts, ordered, checks)),

@@ -76,10 +76,7 @@ export const MECH_TITLE: { readonly [K in MechanismKind]: string } = {
   tunnel: "隧道",
 };
 
-/**
- * 难度模型里胜率区间的中文名（B2-0008 §3）。它是规格要求的胜率区间，不是档位（档位是产品阶梯，B2-0007），报告里写
- * 「难度区间「常规」」，不写「regular 档」。
- */
+/** 生产规格要求的模拟胜率区间名称（B2-0008 §3）。 */
 const DIFFICULTY_TIER_TITLE: { readonly [tier: string]: string } = {
   starter: "入门",
   easy: "轻松",

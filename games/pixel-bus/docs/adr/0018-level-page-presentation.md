@@ -13,7 +13,7 @@
 - **时长与几何可注入。** `presenter.ts` 的 `TIMING` 和 `stage.ts` 的常量，分别变成默认的 `TimingPlan` 和默认的 `StageLayout`，取现值。同一个被接受的动作序列，在任何方案下结局都相同，这一点写成测试。
 - **试玩器**：原有「关卡试玩」「学习版」「二创」三个 PLAY 试玩器；2026-12-10 起 ERP4 只留默认的 `level_play`「关卡试玩」（§8），学习版的方案与版面数据保留在 `src/shared` 作移植参考。
 - **学习版只学行为、状态、时序和反馈槽。** 不复刻竞品的外观、图标、角色、文案和音频（§10）。音效是 WebAudio 合成的占位音，本 ADR 给出槽清单，移植方按槽换素材。
-- **移植面**：`rules / session / presenter / game / cues`、两份方案和令牌读取器，是给 Cocos 和 Unity 的合同。Cocos 直接复用这些 TS；Unity 移植成 C#，用规则核对向量和 cue 金样本对拍。Phaser 场景、WebAudio 合成和主题的绘制代码不属于移植面。
+- **移植面**：`rules / session / presenter / game / cues`、两份方案和令牌读取器，是给 Cocos 和 Unity 的合同。Cocos 直接复用这些 TS；Unity 移植成 C# 时使用共享规则测试与 cue 金样本复核。Phaser 场景、WebAudio 合成和主题的绘制代码不属于移植面。
 
 ## 背景
 
@@ -46,7 +46,7 @@ view = 视图适配（cue → 槽表、读快照画位置）+ 主题（槽参数
 
 | 层 | 职责 | 位置 | 移植 |
 | --- | --- | --- | --- |
-| rules | 结算、机制门槛、合法性 | `src/shared/core/` | Cocos 复用；Unity 移植，用规则核对向量（B2-0013）对拍 |
+| rules | 结算、机制门槛、合法性 | `src/shared/core/` | Cocos 复用；其他语言移植使用共享规则测试与固定输入复核 |
 | attempt | 一次尝试的动作与判定、可见性（B2-0002 §6） | `src/shared/core/attempt.ts` | Cocos 复用；Unity 移植，用一次尝试的动作向量（B2-0002 §6）对拍 |
 | session | 阶段、车位号与物理车位、「未停稳」、cue；规则委托 attempt | `src/shared/play/session.ts` | 同上，再加 cue 金样本 |
 | presenter | 整数 tick 时间线、归还、路程；读入 `TimingPlan` 与 `StageLayout` | `src/shared/play/presenter.ts`、`timing.ts`（新增）、`stage.ts` | 同上 |
@@ -339,7 +339,7 @@ interface Theme {                 // 视图读；presenter 与会话不读
 
 **验证**：
 
-1. **规则核对向量**：沿用 B2-0013。
+1. **规则复核**：使用共享核心的固定输入与动作测试，校验状态和结局。正式关卡交付遵循 B2-0013 的客户端合同。
 2. **cue 金样本**：放在 `test/fixtures/golden/cues/<fixture>.jsonl`，一行一个 cue，键按字典序排。
    - 由「小夹具关卡（≤ 8×8）+ 输入记录 + 测试内专用的 `GOLDEN_PLAN` + 默认版面」生成，单文件 ≤ 20 KB。
    - `GOLDEN_PLAN` 刻意取非默认值：`driveMaxTicks` 非空，`shiftDelayTicks`、`beadStartDelayTicks` > 0。

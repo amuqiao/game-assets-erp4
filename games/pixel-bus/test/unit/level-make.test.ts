@@ -51,7 +51,7 @@ const l2 = DIFFICULTY_RULERS.get("l2");
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("starter");
 /**
- * The easy tier without the 17×18 intro override: the cat's base level wins every game (above the tier's 0.95), so
+ * The easy tier without the 17×18 difficulty override: the cat's base level wins every game (above the tier's 0.95), so
  * with one evaluation per candidate (no hardening) every candidate misses.
  */
 const never: SpecInput = { ...specPreset("easy"), key: "never", by_size: {} };
@@ -123,9 +123,9 @@ describe("admission (step ①)", () => {
         "structure.mechanisms.weights：structure.mechanisms.weights 至少一项应大于 0",
       ].join("\n"),
     });
-    const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "intro" } }, 7n);
+    const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "unknown_interval" } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "PIXEL_BUS_SPEC_INVALID" });
-    expect(!bad.ok && bad.detail).toMatch(/^difficulty\.tier：难度模型 l2 没有难度区间 intro/);
+    expect(!bad.ok && bad.detail).toMatch(/^difficulty\.tier：难度模型 l2 没有难度区间 unknown_interval/);
   });
 
   test("an artwork that is not a preset size, or whose colors the spec cannot reach, is not admitted", () => {
@@ -447,19 +447,6 @@ describe("orchestration", () => {
       mechanisms: [],
       base_blind: 0,
     });
-    for (const retired of [
-      "layout",
-      "spec_downgraded",
-      "unreachable_policy",
-      "target_l2_win_rate",
-      "loss",
-      "ceiling_dock",
-      "l2_step_error",
-      "p_greedy",
-      "p_rand",
-      "p_rand_exact",
-    ])
-      expect(attributes).not.toHaveProperty(retired);
     const generation = sectionOf(run.output, "生效配置");
     const point = generation[0]?.rows.find((row: { label: string }) => row.label === "本次搜索目标点");
     const expectedPoint = drawTarget(resolveSpec(easy, "s17x18", l2).difficulty, 7n);

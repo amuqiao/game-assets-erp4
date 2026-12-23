@@ -45,7 +45,7 @@ const SEEDS = [1n, 2n] as const;
 const BASE_LIMITS = { evaluations: 24, patience: 6 } as const;
 
 /**
- * 矩阵用的规格写成字面量，不读 `specPreset`：预设是可调超参数，调了不该让摘要失效。档位区间属难度模型，随模型版本
+ * 矩阵用的规格写成字面量，不读 `specPreset`：预设是可调超参数，调了不该让摘要失效。胜率区间属难度模型，随模型版本
  * （版本键里的 `difficulty_ruler/l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
  */
 const TIER_SPECS: Readonly<Record<"regular" | "hard", SpecInput>> = {

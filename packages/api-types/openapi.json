@@ -7312,6 +7312,26 @@
           "review_album": {
             "type": "object",
             "properties": {
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cell_id": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cell_id",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "按册序排列的非阻断审核提示"
+              },
               "name": {
                 "type": "string"
               },
@@ -7336,6 +7356,7 @@
               }
             },
             "required": [
+              "notes",
               "name",
               "slots"
             ],

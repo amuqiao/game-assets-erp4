@@ -575,3 +575,28 @@ test("slot requirements are edited through the product schema and submitted to t
   expect(await dialog.findByText("不会移出任何件")).toBeDefined();
   expect(writes[0]?.body).toMatchObject({ slots: [{ id: slotId(0), spec: { max_steps: 12 } }, {}, {}] });
 });
+
+test("review notes remain visible on published albums and list their exact sequence positions", async () => {
+  head.album = albumHead(2, { state: "PUBLISHED" });
+  cells = albumCells(head.album, () => 1);
+  cells.review_album.notes = [
+    { cell_id: cellId(0, 0), message: "未完成精测" },
+    { cell_id: cellId(1, 1), message: "未完成精测" },
+    { cell_id: cellId(1, 1), message: "需人工确认" },
+  ];
+  renderApp(EDITOR);
+  const review = within(await screen.findByRole("region", { name: "审核提醒" }));
+  expect(review.getByText("有 2 个位置需要留意")).toBeDefined();
+  const group = review.getByText("未完成精测 · 2 个位置");
+  expect(group.tagName).toBe("SUMMARY");
+  fireEvent.click(group);
+  expect(review.getByText("序号 1、5")).toBeDefined();
+  expect(review.getByText("需人工确认 · 1 个位置")).toBeDefined();
+  expect(await screen.findByText("已发布")).toBeDefined();
+});
+
+test("an album with no review notes adds no warning", async () => {
+  renderApp(EDITOR);
+  await map();
+  expect(screen.queryByRole("region", { name: "审核提醒" })).toBeNull();
+});

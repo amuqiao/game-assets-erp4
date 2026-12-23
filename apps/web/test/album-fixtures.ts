@@ -85,7 +85,7 @@ export const albumCells = (
 ): Schemas["AlbumCells"] => ({
   problems,
   review_digest: "review-fixture",
-  review_album: { name: album.name, slots: album.slots.map(({ id, name }) => ({ id, name })) },
+  review_album: { name: album.name, notes: [], slots: album.slots.map(({ id, name }) => ({ id, name })) },
   cells: album.slots.flatMap((slot, index) =>
     Array.from({ length: CELLS_PER_SLOT }, (_, position) => {
       const n = fill(index, position);

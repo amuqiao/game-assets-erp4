@@ -1,25 +1,19 @@
-// 关卡交付包（B2-0013）：按导出档案打包——关卡文件内容固定（发布关卡 @2，共享读取器能严格读），清单只带档案选的
-// 元数据，`port` 另附原件（含见证）与规则核对向量，包里附 schema；两次导出字节相同；只拒收坏关与不可解的关，问题一次
-// 列全并定位到格。关卡件用共享核心直接造：预设尺寸夹具按 Smax 拆车、`peel_round_robin` 构造基础关（见证必赢）。
+// 客户端关卡册固定交付清单、正文与合同，使用程序构造的尺寸样本校验可解性和确定性。
 import { createHash } from "node:crypto";
 import type { ExportFile, ExportSnapshot, ExportSnapshotItem } from "@erp4/sdk";
 import { exportFileProblems } from "@erp4/sdk";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
-  EXPORT_PROFILES,
-  type ExportProfile,
   exportPack,
   LEVEL_FACT_NAMES,
   levelFile,
-  manifestSchema,
+  ManifestSchema,
   PNG_MEDIA_TYPE,
   PublishedLevelFile,
-  profileDigest,
-  RuleVector,
-  readExportProfiles,
+  RECEIVER_DIGEST,
 } from "../../src/server/index.ts";
 import {
   type Level,
@@ -42,7 +36,6 @@ function snapshotItem(
   product: string,
   title: string,
   produced: { attributes: ExportSnapshotItem["attributes"]; content: { bytes: Uint8Array; media_type: string } },
-  grade: string,
   artwork?: string,
 ): ExportSnapshotItem {
   return {
@@ -50,7 +43,7 @@ function snapshotItem(
     product,
     title,
     attributes: produced.attributes,
-    grade,
+    grade: "UNGRADED",
     recommended: false,
     content: produced.content.bytes,
     media_type: produced.content.media_type,
@@ -66,17 +59,19 @@ let l24: ExportSnapshotItem;
 /** 24×28 夹具（7 色）合并到 5 色后出的关：内嵌画作 ≠ 原件，导出按 N 现算合并后比对。 */
 let l24merged: ExportSnapshotItem;
 
-function levelItem(id: string, title: string, lv: Level, size: SizeKey, grade: string): ExportSnapshotItem {
+function levelItem(id: string, title: string, lv: Level, size: SizeKey): ExportSnapshotItem {
   const facts = levelFacts(lv);
   const attributes = {
     title,
     ...Object.fromEntries(LEVEL_FACT_NAMES.map((name) => [name, facts[name]])),
     mechanisms: [...facts.mechanisms],
     // 出关的机制密度与 teach_ok（R51）：这里的关都不是教学规格出的。
+    difficulty_model: "l2",
+    difficulty_model_version: 1,
     mech_level: facts.mech_total === 0 ? "none" : "custom",
     teach_ok: false,
   } as ExportSnapshotItem["attributes"];
-  return snapshotItem(id, "level", title, { attributes, content: levelFile(lv) }, grade, `art-${size}`);
+  return snapshotItem(id, "level", title, { attributes, content: levelFile(lv) }, `art-${size}`);
 }
 
 beforeAll(() => {
@@ -88,21 +83,15 @@ beforeAll(() => {
     const grid = { width: source.width, height: source.height, rows: [...source.rows] };
     artworkItems.set(
       size,
-      snapshotItem(
-        `art-${size}`,
-        "artwork",
-        title,
-        {
-          attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
-          content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
-        },
-        "",
-      ),
+      snapshotItem(`art-${size}`, "artwork", title, {
+        attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+        content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
+      }),
     );
   }
-  l17 = levelItem("level-17", "猫·easy·#0", makeLevel("s17x18"), "s17x18", "intro");
-  l24 = levelItem("level-24", "谷仓·easy·#0", makeLevel("s24x28"), "s24x28", "intro");
-  l24merged = levelItem("level-24m", "谷仓·easy·#1", makeLevel("s24x28", 5), "s24x28", "intro");
+  l17 = levelItem("level-17", "猫·easy·#0", makeLevel("s17x18"), "s17x18");
+  l24 = levelItem("level-24", "谷仓·easy·#0", makeLevel("s24x28"), "s24x28");
+  l24merged = levelItem("level-24m", "谷仓·easy·#1", makeLevel("s24x28", 5), "s24x28");
 });
 
 function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
@@ -115,8 +104,8 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
       name: "第一册",
       revision: 2,
       published_at: "2026-11-30T00:00:00Z",
-      exporter: "zip",
-      format: "zip",
+      exporter: "pixel-bus.client",
+      format: "pixel-bus.client",
       manifest: null,
     },
     slots: items.map((item, i) => ({
@@ -134,16 +123,8 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
   };
 }
 
-const profileOf = (key: string): ExportProfile => {
-  const profile = EXPORT_PROFILES.find((p) => p.key === key);
-  if (profile === undefined) throw new Error(`no profile ${key}`);
-  return profile;
-};
-const CLIENT = () => profileOf("client");
-const PORT = () => profileOf("port");
-
-const filesOf = (snapshot: ExportSnapshot, profile: ExportProfile): readonly ExportFile[] => {
-  const out = exportPack(snapshot, profile);
+const filesOf = (snapshot: ExportSnapshot): readonly ExportFile[] => {
+  const out = exportPack(snapshot);
   if (!("files" in out)) throw new Error(`refused: ${JSON.stringify(out.problems)}`);
   return out.files;
 };
@@ -170,7 +151,7 @@ function mysteryLevel(): Level {
 
 describe("the client pack", () => {
   test("manifest, one published file per level and the schemas; no witness anywhere", () => {
-    const files = filesOf(album([l17, l24merged]), CLIENT());
+    const files = filesOf(album([l17, l24merged]));
     expect(files.map((f) => f.name)).toEqual([
       "manifest.json",
       "level-0001.json",
@@ -181,23 +162,30 @@ describe("the client pack", () => {
     expect(exportFileProblems(files)).toEqual([]);
     for (const f of files) expect(decoder.decode(f.bytes)).not.toContain("witness");
     const manifest = fileNamed(files, "manifest.json");
-    expect(manifestSchema(CLIENT()).safeParse(manifest).success).toBe(true);
+    expect(ManifestSchema.safeParse(manifest).success).toBe(true);
     expect(manifest).toMatchObject({
-      format: "pixel-bus-pack@3",
+      format: "pixel-bus-pack@4",
       rules_version: RULES_VERSION,
-      profile: { key: "client", digest: profileDigest(CLIENT()) },
+      receiver_digest: RECEIVER_DIGEST,
       album: { id: "album-1", name: "第一册", revision: 2 },
     });
-    // 骨架字段 + 档案选的字段，键序按目录。
-    expect(Object.keys(manifest.levels[0])).toEqual(["index", "file", "fingerprint", ...CLIENT().manifest]);
+    // 清单只包含游戏读取关卡所需的合同字段。
+    expect(Object.keys(manifest.levels[0])).toEqual([
+      "index",
+      "file",
+      "fingerprint",
+      "size",
+      "mechanisms",
+      "colors",
+      "cars",
+    ]);
     expect(manifest.levels.map((l: { file: string }) => l.file)).toEqual(["level-0001.json", "level-0002.json"]);
-    expect(manifest.levels[1]).not.toHaveProperty("tier");
     expect(manifest.levels[1]).toMatchObject({ index: 2, size: "s24x28", mechanisms: [], colors: 5 });
   });
 
   test("each published file is read by the shared strict reader and matches the level", () => {
     const lv = makeLevel("s24x28", 5);
-    const files = filesOf(album([l17, l24merged]), CLIENT());
+    const files = filesOf(album([l17, l24merged]));
     const value = fileNamed(files, "level-0002.json");
     expect(PublishedLevelFile.safeParse(value).success).toBe(true);
     const read = readPublishedLevel(value, HEX);
@@ -209,8 +197,8 @@ describe("the client pack", () => {
 
   test("a level with mechanisms is exported with its mechanism fields", () => {
     const lv = mysteryLevel();
-    const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28", "intro");
-    const files = filesOf(album([item]), CLIENT());
+    const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28");
+    const files = filesOf(album([item]));
     const value = fileNamed(files, "level-0001.json");
     expect(JSON.stringify(value.columns)).toContain('"mystery":true');
     expect(fileNamed(files, "manifest.json").levels[0].mechanisms).toEqual(["mystery"]);
@@ -218,64 +206,12 @@ describe("the client pack", () => {
   });
 
   test("the same snapshot exports the same bytes; the fingerprint ignores the album position", () => {
-    const a = filesOf(album([l17, l24]), CLIENT());
-    const b = filesOf(album([l17, l24]), CLIENT());
+    const a = filesOf(album([l17, l24]));
+    const b = filesOf(album([l17, l24]));
     expect(a.map((f) => [f.name, sha(f.bytes)])).toEqual(b.map((f) => [f.name, sha(f.bytes)]));
-    const moved = fileNamed(filesOf(album([l24, l17]), CLIENT()), "manifest.json").levels;
+    const moved = fileNamed(filesOf(album([l24, l17])), "manifest.json").levels;
     const first = fileNamed(a, "manifest.json").levels;
     expect(moved[1].fingerprint).toBe(first[0].fingerprint);
-  });
-});
-
-describe("the port pack", () => {
-  test("the two projections of a published album agree on every client field and published byte", () => {
-    const snapshot = album([l24merged, l17, l24]);
-    const clientFiles = filesOf(snapshot, CLIENT());
-    const portFiles = filesOf(snapshot, PORT());
-    const client = manifestSchema(CLIENT()).parse(fileNamed(clientFiles, "manifest.json"));
-    const port = manifestSchema(PORT()).parse(fileNamed(portFiles, "manifest.json"));
-    expect(port.album).toEqual(client.album);
-    expect(port.format).toBe(client.format);
-    expect(port.rules_version).toBe(client.rules_version);
-    expect(port.levels).toHaveLength(client.levels.length);
-    for (const [i, entry] of client.levels.entries()) {
-      expect(port.levels[i]).toMatchObject(entry);
-      const file = clientFiles.find((f) => f.name === entry.file);
-      expect(file).toBeDefined();
-      expect(portFiles.find((f) => f.name === entry.file)?.bytes).toEqual(file?.bytes);
-    }
-  });
-
-  test("adds each level with its witness and rule vectors that replay it to a win", () => {
-    const lv = mysteryLevel();
-    const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28", "intro");
-    const files = filesOf(album([l17, item]), PORT());
-    expect(files.map((f) => f.name)).toEqual([
-      "manifest.json",
-      "level-0001.json",
-      "solution-0001.json",
-      "rules-0001.json",
-      "level-0002.json",
-      "solution-0002.json",
-      "rules-0002.json",
-      "manifest.schema.json",
-      "level.schema.json",
-      "rule-vector.schema.json",
-    ]);
-    const manifest = fileNamed(files, "manifest.json");
-    expect(manifestSchema(PORT()).safeParse(manifest).success).toBe(true);
-    expect(manifest.levels[1]).not.toHaveProperty("tier");
-    expect(manifest.levels[1]).toMatchObject({ solution: "solution-0002.json", rules: "rules-0002.json" });
-    const solution = readLevel(fileNamed(files, "solution-0002.json"), HEX);
-    if (!solution.ok) throw new Error(JSON.stringify(solution.problems));
-    expect(solution.level).toEqual(lv);
-    const vector = RuleVector.parse(fileNamed(files, "rules-0002.json"));
-    expect(vector.steps.map((s) => s.tap)).toEqual(lv.witness);
-    expect(vector.steps.at(-1)?.win).toBe(true);
-    expect(vector.steps.slice(0, -1).every((s) => !s.win)).toBe(true);
-    expect(vector.steps.flatMap((s) => s.events.map((e) => e.kind))).toContain("mystery.revealed");
-    // 神秘车在揭晓前以问号出现在可见视图里。
-    expect(vector.steps.some((s) => s.front.flat().some((f) => f?.view.kind === "mystery"))).toBe(true);
   });
 });
 
@@ -290,7 +226,7 @@ describe("a refused album lists every problem located to its cell", () => {
       { ...l24, content: brokenBytes, sha256: sha(brokenBytes) },
       { ...l17, content: new Uint8Array([0xff]), sha256: "x" },
     ];
-    const out = exportPack(album(items), CLIENT());
+    const out = exportPack(album(items));
     if (!("problems" in out)) throw new Error("expected problems");
     expect(out.problems.map((p) => [p.slot_index, p.cell_id, p.code])).toEqual([
       [0, "cell-0", "PIXEL_BUS_EXPORT_NOT_LEVEL"],
@@ -300,49 +236,45 @@ describe("a refused album lists every problem located to its cell", () => {
     expect(out.problems[1]?.message).toContain("第 2 关「谷仓·easy·#0」：witness：");
   });
 
-  test("album rules are not the exporter's business: grade order and repeats export as they are", () => {
-    const out = exportPack(
-      album([
-        { ...l24, grade: "challenge" },
-        { ...l24, grade: "challenge" },
-      ]),
-      CLIENT(),
-    );
-    expect("files" in out).toBe(true);
+  test("export preserves the album order and multiplicity", () => {
+    const entries = fileNamed(filesOf(album([l24, l17, l24])), "manifest.json").levels;
+    expect(entries.map((e: { size: string }) => e.size)).toEqual(["s24x28", "s17x18", "s24x28"]);
+    expect(entries[0].fingerprint).toBe(entries[2].fingerprint);
   });
 });
 
-describe("export profiles", () => {
-  const base = { key: "x", title: "X", description: "x", manifest: ["cars"], solutions: false, rule_vectors: false };
-  test("are read strictly: unknown or repeated fields, rule vectors without solutions, repeated keys", () => {
-    const bad = [
-      { profiles: [{ ...base, manifest: ["tier"] }] },
-      { profiles: [{ ...base, manifest: ["title"] }] },
-      { profiles: [{ ...base, manifest: ["cars", "cars"] }] },
-      { profiles: [{ ...base, rule_vectors: true }] },
-      { profiles: [base, base] },
-      { profiles: [{ ...base, extra: 1 }] },
-      { profiles: [{ ...base, key: "Bad-Key" }] },
-    ];
-    for (const value of bad) expect(() => readExportProfiles(value)).toThrow(/export profiles are invalid/);
-    expect(readExportProfiles({ profiles: [base] })).toEqual([base]);
+test("an unmeasured level exports through the release declaration", async () => {
+  const { levelExporter } = await import("../../src/server/export/declarations.ts");
+  const output = levelExporter.export(album([l17]));
+  if (!("files" in output)) throw new Error(JSON.stringify(output.problems));
+  const manifest = ManifestSchema.parse(fileNamed(output.files, "manifest.json"));
+  expect(manifest.levels).toHaveLength(1);
+  expect(manifest.levels[0]).toEqual({
+    index: 1,
+    file: "level-0001.json",
+    fingerprint: expect.stringMatching(/^[a-f0-9]{16}$/),
+    size: "s17x18",
+    mechanisms: [],
+    colors: l17.attributes.colors,
+    cars: l17.attributes.cars,
   });
+});
 
-  test("the manifest follows the catalog order, not the profile's; the digest follows the content", () => {
-    const [ab] = readExportProfiles({ profiles: [{ ...base, manifest: ["cars", "size"] }] });
-    const [ba] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "cars"] }] });
-    const [more] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "cars", "colors"] }] });
-    if (ab === undefined || ba === undefined || more === undefined) throw new Error("unreachable");
-    const files = (p: ExportProfile) => filesOf(album([l17]), p).map((f) => sha(f.bytes));
-    expect(files(ab)).toEqual(files(ba));
-    expect(profileDigest(ab)).toBe(profileDigest(ba));
-    expect(profileDigest(more)).not.toBe(profileDigest(ab));
-  });
-
-  test("every shipped profile exports a valid pack", () => {
-    for (const profile of EXPORT_PROFILES) {
-      const files = filesOf(album([l17, l24]), profile);
-      expect(manifestSchema(profile).safeParse(fileNamed(files, "manifest.json")).success).toBe(true);
-    }
-  });
+test("the release binds the receiver and rejects a registered grid outside its declaration", async () => {
+  const path = "../../src/server/export/level-receiver.json";
+  const { default: target } = await import("../../src/server/export/level-receiver.json");
+  const { levelExporter } = await import("../../src/server/export/declarations.ts");
+  expect(levelExporter.release).toEqual({ version: RECEIVER_DIGEST, formats: ["pixel-bus.client"] });
+  vi.resetModules();
+  vi.doMock(path, () => ({ default: { ...target, sizes: [[24, 28]] } }));
+  try {
+    const narrowed = await import("../../src/server/export/declarations.ts");
+    expect(narrowed.levelExporter.release?.version).not.toBe(RECEIVER_DIGEST);
+    expect(narrowed.levelExporter.export(album([l24, l17]))).toMatchObject({
+      problems: [{ cell_id: "cell-1", slot_index: 1, message: expect.stringContaining("17×18") }],
+    });
+  } finally {
+    vi.doUnmock(path);
+    vi.resetModules();
+  }
 });

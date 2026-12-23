@@ -11,6 +11,20 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
   return { bytes: encoder.encode(levelJson(level)), media_type: LEVEL_MEDIA_TYPE };
 }
 
+export function hasExactMeasurement(attributes: Readonly<Record<string, unknown>>): boolean {
+  const { win_wins: wins, win_games: games, win_rate: rate } = attributes;
+  return (
+    typeof wins === "number" &&
+    typeof games === "number" &&
+    Number.isSafeInteger(wins) &&
+    Number.isSafeInteger(games) &&
+    games > 0 &&
+    wins >= 0 &&
+    wins <= games &&
+    wins / games === rate
+  );
+}
+
 /** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量（含步数）、机制计数、`base_blind`；`mechanisms` 另按列表核对，
  * `teach_ok` 另按「教学构成满足且 `mech_level` 为 teach」核对（R51：叠加机制少放到 1 个的关不算教学关）。 */
 export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms" | "teach_ok">[] = [
@@ -39,17 +53,8 @@ export function factMismatches(attributes: AttributeValues, facts: LevelFacts): 
   if (facts.size === "custom") problems.push("未登记的画作尺寸");
   if (attributes.teach_structure !== undefined && attributes.teach_structure !== facts.teach_ok)
     problems.push("教学构成与关卡不一致");
-  if (attributes.win_wins !== undefined) {
-    const { win_wins: wins, win_games: games, win_rate: rate } = attributes;
-    if (
-      typeof wins !== "number" ||
-      typeof games !== "number" ||
-      games < 1 ||
-      wins < 0 ||
-      wins > games ||
-      wins / games !== rate
-    )
-      problems.push("胜局数与测量结果不一致");
+  if (attributes.win_wins !== undefined || attributes.win_games !== undefined || attributes.win_rate !== undefined) {
+    if (!hasExactMeasurement(attributes)) problems.push("胜局数与测量结果不一致");
   }
   const teachOk = facts.teach_ok && attributes.mech_level === "teach";
   if (attributes.teach_ok !== teachOk)

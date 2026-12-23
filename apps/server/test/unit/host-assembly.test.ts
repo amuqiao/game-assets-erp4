@@ -154,7 +154,6 @@ describe("assembleHost", () => {
 
       ["pixel_bus.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
       ["pixel_bus.home_title", "PRODUCTION", "LEAF", "production.render"],
       ["pixel_bus.motion_generate", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.home_image_focus", "PRODUCTION", "LEAF", "jobs.default"],

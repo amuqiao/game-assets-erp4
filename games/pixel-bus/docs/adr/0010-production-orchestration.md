@@ -12,7 +12,7 @@
 ## 背景
 
 - 用户：生产与分配解耦；按规格（指标）+ 种子生产；曲线只存在于分配，不进生产。
-- v1 编排（`src/server/make/`、`src/server/search/`）的骨架已验证：波、子 Job、精测、挑选、报告、批量显式种子、`jobs.compute`；重试复用已成功子 Job、确定性与线程数无关。v2 保留骨架，换掉「关序 → 曲线行 → 档位」与生成算法。
+- v1 编排（`src/server/make/`、`src/server/search/`）的骨架已验证：波、子 Job、精测、挑选、报告、批量显式种子、`jobs.compute`；重试复用已成功子 Job、确定性与线程数无关。按显式规格生成关卡。
 - 平台：`target_grade` 是平台保留键，批量 `select: MATCHED` 以它为准（[ADR-0025](../../../../docs/adr/0025-production-batch-preference.md)）；`ctx.seed()` 是 Job id 哈希；子 Job 按 `(parent, callKey)` 唯一、复用前核对参数哈希（[ADR-0015](../../../../docs/adr/0015-job-tree-retry-cancel.md)）；换代码后恢复 Job 报 `JOB_BASIS_CHANGED`（[ADR-0014](../../../../docs/adr/0014-job-engine-core.md)）。
 - 出关需要反复对比做法、预算与难度尺子（配对对照）。训练框架的成熟做法是训练循环固定、模型与优化器等按名登记、配置开训前冻结并随实验记录；平台也要求「一切经注册」。
 
@@ -156,7 +156,7 @@ level_make（run，骨架固定）
 
 难度模型胜率没有事前判据（[B2-0008](0008-metrics-and-specs.md) §3），准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，这时 fallback 步照出最近候选：跑满全部候选（不截断），按挑选规则的排序落件，根成功、`spec_hit = false`；说明（`unreachableNote`）用难度模型的中文名称呼胜率（不写死某个玩家），写目标点、最近候选的精测值与偏易 / 偏难（只有精测有读数的候选可挑），进报告的「不可达」一节。`ceiling_dock` 只进报告。
 
-只有这一种处理，按登记门槛是骨架代码。以后需要「拒绝落件」或「改按画作达得到的档位落件」时，实现第二种并升级为登记表（出关配置加 `unreachable` 槽），失败类处理届时新增对应错误码。
+只有这一种处理，按登记门槛是骨架代码。以后需要「拒绝落件」或「改用画作可达的难度区间」时，实现第二种并升级为登记表（出关配置加 `unreachable` 槽），失败类处理届时新增对应错误码。
 
 #### 3.3 三级切换
 
@@ -277,7 +277,6 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 | 方案 | 放弃理由 |
 | --- | --- |
 | 保留 `position` / 曲线行参数（v1） | 用户否定：曲线不进生产 |
-| 用 `target_grade` + `select: MATCHED` 过滤批量 | 已否决。关卡无产品档位，保留原生产要求和实测属性 |
 | 规格只用键名、内容写死在代码 | 调规格要改代码；内联对象 + 预设兼顾灵活与标准化 |
 | 每 2 个种子一个子 Job | 重跑粒度是两个候选，候选表与 Job 树对不上；R35 改为一候选一子 Job |
 | 整个 `level_make` 做成 LEAF | 重跑时整段从头算，看不到候选进度，出关失败难定位 |
@@ -299,7 +298,6 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 | # | 问题 | 推荐 | 依据 |
 | --- | --- | --- | --- |
 | Q10-1 | 规格以内联对象传入、游戏提供规格预设 | 采用 | 灵活且可追溯（属性存摘要） |
-| Q10-2 | 批量是否支持按档位过滤 | 已关闭 | 关卡只按册位条件选件 |
 | Q10-3 | 一候选一子 Job（R35）的受理开销是否小于单候选计算量 | 基准前按此设计；若不成立，基准后重新定粒度 | 粒度是否合适只能测 |
 | Q10-4 | 批量 `levels_make` 是否也接受 `config` | 首版不接受，批量用默认配置；调优在单关上做 | 默认值改动走 §3.4，不靠批量覆盖 |
 
@@ -312,5 +310,5 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 - **候选失败与重试**：构造失败（`BASE_UNBUILDABLE`、`READINGS_UNKNOWN`）是候选级结果，子 Job 照常成功、进候选表；子 Job 抛错或超时 → 引擎以 `JOB_CHILD_FAILED` 结束本次尝试（`detail` 为调用键）。人工重试时根 Job 从 `admit` 检查点重放，按调用键 `build:<i>` / `measure:<i>` 复用已成功的子 Job（参数只由画作、规格、配置与根种子决定，哈希一致），只重跑失败的那个；不声明自动重试（计算确定）。
 - **子 Job 参数**：`level_build` 带候选序号、预设尺寸、生效规格、生效配置（难度模型只有 `{ name, version, quick, extra }`）、目标点、合并后网格、车队、候选子流种子（`STREAMS.candidate(root, i)`，十进制字符串）；`level_measure` 带网格、各列、见证、候选子流种子、规格要求的余量阈值、难度模型 `{ name, version }`，以及可选的 `deep`（默认关；开时另算 L3 与 L3ᶠ，出关不用）。`level_build` 的结果只留被接受的加难步（每步带快测胜局数、局数、之后的可靠损失与加测胜率）与按原因的撤回计数。
 - **种子**：根种子 = 参数 `seed` 或 `ctx.seed()`（32 位），写进属性 `seed` 与报告；关卡原件的 `level_seed` 取该候选的子流种子。
-- **失败码**：规格不合法（含难度模型未登记、档位不在模型里、机制密度或权重越界、规格已带机制又叠加 `mechanisms`）→ `PIXEL_BUS_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `PIXEL_BUS_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `PIXEL_BUS_BASE_UNBUILDABLE`（`detail` 逐个候选写原因；候选结果码含机制摆不足的 `MECHANISM_SHORT` 与冰冻教学遇到车队没有单车颜色的 `TEACH_INFEASIBLE`，不另设错误码）；全部候选都是「基础关约束判定说不清」（`READINGS_UNKNOWN`）→ `PIXEL_BUS_READINGS_UNKNOWN`（`detail` 逐个候选写哪条约束、在哪个车位数 D*、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `PIXEL_BUS_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `PIXEL_BUS_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。
+- **失败码**：规格不合法（含难度模型未登记、难度区间不在模型里、机制密度或权重越界、规格已带机制又叠加 `mechanisms`）→ `PIXEL_BUS_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `PIXEL_BUS_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `PIXEL_BUS_BASE_UNBUILDABLE`（`detail` 逐个候选写原因；候选结果码含机制摆不足的 `MECHANISM_SHORT` 与冰冻教学遇到车队没有单车颜色的 `TEACH_INFEASIBLE`，不另设错误码）；全部候选都是「基础关约束判定说不清」（`READINGS_UNKNOWN`）→ `PIXEL_BUS_READINGS_UNKNOWN`（`detail` 逐个候选写哪条约束、在哪个车位数 D*、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `PIXEL_BUS_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `PIXEL_BUS_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。
 - **落件约定**：精测读数可选，未知时缺省。模拟类属性只在精测 `SOLVED` 时写。关卡标题长度上限为 80。`spec` 接受预设名或内联对象，形状错误在受理时拒绝，语义错误在 `admit` 报 `PIXEL_BUS_SPEC_INVALID`。关卡报告的 `ceiling_dock` 按合并到 N 后的网格和规格 Smax 估计，画作属性的 `ceiling_dock` 按画作原件和预设默认 Smax 估计。

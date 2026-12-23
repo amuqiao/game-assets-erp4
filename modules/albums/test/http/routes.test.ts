@@ -146,7 +146,7 @@ const useCases: AlbumsUseCases = {
   }),
   cells: async () => ({
     review_digest: "a".repeat(64),
-    review_album: { name: album.name, slots: album.slots.map(({ id, name }) => ({ id, name })) },
+    review_album: { notes: [], name: album.name, slots: album.slots.map(({ id, name }) => ({ id, name })) },
     cells: [{ id: "c1", slot_id: "s1", product_id: "note", item: null }],
     actions: {
       publish: { allowed: false, reason_code: "ALBUM_NOT_FULL", reason: "还有 1 格未填" },

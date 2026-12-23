@@ -125,6 +125,24 @@ function fixture() {
   };
 }
 
+test("review notes follow selected cells, bind the digest and do not change the protected items", async () => {
+  const f = fixture();
+  const clean = await f.review();
+  expect(clean.notes).toEqual([]);
+  const note = vi.fn((attributes: Readonly<Record<string, unknown>>) =>
+    attributes.name === "chosen" ? "待核对" : null,
+  );
+  for (const product of f.game.products) Object.assign(product, { album_review_note: note });
+  const review = await f.review();
+  expect(review.notes).toEqual([{ cell_id: "cell", message: "待核对" }]);
+  expect(note).toHaveBeenCalledExactlyOnceWith({ name: "chosen" });
+  expect(review.digest).not.toBe(clean.digest);
+  expect(review.itemIds).toEqual(clean.itemIds);
+  await lockReview(tx, f.deps, "test", review);
+  for (const cell of f.cells) Object.assign(cell, { item_id: null });
+  expect((await f.review()).notes).toEqual([]);
+});
+
 test("review digest binds content version, selection, order, actual conditions, dependency content, roles and release rules", async () => {
   const mutations: ((f: ReturnType<typeof fixture>) => void)[] = [
     (f) => {

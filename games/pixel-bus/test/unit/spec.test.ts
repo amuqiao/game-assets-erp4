@@ -1,6 +1,6 @@
-// 规格（B2-0008 §3、§5，R19、R30、R32、R41、R47）：规格 = 难度模型 + 档位 + 结构约束；形状 + 语义一次报全（模型已
-// 登记、档位在模型里，含 by_size）；机制要求三选一（无 / 密度加权重 / 教学，R51）；启蒙显式选择 starter；by_size 按
-// 叶子键整体替换、只能换档位；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
+// 规格（B2-0008 §3、§5，R19、R30、R32、R41、R47）：规格 = 难度模型 + 难度区间 + 结构约束；形状 + 语义一次报全（模型已
+// 登记、难度区间在模型里，含 by_size）；机制要求三选一（无 / 密度加权重 / 教学，R51）；启蒙显式选择 starter；by_size 按
+// 叶子键整体替换、只能换难度区间；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
 import { artSizeByKey } from "../../src/server/art/sizes.ts";
@@ -79,9 +79,9 @@ describe("spec validation", () => {
         mechanisms: { density: [0.3, 0.6], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 0 } },
         tunnel_length: [0, 4],
       },
-      difficulty: { model: "l2", tier: "intro" },
+      difficulty: { model: "l2", tier: "missing_interval" },
       by_size: {
-        s38x52: { structure: { seat_cap: 0, dock_slack_min: -1 }, difficulty: { tier: "casual" } },
+        s38x52: { structure: { seat_cap: 0, dock_slack_min: -1 }, difficulty: { tier: "other_interval" } },
       },
     };
     expect(codes(bad)).toEqual([

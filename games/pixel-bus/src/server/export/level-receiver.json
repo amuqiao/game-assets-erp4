@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "format": "pixel-bus-pack@3",
+  "format": "pixel-bus-pack@4",
   "rules_version": "pixel-bus-rules@1",
   "sizes": [[17, 18], [24, 28], [30, 32], [38, 42], [38, 52]]
 }

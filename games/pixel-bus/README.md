@@ -27,11 +27,13 @@ pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflig
 
 ## 向 Pixel Bus 交付关卡
 
-将关卡按游玩顺序放进同一本册，确认后在 ERP4 发布。提供册 ID 即可。游戏开发机在 Pixel Bus 工程执行 `npm run levels:sync -- <册ID>`，同一本册再次发布后执行 `npm run levels:sync`。需要验收连续通关时加 `--play`。同步只读取已发布内容和创建导出任务，不改册位或发布状态。
+将关卡按游玩顺序放进同一本册，确认后在 ERP4 发布。提供册 ID 即可。游戏开发机在 Pixel Bus 工程执行 `npm run levels:sync -- <册ID>`，同一本册再次发布后执行 `npm run levels:sync`。同步只读取已发布内容和创建导出任务，不改册位或发布状态。
 
-在线和离线交付都使用[关卡导出档案](docs/adr/0013-export-and-handoff.md)。离线交付时从同一修订分别导出 `pixel-bus.client` 和 `pixel-bus.port` 两个 ZIP。客户端清单与发布正文供 Cocos 使用，对拍包的解法只用于开发机验证。调整档案时用 [导出合同测试](test/unit/levels-export.test.ts) 检查两种投影的共享字段、顺序与正文字节，同时核对游戏端接受的档案摘要。
+游戏接收[客户端关卡包](docs/adr/0013-export-and-handoff.md)，正式格式为 `pixel-bus.client`，包合同为 `pixel-bus-pack@4`。在游戏仓运行 `npm run levels:import -- client.zip` 离线导入，或按册在线同步。ERP4 发布前复核尺寸、原件合法性与获胜见证，生成一个客户端 ZIP。测量只保存在件记录中，册位需要时才筛选。修改交付合同后，两端同步更新并重新发布，用[导出合同测试](test/unit/levels-export.test.ts)验证清单、正文与字节确定性。
 
 ## 三维模型出图与交付
+
+车辆按[首发车队](../../tooling/blender/README.md#首发双车复产与交付)制作。乘客在[乘客工作台](studios/passengers/README.md)验收造型和动作，比例试制依赖 `passenger_gloss@3`。标题和画框按下文制作。
 
 模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。界面图保留九宫格规则，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
 
@@ -80,7 +82,7 @@ node "$tool" --replay var/titles/home var/titles/home-check
 
 [橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)、[雪松](builders/frame-v2/winter.py)和[月桂茶会](builders/frame-v2/tea.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
 
-**起稿与建模**　从 ERP4 根目录执行 `node games/pixel-bus/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上为控件留出背景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](builders/frames/winter.svg) 只作构图参考。
+**起稿与建模**　从 ERP4 根目录执行 `node games/pixel-bus/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上为控件留出背景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](docs/design/winter.svg) 只作构图参考。
 
 **取景检查**　以月桂茶会为例，左上预留设置和关号，点心放在关号与角色之间。游戏按原比例显示顶饰，短屏自然裁掉超出窗口的部分，允许角色局部出画。验收时对照短屏、常规屏和带安全区的窗口，检查主体取景与控件遮挡。
 
@@ -280,7 +282,7 @@ v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规
 
 - 打开「编排 → 册 → 新建册」，选择「素材包」和游戏合同。填写名称后自动生成必需槽。也可复制已有册，在新草稿内换件。点击「设置册位」增减储备槽。每个位置选一件。单图直接选图。车辆和乘客在「新建生产 → 车辆外观 / 乘客外观」选择原件并生产成品，册内选一次即可。换展示图时复用旧关卡图，按「预演」检查来源，再替换。乘客共用的光泽须指向同一件。发布时会检查完整性、成组关系和原图凭据。发布后按合同导出整册 ZIP。
 - [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。已停用的合同不再导出。历史册、原件和既有包按原样保留。
-- 关卡只放独立关卡册，走关卡导出档案。程序动效以参数 JSON 参与素材册。合同 v3 同册登记背景音乐和短音。
+- 关卡只放独立关卡册，导出 `pixel-bus.client` 客户端包。程序动效以参数 JSON 参与素材册。合同 v3 同册登记背景音乐和短音。
 - 原件可以跨册共用。模型交接包、预览图、单件下载仅用于生产或复查。原图被册引用时，源模型也受保护。
 - 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。规整试样须独立审阅。
 

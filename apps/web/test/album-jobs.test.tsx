@@ -560,6 +560,7 @@ test("ALBUM_CHANGED asks for a new export", async () => {
 test("release publishing keeps the reviewed digest after a background refresh and never submits the new content", async () => {
   head.album = albumHead(1, { release_formats: ["card.levels"] });
   cells = { ...albumCells(head.album, () => 1, { publish: { allowed: true } }), review_digest: "review-original" };
+  cells.review_album.notes = [{ cell_id: cellId(0, 0), message: "未完成精测" }];
   server.use(
     http.post(action("publish"), async ({ request }) => {
       await record(request);
@@ -571,10 +572,13 @@ test("release publishing keeps the reviewed digest after a background refresh an
   fireEvent.click(screen.getByRole("button", { name: /发\s?布$/ }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("发布前审核")).toBeDefined();
-  cells = { ...cells, review_digest: "review-new" };
+  expect(dialog.getByText("未完成精测 · 1 个位置")).toBeDefined();
+  expect(dialog.getByRole("button", { name: "确认并生成发布包" })).toHaveProperty("disabled", false);
+  cells = { ...cells, review_digest: "review-new", review_album: { ...cells.review_album, notes: [] } };
   await act(async () => {
     router.options.context.queryClient.setQueryData(["card-lab", "album-cells", ALBUM_ID], cells);
   });
+  expect(dialog.getByText("未完成精测 · 1 个位置")).toBeDefined();
   fireEvent.click(dialog.getByRole("button", { name: "确认并生成发布包" }));
   await screen.findByText("册已被修改，已刷新");
   expect(writes).toHaveLength(1);

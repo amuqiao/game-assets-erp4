@@ -1,4 +1,4 @@
-// 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
+// 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、分配器、导出器与试玩器与设计一致。
 import { readdirSync } from "node:fs";
 import { jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
@@ -7,13 +7,13 @@ import {
   level,
   levelAllocator,
   levelBuild,
-  levelExporters,
+  levelExporter,
   levelMake,
   levelMeasure,
   levelsMake,
   pixelBusGame,
 } from "../../module.ts";
-import { CHAIN_JOBS, EXPORT_PROFILES } from "../../src/server/index.ts";
+import { CHAIN_JOBS } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import { high32, SPEC_PRESETS, specPreset, splitMix64 } from "../../src/shared/index.ts";
 
@@ -22,6 +22,14 @@ const attributeNames = (product: ProductDeclaration) => product.attributes.map((
 const keyAttributes = (product: ProductDeclaration) => product.attributes.filter((a) => a.key).map((a) => a.name);
 const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
+
+test("level review distinguishes an exact zero win count from an incomplete measurement", () => {
+  const report = level.album_review_note;
+  expect(report?.({})).toBe("未完成精测");
+  expect(report?.({ win_rate: 0, win_games: 8 })).toBe("未完成精测");
+  expect(report?.({ win_rate: 0, win_games: 8, win_wins: 0 })).toBeNull();
+  expect(report?.({ win_rate: 0.25, win_games: 8, win_wins: 1 })).toBe("未完成精测");
+});
 
 describe("game", () => {
   test("Pixel Bus declares its products, jobs, allocator, exporters and players", () => {
@@ -71,7 +79,6 @@ describe("game", () => {
       "pixel_bus.audio_conform",
       "pixel_bus.model_skin",
       "pixel_bus.model_ui",
-      "pixel_bus.orchard_coach_v1",
       "pixel_bus.home_title",
       "pixel_bus.motion_generate",
       "pixel_bus.home_image_focus",
@@ -79,21 +86,20 @@ describe("game", () => {
     expect(pixelBusGame.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_requirements", true, ["level"]],
     ]);
-    expect(levelAllocator.curves).toBeUndefined();
     expect(levelAllocator.distinct_source).toEqual({
       product: "level",
       role: "artwork",
       latest_by_content: ["difficulty_model", "difficulty_model_version"],
     });
-    // 每个导出档案一个导出格式（B2-0013 §2）；交付包用平台的 asset-pack，游戏只声明各产品的交付映射（ADR-0044 §7）。
-    expect(pixelBusGame.exporters?.map((e) => e.format)).toEqual([...EXPORT_PROFILES.map((p) => `pixel-bus.${p.key}`)]);
+    // 关卡仅发布客户端包；美术交付由平台 asset-pack 处理。
+    expect(pixelBusGame.exporters?.map((e) => e.format)).toEqual(["pixel-bus.client"]);
     expect(
       pixelBusGame.products
         .filter((p) => p.delivery !== undefined)
         .map((p) => p.id)
         .sort(),
     ).toEqual(["audio", "procedural_motion", "skin_image", "ui_image"]);
-    expect(levelExporters.map((e) => e.format)).toContain("pixel-bus.client");
+    expect(pixelBusGame.exporters).toEqual([levelExporter]);
   });
 
   test("the players are the entries of B2-0009 §1; every html of the player root is a declared entry", () => {
@@ -327,7 +333,6 @@ describe("products", () => {
       { role: "measured_from", title: "重测前的关卡", product: "level", required: false, production_only: true },
     ]);
     expect(level.media).toEqual({ content: ["application/json"], report: ["application/vnd.erp4.report+json"] });
-    expect(level.default_grades).toBeUndefined();
     expect(level.slot_spec).toBeDefined();
   });
 });
@@ -443,7 +448,6 @@ describe("jobs", () => {
         "audio_conform",
         "model_skin",
         "model_ui",
-        "orchard_coach_v1",
         "home_title",
         "motion_generate",
         "home_image_focus",
@@ -623,7 +627,6 @@ describe("jobs", () => {
       for (const [name, property] of Object.entries(schema.properties))
         expect(property.title, `${job.type}.${name}`).toMatch(/[一-鿿]/);
       expect(Object.keys(job.params.shape)).not.toContain("preference");
-      expect(Object.keys(job.params.shape)).not.toContain("target_grade");
     }
     const typeOf = (type: string) => {
       const found = pixelBusGame.jobs.find((job) => job.type === type);
@@ -647,17 +650,5 @@ describe("random streams", () => {
     expect(splitMix64(0n, 1)).toEqual([0xe220a8397b1dcdafn]);
     expect(splitMix64(1234567n, 3)).toEqual([6457827717110365317n, 3203168211198807973n, 9817491932198370423n]);
     expect(high32(0xe220a8397b1dcdafn)).toBe(0xe220a839);
-  });
-});
-
-describe("level selection requirements", () => {
-  test("levels do not declare a ladder or a fixed positional curve", () => {
-    expect(level.default_grades).toBeUndefined();
-    expect(levelAllocator.curves).toBeUndefined();
-    expect(levelAllocator.distinct_source).toEqual({
-      product: "level",
-      role: "artwork",
-      latest_by_content: ["difficulty_model", "difficulty_model_version"],
-    });
   });
 });

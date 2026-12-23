@@ -137,6 +137,9 @@ export const AlbumCells = z
   .strictObject({
     review_digest: z.string(),
     review_album: z.strictObject({
+      notes: z
+        .array(z.strictObject({ cell_id: z.string(), message: z.string() }))
+        .meta({ description: "按册序排列的非阻断审核提示" }),
       name: z.string(),
       slots: z.array(z.strictObject({ id: z.string(), name: z.string() })),
     }),

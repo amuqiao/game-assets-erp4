@@ -21,6 +21,7 @@ import { HeaderActions } from "./header-actions.tsx";
 import { findCell, slotRows } from "./model.ts";
 import { PlanPanel, usePlanPreview } from "./plan-panel.tsx";
 import { PublishPanel } from "./publish-panel.tsx";
+import { ReviewNotes } from "./review-notes.tsx";
 import type { AlbumEditorSearch } from "./search.ts";
 import { SlotMap } from "./slot-map.tsx";
 import { SlotRows, type SlotRowsHandle } from "./slot-rows.tsx";
@@ -153,6 +154,7 @@ export function AlbumEditorPage() {
           description="旧发布没有固定归档。可复制为草稿，重新审核并发布后导出。已替代的旧册可移入回收站，恢复后为草稿。"
         />
       ) : null}
+      <ReviewNotes cells={cells.data} />
       <div
         style={{
           display: "grid",

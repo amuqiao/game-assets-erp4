@@ -281,6 +281,8 @@ export interface ProductDeclaration {
   readonly slot_attribute?: string;
   /** What this product's slots in a slot manifest ask of an item (ADR-0042 §10); without it the product has no manifest slots. */
   readonly slot_spec?: SlotSpecDeclaration;
+  /** 按所选件的属性给出册位审核提示。返回 null 表示无提示，不参与发布准入。 */
+  readonly album_review_note?: (attributes: Readonly<Record<string, unknown>>) => string | null;
   /**
    * How an item of this product becomes an entry of an `asset-pack` delivery (ADR-0044 §7). A product without it cannot
    * be asked for by an album that is delivered as an asset pack.

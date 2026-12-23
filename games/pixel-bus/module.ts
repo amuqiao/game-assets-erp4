@@ -1,11 +1,11 @@
 // Pixel Bus（pixel-bus）：正式游戏（B2-0001）。本文件只做装配：声明按主题放在 `src/server/` 下，
-// 画作 / 角色 / 背景 / 关卡产品在 `products/`，出关 Job 在 `make/jobs.ts`，分配器与导出器在 `export/declarations.ts`。
+// 产品按领域在 `products/`、`skin/`、`style/`、`audio/`、`motion/` 声明，关卡分配与导出见 `export/declarations.ts`。
 // 设计见 `docs/`。
 import { defineGame, modelAsset } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
 import { deliveryContract } from "./src/server/export/contract.ts";
-import { levelAllocator, levelExporters } from "./src/server/export/declarations.ts";
+import { levelAllocator, levelExporter } from "./src/server/export/declarations.ts";
 import {
   ART_PREFERENCES,
   ASSET_CHAIN_JOBS,
@@ -15,7 +15,6 @@ import {
   PICK_CRAFTS,
 } from "./src/server/index.ts";
 import { levelBuild, levelMake, levelMeasure, levelsMake } from "./src/server/make/jobs.ts";
-import { orchardCoachJob } from "./src/server/model-builder.ts";
 import { modelSkinJob, modelUiJob } from "./src/server/model-render.ts";
 import { motionGenerate } from "./src/server/motion/job.ts";
 import { proceduralMotion } from "./src/server/motion/product.ts";
@@ -39,7 +38,7 @@ import { GAME_ID } from "./src/shared/game.ts";
 
 // 外部（apps/server 测试、游戏测试）按这些名字引用声明，保持从 module.ts 可取。
 export { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
-export { levelAllocator, levelExporters } from "./src/server/export/declarations.ts";
+export { levelAllocator, levelExporter } from "./src/server/export/declarations.ts";
 export { levelBuild, levelMake, levelMeasure, levelsMake } from "./src/server/make/jobs.ts";
 export { artworkPlayer, levelPlayer, levelPreviewPlayer } from "./src/server/players.ts";
 export { artwork } from "./src/server/products/artwork.ts";
@@ -81,7 +80,6 @@ export const pixelBusGame = defineGame({
     ...AUDIO_JOBS,
     modelSkinJob,
     modelUiJob,
-    orchardCoachJob,
     homeTitleJob,
     motionGenerate,
     homeImageFocus,
@@ -89,7 +87,7 @@ export const pixelBusGame = defineGame({
   preferences: ART_PREFERENCES,
   allocators: [levelAllocator],
   asset_contracts: [deliveryContract],
-  exporters: levelExporters,
+  exporters: [levelExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],
   errors: PIXEL_BUS_ERRORS,
   tools: TOOLS,

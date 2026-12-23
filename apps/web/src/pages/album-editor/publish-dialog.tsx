@@ -3,6 +3,7 @@ import { Alert, Modal, Table, Typography } from "antd";
 import { useState } from "react";
 import { type AlbumCells, isStale, usePublishAlbum } from "../../api/queries/albums.ts";
 import { useWriteFailure } from "./feedback.ts";
+import { ReviewNotes } from "./review-notes.tsx";
 
 /** 弹窗挂载时锁定已看见的审核内容，后续查询刷新不会替换它。 */
 export function PublishDialog({
@@ -52,6 +53,7 @@ export function PublishDialog({
         title={`审核「${review.cells.review_album.name}」的 ${review.cells.cells.length} 个位置`}
         description="确认后开始生成发布包，任务成功后才完成发布。内容有变化时需要重新审核。"
       />
+      <ReviewNotes cells={review.cells} />
       <Table
         size="small"
         rowKey="id"

@@ -11,7 +11,7 @@
 
 - v1 `@1`：无机制字段、带 `wait_capacity`、画作边长 1–32、座位 1–12。v2 规则去掉等待上限（[B2-0002](0002-rules.md)），加四种机制，规则读取器上限 64×64，产品只接收登记尺寸且最大 38×52，座位只受单车上限 Smax 约束（按预设 15–40，[B2-0005](0005-artwork-data.md) §2）。
 - 旧格式 D3-03：车字段 `id`、`color`、`seats` 与最多一个机制字段，`pair` 用另一辆的 `id`。v1 已裁定车 id 不存（由「列号-序号」推出），所以双车改用共享标签。
-- 分配读取属性和画作来源（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md)、[ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md)），属性要覆盖阶梯与分配会用到的全部事实。
+- 分配读取属性和画作来源（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md)、[ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md)），属性要覆盖册位条件与分配会用到的全部事实。
 
 ## 决定
 
@@ -102,11 +102,11 @@
 | | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
 | | `readings_exact` | BOOLEAN | 求解类读数（车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数）是否全部已知；不看模拟类读数（按局数跑完、不会未知）与随机胜率 |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
-| 机制 ★ | `teach_ok` | BOOLEAN | 规格是教学（`structure.mechanisms = { teach }`）且教学构成全部满足；非教学规格一律 false（R51：叠加机制少放到 1 个的关不算教学关）（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
+| 机制 ★ | `teach_ok` | BOOLEAN | 规格是教学（`structure.mechanisms = { teach }`）且教学构成全部满足；非教学规格一律 false（R51：叠加机制少放到 1 个的关不算教学关）（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0002](0002-rules.md) §5、[B2-0011](0011-level-allocation.md)） |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
-- 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；册位条件使用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
+- 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；册位条件使用这些属性（[B2-0011](0011-level-allocation.md)）。
 - **列表关键列**（`summary_attributes`，素材库表格的默认列，按顺序）：`spec_key`（规格）、`mech_level`（机制密度）、`win_rate`（胜率）、`spec_hit`（命中规格）、`size`（尺寸）、`colors`（颜色数）、`cars`（车数）。先回答「按什么出的、出得准不准」，再是规模；`difficulty_model` 与其余属性在详情里看（用户 2026-12-04）。
 - **关键属性**（`key`）：`mech_level`、`size`、`colors`、`cars`、`win_rate`、`spec_hit`。件详情的关键属性条与卡片都读它：卡片上枚举（机制密度、尺寸）是彩色标签，数值与布尔拼成一行（平台 ADR-0034 §2）。
 

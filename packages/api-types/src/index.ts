@@ -3048,6 +3048,11 @@ export interface components {
         AlbumCells: {
             review_digest: string;
             review_album: {
+                /** @description 按册序排列的非阻断审核提示 */
+                notes: {
+                    cell_id: string;
+                    message: string;
+                }[];
                 name: string;
                 slots: {
                     id: string;

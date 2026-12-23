@@ -3,12 +3,12 @@ import { buildModel, checkBuildEnvironment, freezeBuild } from "../../applicatio
 
 const imageId = `sha256:${"a".repeat(64)}`;
 const builder = {
-  id: "orchard_coach",
+  id: "fixture_model",
   version: 1,
   source_sha256: "b".repeat(64),
   params: (p: Record<string, unknown>) => ({ paint: p.paint, luggage: p.luggage }),
 };
-const params = { name: "橘园小巴", paint: "CORAL", luggage: true };
+const params = { name: "测试模型", paint: "CORAL", luggage: true };
 const frozen = {
   game_id: "pixel-bus",
   builder_id: builder.id,

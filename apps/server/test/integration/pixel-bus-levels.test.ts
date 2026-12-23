@@ -1,6 +1,6 @@
 // pixel-bus 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：导入两张 17×18 画作（免费、确定）
 // → 按规格预设批量出关（显式种子，`select: ALL`）与单关出关（`candidates = 1`；规格不合法时根失败、不派子
-// Job）→ 曲线分配 → 发布 → 导出两次字节相同。`level_build` / `level_measure` 子 Job 走真实 worker 与 `jobs.compute`
+// Job）→ 条件分配 → 发布 → 导出两次字节相同。`level_build` / `level_measure` 子 Job 走真实 worker 与 `jobs.compute`
 // 队列；批量按显式种子重新提交得到同样的关卡。编排细节（分波、只有精测能命中、失败语义）在游戏的 unit 测。
 import { readFileSync } from "node:fs";
 import { pixelBusGame } from "@erp4/game-pixel-bus/module";
@@ -235,7 +235,6 @@ describe("level making", () => {
     const item = await itemOf(id);
     expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9, win_games: 512 } });
     expect(item.attributes.title).toMatch(/ · 常规$/);
-    expect(item.attributes).not.toHaveProperty("target_l2_win_rate");
     expect(item.attributes).not.toHaveProperty("ceiling_dock");
     const report = await call("GET", `/items/${id}/report`);
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
@@ -310,7 +309,7 @@ describe("requirements allocation and export", () => {
   let albumId: string;
   const etag = async () => (await call("GET", `/albums/${albumId}`)).headers.etag as string;
 
-  test("the requirements allocator fills a qualified slot without a grade; the album is published", {
+  test("the requirements allocator fills a qualified slot; the album is published", {
     timeout: LONG,
   }, async () => {
     const created = await call("POST", "/albums", {
@@ -348,16 +347,21 @@ describe("requirements allocation and export", () => {
     expect(placed.attributes.size).toBe("s17x18");
     expect(placed.attributes.mech_freeze).toBe(0);
     const review = await call("GET", `/albums/${albumId}/cells`);
+    expect(review.body.review_album.notes).toEqual([]);
     const published = await call("POST", `/albums/${albumId}:publish`, undefined, {
       "if-match": JSON.stringify(review.body.review_digest),
     });
     expect(published.status, JSON.stringify(published.body)).toBe(202);
     const release = await settled(published.body.id);
     expect(release.state, JSON.stringify(release.failure)).toBe("SUCCEEDED");
-    expect(release.result.archives.map((a: Json) => a.format)).toEqual(["pixel-bus.client", "pixel-bus.port"]);
+    const publishedCells = (await call("GET", `/albums/${albumId}/cells`)).body.cells as Json[];
+    expect(publishedCells.map((c) => [c.slot_id, c.id, c.item.id])).toEqual(
+      cells.map((c) => [c.slot_id, c.id, c.item.id]),
+    );
+    expect(release.result.archives.map((a: Json) => a.format)).toEqual(["pixel-bus.client"]);
   });
 
-  test("the delivery packages: one export format per profile; two exports are byte-identical", {
+  test("the client package is archived at publication and repeated downloads are byte-identical", {
     timeout: LONG,
   }, async () => {
     const exportOnce = async (format: string) => {
@@ -386,12 +390,9 @@ describe("requirements allocation and export", () => {
     ]);
     for (const name of Object.keys(first)) expect(text(first[name])).toBe(text(second[name]));
     const manifest = JSON.parse(text(first["manifest.json"]));
-    expect(manifest.profile.key).toBe("client");
+    expect(manifest.format).toBe("pixel-bus-pack@4");
+    expect(Object.keys(manifest).sort()).toEqual(["album", "format", "levels", "receiver_digest", "rules_version"]);
     expect(manifest.levels.map((l: Json) => l.size)).toEqual(["s17x18"]);
-    expect(manifest.levels[0]).not.toHaveProperty("tier");
     expect(JSON.parse(text(first["level-0001.json"]))).not.toHaveProperty("witness");
-    const port = await exportOnce("pixel-bus.port");
-    expect(JSON.parse(text(port["rules-0001.json"])).steps.at(-1).win).toBe(true);
-    expect(JSON.parse(text(port["solution-0001.json"]))).toHaveProperty("witness");
   });
 });

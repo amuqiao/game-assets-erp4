@@ -1,6 +1,6 @@
 import type { AllocationCandidate, AllocationInput } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { allocateLevels } from "../../src/server/curve.ts";
+import { allocateLevels } from "../../src/server/allocation.ts";
 import { LEVEL_SLOT_SPEC, LevelSlotSpec } from "../../src/server/products/level-slot-spec.ts";
 
 const candidate = (id: string, source: string): AllocationCandidate => ({

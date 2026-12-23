@@ -16,7 +16,6 @@ import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from
 import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
-import { modelGlb } from "./support/model.ts";
 import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
@@ -202,12 +201,6 @@ describeJobContract(pixelBusGame, [
     name: "程序动效调参制作",
     type: "pixel_bus.motion_generate",
     params: { title: "小猫扑像素", template: "cat_pixel", ink: "#ffffff", stroke: 110, speed: 90, amplitude: 100 },
-  },
-  {
-    name: "橘园小巴固定建模器",
-    type: "pixel_bus.orchard_coach_v1",
-    params: { name: "橘园小巴", paint: "CORAL", luggage: true },
-    buildModel: async () => modelGlb(),
   },
   {
     name: "游戏标题建模与透明原图",

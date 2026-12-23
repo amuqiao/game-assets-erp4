@@ -9,7 +9,7 @@ import {
   SIZE_PRESETS,
   SPEC_KEY_VALUES,
 } from "../../shared/index.ts";
-import { validateLevelContent } from "../index.ts";
+import { hasExactMeasurement, validateLevelContent } from "../level-content.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
 import { boolean, decimal, integer } from "./attributes.ts";
 import { LEVEL_SLOT_SPEC } from "./level-slot-spec.ts";
@@ -134,8 +134,7 @@ export const level = defineProduct({
       decimal("win_rate", "胜率", 0, 1, {
         key: true,
         unit: "%",
-        description:
-          "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），按精确胜局与总局计算，旧件需重测后按区间挑选",
+        description: "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），按精确胜局与总局计算",
       }),
     ),
     optional(integer("win_wins", "模型胜局数", 0, 1_000_000)),
@@ -191,6 +190,7 @@ export const level = defineProduct({
       attributes,
       PALETTE.map((p) => p.hex),
     ),
+  album_review_note: (attributes) => (hasExactMeasurement(attributes) ? null : "未完成精测"),
   slot_spec: LEVEL_SLOT_SPEC,
   appearance: { icon: "CAR", color: "ORANGE" },
 });
