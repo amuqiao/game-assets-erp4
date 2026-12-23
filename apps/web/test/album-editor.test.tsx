@@ -477,6 +477,9 @@ test("contract slot configuration shows every output role and spec while preserv
 
 test("level stages add independent names and quantities and retain the server's change preview", async () => {
   head.album = albumHead(2, { exporter: "campaign.play" });
+  const first = head.album.slots[0];
+  if (!first) throw Error("Missing initial stage");
+  first.spec = { difficulty: "starter" };
   cells = albumCells(head.album);
   server.use(
     http.get("/api/games/:gameId/exporters", () =>
@@ -503,6 +506,8 @@ test("level stages add independent names and quantities and retain the server's 
   await map();
   fireEvent.click(screen.getByRole("button", { name: "设置册位" }));
   const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("已登记规格（只读）")).toBeDefined();
+  expect(dialog.getByText(/starter/)).toBeDefined();
   fireEvent.click(await dialog.findByRole("button", { name: "添加阶段" }));
   fireEvent.change(dialog.getByRole("textbox", { name: "#3 名称" }), { target: { value: "挑战阶段" } });
   fireEvent.change(dialog.getByRole("spinbutton", { name: "#3 数量" }), { target: { value: "7" } });
