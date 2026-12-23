@@ -4,7 +4,7 @@
 // 单独提示，不算导入成功。
 import { InboxOutlined, UploadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
-import { Alert, App, Form, Input, InputNumber, Modal, Select, Switch, Typography, Upload } from "antd";
+import { Alert, App, Form, Input, InputNumber, Modal, Radio, Select, Typography, Upload } from "antd";
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useImportItem } from "../../api/queries/items.ts";
@@ -57,7 +57,14 @@ function attributeInput(attribute: Attribute) {
         />
       );
     case "BOOLEAN":
-      return <Switch />;
+      // 未声明、明确为否、明确为是分别影响册位匹配。
+      return (
+        <Radio.Group aria-label={attribute.title}>
+          {!attribute.required && <Radio value="">未指定</Radio>}
+          <Radio value={false}>否</Radio>
+          <Radio value={true}>是</Radio>
+        </Radio.Group>
+      );
     case "ENUM":
       return <Select options={options} />;
     case "LIST":
@@ -166,7 +173,7 @@ export function ImportDialog({
             name={attribute.name}
             label={attribute.title}
             tooltip={attribute.description ?? undefined}
-            valuePropName={attribute.type === "BOOLEAN" ? "checked" : "value"}
+            initialValue={attribute.type === "BOOLEAN" && !attribute.required ? "" : undefined}
             rules={attribute.required ? [{ required: true, message: `请填写${attribute.title}` }] : []}
           >
             {attributeInput(attribute)}

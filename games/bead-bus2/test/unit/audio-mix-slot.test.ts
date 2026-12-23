@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { AUDIO_SLOT_SPEC } from "../../src/server/audio/slot-spec.ts";
 
 test("authored mix levels shift the acceptance window without widening it", () => {
-  const base = { type: "SFX", loop: false } as const;
+  const base = { type: "SFX", loop: false, target_slot: "sfx.example", channels: 1 } as const;
   const read = (settings: unknown) => AUDIO_SLOT_SPEC.conditions(AUDIO_SLOT_SPEC.schema.parse(settings));
   const original = read(base);
   expect(original).toContainEqual({ attribute: "loudness_lufs", op: "RANGE", value: { min: -15, max: -13 } });

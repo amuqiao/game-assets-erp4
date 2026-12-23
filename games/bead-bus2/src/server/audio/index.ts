@@ -29,6 +29,7 @@ import {
   loopCrossfade,
   measureAudio,
   type Pcm,
+  seam,
   sniffAudio,
   synthesize,
   trimPhrase,
@@ -45,7 +46,7 @@ import {
   validateAudioContent,
 } from "./content.ts";
 import { conformWaveform, levelRuler, seamChart, spectrogramBlock } from "./report-charts.ts";
-import { AUDIO_SLOT_SPEC } from "./slot-spec.ts";
+import { AUDIO_SLOT_SPEC, targetAudioSpec } from "./slot-spec.ts";
 import {
   AUDIO_TARGET_OF,
   AUDIO_TOKENS,
@@ -143,7 +144,7 @@ export const audio = defineProduct({
       type: "STRING",
       constraints: { min_length: 1, max_length: 80 },
       key: true,
-      description: "游戏槽表里的槽名；只用于筛选与分配时的优先顺序，不是硬条件",
+      description: "声音的稳定用途键；正式册位按此键精确匹配，制作时读取同一用途的混音目标",
     }),
     given({
       name: "category",
@@ -165,7 +166,7 @@ export const audio = defineProduct({
       title: "可循环",
       type: "BOOLEAN",
       key: true,
-      description: "做过循环交叉淡化，首尾可接；不填即单发",
+      description: "可首尾相接的整段循环。正式交付必填，单发请选择否",
     }),
     given({
       name: "bpm",
@@ -446,7 +447,7 @@ async function failing<T>(ctx: { fail(code: string, detail?: string): never }, w
 const slotParam = z
   .string()
   .regex(SLOT_NAME)
-  .meta({ title: "目标槽", description: "游戏槽表里的槽名，如 sfx.board；写进件的属性" });
+  .meta({ title: "目标槽", description: "声音的用途键，如 sfx.board；正式用途按合同取混音目标，写入件属性" });
 
 /** 件的身份参数（ADR-0042 §4）：名称、描述、分类；各来路的默认不同，所以都可选，必填与否由各 Job 判。 */
 const nameParam = z.string().min(1).max(NAME_MAX).meta({ title: "名称", description: "短名，如「小人上车」" });
@@ -564,7 +565,7 @@ export const audioSynthesize = defineJob({
   product: "audio",
   max_items: 1,
   execution: "LEAF",
-  errors: ["BEAD_BUS2_AUDIO_UNUSABLE"],
+  errors: ["BEAD_BUS2_AUDIO_UNUSABLE", "BEAD_BUS2_AUDIO_RANGE"],
   params: AudioSynthesizeParams,
   async execute(ctx, params: AudioSynthesizeParams) {
     const preset = params.preset === undefined ? undefined : SFX_PRESETS.find((p) => p.name === params.preset);
@@ -573,7 +574,7 @@ export const audioSynthesize = defineJob({
       preset === undefined
         ? (params.recipe as NonNullable<typeof params.recipe>)
         : presetRecipe(preset, { duration_seconds: params.duration_seconds, seed: params.seed });
-    const options = conformOptions("SFX");
+    const options = await failing(ctx, () => targetConformOptions("SFX", params.target_slot));
     const { source, pcm, readings } = await failing(ctx, () => {
       const source = synthesize(recipe as Parameters<typeof synthesize>[0]);
       return { source, ...conformAudio(source, options) };
@@ -587,6 +588,7 @@ export const audioSynthesize = defineJob({
           attributes: {
             ...synthesizedIdentity(params, preset),
             type: "SFX",
+            loopable: false,
             ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
           },
           content: { bytes, media_type: SOUND_MEDIA_TYPE },
@@ -655,7 +657,21 @@ const keyParam = z
   .optional()
   .meta({ title: "调性", description: "如 C 大调；不知道就不填" });
 
+/** 正式位置的制作参数与交付合同来自同一份声明。 */
+function targetConformOptions(type: AudioType, slot: string | undefined): ConformOptions {
+  const options = conformOptions(type);
+  const spec = targetAudioSpec(type, slot);
+  return spec
+    ? {
+        ...options,
+        target_lufs: spec.mix_lufs ?? options.target_lufs,
+        channels: spec.channels ?? options.channels,
+      }
+    : options;
+}
+
 interface ConformInput {
+  readonly target_slot: string | undefined;
   readonly type: AudioType;
   /** 要规整的音频原件（WAV、MP3 或 OGG）。 */
   readonly bytes: Uint8Array;
@@ -667,7 +683,7 @@ interface ConformInput {
 
 /** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。生成与规整两条来路共用。 */
 async function conformReference(input: ConformInput) {
-  const options = conformOptions(input.type);
+  const options = targetConformOptions(input.type, input.target_slot);
   const decoded = await decodeAudio(input.bytes);
   const steps: ReportBlock[] = [];
   let pcm: Pcm = decoded.pcm;
@@ -698,25 +714,37 @@ async function conformReference(input: ConformInput) {
   if (input.loop !== undefined) {
     const loop = input.loop;
     const looped = loopCrossfade(pcm, loop.crossfade_ms);
-    pcm = looped.pcm;
+    // 交叉淡化会叠加幅值，按原目标再次定响，并保留接缝两端和整段帧数。
+    const finalConform = conformAudio(looped.pcm, {
+      ...options,
+      max_head_silence_ms: options.max_duration_ms,
+      max_tail_silence_ms: options.max_duration_ms,
+    });
+    pcm = finalConform.pcm;
+    const finalSeam = seam(pcm);
     steps.push(
       step(
         "循环",
-        `交叉淡化 ${looped.readings.crossfade_ms} ms，接缝跳变 ${looped.readings.seam_jump_before} → ${looped.readings.seam_jump_after}`,
+        `交叉淡化 ${looped.readings.crossfade_ms} ms，接缝跳变 ${looped.readings.seam_jump_before} → ${finalSeam.jump}`,
         [
           seamChart(pcm, {
-            seam_level_db: looped.readings.seam_level_db_after,
-            seam_jump: looped.readings.seam_jump_after,
+            seam_level_db: finalSeam.level_db,
+            seam_jump: finalSeam.jump,
           }),
           table("工序", [
             ["工序", processText(AUDIO_LOOP_PROCESS)],
             ["交叉淡化（ms）", loop.crossfade_ms],
           ]),
+          table("循环后定响", [
+            ["目标响度（LUFS）", options.target_lufs],
+            ["增益（dB）", finalConform.readings.gain_db],
+            ["限幅增益（dB）", finalConform.readings.limiter_gain_db],
+          ]),
           table("接缝读数", [
             ["电平差前（dB）", looped.readings.seam_level_db_before],
-            ["电平差后（dB）", looped.readings.seam_level_db_after],
+            ["电平差后（dB）", finalSeam.level_db],
             ["跳变前", looped.readings.seam_jump_before],
-            ["跳变后", looped.readings.seam_jump_after],
+            ["跳变后", finalSeam.jump],
           ]),
         ],
       ),
@@ -787,6 +815,7 @@ export const audioConform = defineJob({
     const done = await failing(ctx, () =>
       conformReference({
         type: type as AudioType,
+        target_slot: params.target_slot ?? stringOf(source.attributes.target_slot),
         bytes: source.content,
         trim: params.trim,
         loop: params.loop,
@@ -813,7 +842,7 @@ export const audioConform = defineJob({
             type,
             ...(category === undefined ? {} : { category }),
             ...(slot === undefined ? {} : { target_slot: slot }),
-            ...(loopable ? { loopable } : {}),
+            loopable,
             ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
             ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
             // 来源的生成模型只在恰好一件来源有值时继承（现在来源只有一件）。
@@ -941,6 +970,8 @@ export const audioGenerate = defineJob({
   params: AudioGenerateParams,
   timeout_ms: 1_200_000,
   async run(ctx, params: AudioGenerateParams) {
+    // 用途类型在购买前核对。未处理成可循环的候选仍保留为来源，由后续规整交付。
+    await failing(ctx, () => targetAudioSpec(params.type, params.target_slot));
     const references: InputItem[] = [];
     for (let i = 0; i < (params.image_references?.length ?? 0); i += 1)
       references.push(await ctx.readInput("image_references", i));
@@ -987,6 +1018,7 @@ export const audioGenerate = defineJob({
     const done = await failing(ctx, () =>
       conformReference({
         type,
+        target_slot: params.target_slot,
         bytes: clip.content,
         trim: params.trim,
         loop: params.loop,
@@ -1023,7 +1055,7 @@ export const audioGenerate = defineJob({
             type,
             ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
             ...(params.category === undefined ? {} : { category: params.category }),
-            ...(params.loop === undefined ? {} : { loopable: true }),
+            loopable: params.loop !== undefined,
             ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
             ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
             ...(type === "VOICE"

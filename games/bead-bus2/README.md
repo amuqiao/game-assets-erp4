@@ -257,7 +257,7 @@ v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规
 
 - 打开「编排 → 册 → 新建册」，选择「素材包」和游戏合同。填写名称后自动生成必需槽。也可复制已有册，在新草稿内换件。点击「设置册位」增减储备槽。每个位置选一件。单图直接选图。车辆和乘客在「新建生产 → 车辆外观 / 乘客外观」选择原件并生产成品，册内选一次即可。换展示图时复用旧关卡图，按「预演」检查来源，再替换。乘客共用的光泽须指向同一件。发布时会检查完整性、成组关系和原图凭据。发布后按合同导出整册 ZIP。
 - [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。已停用的合同不再导出。历史册、原件和既有包按原样保留。
-- 关卡只放独立关卡册，走关卡导出档案。程序动效以参数 JSON 参与素材册。未登记的音频不随本轮合同更新。
+- 关卡只放独立关卡册，走关卡导出档案。程序动效以参数 JSON 参与素材册。合同 v3 同册登记背景音乐和短音。
 - 原件可以跨册共用。模型交接包、预览图、单件下载仅用于生产或复查。原图被册引用时，源模型也受保护。
 - 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。规整试样须独立审阅。
 
@@ -273,6 +273,21 @@ pnpm --silent erp4 api setAlbumCells --param game_id=bead-bus2 --param album_id=
 `change.json` 的 `changes` 数组每项含 `cell_id`、`expected_item_id`、`item_id`。返回 `sources` 中的角色、来源序号及前后件 ID。确认后以原请求去掉 `validate_only` 写草稿，过期选择会报冲突。预演会检查预计整册中的共享原件。若需要换光泽，在同一请求里修改所有消费者，或先移出冲突的选件再依次放入。发布时还会核对完整性与交付规格。发布和导出分别使用 `publishAlbum`、`exportAlbum`。仅在接口支持幂等键时用原键重放，已拿到任务号就继续等待原任务。
 
 车辆组合的 `submitJob` 类型为 `bead_bus2.vehicle_skin_compose`，参数为 `name`、`drive`、`portrait`。乘客使用 `bead_bus2.passenger_skin_compose` 并增加 `shine`。图片参数均传对应原件 ID。组合使用现有图片，不触发重新烘焙。
+
+### 更换一个声音
+
+正式位置由 [合同](src/server/export/contract.json) 声明。换件先复制当前合同的素材册，保留其他位置。三种来源都进入同一个音频产品。
+
+- 外部素材在产品页导入或使用 [CLI 的 importItem](../../apps/cli/README.md)。可先留空目标用途。原件不合规格时，用 `bead_bus2.audio_conform` 从原件生成新件，保留来源。
+- 合成短音选择 `bead_bus2.audio_synthesize`，填配方或预设。模型生产选择 `bead_bus2.audio_generate`，先核对供应商、模型与预算。模型给出的候选件可保留并再次规整。
+- 已符合规格的 WAV 可以直接入册。正式件须明确填写 `target_slot` 和 `loopable`，单发填 `false`。背景乐做整段循环并检查接缝。更换一个音的用途时，从同一母带另做一件，使用新目标的响度和声道。
+
+以下命令预演从外部原件生成单发翻纸声。把 `SOURCE` 设为导入返回的件号。确认参数后移除预演参数提交，再按上节预演换件。生产成功仅代表有候选件，仍要审听、通过册位校验并发布整册。
+
+```sh
+pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
+  --body "$(jq -cn --arg source "$SOURCE" '{type:"bead_bus2.audio_conform",params:{type:"SFX",derived_from:[$source],target_slot:"sfx.ui.paper"}}')"
+```
 
 ### 注册工作台和子页
 

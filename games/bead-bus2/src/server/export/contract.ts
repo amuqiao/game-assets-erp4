@@ -41,7 +41,7 @@ const frameDetails = z
   .refine(({ geometry, skylineEnd }) => skylineEnd > geometry.skyStart && skylineEnd <= geometry.width / 2);
 
 // 游戏只检查自己的组合语义，槽位覆盖和文件校验由平台承担。
-export const visualContract = defineAssetContract(definition, (cells) => {
+export const deliveryContract = defineAssetContract(definition, (cells) => {
   const problems: PackProblem[] = [];
   const registered = new Set(definition.slots.map((s) => s.name));
   for (const { slot, item, slot_index, cell_id } of cells) {

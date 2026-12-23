@@ -211,7 +211,9 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
     music: { provider: "FAKE", default_model: "fake-audio" },
     voice: { provider: null, default_model: null },
   });
-  const audioManifest = manifest("toy.sfx", [slotOf("sfx.ui", { type: "SFX", loop: false }, "audio")]);
+  const audioManifest = manifest("toy.sfx", [
+    slotOf("sfx.ui", { type: "SFX", loop: false, target_slot: "sfx.ui", channels: 1 }, "audio"),
+  ]);
   const audio = await apply("asset-pack", audioManifest);
   expect(audio.status, JSON.stringify(audio.body)).toBe(201);
   // The synthesized click is too quiet for the SFX target (its short transient hits the true-peak limit first), so

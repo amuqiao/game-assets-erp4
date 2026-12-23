@@ -215,6 +215,35 @@ test("导入 sends metadata before the file, a key made when the dialog opened a
   expect(await within(screen.getByRole("dialog")).findByText("猫")).toBeDefined();
 });
 
+test.each([
+  ["未指定", {}],
+  ["否", { loopable: false }],
+  ["是", { loopable: true }],
+] as const)("optional audio flag %s has an unambiguous import value", async (label, expected) => {
+  const audio = {
+    ...REF,
+    media: { ...REF.media, content: ["audio/wav"] },
+    attributes: [attribute("loopable", "可循环", { type: "BOOLEAN", required: false })],
+  };
+  server.use(http.get("/api/games/card-lab/products", () => HttpResponse.json(page([audio]))));
+  renderApp("/games/card-lab/items?product=ref");
+  fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
+  const dialog = await screen.findByRole("dialog");
+  pick(dialog, new File(["wav"], "sample.wav", { type: "audio/wav" }));
+  const choice = (name: string) => within(dialog).getByRole("radio", { name });
+  expect((choice("未指定") as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(choice("是"));
+  fireEvent.click(choice(label));
+  fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+  await waitFor(() => expect(imports).toHaveLength(1));
+  expect(imports[0]?.metadata).toEqual({
+    product_id: "ref",
+    attributes: expected,
+    sources: [],
+    import_key: expect.stringMatching(UUID),
+  });
+});
+
 test("a retry answering with an item now in the bin is not 已导入: it says so and keeps the dialog", async () => {
   answer = { status: 200, item: { ...IMPORTED, deleted_at: "2026-12-12T00:00:00.000Z" } };
   renderApp("/games/card-lab/items?product=ref");

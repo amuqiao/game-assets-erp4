@@ -248,15 +248,19 @@ describe("tokens and presets", () => {
 describe("bead_bus2.audio_synthesize", () => {
   test("a preset gives a canonical mono WAV within the true-peak ceiling, with a 合成 and a 规整 step", async () => {
     const preset = SFX_PRESETS[0]?.name as string;
-    const { output } = await runJob(beadBus2Game, "bead_bus2.audio_synthesize", { target_slot: "sfx.board", preset });
+    const { output } = await runJob(beadBus2Game, "bead_bus2.audio_synthesize", {
+      target_slot: "test.feedback",
+      preset,
+    });
     const [item] = output?.items ?? [];
     const chosen = SFX_PRESETS[0];
     expect(item?.attributes).toEqual({
+      loopable: false,
       name: chosen?.title,
       description: chosen?.description,
       category: chosen?.category,
       type: "SFX",
-      target_slot: "sfx.board",
+      target_slot: "test.feedback",
     });
     expect(item?.content.media_type).toBe("audio/wav");
     const readings = measureAudio(item?.content.bytes ?? new Uint8Array());
@@ -397,7 +401,7 @@ describe("bead_bus2.audio_conform", () => {
     const looped = await run(tone(4), { type: "MUSIC", loop: { crossfade_ms: 500 } });
     const [a] = plain.output?.items ?? [];
     const [b] = looped.output?.items ?? [];
-    expect(Object.keys(a?.attributes ?? {})).not.toContain("loopable");
+    expect(a?.attributes).toHaveProperty("loopable", false);
     expect(b?.attributes).toMatchObject({ loopable: true });
     const [ra, rb] = [a, b].map((i) => measureAudio(i?.content.bytes ?? new Uint8Array()));
     expect((ra?.duration_ms ?? 0) - (rb?.duration_ms ?? 0)).toBeCloseTo(500, -1);

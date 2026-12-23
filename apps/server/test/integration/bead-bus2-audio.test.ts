@@ -1,7 +1,7 @@
 // bead-bus2 的音频产品在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程，假音频供应商 `fake-audio`，ADR-0042 §1、§7、§8）：
 // 导入非规范音频（MP3）只读文件头、客户端不能传量出或产件写入的属性；本地合成、规整、模型生成三个 Job 产出规范件。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
-import { CANONICAL_SAMPLE_RATE, encodeWav } from "@erp4/sdk/audio";
+import { CANONICAL_SAMPLE_RATE, conformAudio, encodeWav, measureAudio } from "@erp4/sdk/audio";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
@@ -184,4 +184,119 @@ test("a type whose pair is empty is refused: nothing is submitted, the Job ends 
     "FAILED",
   );
   expect(failed.failure.code).toBe("AUDIO_PROVIDER_NOT_SET");
+});
+
+test("formal audio slots reject wrong targets, loops and imported channels before any placement", async () => {
+  const exports = await call("GET", "/exporters");
+  const contract = exports.body.items.find((row: Json) => row.format === "asset-pack").contracts[0];
+  const created = await call("POST", "/albums", {
+    name: "声音规范验收",
+    exporter: "asset-pack",
+    contract_digest: contract.digest,
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const path = `/albums/${created.body.id}`;
+  const cells = (await call("GET", `${path}/cells`)).body.cells as Json[];
+  const key = (name: string) =>
+    cells.find((c) => c.slot_id === created.body.slots.find((s: Json) => s.name === name).id)?.id;
+  const generated = await run("bead_bus2.audio_synthesize", {
+    target_slot: "sfx.board",
+    name: "上车",
+    description: "短反馈",
+    category: "toys",
+    recipe: {
+      duration_seconds: 0.12,
+      layers: [
+        { source: "sine", frequency_hz: 520, frequency_end_hz: 780, attack_seconds: 0.003, decay_seconds: 0.06 },
+      ],
+      seed: 17,
+    },
+  });
+  const id = generated.result.items[0].item_id;
+  const write = (target: string, item: string, preview = false) =>
+    call("POST", `${path}:set-cells${preview ? "?validate_only=true" : ""}`, {
+      changes: [{ cell_id: key(target), expected_item_id: null, item_id: item }],
+    });
+  for (const preview of [true, false]) {
+    const wrong = await write("sfx.board.2", id, preview);
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(409);
+    expect(JSON.stringify(wrong.body)).toContain("CELL_SPEC_MISMATCH");
+  }
+  const good = await write("sfx.board", id);
+  expect(good.status, JSON.stringify(good.body)).toBe(200);
+  const raw = await harness.app.inject({ method: "GET", url: `/api/games/${GAME}/items/${id}/content`, headers: HOST });
+  expect(raw.statusCode).toBe(200);
+  const mono = raw.rawPayload;
+  for (const attributes of [{ loopable: true }, {}]) {
+    const candidate = await importAudio(
+      { ...IDENTITY, ...attributes, target_slot: "sfx.board.2" },
+      mono,
+      "audio/wav",
+      "external-" + ("loopable" in attributes ? "loop" : "unspecified"),
+    );
+    expect(candidate.status).toBe(201);
+    for (const preview of [true, false]) {
+      const refused = await write("sfx.board.2", candidate.body.id, preview);
+      expect(refused.status).toBe(409);
+      expect(JSON.stringify(refused.body)).toContain("CELL_SPEC_MISMATCH");
+    }
+  }
+  const external = await importAudio(
+    { ...IDENTITY, name: "外部导入上车变体", loopable: false, target_slot: "sfx.board.2" },
+    mono,
+    "audio/wav",
+    "external-variant",
+  );
+  expect(external.status, JSON.stringify(external.body)).toBe(201);
+  expect((await write("sfx.board.2", external.body.id)).status).toBe(200);
+  const stereo = encodeWav({
+    sampleRate: 48000,
+    channels: [new Float32Array(6000).fill(0.15), new Float32Array(6000).fill(0.15)],
+  });
+  const badChannels = await importAudio(
+    { ...IDENTITY, loopable: false, target_slot: "sfx.board.3" },
+    stereo,
+    "audio/wav",
+    "wrong-channels",
+  );
+  expect(badChannels.status).toBe(201);
+  expect((await write("sfx.board.3", badChannels.body.id)).status).toBe(409);
+  const unfinished = await run("bead_bus2.audio_generate", {
+    type: "MUSIC",
+    target_slot: "music.bgm",
+    prompt: "test instrumental",
+    name: "待循环音乐",
+    description: "保留制作候选",
+    duration_ms: 2000,
+  });
+  expect((await write("music.bgm", unfinished.result.items[0].item_id)).status).toBe(409);
+  const ch = Float32Array.from({ length: 96000 }, (_, i) => 0.3 * Math.cos((2 * Math.PI * 440 * i) / 48000));
+  ch[ch.length - 1] = -0.3;
+  const badLoopPcm = conformAudio(
+    { sampleRate: 48000, channels: [ch, ch.slice()] },
+    {
+      channels: 2,
+      target_lufs: -16,
+      true_peak_ceiling_db: -1,
+      max_limiter_gain_db: 8,
+      max_head_silence_ms: 0,
+      max_tail_silence_ms: 0,
+      max_duration_ms: 3000,
+    },
+  ).pcm;
+  const badLoopBytes = encodeWav(badLoopPcm);
+  const badLoopReadings = measureAudio(badLoopBytes);
+  expect(Math.abs(badLoopReadings.loudness_lufs + 16)).toBeLessThanOrEqual(1);
+  expect(badLoopReadings.true_peak_db).toBeLessThanOrEqual(-1);
+  expect(badLoopReadings.seam_jump).toBeGreaterThan(0.08);
+  const spoofed = await importAudio(
+    { ...IDENTITY, type: "MUSIC", target_slot: "music.bgm", loopable: true },
+    badLoopBytes,
+    "audio/wav",
+    "spoofed-loop",
+  );
+  expect(spoofed.status, JSON.stringify(spoofed.body)).toBe(201);
+  expect((await write("music.bgm", spoofed.body.id)).status).toBe(409);
+  const after = (await call("GET", `${path}/cells`)).body.cells as Json[];
+  expect(after.find((c) => c.id === key("sfx.board.3"))?.item).toBeNull();
 });

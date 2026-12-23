@@ -1,7 +1,7 @@
 {
   "game_id": "bead-bus2",
   "id": "pixel-bus",
-  "version": 2,
+  "version": 3,
   "slots": [
     {
       "name": "home.illustration",
@@ -157,6 +157,174 @@
         "template": "cat_pixel",
         "source_sha256": "4401cac7e4abbce494ff95361b73c2ff72a0b686570af7ec4b9a1e18d5c53db1"
       }
+    },
+    {
+      "name": "music.bgm",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "music.bgm",
+        "type": "MUSIC",
+        "loop": true,
+        "channels": 2,
+        "mix_lufs": -16,
+        "max_duration_ms": 36000
+      }
+    },
+    {
+      "name": "sfx.car.start",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.start",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -17,
+        "max_duration_ms": 360
+      }
+    },
+    {
+      "name": "sfx.car.brake",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.brake",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -19,
+        "max_duration_ms": 320
+      }
+    },
+    {
+      "name": "sfx.door.open",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.door.open",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -21,
+        "max_duration_ms": 260
+      }
+    },
+    {
+      "name": "sfx.door.close",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.door.close",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 240
+      }
+    },
+    {
+      "name": "sfx.car.load",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.load",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 300
+      }
+    },
+    {
+      "name": "sfx.board",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.board.2",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board.2",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.board.3",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.board.3",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -22,
+        "max_duration_ms": 145
+      }
+    },
+    {
+      "name": "sfx.car.toot",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.toot",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -18,
+        "max_duration_ms": 360
+      }
+    },
+    {
+      "name": "sfx.stamp",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.stamp",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -16,
+        "max_duration_ms": 500
+      }
+    },
+    {
+      "name": "sfx.ui.lock",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.lock",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -21,
+        "max_duration_ms": 220
+      }
+    },
+    {
+      "name": "sfx.ui.paper",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.paper",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 400
+      }
+    },
+    {
+      "name": "sfx.ui.equip",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.equip",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -18,
+        "max_duration_ms": 440
+      }
     }
   ],
   "jpeg": {
@@ -231,6 +399,104 @@
       "product_id": "procedural_motion",
       "outputs": {
         "main": "departure"
+      }
+    },
+    {
+      "position": "music.bgm",
+      "product_id": "audio",
+      "outputs": {
+        "main": "music.bgm"
+      }
+    },
+    {
+      "position": "sfx.car.start",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.start"
+      }
+    },
+    {
+      "position": "sfx.car.brake",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.brake"
+      }
+    },
+    {
+      "position": "sfx.door.open",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.door.open"
+      }
+    },
+    {
+      "position": "sfx.door.close",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.door.close"
+      }
+    },
+    {
+      "position": "sfx.car.load",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.load"
+      }
+    },
+    {
+      "position": "sfx.board",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board"
+      }
+    },
+    {
+      "position": "sfx.board.2",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board.2"
+      }
+    },
+    {
+      "position": "sfx.board.3",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.board.3"
+      }
+    },
+    {
+      "position": "sfx.car.toot",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.toot"
+      }
+    },
+    {
+      "position": "sfx.stamp",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.stamp"
+      }
+    },
+    {
+      "position": "sfx.ui.lock",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.lock"
+      }
+    },
+    {
+      "position": "sfx.ui.paper",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.paper"
+      }
+    },
+    {
+      "position": "sfx.ui.equip",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.equip"
       }
     }
   ]

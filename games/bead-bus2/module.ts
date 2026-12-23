@@ -16,7 +16,7 @@ import {
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
-import { visualContract } from "./src/server/export/contract.ts";
+import { deliveryContract } from "./src/server/export/contract.ts";
 import {
   ART_CELLS_MAX,
   ART_PREFERENCES,
@@ -170,8 +170,8 @@ export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_AUDIO_RANGE",
     status: null,
-    title: "截取或循环的范围不对",
-    hint: "起点超出音频、目标长度为空，或交叉淡化放不进这段音频；改截取与循环参数",
+    title: "音频用途或处理参数不符",
+    hint: "核对用途要求的声音类型，以及截取起点、长度和交叉淡化范围；按失败详情修改参数",
     retryable: false,
   },
   {
@@ -1090,7 +1090,7 @@ export const beadBus2Game = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
-  asset_contracts: [visualContract],
+  asset_contracts: [deliveryContract],
   exporters: levelExporters,
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],
   errors: BEAD_BUS2_ERRORS,
