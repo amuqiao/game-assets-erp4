@@ -5,8 +5,7 @@
 // - 放大过的像素画（任意大小）：同 OpenAI 像素画的还原（按已知格数找格界、每格取众数）；
 // - 插画或照片（`kind = illustration`，须不透明）：保轮廓的像素化（`pixelize.ts`：PixelOE 轮廓扩张 + 对比度感知降采样，
 //   叠回 1 珠描边），居中取景。
-// 五个预设尺寸都可导入（17×18 留空，可有空格）。原图随参数传入（base64 PNG）：平台没有上传证据的接口，导入只在 CLI、
-// 种子与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
+// 五个预设尺寸都可导入（17×18 留空，可有空格）。工作台和 CLI 通过同一参数传入 base64 PNG（≤ 512 KB）。免费、确定。
 
 import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
@@ -16,7 +15,7 @@ import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";
 import { step } from "../../report-parts.ts";
-import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
+import { ART_CRAFT_SIZES, ART_SIZES, type ArtSize, IMPORT_COMPOSITION, resolveArtSize } from "../../sizes.ts";
 import { type ChainCandidate, type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 import { sceneLabels } from "../pixel-openai/pixel.ts";
 import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
@@ -24,7 +23,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "外部导入",
-  version: 3,
+  version: 4,
   source_kind: "imported",
 };
 
@@ -42,12 +41,20 @@ const ILLUSTRATION = { method: "hybrid", patch: 8, thickness: 2, line_lightness:
 
 const Params = singleParams(
   {
+    composition: choice(IMPORT_COMPOSITION)
+      .default("PRESET")
+      .meta({ title: "构图", description: "像素画可选留空或铺满。插画和照片的原图必须不透明。" }),
     image: z
       .string()
       .min(1)
       .max(BASE64_MAX)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/)
-      .meta({ title: "原图", description: `PNG 的 base64（至多 ${IMPORT_PNG_MAX / 1024} KB）` }),
+      .meta({
+        title: "原图",
+        description: `选择 PNG 图片（至多 ${IMPORT_PNG_MAX / 1024} KB）`,
+        contentEncoding: "base64",
+        contentMediaType: "image/png",
+      }),
     kind: choice(KINDS)
       .default("pixel_art")
       .meta({ title: "原图类型", description: "像素画按格还原；插画或照片按保轮廓的像素化缩成格子" }),
@@ -55,12 +62,12 @@ const Params = singleParams(
     source: z.string().min(1).max(200).meta({ title: "来源与授权", description: "原图从哪来、能怎么用（写进报告）" }),
     colors: z
       .int()
-      .min(2)
-      .max(19)
+      .min(Math.min(...ART_SIZES.map((s) => s.colors.min)))
+      .max(Math.max(...ART_SIZES.map((s) => s.colors.max)))
       .optional()
       .meta({ title: "颜色上限", description: "合并到至多几色；不填取预设尺寸的上限" }),
   },
-  ART_SIZES.map((size) => size.key),
+  ART_CRAFT_SIZES.art_import,
 );
 type P = z.output<typeof Params>;
 
@@ -124,7 +131,12 @@ export const artImport = defineJob({
   timeout_ms: 60_000,
   execute: async (ctx: GameContext<P>, p: P) => {
     const seed = p.seed ?? ctx.seed();
-    const size = artSizeByKey(p.size);
+    const size = resolveArtSize(p.size, p.composition);
+    if (p.colors !== undefined && (p.colors < size.colors.min || p.colors > size.colors.max))
+      return ctx.fail(
+        "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
+        `颜色上限须在 ${size.title} 的 ${size.colors.min}–${size.colors.max} 色范围内`,
+      );
     let image: RgbaImage;
     try {
       image = decodePng(Uint8Array.from(Buffer.from(p.image, "base64")));

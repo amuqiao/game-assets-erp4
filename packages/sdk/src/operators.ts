@@ -34,6 +34,8 @@ export interface AllocationCandidate {
   readonly product: string;
   readonly attributes: AttributeValues;
   readonly grade: string;
+  /** 来源去重分配器请求的单件来源。 */
+  readonly source_item_id?: string;
   readonly recommended: boolean;
   /** RFC 3339 UTC. */
   readonly created_at: string;
@@ -63,6 +65,8 @@ export interface AllocationInput {
     readonly slot_id: string;
     readonly name: string;
     readonly conditions: readonly Condition[];
+    /** 已由平台按该册位硬条件筛出的候选，只有来源去重分配器使用。 */
+    readonly candidate_ids?: readonly string[];
     readonly cells: readonly AllocationCell[];
   }[];
   readonly candidates: readonly AllocationCandidate[];
@@ -96,6 +100,13 @@ export interface AllocatorDeclaration {
   readonly products: readonly string[];
   /** The default allocator for its products. */
   readonly default?: boolean;
+  /** 按册位条件读取不同单件来源的候选，已选来源在只填空格模式排除。 */
+  readonly distinct_source?: {
+    readonly product: string;
+    readonly role: string;
+    /** 按证据挑选时，先按原件摘要和这些属性分组，只让每组最新记录参加筛选。 */
+    readonly latest_by_content?: readonly string[];
+  };
   /**
    * The curves it allocates along (set by `curveAllocator`, not written by hand): the platform derives the candidate
    * selectors from them, and assembly checks the grades they name are in the products' `default_grades`.

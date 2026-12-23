@@ -5,7 +5,7 @@
 import { defineTool, z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { assessBackdrop, BACKDROP_MODEL } from "../art/backdrop.ts";
-import { ART_SIZES } from "../art/sizes.ts";
+import { ART_CRAFT_SIZES, ART_SIZES } from "../art/sizes.ts";
 import { assessSprite, coverageOf, SPRITE_MODEL } from "../art/sprite.ts";
 import { Rows } from "./picture-readings.ts";
 
@@ -14,7 +14,7 @@ const intervalsOf = (intervals: Readonly<Record<string, readonly [number, number
   Object.fromEntries(Object.entries(intervals).map(([k, [lo, hi]]) => [k, [lo, hi] as [number, number]]));
 
 // 角色层与背景只有这些预设尺寸（同两条链路）。
-const LAYER_SIZES = ["s38x52"] as const;
+const LAYER_SIZES = ART_CRAFT_SIZES.sprite_openai;
 
 /** 示例：38×52 的一个黑描边红方块角色层，与上下两色的背景。 */
 const example = (cell: (x: number, y: number) => string) =>

@@ -209,7 +209,7 @@ const game = defineGame({
 });
 const errors = createErrorRegistry([...PLATFORM_ERRORS, ...ITEMS_ERRORS]);
 
-function world(options: { active?: boolean; row?: Partial<LadderRow>; tombstones?: string[] } = {}) {
+function world(options: { active?: boolean; grading?: boolean; row?: Partial<LadderRow>; tombstones?: string[] } = {}) {
   const code = codeLadder("g", cardDeclaration);
   let row: LadderRow = {
     ...code,
@@ -222,7 +222,7 @@ function world(options: { active?: boolean; row?: Partial<LadderRow>; tombstones
   const buried = new Set(options.tombstones ?? []);
   const audit: AuditEntry[] = [];
   const regraded: unknown[] = [];
-  const spec = { ...declaredSpec(cardDeclaration), active: options.active ?? true };
+  const spec = { ...declaredSpec(cardDeclaration), active: options.active ?? true, grading: options.grading ?? true };
   const ladders: Partial<LadderStore> = {
     read: async () => row,
     lockUpdate: async () => row,
@@ -333,5 +333,17 @@ describe("preview (L5)", () => {
     });
     expect(w.regraded).toEqual([]);
     expect(w.current().revision).toBe(0);
+  });
+});
+
+describe("grading disabled", () => {
+  test("runtime rules cannot turn grading back on", () => {
+    expect(
+      gradingOf(catalog, { ...card, grading: false }, { source: "RUNTIME", invalid: true, grades: DEFAULTS }),
+    ).toEqual([]);
+  });
+
+  test("saving a ladder refuses a product without code opt in", async () => {
+    expect(await codeOf(save(world({ grading: false }), [top]))).toBe("GRADE_NOT_ENABLED");
   });
 });

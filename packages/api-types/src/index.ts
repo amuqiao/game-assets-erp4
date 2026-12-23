@@ -1697,6 +1697,9 @@ export interface components {
         SlotDraft: {
             name: string;
             requirements: components["schemas"]["SlotRequirement"][];
+            spec?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** @description 同一册位内 product_id 不重复、count ≥ 1（否则 422 VALIDATION_FAILED） */
         SlotRequirement: {
@@ -1713,6 +1716,9 @@ export interface components {
         SlotInput: {
             name: string;
             requirements: components["schemas"]["SlotRequirement"][];
+            spec?: {
+                [key: string]: unknown;
+            } | null;
             id?: string;
         };
         ManifestApplication: {

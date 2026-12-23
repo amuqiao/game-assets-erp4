@@ -9,6 +9,7 @@ import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../as
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
 import { albumEntryIssue, unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord } from "../ports.ts";
+import { parseSlotSpecs } from "../spec.ts";
 import { applyManifest } from "./apply-manifest.ts";
 
 export interface CreateAlbumInput {
@@ -53,7 +54,7 @@ export async function createAlbum(
     if (result.kind !== "WRITTEN" || !result.created) throw Error("Expected a new contract album");
     return result.album;
   }
-  const slots = input.slots ?? [];
+  const slots = parseSlotSpecs(game, input.slots ?? []);
   const unsupported = unsupportedProduct(
     game,
     input.exporter,
@@ -105,7 +106,11 @@ export async function createAlbum(
     after: {
       ...auditHead(album),
       exporter: album.exporter,
-      slots: slots.map((s) => ({ name: s.name, requirements: s.requirements })),
+      slots: slots.map((s) => ({
+        name: s.name,
+        requirements: s.requirements,
+        ...(s.spec === undefined ? {} : { spec: s.spec }),
+      })),
     },
   });
   return album;

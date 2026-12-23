@@ -9,19 +9,17 @@ import {
   SIZE_PRESETS,
   SPEC_KEY_VALUES,
 } from "../../shared/index.ts";
-import { LEVEL_GRADES, validateLevelContent } from "../index.ts";
+import { validateLevelContent } from "../index.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
 import { boolean, decimal, integer } from "./attributes.ts";
+import { LEVEL_SLOT_SPEC } from "./level-slot-spec.ts";
 
 const LEVEL_SIDE_MAX = LEVEL_LIMITS.side.max;
 const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
-/** 只记录的读数（R4、R38：不进规格、不定档）。 */
-const RECORD_ONLY = "只记录（不进规格、不定档）";
-const SIZE_VALUES = [
-  ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height}` })),
-  { value: "custom", title: "其他尺寸" },
-];
+/** 只记录的读数（R4、R38：不参与目标验收）。 */
+const RECORD_ONLY = "只记录（不参与目标验收）";
+const SIZE_VALUES = [...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height}` }))];
 const MECH_LEVEL_VALUES = [
   { value: "none", title: "无机制" },
   { value: "light", title: "轻机制" },
@@ -113,9 +111,10 @@ export const level = defineProduct({
       required: true,
       source: "MEASURED",
     },
-    boolean("teach_ok", "教学构成满足"),
+    boolean("teach_ok", "原生产教学验收"),
+    optional(boolean("teach_structure", "满足教学构成")),
     integer("base_blind", "沿见证的盲发", 0, LEVEL_CELLS_MAX),
-    // 难度（精测；B2-0008 §1、§7）：难度模型胜率是规格目标与定档依据，其余只记录。模拟类读数按局数跑完；求解类读数
+    // 难度（精测；B2-0008 §1、§7）：难度模型胜率是生产目标验收依据，其余只记录。模拟类读数按局数跑完；求解类读数
     // 未知不写。胜率只在同一难度模型内比较。
     {
       name: "difficulty_model",
@@ -136,9 +135,10 @@ export const level = defineProduct({
         key: true,
         unit: "%",
         description:
-          "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），三位小数；规格目标与定档依据",
+          "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），按精确胜局与总局计算，旧件需重测后按区间挑选",
       }),
     ),
+    optional(integer("win_wins", "模型胜局数", 0, 1_000_000)),
     optional(
       integer("win_games", "胜率局数", 1, 1_000_000, { description: "win_rate 的局数（SE = √(p(1−p) ÷ 局数)）" }),
     ),
@@ -175,12 +175,15 @@ export const level = defineProduct({
       description: "车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数都已知（模拟类读数按局数跑完，不看）",
     }),
     // 规格
-    boolean("spec_hit", "命中规格", { key: true }),
+    boolean("spec_hit", "原生产命中", { key: true }),
   ],
   title_attribute: "title",
-  summary_attributes: ["spec_key", "mech_level", "win_rate", "spec_hit", "size", "colors", "cars"],
+  summary_attributes: ["size", "steps", "mechanisms", "difficulty_model", "win_rate", "spec_hit"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
-  sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
+  sources: [
+    { role: "artwork", title: "画作", product: "artwork", required: true },
+    { role: "measured_from", title: "重测前的关卡", product: "level", required: false, production_only: true },
+  ],
   // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。
   validate_content: (content, attributes) =>
     validateLevelContent(
@@ -188,6 +191,6 @@ export const level = defineProduct({
       attributes,
       PALETTE.map((p) => p.hex),
     ),
-  default_grades: LEVEL_GRADES,
+  slot_spec: LEVEL_SLOT_SPEC,
   appearance: { icon: "CAR", color: "ORANGE" },
 });

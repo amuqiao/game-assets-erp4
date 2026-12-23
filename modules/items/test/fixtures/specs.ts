@@ -5,6 +5,7 @@ import { type Catalog, catalogOf, type ProductSpec } from "../../domain/products
 export const card: ProductSpec = {
   id: "card",
   active: true,
+  grading: true,
   title_attribute: "name",
   attributes: [
     {
@@ -42,6 +43,7 @@ export const card: ProductSpec = {
 export const deck: ProductSpec = {
   id: "deck",
   active: true,
+  grading: true,
   title_attribute: "name",
   attributes: [
     { name: "name", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true },
@@ -57,6 +59,7 @@ export const deck: ProductSpec = {
 export const box: ProductSpec = {
   id: "box",
   active: true,
+  grading: true,
   title_attribute: "name",
   attributes: [{ name: "name", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true }],
   media: { content: ["application/json"], report: [] },

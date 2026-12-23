@@ -37,6 +37,8 @@ export interface ProductSpec {
   readonly id: string;
   /** False once the product left the code: its items stay readable, no new ones. */
   readonly active: boolean;
+  /** 非空代码阶梯显式启用。 */
+  readonly grading: boolean;
   readonly title_attribute: string;
   readonly attributes: readonly AttributeSpec[];
   readonly media: { readonly content: readonly string[]; readonly report: readonly string[] };

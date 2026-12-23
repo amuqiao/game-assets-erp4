@@ -192,6 +192,7 @@ export interface AlbumStore {
         readonly name: string;
         readonly position: number;
         readonly isNew: boolean;
+        readonly spec?: Readonly<Record<string, unknown>> | null;
       }[];
       readonly removedSlotIds: readonly string[];
       /** Kept slots whose spec goes (their products changed). */

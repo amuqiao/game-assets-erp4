@@ -80,7 +80,7 @@ export function ItemsPage() {
   const ladder = useGradeLadder(gameId, product?.id);
   const graded = hasGradeLadder(ladder.data);
   const filters = {
-    ...(search.grade ? { grade: search.grade } : {}),
+    ...(graded && search.grade ? { grade: search.grade } : {}),
     ...(search.conditions ? { conditions: search.conditions } : {}),
     ...(search.q ? { q: search.q } : {}),
   };
@@ -98,7 +98,7 @@ export function ItemsPage() {
   const gradeCounts = useItemCounts(
     gameId,
     { group_by: "GRADE", product_id: product?.id ?? "", ...gradeFilters },
-    product !== undefined,
+    product !== undefined && graded,
   );
 
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>

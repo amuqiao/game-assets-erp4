@@ -146,6 +146,7 @@ export {
   defineSlotSpec,
   formatAnchor,
   type GradeDeclaration,
+  hasProductGrades,
   type ItemMedia,
   type ProducedDeriver,
   type ProductDeclaration,

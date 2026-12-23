@@ -5,7 +5,7 @@ import { defineGame, modelAsset } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
 import { deliveryContract } from "./src/server/export/contract.ts";
-import { levelCurveAllocator, levelExporters } from "./src/server/export/declarations.ts";
+import { levelAllocator, levelExporters } from "./src/server/export/declarations.ts";
 import {
   ART_PREFERENCES,
   ASSET_CHAIN_JOBS,
@@ -25,6 +25,7 @@ import { backdrop } from "./src/server/products/backdrop.ts";
 import { level } from "./src/server/products/level.ts";
 import { sprite } from "./src/server/products/sprite.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
+import { levelRemeasure } from "./src/server/remeasure.ts";
 import { homeImageFocus } from "./src/server/skin/home-focus.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
@@ -38,7 +39,7 @@ import { GAME_ID } from "./src/shared/game.ts";
 
 // 外部（apps/server 测试、游戏测试）按这些名字引用声明，保持从 module.ts 可取。
 export { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
-export { levelCurveAllocator, levelExporters } from "./src/server/export/declarations.ts";
+export { levelAllocator, levelExporters } from "./src/server/export/declarations.ts";
 export { levelBuild, levelMake, levelMeasure, levelsMake } from "./src/server/make/jobs.ts";
 export { artworkPlayer, levelPlayer, levelPreviewPlayer } from "./src/server/players.ts";
 export { artwork } from "./src/server/products/artwork.ts";
@@ -68,6 +69,7 @@ export const pixelBusGame = defineGame({
     artSplitOpenai,
     ...PAID_BATCH_JOBS,
     levelMake,
+    levelRemeasure,
     levelBuild,
     levelMeasure,
     levelsMake,
@@ -85,7 +87,7 @@ export const pixelBusGame = defineGame({
     homeImageFocus,
   ],
   preferences: ART_PREFERENCES,
-  allocators: [levelCurveAllocator],
+  allocators: [levelAllocator],
   asset_contracts: [deliveryContract],
   exporters: levelExporters,
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],

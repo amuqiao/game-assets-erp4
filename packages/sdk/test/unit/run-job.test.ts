@@ -42,6 +42,7 @@ const thing = defineProduct({
     { role: "base", title: "底", product: "thing", required: false },
     { role: "extras", title: "附", product: "thing", required: false, many: { min: 0, max: 3 } },
   ],
+  default_grades: [{ id: "top", title: "优", groups: [[]] }],
 });
 
 const text = new TextEncoder();

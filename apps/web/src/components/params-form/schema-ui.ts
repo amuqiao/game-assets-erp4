@@ -79,6 +79,8 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps
   if (example !== undefined) ui["ui:placeholder"] = `例如：${example}`;
   if (schema["x-parameter-role"] === "PERCENT" && (schema.type === "integer" || schema.type === "number"))
     ui["ui:widget"] = "percent";
+  if (schema.type === "string" && schema.contentEncoding === "base64" && typeof schema.contentMediaType === "string")
+    ui["ui:widget"] = "base64File";
   if (schema.type === "string" && schema.pattern === "^#[0-9a-fA-F]{6}$") ui["ui:widget"] = "color";
   const ref = refOf(schema);
   if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
@@ -90,6 +92,7 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps
   const titles = name === undefined ? undefined : props.enumTitles[name];
   if (titles !== undefined && Array.isArray(schema.enum))
     ui["ui:enumNames"] = schema.enum.map((value) => titles[String(value)] ?? String(value));
+  if (schema.type === "boolean" && schema["x-widget"] === "optional-boolean") ui["ui:widget"] = "optionalBoolean";
   const items = asSchema(schema.items);
   if (items !== undefined) ui.items = uiOf(items, undefined, props);
   for (const [key, child] of Object.entries(schema.properties ?? {})) {

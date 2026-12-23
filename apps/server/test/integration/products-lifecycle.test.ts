@@ -25,6 +25,7 @@ interface Variant {
   readonly powerMax?: number;
   /** A new required `faction` GIVEN attribute. */
   readonly faction?: boolean;
+  readonly retireB?: boolean;
   /** The card is declared as `unit` with `strength`, formerly `card` with `power`. */
   readonly renamed?: boolean;
   readonly relic?: boolean;
@@ -68,10 +69,7 @@ function lifeGame(v: Variant = {}): GameDeclaration {
             name: "faction",
             title: "阵营",
             type: "ENUM",
-            enum_values: [
-              { value: "A", title: "甲" },
-              { value: "B", title: "乙" },
-            ],
+            enum_values: [{ value: "A", title: "甲" }, ...(v.retireB ? [] : [{ value: "B", title: "乙" }])],
             required: true,
             source: "GIVEN",
           } as const,
@@ -689,3 +687,43 @@ describe("recheck", () => {
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
   });
 });
+
+test.each(["A", "B"])(
+  "a published album permits retiring only unused enum values (stored %s)",
+  { timeout: 60_000 },
+  async (faction) => {
+    let albumId = "";
+    let itemId = "";
+    const h = await scenario({ faction: true }, { faction: true, retireB: true }, async (first) => {
+      const [card] = await makeItems(first, "card", [{ attributes: { name: "卡", power: 18, faction } }]);
+      itemId = card as string;
+      const album = await createAlbum(first, "阵营册", [
+        { name: "一", requirements: [{ product_id: "card", count: 1 }] },
+      ]);
+      albumId = album.id;
+      const cells = await cellsOf(first, albumId);
+      await place(first, albumId, [[cells[0]?.id as string, itemId]]);
+      const published = await call(first, "POST", `/albums/${albumId}:publish`, {
+        ifMatch: await etagOf(first, albumId),
+      });
+      expect(published.status).toBe(200);
+    });
+    try {
+      const before = await etagOf(h, albumId);
+      if (faction === "A") {
+        const done = await confirm(h, "card");
+        expect(done).toMatchObject({ state: "SUCCEEDED", result: { items_affected: 0, items_trashed: 0 } });
+      } else {
+        const entry = await entryOf(h, "card");
+        expect((await apply(h, "card", entry.digest)).body).toMatchObject({
+          status: 409,
+          code: "PRODUCT_APPLY_BLOCKED",
+        });
+      }
+      expect(await etagOf(h, albumId)).toBe(before);
+      expect((await cellsOf(h, albumId))[0]?.item?.id).toBe(itemId);
+    } finally {
+      await h.close();
+    }
+  },
+);

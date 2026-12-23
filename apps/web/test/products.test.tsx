@@ -335,3 +335,10 @@ test("a confirmation already running disables its button", async () => {
   renderApp("/games/card-lab/products");
   expect(((await screen.findByText("执行中")).closest("button") as HTMLButtonElement).disabled).toBe(true);
 });
+
+test("a product without grading shows no ladder editor", async () => {
+  renderApp("/games/card-lab/products?open=product:deck");
+  expect(await screen.findByRole("region", { name: "属性" })).toBeDefined();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "档位阶梯" })).toBeNull());
+  expect(screen.queryByRole("button", { name: "编辑阶梯" })).toBeNull();
+});

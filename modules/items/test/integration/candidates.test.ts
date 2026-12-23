@@ -4,7 +4,7 @@
 import { AppError } from "@erp4/platform";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { CandidateQuery } from "../../contract/index.ts";
-import { asCli, create, GAME, type Harness, openHarness } from "./harness.ts";
+import { asCli, create, fileOf, GAME, type Harness, openHarness } from "./harness.ts";
 
 let h: Harness;
 let parts: ReturnType<Harness["parts"]>;
@@ -107,6 +107,94 @@ describe("meetConditions and the name preference", () => {
 });
 
 describe("selectCandidates", () => {
+  test("source grouping follows conditions before LIMIT and excludes origins already held by the album", async () => {
+    const [a, b, c] = await create(h, parts, "card", [
+      { attributes: { name: "origin-a" } },
+      { attributes: { name: "origin-b" } },
+      { attributes: { name: "origin-c" } },
+    ]);
+    const make = (name: string, source: string) => ({
+      attributes: { name },
+      sources: [{ role: "lead", item_id: source, position: null }],
+    });
+    const [b1, c1] = await create(h, parts, "deck", [make("pick-b", b as string), make("pick-c", c as string)]);
+    const versions = await create(
+      h,
+      parts,
+      "deck",
+      Array.from({ length: 8 }, (_, n) => make(`pick-a${n}`, a as string)),
+    );
+    const selected = await h.database.transaction((tx) =>
+      parts.service.selectCandidates(
+        tx,
+        GAME,
+        [
+          {
+            product_id: "deck",
+            distinct_source_role: "lead",
+            conditions: [],
+            limit: 3,
+          },
+        ],
+        [],
+      ),
+    );
+    expect(selected[0]?.map((r) => r.source_item_id).sort()).toEqual([a, b, c].sort());
+    expect(selected[0]?.map((r) => r.id)).toEqual([
+      ...versions.slice().sort().reverse().slice(0, 1),
+      ...[c1, b1].sort().reverse(),
+    ]);
+    const held = await h.database.transaction((tx) =>
+      parts.service.selectCandidates(
+        tx,
+        GAME,
+        [
+          {
+            product_id: "deck",
+            distinct_source_role: "lead",
+            conditions: [],
+            limit: 3,
+          },
+        ],
+        [versions[0] as string],
+      ),
+    );
+    expect(held[0]?.map((r) => r.source_item_id).sort()).toEqual([b, c].sort());
+    const exact = await h.database.transaction((tx) =>
+      parts.service.selectCandidates(
+        tx,
+        GAME,
+        [
+          {
+            product_id: "deck",
+            distinct_source_role: "lead",
+            conditions: [{ attribute: "name", op: "EQ", value: "pick-a0" }],
+            limit: 1,
+          },
+        ],
+        [],
+      ),
+    );
+    expect(exact[0]?.map((r) => r.id)).toEqual([versions[0]]);
+    await expect(
+      h.database.transaction((tx) =>
+        parts.service.selectCandidates(
+          tx,
+          GAME,
+          [
+            {
+              product_id: "deck",
+              distinct_source_role: "extra",
+              conditions: [],
+              limit: 1,
+            },
+          ],
+          [],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
   test("each selector matches its conditions and grade in SQL before its limit, leaving out the excluded items", async () => {
     // Ten cheap items created after two expensive ones: a limit before matching would see only the cheap ones.
     const [exp1, exp2] = await create(h, parts, "card", [
@@ -210,4 +298,42 @@ describe("snapshots and direct sources", () => {
       { item_id: deck, role: "lead", position: null, source_item_id: lead },
     ]);
   });
+});
+
+test("rank content evidence before filtering or preferring a recommended past measurement", async () => {
+  const [lead] = await create(h, parts, "card", [{ attributes: { name: "old evidence" } }]);
+  const content = fileOf("same-level-evidence", "application/json");
+  const record = (name: string, size?: number) => ({
+    content,
+    attributes: { name, ...(size === undefined ? {} : { size }) },
+    sources: [{ role: "lead", item_id: lead as string, position: null }],
+  });
+  const [old] = await create(h, parts, "deck", [{ ...record("model-v1", 70), recommended: true }]);
+  const select = (value: number) =>
+    h.database.transaction((tx) =>
+      parts.service.selectCandidates(
+        tx,
+        GAME,
+        [
+          {
+            product_id: "deck",
+            distinct_source_role: "lead",
+            latest_by_content: ["name"],
+            conditions: [
+              { attribute: "name", op: "EQ", value: "model-v1" },
+              { attribute: "size", op: "EQ", value },
+            ],
+            limit: 1,
+          },
+        ],
+        [],
+      ),
+    );
+  await create(h, parts, "deck", [record("model-v2", 85)]);
+  expect((await select(70))[0]?.map((i) => i.id)).toEqual([old]);
+  const [fresh] = await create(h, parts, "deck", [record("model-v1", 90)]);
+  expect(await select(70)).toEqual([[]]);
+  expect((await select(90))[0]?.map((i) => i.id)).toEqual([fresh]);
+  await create(h, parts, "deck", [record("model-v1")]);
+  expect(await select(90)).toEqual([[]]);
 });

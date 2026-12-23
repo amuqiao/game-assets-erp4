@@ -8,7 +8,6 @@ import { beforeAll, describe, expect, test } from "vitest";
 import {
   artSizeByKey,
   artworkAttributes,
-  artworkGridOf,
   artworkPng,
   EXPORT_PROFILES,
   type ExportProfile,
@@ -16,7 +15,6 @@ import {
   LEVEL_FACT_NAMES,
   levelFile,
   manifestSchema,
-  mergeToN,
   PNG_MEDIA_TYPE,
   PublishedLevelFile,
   profileDigest,
@@ -24,9 +22,6 @@ import {
   readExportProfiles,
 } from "../../src/server/index.ts";
 import {
-  beadCounts,
-  buildBase,
-  deriveFleet,
   type Level,
   levelFacts,
   PALETTE,
@@ -34,46 +29,13 @@ import {
   readLevel,
   readPublishedLevel,
   type SizeKey,
-  STREAMS,
-  sizePreset,
 } from "../../src/shared/index.ts";
+import { makeLevel } from "./support/built-level.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const decoder = new TextDecoder();
 const json = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes));
-
-/** 预设尺寸夹具的一关（`n` 给出时先合并到 n 色）：按 Smax 拆车，`peel_round_robin` 构造基础关。 */
-function makeLevel(size: SizeKey, n?: number): Level {
-  const source = presetGrid(size);
-  const full = { width: source.width, height: source.height, rows: [...source.rows] };
-  const grid = n === undefined ? full : mergeToN(full, n).grid;
-  const preset = sizePreset(size);
-  const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-  for (let i = 0; i < 16; i++) {
-    const built = buildBase({
-      grid,
-      fleet,
-      columns: preset.columns,
-      candidate: STREAMS.candidate(3n, i),
-      start: 0,
-    });
-    if (!built.ok) continue;
-    const read = readLevel(
-      {
-        format: "pixel-bus-level@2",
-        artwork: artworkGridOf(grid),
-        columns: built.columns,
-        level_seed: "3",
-        witness: built.witness,
-      },
-      PALETTE.map((p) => p.hex),
-    );
-    if (!read.ok) throw new Error(JSON.stringify(read.problems));
-    return read.level;
-  }
-  throw new Error(`no base level for ${size}`);
-}
 
 function snapshotItem(
   id: string,
@@ -221,7 +183,7 @@ describe("the client pack", () => {
     const manifest = fileNamed(files, "manifest.json");
     expect(manifestSchema(CLIENT()).safeParse(manifest).success).toBe(true);
     expect(manifest).toMatchObject({
-      format: "pixel-bus-pack@2",
+      format: "pixel-bus-pack@3",
       rules_version: RULES_VERSION,
       profile: { key: "client", digest: profileDigest(CLIENT()) },
       album: { id: "album-1", name: "第一册", revision: 2 },
@@ -229,7 +191,8 @@ describe("the client pack", () => {
     // 骨架字段 + 档案选的字段，键序按目录。
     expect(Object.keys(manifest.levels[0])).toEqual(["index", "file", "fingerprint", ...CLIENT().manifest]);
     expect(manifest.levels.map((l: { file: string }) => l.file)).toEqual(["level-0001.json", "level-0002.json"]);
-    expect(manifest.levels[1]).toMatchObject({ index: 2, size: "s24x28", tier: "intro", mechanisms: [], colors: 5 });
+    expect(manifest.levels[1]).not.toHaveProperty("tier");
+    expect(manifest.levels[1]).toMatchObject({ index: 2, size: "s24x28", mechanisms: [], colors: 5 });
   });
 
   test("each published file is read by the shared strict reader and matches the level", () => {
@@ -301,6 +264,7 @@ describe("the port pack", () => {
     ]);
     const manifest = fileNamed(files, "manifest.json");
     expect(manifestSchema(PORT()).safeParse(manifest).success).toBe(true);
+    expect(manifest.levels[1]).not.toHaveProperty("tier");
     expect(manifest.levels[1]).toMatchObject({ solution: "solution-0002.json", rules: "rules-0002.json" });
     const solution = readLevel(fileNamed(files, "solution-0002.json"), HEX);
     if (!solution.ok) throw new Error(JSON.stringify(solution.problems));
@@ -349,11 +313,12 @@ describe("a refused album lists every problem located to its cell", () => {
 });
 
 describe("export profiles", () => {
-  const base = { key: "x", title: "X", description: "x", manifest: ["tier"], solutions: false, rule_vectors: false };
+  const base = { key: "x", title: "X", description: "x", manifest: ["cars"], solutions: false, rule_vectors: false };
   test("are read strictly: unknown or repeated fields, rule vectors without solutions, repeated keys", () => {
     const bad = [
+      { profiles: [{ ...base, manifest: ["tier"] }] },
       { profiles: [{ ...base, manifest: ["title"] }] },
-      { profiles: [{ ...base, manifest: ["tier", "tier"] }] },
+      { profiles: [{ ...base, manifest: ["cars", "cars"] }] },
       { profiles: [{ ...base, rule_vectors: true }] },
       { profiles: [base, base] },
       { profiles: [{ ...base, extra: 1 }] },
@@ -364,9 +329,9 @@ describe("export profiles", () => {
   });
 
   test("the manifest follows the catalog order, not the profile's; the digest follows the content", () => {
-    const [ab] = readExportProfiles({ profiles: [{ ...base, manifest: ["tier", "size"] }] });
-    const [ba] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "tier"] }] });
-    const [more] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "tier", "colors"] }] });
+    const [ab] = readExportProfiles({ profiles: [{ ...base, manifest: ["cars", "size"] }] });
+    const [ba] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "cars"] }] });
+    const [more] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "cars", "colors"] }] });
     if (ab === undefined || ba === undefined || more === undefined) throw new Error("unreachable");
     const files = (p: ExportProfile) => filesOf(album([l17]), p).map((f) => sha(f.bytes));
     expect(files(ab)).toEqual(files(ba));

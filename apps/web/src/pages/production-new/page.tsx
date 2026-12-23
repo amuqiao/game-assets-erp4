@@ -25,6 +25,7 @@ import {
   usePresets,
   useProducts,
 } from "../../api/queries/games.ts";
+import { useItem } from "../../api/queries/items.ts";
 import { useJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useSchedule } from "../../api/queries/schedules.ts";
 import { ProductIcon } from "../../components/item/item-thumb.tsx";
@@ -32,6 +33,7 @@ import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
+import { actionParams, itemAction } from "../../lib/item-action.ts";
 import { ProductionForm } from "./production-form.tsx";
 import type { NewProductionSearch } from "./search.ts";
 
@@ -94,15 +96,20 @@ export function NewProductionPage() {
   const products = useProducts(gameId);
   const jobTypes = useJobTypes(gameId);
   const presets = usePresets(gameId);
+  const origin = useItem(gameId, search.from_item);
   const fromJob = useJob(gameId, search.from_job);
   const editing = useSchedule(gameId, search.schedule);
 
   const loading = products.isPending || jobTypes.isPending || presets.isPending;
-  const failed = products.error ?? jobTypes.error ?? presets.error ?? fromJob.error ?? editing.error;
+  const failed = origin.error ?? products.error ?? jobTypes.error ?? presets.error ?? fromJob.error ?? editing.error;
   if (failed) return <Alert type="error" showIcon title={errorTitle(failed)} style={{ margin: 16 }} />;
   if (loading || products.data === undefined || jobTypes.data === undefined || presets.data === undefined)
     return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 10 }} />;
-  if ((search.from_job !== undefined && fromJob.isPending) || (search.schedule !== undefined && editing.isPending))
+  if (
+    (search.from_item !== undefined && origin.isPending) ||
+    (search.from_job !== undefined && fromJob.isPending) ||
+    (search.schedule !== undefined && editing.isPending)
+  )
     return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 10 }} />;
   const schedule = editing.data;
   if (schedule !== undefined && !schedule.actions.edit.allowed)
@@ -127,6 +134,10 @@ export function NewProductionPage() {
   if (search.evidence !== undefined && (jobType === undefined || reselect === null))
     return <Result status="404" title={`「${jobType?.title ?? "未选 Job 类型"}」不能凭证据重选`} />;
 
+  const action = jobType && itemAction(jobType);
+  const derived =
+    action && origin.data && action.product === origin.data.product_id ? actionParams(action, origin.data) : null;
+  if (search.from_item && !derived) return <Result status="warning" title="原料不存在或来源不完整，无法发起生产" />;
   const types = all.filter((entry) => makes(entry, product.id, all));
   const typePresets = presets.data.items.filter((p) => types.some((t) => t.type === p.job_type));
   const go = (next: NewProductionSearch) => void navigate({ search: next, replace: true });
@@ -217,11 +228,13 @@ export function NewProductionPage() {
               }
             >
               <ProductionForm
-                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${schedule?.id ?? ""}`}
+                key={`${search.from_item ?? ""}:${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${schedule?.id ?? ""}`}
                 gameId={gameId}
                 jobType={jobType}
                 all={all}
-                prefill={schedule?.job.params ?? preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
+                prefill={
+                  derived ?? schedule?.job.params ?? preset?.params ?? fromJob.data?.params ?? reselect ?? undefined
+                }
                 toFill={preset?.fill ?? []}
                 products={active}
                 productId={product.id}

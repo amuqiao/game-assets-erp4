@@ -41,7 +41,11 @@ export const AlbumListQuery = z.strictObject({
 
 /** A new slot: its name and what it asks for. */
 export const SlotDraft = z
-  .strictObject({ name: AlbumName, requirements: z.array(SlotRequirement) })
+  .strictObject({
+    name: AlbumName,
+    requirements: z.array(SlotRequirement),
+    spec: z.record(z.string(), z.unknown()).nullable().optional(),
+  })
   .meta({ id: "SlotDraft" });
 
 /** A slot as `:set-slots` writes it: an existing one keeps its id (and its cells and items); one without `id` is new. */

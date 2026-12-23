@@ -74,6 +74,9 @@ function filterOf(
   if (query.product_id !== undefined && product === undefined)
     throw new AppError("PRODUCT_NOT_FOUND", { detail: query.product_id });
 
+  if (query.grade !== undefined && product !== undefined && !product.grading)
+    throw new AppError("GRADE_NOT_ENABLED", { detail: product.id });
+
   let conditions: ItemFilter["conditions"] = [];
   if (product !== undefined && query.conditions !== undefined) {
     const check = resolveConditions(catalog, product, query.conditions);
@@ -127,6 +130,7 @@ function orderOf(catalog: Catalog, query: ItemQuery): OrderKey[] {
       else order.push({ kind: "title", title_attribute: product.title_attribute, desc });
     } else if (field === "grade") {
       if (product === undefined) issues.push(issue(["sort", index], "NOT_ALLOWED", "按档位排序须给一个产品"));
+      else if (!product.grading) issues.push(issue(["sort", index], "NOT_ALLOWED", "产品未启用分级"));
       else order.push({ kind: "grade", desc });
     } else order.push({ kind: field as "created_at" | "recommended", desc });
   }
@@ -347,6 +351,24 @@ export async function selectCandidates(
   for (const [index, selector] of selectors.entries()) {
     const product = catalog.product(selector.product_id);
     if (product === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: selector.product_id });
+    if (selector.grade !== undefined && !product.grading) {
+      issues.push(issue(["selectors", index, "grade"], "NOT_ALLOWED", "产品未启用分级"));
+      continue;
+    }
+    if (
+      selector.latest_by_content !== undefined &&
+      (selector.distinct_source_role === undefined ||
+        selector.latest_by_content.length === 0 ||
+        selector.latest_by_content.some((key) => !product.attributes.some((a) => a.name === key)))
+    )
+      throw new AppError("VALIDATION_FAILED", { detail: "最新证据分组必须声明来源和已登记属性" });
+    if (selector.distinct_source_role !== undefined) {
+      const source = product.sources.find((s) => s.role === selector.distinct_source_role);
+      if (source === undefined || source.many !== null)
+        throw new AppError("VALIDATION_FAILED", {
+          detail: `分配来源 ${selector.distinct_source_role} 必须是已登记的单件来源`,
+        });
+    }
     const check = resolveConditions(catalog, product, selector.conditions);
     if (!check.ok) {
       issues.push(...check.issues.map((i) => ({ ...i, path: ["selectors", index, "conditions", ...i.path] })));
@@ -365,10 +387,22 @@ export async function selectCandidates(
   const picked: CandidateFacts[][] = [];
   for (const [index, filter] of filters.entries()) {
     const limit = selectors[index]?.limit ?? 0;
-    const records = await deps.items.pick(tx, filter, PICKING_ORDER, limit);
+    const role = selectors[index]?.distinct_source_role;
+    const records =
+      role === undefined
+        ? await deps.items.pick(tx, filter, PICKING_ORDER, limit)
+        : await deps.items.pickDistinctSource(
+            tx,
+            filter,
+            PICKING_ORDER,
+            limit,
+            role,
+            selectors[index]?.latest_by_content,
+          );
     picked.push(
       records.map((r) => ({
         id: r.id,
+        ...("source_item_id" in r ? { source_item_id: r.source_item_id as string } : {}),
         product_id: r.product_id,
         attributes: r.attributes,
         grade: r.grade,

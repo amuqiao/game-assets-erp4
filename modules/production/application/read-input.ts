@@ -6,7 +6,11 @@ import type { InputItem } from "@erp4/sdk";
 import type { ProductionDeps } from "./ports.ts";
 
 export async function readInputItem(deps: ProductionDeps, gameId: string, itemId: string): Promise<InputItem> {
-  const [fact] = await deps.database.transaction((tx) => deps.items.facts(tx, gameId, [itemId]));
+  const { fact, sources } = await deps.database.transaction(async (tx) => {
+    const [fact] = await deps.items.facts(tx, gameId, [itemId]);
+    const sources = await deps.items.directSources(tx, gameId, [itemId]);
+    return { fact, sources };
+  });
   if (fact === undefined) throw new AppError("JOB_INPUT_MISSING", { detail: `件 ${itemId} 已不存在` });
   const bytes = await deps.items.readBlob(fact.content);
   if (bytes === null) throw new AppError("JOB_INPUT_MISSING", { detail: `件 ${itemId} 的原件已不在` });
@@ -14,6 +18,7 @@ export async function readInputItem(deps: ProductionDeps, gameId: string, itemId
     throw new AppError("JOB_INPUT_MISSING", { detail: `件 ${itemId} 的原件与登记的摘要不符` });
   return {
     item_id: fact.id,
+    sources: sources.map(({ role, source_item_id }) => ({ role, item_id: source_item_id })),
     product: fact.product_id,
     attributes: fact.attributes as InputItem["attributes"],
     content: bytes,

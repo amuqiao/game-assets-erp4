@@ -128,6 +128,7 @@ describe("assembleHost", () => {
       ["pixel_bus.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.backdrop_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.level_remeasure", "PRODUCTION", "LEAF", "jobs.compute"],
       // The CPU leaves of pixel-bus's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["pixel_bus.level_build", "PLAIN", "LEAF", "jobs.compute"],
       ["pixel_bus.level_measure", "PLAIN", "LEAF", "jobs.compute"],

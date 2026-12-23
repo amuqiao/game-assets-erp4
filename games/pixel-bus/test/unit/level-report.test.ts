@@ -6,7 +6,7 @@ import { artworkInput, reportOf, runMake } from "./support/make.ts";
 test("the level report of a fixed run: acceptance, effective config, other readings and diagnostics", async () => {
   const run = await runMake(
     {
-      spec: "easy",
+      spec: "starter",
       seed: 7,
       candidates: 2,
       config: { stop: { evaluations: 20, patience: 5 } },

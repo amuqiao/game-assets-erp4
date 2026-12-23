@@ -44,6 +44,20 @@ const constraintsOf = (attribute: AttributeDeclaration): string | null => {
 export const describeGrade = (groups: GradeLadder["grades"][number]["groups"], fields: readonly ConditionField[]) =>
   groups.map((group) => group.map((condition) => describeCondition(condition, fields)).join(" 且 "));
 
+function ProductLadder(props: {
+  readonly gameId: string;
+  readonly product: Product;
+  readonly products: readonly Product[];
+}) {
+  const head = useLadderHead(props.gameId, props.product.id);
+  if (head.data?.ladder.source === "NONE") return null;
+  return (
+    <Section title="档位阶梯">
+      <Ladder {...props} />
+    </Section>
+  );
+}
+
 function Ladder({
   gameId,
   product,
@@ -199,9 +213,7 @@ export function ProductDetail({
           { key: "report", label: "报告类型", children: product.media.report?.join("、") ?? "—" },
         ]}
       />
-      <Section title="档位阶梯">
-        <Ladder gameId={gameId} product={product} products={products} />
-      </Section>
+      <ProductLadder gameId={gameId} product={product} products={products} />
       <Section title="属性">
         <Table<AttributeDeclaration>
           size="small"

@@ -15,6 +15,7 @@
 - 一次产出 1..N 件，**全部入库**；失败或取消不入库。
 - 原料取自产品的来源角色，受理时锁定（`job_inputs`），执行期间不能删除。
 - 偏好：`params.preference`（枚举，取值为游戏声明的偏好，默认值来自声明）；偏好函数给产出排名，前 `recommend` 件推荐（声明了偏好时默认 1，没声明时为 0；做排名批量条目的类型不声明偏好，§2）。
+- 目标档位仅供非空 `default_grades` 启用分级的产品使用。未启用时参数 schema 不含 `target_grade`，提交该字段按未知参数拒绝，批量 `MATCHED` 在登记时拒绝。
 - 目标档位：`params.target_grade`（`x-ref: { kind: GRADE, product }`）；按冻结规则逐件判定 `matched`；该产品档位待判定时受理拒绝（ADR-0023）。
 - `preference` 与 `target_grade` 是平台保留参数键：游戏自己的参数不得撞名，装配校验失败（如 Pixel Bus 出关算法的搜索偏好命名为 `search_profile`）。
 - 产出可带报告；内容校验在步骤内、结果事务之外执行，不过 → 不可重试失败。

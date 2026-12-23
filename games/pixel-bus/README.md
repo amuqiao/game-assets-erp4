@@ -1,10 +1,33 @@
 # Pixel Bus
 
-正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 低推理文本模型写小故事 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 档位由阶梯按属性判定 → 按曲线分配进册 → 导出 → 试玩。规则沿用旧版设计包 D2（v2 删等待上限，改为指标「车位压力」）；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
+正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 低推理文本模型写小故事 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 读取测量证据 → 按册位条件及画作来源分配 → 导出 → 试玩。规则沿用旧版设计包 D2（v2 删等待上限，改为指标「车位压力」）；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
+
+## 从画作到关卡
+
+先在关卡册里设定要选的内容。允许尺寸、最终色数、派车步数、机制数量及测量模型与版本都是硬条件。只写已确定的要求。预览分配不占用库存，已选位置保留。相同画作的多个排法和重测件只能贡献一个画作来源。可填数以整册匹配为准，不能相加各位置的候选总数。先用旧件，证据过期就重测，缺少排法才出关，缺图才作画。
+
+1. 新建生产选择画作。外部导入可选 PNG，工艺支持范围由 `production_capabilities` 给出。生产尺寸、颜色上下限、默认列数和座位上限统一读 `src/shared/sizes.ts`。外部导入可沿用建议构图或明确选择主体留空、场景铺满。游戏屏幕缩放不参与生产。
+2. 选画作并指定生产规格。启蒙是显式目标。预检与正式生产共用 `admitLevel`，对照原件、规格、机制和种子。预检只报告必要条件，双车会改变步数，生成后再判实际值。无法合色就改目标或换图。求解无解、缺测、合法但未命中分别处理。
+3. 生产报告查看每个候选的复核和命中，批量按条目汇集所有保留件。成功不承诺命中或入册。重试失败子任务复用已成功步骤。关卡详情选择「重测已有关卡」，自动携带原画作与原关卡，保留原件字节、原生产命中和旧报告，新增可选证据。按模型胜率筛选须有实测胜局和总局。自动分配先取同一正文、模型、版本的最新记录，再按条件筛选。手动选历史件按该件证据复核。
+4. 预览后应用分配。换难度或排序只改草稿，换证据要明确选入新件。发布按审核摘要锁定。游戏验收只读取新发布，查历史可沿册位、关卡、重测前的关卡和原画作追溯。
+
+在 ERP4 根目录，以下两次调用都不提交生产任务。第二次以已有画作的原始 PNG 为输入，正式生产用同一画作件 ID 和相同种子。
+
+```sh
+pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=production_capabilities --body '{"input":{}}'
+png=$(base64 < artwork.png | tr -d '\n')
+pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflight --body "{\"input\":{\"png_base64\":\"$png\",\"spec\":\"starter\",\"seed\":7}}"
+```
+
+### 用画框验证另一条产品线
+
+素材册的 `art.border` 先查已登记游戏美术图。缺图再用 `pixel_bus.model_skin` 引用模型与正式渲染记录，校验来源、用途、尺寸和透明区域。成图能复用就不重烘焙。光照问题重渲染，几何问题回到模型，短屏裁切回到游戏布局。素材册和关卡册分别发布。两条线共用输入引用、任务、件、报告和册的生命周期，画框无需求解或模拟胜率。
+
+验收在 ERP4 运行 `TEST_WORKERS=1 pnpm exec vitest run --project integration apps/server/test/integration/{pixel-bus-levels,pixel-bus-models,albums-selection-specs}.test.ts`，游戏仓运行 `npm run delivery:verify` 复验两类发布及重复导入。
 
 ## 向 Pixel Bus 交付关卡
 
-将关卡按游玩顺序放进同一本册，确认后在 ERP4 发布。提供册 ID 即可。游戏开发机在 Pixel Bus 工程执行 `npm run levels:sync -- <册ID>`，同一本册再次发布后执行 `npm run levels:sync`。需要验收连续通关时加 `--play`。同步只读取已发布内容和创建导出任务，不改册位、分档或发布状态。
+将关卡按游玩顺序放进同一本册，确认后在 ERP4 发布。提供册 ID 即可。游戏开发机在 Pixel Bus 工程执行 `npm run levels:sync -- <册ID>`，同一本册再次发布后执行 `npm run levels:sync`。需要验收连续通关时加 `--play`。同步只读取已发布内容和创建导出任务，不改册位或发布状态。
 
 在线和离线交付都使用[关卡导出档案](docs/adr/0013-export-and-handoff.md)。离线交付时从同一修订分别导出 `pixel-bus.client` 和 `pixel-bus.port` 两个 ZIP。客户端清单与发布正文供 Cocos 使用，对拍包的解法只用于开发机验证。调整档案时用 [导出合同测试](test/unit/levels-export.test.ts) 检查两种投影的共享字段、顺序与正文字节，同时核对游戏端接受的档案摘要。
 
@@ -83,8 +106,8 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 
 | 位置 | 内容 |
 | --- | --- |
-| `module.ts` | `defineGame`：产品、Job（`pixel_bus.*`）、错误码、预设、档位阶梯、曲线分配算子、关卡导出器、试玩器声明（素材交付用平台的 `asset-pack`，映射在 `src/server/export/asset-delivery.ts`） |
-| `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、会话层 `play/`（道具、tick 循环与呈现时间线）、关卡格式与属性 `level/`（`pixel-bus-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快测与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、默认阶梯与曲线 `tiers.ts` / `curve.ts`、预设尺寸 `sizes.ts`、调色板 |
+| `module.ts` | `defineGame`：产品、Job（`pixel_bus.*`）、错误码、预设、册位条件、按画作去重的分配算子、关卡导出器、试玩器声明（素材交付用平台的 `asset-pack`，映射在 `src/server/export/asset-delivery.ts`） |
+| `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、会话层 `play/`（道具、tick 循环与呈现时间线）、关卡格式与属性 `level/`（`pixel-bus-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快测与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、预设尺寸 `sizes.ts`、调色板 |
 | `src/server/` | 画作 `art/`（出画链路 `art/chains/`：OpenAI 像素出图、程序 Q 版、导入、合成；程序生图 `art/procedural/`；抽卡 `card/`；共用评估器与选择器、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达时的说明、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、词表与模板数据 `data/`、Job 合同 |
 | `player/` | 三个试玩器（Vite 按根目录 html 建入口，Phaser 单独成块）：关卡试玩（模拟基础玩法，接 cue 事件流，B2-0018）、关卡预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
@@ -108,7 +131,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `ui_image` 界面图 | 单图或状态帧横条，带九宫格边距上右下左（GIVEN，入库核对放得进一帧） | 直接生成必选 `style`，可加 `derived_from_ui` 和 `derived_from_reference`；切出的块通过 `sliced_from` 追溯组图 |
 | `asset_sheet` 组图 | 透明底 PNG 大图；GIVEN 名称、行、列、格 `cells`（`产品:目标槽`，先行后列）、可选锚点（`槽:名字@x,y`）、键色、零件套；宽、高、透明由服务端量出 | `style` 必填 |
 
-关卡属性用于比较、定档、导出与原件校验。关卡报告先给结论与「规格要求、成品精测、判定」，再按出关链路逐步写准入、底稿、摆机制、加难、精测、挑选与出件，关键步配图。目标点、搜索损失、压力估计和随机胜率在报告中查看。[关卡属性](docs/adr/0003-level-format-and-witness.md#4-关卡属性件上阶梯与分配只读这些) · [出关报告](docs/adr/0010-production-orchestration.md#5-报告reportdocument)
+关卡属性用于比较、分配、导出与原件校验。关卡报告先给结论与「规格要求、成品精测、判定」，再按出关链路逐步写准入、底稿、摆机制、加难、精测、挑选与出件，关键步配图。目标点、搜索损失、压力估计和随机胜率在报告中查看。[关卡属性](docs/adr/0003-level-format-and-witness.md#4-关卡属性件上册位筛选使用) · [出关报告](docs/adr/0010-production-orchestration.md#5-报告reportdocument)
 
 | Job | 说明 |
 | --- | --- |
@@ -244,7 +267,7 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 
 ## 状态
 
-v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规格的密度叠加）已实现，见 `docs/README.md`「v2 改动清单」；关卡导出见 [B2-0013](docs/adr/0013-export-and-handoff.md)。规格区间、阶梯阈值与 Smax 待对比报告与试玩校准。
+v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规格的密度叠加）已实现，见 `docs/README.md`「v2 改动清单」；关卡导出见 [B2-0013](docs/adr/0013-export-and-handoff.md)。规格区间、册位条件与 Smax 待对比报告与试玩校准。
 
 ## 游戏工作台
 

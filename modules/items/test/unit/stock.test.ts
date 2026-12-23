@@ -12,6 +12,7 @@ const tx = {} as Tx;
 const spec = (id: string, active: boolean): ProductSpec => ({
   id,
   active,
+  grading: true,
   title_attribute: "name",
   attributes: [],
   media: { content: ["image/png"], report: [] },

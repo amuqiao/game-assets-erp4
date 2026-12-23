@@ -32,6 +32,8 @@ export interface SpecDifficulty {
 }
 
 export interface SpecStructure {
+  /** 实际派车步数硬区间，未指定则不限制。 */
+  readonly steps?: Interval | null | undefined;
   /** 单车上限 Smax；null 取预设尺寸的默认值。 */
   readonly seat_cap: number | null;
   /** 颜色区间；null 时 N = 画作原件颜色数、不合并（R44）。 */
@@ -90,6 +92,7 @@ export interface ResolvedSpec {
   /** 预设尺寸固定的列数（R22）。 */
   readonly columns: number;
   readonly colors: Interval | null;
+  readonly steps: Interval | null;
   readonly blindMax: number | null;
   readonly dockSlackMin: number | null;
   readonly mechanisms: ResolvedMechanisms;

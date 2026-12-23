@@ -5,7 +5,7 @@ import { choice, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
 import { PICK_CRAFTS } from "./art/pick-craft.ts";
 import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
-import { ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
+import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
@@ -54,7 +54,7 @@ export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key,
 export const PROCEDURAL_CANDIDATES = { min: 1, max: 16, default: 4 } as const;
 export const PROCEDURAL_COUNT = { default: 2 } as const;
 /** 程序生图首版只开的尺寸。 */
-export const PROCEDURAL_SIZES = ["s38x52"] as const;
+export const PROCEDURAL_SIZES = ART_CRAFT_SIZES.art_procedural;
 
 /**
  * 程序生图（B2-0016 §5）：候选参数（尺寸、候选数、种子与结构旋钮）+ 选择参数（产出数、挑选规则）。旋钮可给定值、区间
@@ -110,15 +110,14 @@ export const BATCH_ENTRIES_MAX = 8;
 const artworkParam = itemRef("artwork").meta({ title: "画作" });
 const specParam = SpecArg.meta({
   title: "难度规格",
-  description:
-    "选择预设（轻松、常规、难、四种机制教学）或自定义规格；预设在 17×18 均按入门要求生产，难度模型的精测胜率决定是否命中",
+  description: "选择启蒙、轻松、常规、难或机制教学，或自定义规格；尺寸不会改变所选目标，精测胜率与硬约束共同验收",
 });
 const mechanismsParam = choice({ none: "无机制", light: "轻机制", medium: "中机制", heavy: "重机制" })
   .default("none")
   .meta({
     title: "机制密度",
     description:
-      "在难度规格上叠加机制：轻、中、重三种机制密度按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选；17×18 的入门要求不放机制",
+      "在难度规格上叠加机制：轻、中、重三种机制密度按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选，尺寸不会静默删除所选机制",
   });
 const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
   title: "候选数",
@@ -178,7 +177,7 @@ export const LevelMakeParams = z
     mechanisms: mechanismsParam,
     seed: Seed32.optional().meta({
       title: "种子",
-      description: "不填取任务自带的种子；实际用的种子写进属性与报告，凭它与参数可复现",
+      description: "留空时工作台为本次预检和提交选用同一种子。直接调用任务时省略则使用任务种子。实际种子写入报告。",
     }),
     candidates: candidatesParam,
     count: countParam,
@@ -188,7 +187,15 @@ export const LevelMakeParams = z
       "x-parameter-role": "TUNING",
     }),
   })
-  .refine(countWithin, COUNT_WITHIN);
+  .refine(countWithin, COUNT_WITHIN)
+  .meta({
+    "x-preflight": {
+      tool: "level_preflight",
+      input: "artwork",
+      bytes: "png_base64",
+      fields: ["spec", "mechanisms", "seed"],
+    },
+  });
 
 export const LevelsMakeParams = z
   .strictObject({

@@ -8,7 +8,7 @@ import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { CARDS, cardOverride, cardSeed, drawCard, StoryRecord, storyRequest } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
 import { TEXTS_GENERATE } from "../../jobs.ts";
-import { artSizeByKey } from "../../sizes.ts";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../../sizes.ts";
 import { COMPOSE } from "../compose/index.ts";
 import { OPENAI_BACKDROP } from "./backdrop.ts";
 import { drawStep, PAID_ERRORS, PAID_SHAPE, writeStory } from "./orchestrate.ts";
@@ -24,7 +24,11 @@ const { card, pools, quality } = PAID_SHAPE;
 /** 角色层与背景共用的故事配置（加载时已校验两者相同）。 */
 const STORY = CARDS.images.sprite.story;
 const Params = z.strictObject({
-  size: choice({ s38x52: "38×52" })
+  size: choice(
+    Object.fromEntries(
+      ART_CRAFT_SIZES.art_split_openai.map((key) => [key, `${artSizeByKey(key).width}×${artSizeByKey(key).height}`]),
+    ),
+  )
     .default("s38x52")
     .meta({ title: "预设尺寸", description: "只支持 38×52（唯一按竞品标定过的尺寸）" }),
   card,

@@ -2,7 +2,7 @@
 // 按它们检查预设，`@erp4/sdk/testing` 的 Job 夹具按它们解析参数，三处用同一份纯函数（ADR-0027 §7）。
 import { z } from "zod";
 import type { BatchJobDeclaration, ProductionJobDeclaration } from "./jobs.ts";
-import type { ProductDeclaration } from "./products.ts";
+import { hasProductGrades, type ProductDeclaration } from "./products.ts";
 import { gradeRef, X_REF } from "./refs.ts";
 import { jsonSchemaOf } from "./schema.ts";
 
@@ -14,11 +14,22 @@ function preferenceParam(job: ProductionJobDeclaration): Record<string, z.ZodTyp
     : { preference: z.enum([first, ...rest]).default(job.preferences.default) };
 }
 
-/**
- * 生产类型接受的参数：游戏自己的；声明了偏好时的 `preference`；以及产品的可选 `target_grade`。
- */
-export function productionParams(job: ProductionJobDeclaration): z.ZodObject {
-  return job.params.extend({ ...preferenceParam(job), target_grade: gradeRef(job.product).optional() });
+/** 产物必须来自本游戏已经登记的产品。 */
+function productOf(products: readonly ProductDeclaration[], productId: string): ProductDeclaration {
+  const product = products.find((p) => p.id === productId);
+  if (product === undefined) throw new Error(`No declaration for product ${productId}`);
+  return product;
+}
+
+/** 生产参数只为启用分级的产品添加 target_grade，并保留声明元数据。 */
+export function productionParams(job: ProductionJobDeclaration, products: readonly ProductDeclaration[]): z.ZodObject {
+  const product = productOf(products, job.product);
+  const params = job.params.extend({
+    ...preferenceParam(job),
+    ...(hasProductGrades(product) ? { target_grade: gradeRef(job.product).optional() } : {}),
+  });
+  const metadata = job.params.meta();
+  return metadata === undefined ? params : params.meta(metadata);
 }
 
 /** 排名批量推荐几件的上限（同计划条数上限，ADR-0015 §7）。 */
@@ -32,7 +43,11 @@ export const RECOMMEND_MAX = 50;
 export function batchParams(
   batch: Pick<BatchJobDeclaration, "params" | "select" | "ranking">,
   entry: ProductionJobDeclaration,
+  products: readonly ProductDeclaration[],
 ): z.ZodObject {
+  const product = productOf(products, entry.product);
+  if (batch.select === "MATCHED" && !hasProductGrades(product))
+    throw new Error(`MATCHED batch requires grading for product ${product.id}`);
   const target = gradeRef(entry.product);
   const ranking = batch.ranking;
   const [first, ...rest] = ranking?.preferences.allowed ?? [];
@@ -43,10 +58,12 @@ export function batchParams(
           preference: z.enum([first, ...rest]).default(ranking.preferences.default),
           recommend: z.int().min(0).max(RECOMMEND_MAX).default(ranking.recommend),
         };
-  return batch.params.extend({
+  const params = batch.params.extend({
     ...own,
-    target_grade: batch.select === "MATCHED" ? target : target.optional(),
+    ...(hasProductGrades(product) ? { target_grade: batch.select === "MATCHED" ? target : target.optional() } : {}),
   });
+  const metadata = batch.params.meta();
+  return metadata === undefined ? params : params.meta(metadata);
 }
 
 /**

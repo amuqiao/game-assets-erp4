@@ -17,6 +17,17 @@ export function TuningTemplate(props: ObjectFieldTemplateProps) {
   const hasErrors = tuning.some(({ name }) => Object.hasOwn(errorSchema ?? {}, name));
   const { ObjectFieldTemplate } = Templates;
   if (!ObjectFieldTemplate) throw new Error("RJSF antd object template is unavailable");
+  if (schema["x-layout"] === "range")
+    return (
+      <fieldset style={{ border: 0, padding: 0, marginBlockEnd: 8, minWidth: 0 }}>
+        <legend style={{ fontWeight: 500 }}>{props.title}</legend>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", columnGap: 16 }}>
+          {properties.map(({ name, content }) => (
+            <div key={name}>{content}</div>
+          ))}
+        </div>
+      </fieldset>
+    );
   if (tuning.length === 0) return <ObjectFieldTemplate {...props} />;
   return (
     <>

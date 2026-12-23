@@ -83,6 +83,9 @@ export const SpecParams = z.strictObject({
     .meta({ title: "难度" }),
   structure: z
     .strictObject({
+      steps: Interval.nullable()
+        .optional()
+        .meta({ title: "派车步数区间", description: "实际车辆数减双车对数的硬区间，留空不限制" }),
       seat_cap: z.number().nullable().meta({ title: "单车座位上限", description: "留空取预设尺寸的默认值" }),
       colors: Interval.nullable().meta({
         title: "颜色数量区间",
@@ -155,6 +158,7 @@ const ProductionSpecParams = SpecParams.extend({
     .meta({ title: "难度", description: "难度模型与它的难度区间；区间端点、容差都取自模型" }),
   structure: SpecParams.shape.structure
     .extend({
+      steps: SpecParams.shape.structure.shape.steps.unwrap().default(null),
       seat_cap: SpecParams.shape.structure.shape.seat_cap.default(null),
       colors: SpecParams.shape.structure.shape.colors.default(null),
       blind_max: SpecParams.shape.structure.shape.blind_max.default(null),

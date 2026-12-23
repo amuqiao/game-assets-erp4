@@ -1,5 +1,5 @@
 // 规格（B2-0008 §3、§5，R19、R30、R32、R41、R47）：规格 = 难度模型 + 档位 + 结构约束；形状 + 语义一次报全（模型已
-// 登记、档位在模型里，含 by_size）；机制要求三选一（无 / 密度加权重 / 教学，R51）；预设对 17×18 统一入门覆盖（R39，starter 档）；by_size 按
+// 登记、档位在模型里，含 by_size）；机制要求三选一（无 / 密度加权重 / 教学，R51）；启蒙显式选择 starter；by_size 按
 // 叶子键整体替换、只能换档位；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
@@ -13,7 +13,6 @@ import {
   drawTarget,
   gameSeeds,
   gapOf,
-  INTRO_17X18,
   lossOf,
   MECHANISM_DENSITY,
   mechLevelOf,
@@ -45,6 +44,7 @@ describe("spec validation", () => {
   test("every preset is valid, the mechanism presets included (P2-14)", () => {
     for (const spec of SPEC_PRESETS) expect(check(spec), spec.key).toEqual([]);
     expect(SPEC_PRESETS.map((s) => s.key)).toEqual([
+      "starter",
       "easy",
       "regular",
       "hard",
@@ -53,10 +53,10 @@ describe("spec validation", () => {
       "teach-tunnel",
       "teach-pair",
     ]);
-    // Difficulty presets carry no mechanisms and clear them at 17×18; teach presets keep theirs at every size.
+    // Presets preserve their explicit mechanism requests at every size.
     for (const key of ["easy", "regular", "hard"]) {
       expect(specPreset(key).structure.mechanisms, key).toBeNull();
-      expect(specPreset(key).by_size?.s17x18?.structure?.mechanisms, key).toBeNull();
+      expect(specPreset(key).by_size, key).toBeUndefined();
     }
     for (const kind of ["freeze", "mystery", "tunnel", "pair"]) {
       const teach = specPreset(`teach-${kind}`);
@@ -180,10 +180,10 @@ describe("spec validation", () => {
         density: MECHANISM_DENSITY[level],
         weights: { freeze: 1, pair: 1, mystery: 1, tunnel: 1 },
       });
-      // 17×18 clears it through by_size.
-      expect(resolveSpec(r.spec, "s17x18", l2).mechanisms).toBeNull();
+      // Small artwork preserves the explicit overlay.
+      expect(resolveSpec(r.spec, "s17x18", l2).mechanisms).toEqual(resolveSpec(r.spec, "s30x32", l2).mechanisms);
       expect(mechLevelOf(resolveSpec(r.spec, "s30x32", l2), level)).toBe(level);
-      expect(mechLevelOf(resolveSpec(r.spec, "s17x18", l2), level)).toBe("none");
+      expect(mechLevelOf(resolveSpec(r.spec, "s17x18", l2), level)).toBe(level);
     }
     expect(MECHANISM_DENSITY.light[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.medium[1]);
     expect(MECHANISM_DENSITY.medium[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.heavy[1]);
@@ -243,15 +243,15 @@ describe("spec validation", () => {
       });
   });
 
-  test("every preset uses the l2 model and treats 17×18 as the intro level (R39, R42)", () => {
+  test("every preset uses the l2 model and preserves its requested tier at every size", () => {
     for (const spec of SPEC_PRESETS) {
       expect(spec.difficulty.model, spec.key).toBe(l2.key);
       expect(Object.hasOwn(l2.meta.tiers, spec.difficulty.tier), spec.key).toBe(true);
       expect(spec.structure.blind_max, spec.key).toBe(BLIND_MAX_DEFAULT);
       expect(spec.structure.colors, spec.key).toBeNull();
       expect(resolveSpec(spec, "s17x18", l2), spec.key).toMatchObject({
-        difficulty: { tier: INTRO_17X18.difficulty?.tier, interval: l2.meta.tiers[INTRO_17X18.difficulty?.tier ?? ""] },
-        dockSlackMin: INTRO_17X18.structure?.dock_slack_min,
+        difficulty: { tier: spec.difficulty.tier, interval: l2.meta.tiers[spec.difficulty.tier] },
+        dockSlackMin: spec.structure.dock_slack_min,
       });
     }
     // All other sizes share one tier per spec (no per-size tiers).
@@ -286,6 +286,7 @@ describe("spec resolution", () => {
       seatCap: sizePreset("s30x32").seatCap,
       columns: sizePreset("s30x32").columns,
       colors: null,
+      steps: null,
       blindMax: REGULAR.structure.blind_max,
       dockSlackMin: REGULAR.structure.dock_slack_min,
       mechanisms: null,

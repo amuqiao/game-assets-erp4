@@ -21,6 +21,7 @@ import type { JobType, Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
 import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule } from "../../api/queries/schedules.ts";
+import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "../../app/param-ref-widgets.tsx";
 import { ParamsForm, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
@@ -34,7 +35,7 @@ import {
 import { browserTimezone } from "../../lib/cron.ts";
 import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
 import { ProductionPreview } from "./draft-preview.tsx";
-import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "./ref-widgets.tsx";
+import { usePreflight } from "./preflight.tsx";
 import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
 
 export const CHECK_DELAY_MS = 400;
@@ -111,9 +112,15 @@ export function ProductionForm({
 }) {
   const { message } = App.useApp();
   const schema = jobType.params_schema as RJSFSchema;
+  const preflightConfig = jobType.params_schema["x-preflight"];
+  const seedEnabled = preflightConfig !== undefined && schema.properties?.seed !== undefined;
+  const [previewSeed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0]);
   const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
   const [source, setSource] = useState(start.source);
   const [params, setParams] = useState(() => withDeclaredDefaults(schema, start.params));
+  const effective = (values: Record<string, unknown>) =>
+    seedEnabled && values.seed === undefined ? { ...values, seed: previewSeed } : values;
+  const preflight = usePreflight(gameId, preflightConfig, effective(params), schema.required ?? []);
   // A filled form is checked at once, not only after the first edit.
   const [dirty, setDirty] = useState(start.source !== "blank");
   const [check, setCheck] = useState<Check>({ state: "idle" });
@@ -175,7 +182,13 @@ export function ProductionForm({
   // replay the same Job, but one click is one request).
   const inFlight = useRef(false);
   const send = (formData: Record<string, unknown>) => {
-    if (inFlight.current) return;
+    if (inFlight.current || preflight.blocked) return;
+    const submitted = effective(formData);
+    if (preflight.matches && !preflight.matches(submitted)) {
+      setParams(formData);
+      return;
+    }
+    formData = submitted;
     setTouched(true);
     if (scheduled) {
       const built = scheduleInputOf(execution, { type: jobType.type, params: formData });
@@ -343,8 +356,9 @@ export function ProductionForm({
                   }
                 />
               )}
+              {preflight.view}
               <Flex align="center" gap="middle">
-                <Button type="primary" htmlType="submit" loading={pending}>
+                <Button type="primary" htmlType="submit" disabled={preflight.blocked} loading={pending}>
                   {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}
                 </Button>
                 <Typography.Text type="secondary">

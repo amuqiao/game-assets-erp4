@@ -338,6 +338,49 @@ export function itemStore(): ItemStore {
       return found.map(recordOf);
     },
 
+    async pickDistinctSource(tx, filter, order, limit, role, latestByContent) {
+      // 先排除有更新证据的记录。新证据不满足条件或缺读数时，不允许从同组挑一个更有利的旧值。
+      const current =
+        latestByContent === undefined
+          ? sql`true`
+          : sql`NOT EXISTS (
+        SELECT 1 FROM items.items newer
+        WHERE newer.game_id=i.game_id AND newer.product_id=i.product_id AND newer.deleted_at IS NULL
+        AND newer.content_sha256=i.content_sha256 AND (newer.created_at,newer.id)>(i.created_at,i.id)
+        AND ${sql.join(
+          latestByContent.map(
+            (key) => sql`(newer.attributes -> ${key}::text) IS NOT DISTINCT FROM (i.attributes -> ${key}::text)`,
+          ),
+          sql` AND `,
+        )}
+      )`;
+      if (limit <= 0) return [];
+      const excluded = wellFormed(filter.exclude ?? []);
+      const unused =
+        excluded.length === 0
+          ? sql`true`
+          : sql`NOT EXISTS (
+        SELECT 1 FROM items.item_sources held
+        WHERE held.item_id = ANY(${arrayOf(excluded, "uuid")})
+          AND held.role = ${role} AND held.source_item_id = origin.source_item_id
+      )`;
+      const found = await rows(
+        tx,
+        sql`
+        WITH candidates AS (
+          SELECT i.*, origin.source_item_id,
+                 ROW_NUMBER() OVER (PARTITION BY origin.source_item_id ORDER BY ${orderOf(order)}) AS source_rank
+          FROM items.items i
+          JOIN items.item_sources origin ON origin.item_id = i.id AND origin.role = ${role} AND origin.position = 0
+          WHERE ${whereOf(filter)} AND ${unused} AND ${current}
+        )
+        SELECT ${COLUMNS}, i.source_item_id FROM candidates i
+        WHERE source_rank = 1 ORDER BY ${orderOf(order)} LIMIT ${limit}
+      `,
+      );
+      return found.map((r) => ({ ...recordOf(r), source_item_id: r.source_item_id as string }));
+    },
+
     async count(tx, filter, groupBy) {
       const column = sql.raw(groupBy === "PRODUCT" ? "i.product_id" : "i.grade");
       const found = await rows(

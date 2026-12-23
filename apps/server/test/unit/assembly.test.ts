@@ -1351,3 +1351,31 @@ describe("game data of modules (ADR-0043 §8)", () => {
     );
   });
 });
+
+test("MATCHED batches require the output product to opt into grading", () => {
+  const base = validGame();
+  const game: GameDeclaration = {
+    ...base,
+    products: base.products.map((p) => ({ ...p, default_grades: [] })),
+    jobs: [
+      cardDraw,
+      {
+        type: "card_lab.card_matched",
+        title: "筛选批量",
+        description: "筛选",
+        kind: "BATCH",
+        entry_type: cardDraw.type,
+        select: "MATCHED",
+        params: z.strictObject({}),
+        plan: () => [{ count: 1 }],
+      },
+    ],
+    presets: [],
+    allocators: [],
+    exporters: [],
+  };
+  const problems = problemsOf(() => assemble(input([game]), { platform, settings: {} }));
+  expect(problems).toContain(
+    'game card-lab job "card_lab.card_matched": MATCHED batch requires grading for product "card"',
+  );
+});

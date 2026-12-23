@@ -3,6 +3,7 @@
 // 同种子即同卡，配成一对。多张用批量（`batch.ts`）。首版只出 38×52。付费。
 import { assessBackdrop, BACKDROP_MODEL, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
 import { BACKDROP_LOSS } from "../../preferences.ts";
+import { ART_CRAFT_SIZES } from "../../sizes.ts";
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
@@ -23,7 +24,7 @@ export const BACKDROP_TITLE_MAX = 100;
 /** 背景的旋钮（单张与批量共用）。 */
 export const BACKDROP_SHAPE = PAID_SHAPE;
 /** 背景支持的尺寸。 */
-export const BACKDROP_SIZES = ["s38x52"] as const;
+export const BACKDROP_SIZES = ART_CRAFT_SIZES.backdrop_openai;
 
 type P = PaidCommon;
 

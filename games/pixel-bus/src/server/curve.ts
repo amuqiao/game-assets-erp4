@@ -1,44 +1,77 @@
-// 曲线与档位阶梯的平台声明（B2-0011）：由共用的阶梯表与曲线行生成。曲线只给分配算子（不进生产、导出不复查）；阶梯是关卡
-// 产品的 `default_grades`，建件即判、可在工作台运行时改。
-//   曲线行的过渡写法（B2-0011 §3，N3 补齐前）：SDK `CurveRow.match` 只能二选一，所以 `match` 只取档位，尺寸与机制
-//   数量写进 `ranges`（尺寸 → `width` / `height` 区间，机制 → `mech_<种类>` 区间）；这些约束是软的：分配按达标优先取件。
-import type { CurveDeclaration, CurveRange, CurveRow, GradeDeclaration } from "@erp4/sdk";
-import {
-  type CurveRowSpec,
-  CYCLE_ROWS,
-  INITIAL_ROWS,
-  MECHANISM_KINDS,
-  sizePreset,
-  tierLadder,
-} from "../shared/index.ts";
-import { DIFFICULTY_RULERS } from "./registries.ts";
+// 关卡分配只遵循册位条件，来源画作去重。平台已计算每个册位的候选资格，游戏不复制条件编译器。
+import { type AllocationCandidate, type AllocationInput, type AllocationOutput, defineAllocator } from "@erp4/sdk";
 
-const spanOf = (values: readonly number[]): CurveRange => ({ min: Math.min(...values), max: Math.max(...values) });
-
-/** 一行的平台形态：档位硬匹配，尺寸与机制数量进 `ranges`。 */
-export function curveRowOf(spec: CurveRowSpec): CurveRow {
-  const presets = spec.sizes.map(sizePreset);
-  const ranges: Record<string, CurveRange> = {
-    width: spanOf(presets.map((p) => p.width)),
-    height: spanOf(presets.map((p) => p.height)),
+/** 在册位与画作来源构成的二分图上寻找增广路，避免先填宽松位置导致严格位置缺货。 */
+export function allocateLevels(input: AllocationInput): AllocationOutput {
+  const targets = input.slots.flatMap((slot) => {
+    if (!slot.cells.some((c) => c.target)) return [];
+    if (slot.candidate_ids === undefined) throw Error(`Missing qualified candidates for slot ${slot.slot_id}`);
+    const allowed = new Set(slot.candidate_ids);
+    const bestBySource = new Map<string, AllocationCandidate>();
+    for (const item of [...input.candidates].sort(
+      (a, b) =>
+        Number(b.recommended) - Number(a.recommended) ||
+        b.created_at.localeCompare(a.created_at) ||
+        b.item_id.localeCompare(a.item_id),
+    )) {
+      if (item.product !== "level" || !allowed.has(item.item_id)) continue;
+      if (item.source_item_id === undefined) throw Error(`Missing artwork source for level ${item.item_id}`);
+      if (!bestBySource.has(item.source_item_id)) bestBySource.set(item.source_item_id, item);
+    }
+    return slot.cells.filter((c) => c.target).map((cell) => ({ cell, candidates: [...bestBySource.values()] }));
+  });
+  const sourceOwner = new Map<string, number>();
+  const chosen = new Map<number, AllocationCandidate>();
+  const augment = (index: number, visited: Set<string>): boolean => {
+    const available = targets[index]?.candidates ?? [];
+    const free = available.find(
+      (item) => !visited.has(item.source_item_id as string) && !sourceOwner.has(item.source_item_id as string),
+    );
+    if (free !== undefined) {
+      sourceOwner.set(free.source_item_id as string, index);
+      chosen.set(index, free);
+      return true;
+    }
+    for (const item of available) {
+      const source = item.source_item_id as string;
+      if (visited.has(source)) continue;
+      visited.add(source);
+      const owner = sourceOwner.get(source);
+      if (owner !== undefined && !augment(owner, visited)) continue;
+      sourceOwner.set(source, index);
+      chosen.set(index, item);
+      return true;
+    }
+    return false;
   };
-  for (const kind of MECHANISM_KINDS) {
-    const range = spec.mechanisms[kind];
-    if (range !== undefined) ranges[`mech_${kind}`] = { min: range[0], max: range[1] };
-  }
-  return { key: spec.key, match: { grade: spec.tier }, ranges };
+  for (let index = 0; index < targets.length; index++) augment(index, new Set());
+  return {
+    assignments: targets.map(({ cell, candidates }, index) => ({
+      cell_id: cell.cell_id,
+      item_id: chosen.get(index)?.item_id ?? null,
+      empty_reason: chosen.has(index)
+        ? null
+        : {
+            code: candidates.length === 0 ? "LEVEL_CONDITIONS_UNMET" : "LEVEL_ARTWORK_EXHAUSTED",
+            message:
+              candidates.length === 0
+                ? "没有符合本册位条件且未被已选关卡占用画作的候选；请检查尺寸、步数、模型版本、机制或补充库存"
+                : "符合条件的关卡画作来源已被其他位置使用；需要更多不同画作的关卡，或调整册位条件",
+          },
+    })),
+  };
 }
 
-/** 册里第 k 个关卡取曲线第 k 行；分配算子 `level_curve` 用（ADR-0026 §4）。 */
-export const levelCurve: CurveDeclaration = {
-  product: "level",
-  initial: INITIAL_ROWS.map(curveRowOf),
-  cycle: CYCLE_ROWS.map(curveRowOf),
-};
-
-/** 关卡产品的默认阶梯（教学、挑战、休闲、入门；件取第一个满足的档）。 */
-export const LEVEL_GRADES: readonly GradeDeclaration[] = tierLadder(DIFFICULTY_RULERS.entries).map((tier) => ({
-  id: tier.id,
-  title: tier.title,
-  groups: tier.groups,
-}));
+export const levelAllocator = defineAllocator({
+  id: "level_requirements",
+  title: "按关卡要求分配",
+  description: "只选符合册位条件的关卡，整册画作来源不重复；保护已选位置，缺货给出原因，先预览再应用",
+  products: ["level"],
+  default: true,
+  distinct_source: {
+    product: "level",
+    role: "artwork",
+    latest_by_content: ["difficulty_model", "difficulty_model_version"],
+  },
+  allocate: allocateLevels,
+});

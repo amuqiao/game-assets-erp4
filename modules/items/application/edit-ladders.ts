@@ -102,8 +102,9 @@ const gradeViews = (grades: readonly FrozenGrade[]): GradeView[] =>
 
 /** The representation; `actions` judge as the writes do (deactivated product, nothing to reset). */
 function viewOf(deps: ItemsDeps, at: LadderProduct, row: LadderRow, tombstones: readonly string[]): LadderView {
-  const reset =
-    row.source !== "RUNTIME"
+  const reset = !at.product.grading
+    ? refused(deps, "GRADE_NOT_ENABLED")
+    : row.source !== "RUNTIME"
       ? refused(deps, "GRADE_LADDER_NOT_OVERRIDDEN")
       : at.code === null
         ? refused(deps, "PRODUCT_FROZEN")
@@ -116,7 +117,14 @@ function viewOf(deps: ItemsDeps, at: LadderProduct, row: LadderRow, tombstones: 
     code_default: at.code === null || at.code.source === "NONE" ? null : gradeViews(at.code.grades),
     tombstones: [...tombstones],
     updated_at: row.updated_at?.toISOString() ?? null,
-    actions: { save: at.product.active ? { allowed: true } : refused(deps, "PRODUCT_FROZEN"), reset },
+    actions: {
+      save: !at.product.active
+        ? refused(deps, "PRODUCT_FROZEN")
+        : !at.product.grading
+          ? refused(deps, "GRADE_NOT_ENABLED")
+          : { allowed: true },
+      reset,
+    },
   };
 }
 
@@ -143,6 +151,7 @@ function judgeLadder(
   tombstones: readonly string[],
 ): readonly ResolvedGrade[] {
   if (!at.product.active) throw new AppError("PRODUCT_FROZEN", { detail: at.product.id });
+  if (!at.product.grading) throw new AppError("GRADE_NOT_ENABLED", { detail: at.product.id });
   const codeIds = new Set(at.code?.grades.map((g) => g.id) ?? []);
   const check = checkLadder(at.catalog, at.product, grades, new Set(tombstones.filter((id) => !codeIds.has(id))));
   if (!check.ok) throw issuesError(check.problem.code, check.problem.issues);
@@ -274,6 +283,7 @@ export async function resetLadder(
   const row = await deps.ladders.lockUpdate(tx, gameId, productId);
   if (row === undefined) throw missingRow(gameId, productId);
   checkIfMatch(ifMatch, etagOfRow(row));
+  if (!at.product.grading) throw new AppError("GRADE_NOT_ENABLED", { detail: productId });
   if (row.source !== "RUNTIME") throw new AppError("GRADE_LADDER_NOT_OVERRIDDEN", { detail: productId });
   // A product that left the code has no default to go back to.
   if (at.code === null) throw new AppError("PRODUCT_FROZEN", { detail: productId });

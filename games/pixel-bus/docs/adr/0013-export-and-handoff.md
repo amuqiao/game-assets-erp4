@@ -5,11 +5,13 @@
 
 ## 结论
 
+接收声明由 Cocos 仓维护。游戏模块以登记的只读 JSON 校验版本、规格键、宽高和上限，发布归档包含声明摘要。两份档案均无产品档位。旧修订保留归档，不在新客户端双读。重测沿用正文，Port 记录所选证据关联。
+
 导出只做一件事：**把册里的关卡按约定的格式交给游戏**。
 
 - **关卡文件内容固定**：`level-NNNN.json` = 发布关卡 `pixel-bus-published-level@2`（画作、各列车队含机制字段、`level_seed`，没有见证）。严格合同是共享核心里的读取器 `readPublishedLevel`，游戏同步 `src/shared` 后直接用它读。
 - **清单与附件由导出档案配置**（`src/server/data/export-profiles.json`）：清单条目带哪些元数据（字段目录 `src/server/export/fields.ts` 里选）、附不附解法、附不附规则核对向量。每个档案登记成一个导出格式 `pixel-bus.<档案键>`，在册页的导出下拉里选。改导出 = 改档案 JSON，不改导出代码。
-- **只校验数据合同**：每格是关卡、原件可读且见证能赢。编册规则（曲线、节奏、先教后用、教学构成）归分配与曲线（[B2-0011](0011-tiers-and-allocation.md)），导出不复查。
+- **只校验数据合同**：每格是关卡、原件可读且见证能赢。编册规则（曲线、节奏、先教后用、教学构成）归册位条件与人工审核（[B2-0011](0011-tiers-and-allocation.md)），导出不复查。
 - 首版两个档案：`client`（游戏运行时）与 `port`（引擎移植对拍）。
 
 ## 背景
@@ -22,10 +24,10 @@
 | 根本问题 | 答案 | 变化 | 放哪 |
 | --- | --- | --- | --- |
 | 游戏要什么才能玩一关 | 画作、车队（含机制）、重排种子；不要解法 | 只随规则变 | 固定的发布关卡 + 共享读取器 |
-| 选关、图鉴、分包要什么 | 档位、尺寸、机制、颜色数等元数据，不打开关卡文件就能用 | 常变，随对接方 | 档案选清单字段 |
-| 字段是什么意思 | 由原件推出（`levelFacts`），档位取件的档位 | 很少变，变即换名 | 字段目录（代码） |
+| 选关、图鉴、分包要什么 | 尺寸、机制、颜色数等元数据，不打开关卡文件就能用 | 常变，随对接方 | 档案选清单字段 |
+| 字段是什么意思 | 由原件推出（`levelFacts`） | 很少变，变即换名 | 字段目录（代码） |
 | 怎么保证交得对 | 交出的每关能读、能赢 | 随格式 | 导出校验（只这两项） |
-| 册排得好不好 | 曲线、节奏、先教后用 | 随产品设计 | 分配与曲线，不在导出 |
+| 册排得好不好 | 曲线、节奏、先教后用 | 随产品设计 | 册位要求与人工审核 |
 | 对方怎么接得住 | 格式名、档案键 + 内容摘要、随包 JSON Schema、字节确定 | 自动 | 生成 |
 
 ## 决定
@@ -34,7 +36,7 @@
 
 | 文件 | 内容 | 哪些档案有 |
 | --- | --- | --- |
-| `manifest.json` | `{ format: "pixel-bus-pack@2", rules_version, profile: { key, digest }, album: { id, name, revision, published_at }, levels: [{ index, file, fingerprint, [solution], [rules], …档案选的字段 }] }` | 全部 |
+| `manifest.json` | `{ format: "pixel-bus-pack@3", rules_version, receiver_digest, profile: { key, digest }, album: { id, name, revision, published_at }, levels: [{ index, file, fingerprint, [solution], [rules], …档案选的字段 }] }` | 全部 |
 | `level-NNNN.json` | 发布关卡 `{ format: "pixel-bus-published-level@2", id, artwork, columns, level_seed }`；`id` = 册内序号；车 `{ color, seats }` 加至多一个机制字段 `freeze` / `pair` / `mystery` / `tunnel` | 全部 |
 | `solution-NNNN.json` | 原件 `pixel-bus-level@2`（含获胜见证），共享读取器 `readLevel` 可读 | `solutions: true` |
 | `rules-NNNN.json` | 规则核对向量 `pixel-bus-rule-vector@3`：头写 `rules: { docks, release }`；沿见证逐步记录可点的列、各列位置 0、1 的车与可见视图（`Attempt.view`：剪影、问号、遮罩数字、冰冻数、双车连接）、点的列、本步发出的车（双车两辆）、锁定、累计发车、等待车、本步机制结算事件（cue 名同 [B2-0018](0018-level-page-presentation.md)：`mystery.revealed`、`freeze.thawed`、`tunnel.opened`、`tunnel.revealed`）、是否获胜 | `rule_vectors: true` |
@@ -49,7 +51,6 @@
 
 | 字段 | 含义 | 取自 |
 | --- | --- | --- |
-| `tier` | 档位 | 件的档位 |
 | `size` | 预设尺寸键 | 原件宽高 |
 | `mechanisms` | 出现的机制种类 | 原件 |
 | `colors` / `cars` / `steps` | 颜色数、车数、步数（车数 − 双车对数） | 原件 |
@@ -63,13 +64,13 @@
 
 ```json
 { "key": "client", "title": "游戏客户端包", "description": "…",
-  "manifest": ["tier", "size", "mechanisms", "colors", "cars"],
+  "manifest": ["size", "mechanisms", "colors", "cars"],
   "solutions": false, "rule_vectors": false }
 ```
 
 | 档案 | 清单字段 | 附件 | 给谁 |
 | --- | --- | --- | --- |
-| `client` | `tier`、`size`、`mechanisms`、`colors`、`cars` | 无 | 游戏运行时（Phaser 灰盒、Cocos 正式版） |
+| `client` | `size`、`mechanisms`、`colors`、`cars` | 无 | 游戏运行时（Phaser 灰盒、Cocos 正式版） |
 | `port` | 目录全部 | 原件（含见证）、规则核对向量 | 引擎移植方对拍；不进游戏工程 |
 
 - 严格读取（zod strict），游戏装配时一次报全：未知或重复字段、未知键、档案键不是 snake_case 或重复、开向量却没开解法（向量含见证）。
@@ -99,7 +100,7 @@
 - 清单字段「目录定义、档案只选」是通行做法：JSON:API 稀疏字段集（未知字段报错）、protobuf `FieldMask`、GraphQL 选择集。
 - 摘要自动推出，同卡池数据 `version`（内容哈希）的先例：不靠人记得 +1，也不需要锁快照的测试。
 - 一个档案一个导出器：零平台改动，工作台下拉可见，导出 Job 的 `format` 就是档案身份。
-- 导出只校验数据合同（用户裁定）：编册规则由曲线与分配算子负责（[B2-0011](0011-tiers-and-allocation.md)）；件属性、来源画作与游戏数据无关（导出的数据全部取自原件）；机制有效在出关时已是硬约束（[B2-0002](0002-rules.md) §5）。
+- 导出只校验数据合同（用户裁定）：编册规则由册位条件与分配算子负责（[B2-0011](0011-tiers-and-allocation.md)）；件属性、来源画作与游戏数据无关（导出的数据全部取自原件）；机制有效在出关时已是硬约束（[B2-0002](0002-rules.md) §5）。
 
 ## 备选与放弃理由
 
@@ -115,7 +116,7 @@
 
 ## 后果与风险
 
-- 手工改格后的册不再由导出拦下编册问题（如挑战关连着出现）；册编辑页的曲线预览与分配仍按曲线判定。
+- 手工改格后的册不再由导出拦下编册问题（如挑战关连着出现）；发布前验证册位硬条件，跨位置节奏由编册者审核。
 - 规则核对向量与原件只在 `port` 里，交付游戏工程时只用 `client`。
 - 发布关卡的 zod schema（给对接方生成类型）与共享读取器是同一合同的两种表达；测试保证导出的每个关卡文件同时通过二者。
 

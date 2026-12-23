@@ -2,6 +2,8 @@
 import type { AttributeValues } from "./attributes.ts";
 
 export interface InputItem {
+  /** 只含已绑定输入的直接来源标识，用于核对衍生件的原料。 */
+  readonly sources?: readonly { readonly role: string; readonly item_id: string }[];
   readonly item_id: string;
   readonly product: string;
   readonly attributes: AttributeValues;

@@ -340,7 +340,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     role,
     many: product.sources?.find((s) => s.role === role)?.many !== undefined,
   }));
-  const params = productionParams(declaration);
+  const params = productionParams(declaration, game.products);
   const schema = jsonSchemaOf(params, "input");
   const attached = attachedInputRoles(game.products, params);
   const referenceRoles = referenceRolesOf(game, declaration);
@@ -547,7 +547,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
     return { preference, recommend: p.recommend as number };
   };
   const entryType = productionType(deps, game, entry);
-  const entryParams = productionParams(entry);
+  const entryParams = productionParams(entry, game.products);
   const entrySchema = jsonSchemaOf(entryParams, "input");
   const entryAttached = attachedInputRoles(game.products, entryParams);
   const entryReferenceRoles = referenceRolesOf(game, entry);
@@ -555,7 +555,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
     ...common(declaration),
     kind: "BATCH",
     execution: "ORCHESTRATED",
-    params: batchParams(declaration, entry),
+    params: batchParams(declaration, entry, game.products),
     result: BATCH_RESULT,
     errors: unique([...(declaration.errors ?? []), ...entryType.errors, "JOB_BATCH_ENTRY_FAILED"]),
     queue: declaration.queue ?? BATCH_QUEUE.name,

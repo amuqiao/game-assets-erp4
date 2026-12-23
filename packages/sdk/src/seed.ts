@@ -76,7 +76,12 @@ interface AlbumCells {
 export interface SeedAlbum {
   readonly game: string;
   readonly name: string;
-  readonly slots: readonly { readonly name: string; readonly requirements: { product_id: string; count: number }[] }[];
+  readonly releaseExporter?: string;
+  readonly slots: readonly {
+    readonly name: string;
+    readonly spec?: Record<string, unknown>;
+    readonly requirements: { product_id: string; count: number }[];
+  }[];
   /** Items for the first cells, set by hand while every cell is empty. */
   readonly byHand?: readonly string[];
   /** The allocator; the game's default when absent. */
@@ -97,8 +102,15 @@ export async function seedAlbum(client: SeedClient, spec: SeedAlbum): Promise<st
   const existing = found.items.find((row) => row.name === name);
   const albumId =
     existing?.id ??
-    ((await client.request(game, "POST", "/albums", { name, exporter: "zip", slots: spec.slots })).body as AlbumHead)
-      .id;
+    (
+      (
+        await client.request(game, "POST", "/albums", {
+          name,
+          exporter: spec.releaseExporter ?? "zip",
+          slots: spec.slots,
+        })
+      ).body as AlbumHead
+    ).id;
   client.log(`  ${game} 册「${name}」${existing === undefined ? "已新建" : "已存在"}`);
 
   const head = await client.request(game, "GET", `/albums/${albumId}`);
@@ -145,7 +157,15 @@ export async function seedAlbum(client: SeedClient, spec: SeedAlbum): Promise<st
   }
 
   if (spec.publish === true) {
-    await client.request(game, "POST", `/albums/${albumId}:publish`, undefined, { "If-Match": now.etag ?? "" });
+    if (spec.releaseExporter !== undefined) {
+      const review = (await client.request(game, "GET", `/albums/${albumId}/cells`)).body as { review_digest: string };
+      const publish = await client.request(game, "POST", `/albums/${albumId}:publish`, undefined, {
+        "If-Match": JSON.stringify(review.review_digest),
+      });
+      await client.wait(game, publish.body as SeedJob);
+    } else {
+      await client.request(game, "POST", `/albums/${albumId}:publish`, undefined, { "If-Match": now.etag ?? "" });
+    }
     client.log(`  ${game} 册「${name}」已发布`);
   }
   return albumId;

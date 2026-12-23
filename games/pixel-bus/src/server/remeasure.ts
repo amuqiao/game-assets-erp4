@@ -1,0 +1,130 @@
+// 重测只追加一份可选的测量记录。同一原件与画作来源保持不变，旧件和已选册位不会发生替换。
+import {
+  defineJob,
+  type GameContext,
+  itemRef,
+  type ProductionOutput,
+  REPORT_MEDIA_TYPE,
+  type ReportDocument,
+  z,
+} from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../shared/game.ts";
+import { levelFacts, PALETTE, RULES_VERSION, readLevelText } from "../shared/index.ts";
+import { hasReadings, levelMeasureTask, measureResultOf, readingAttributes } from "./index.ts";
+import { DIFFICULTY_RULERS } from "./registries.ts";
+
+const params = z
+  .strictObject({
+    measured_from: itemRef("level").meta({ title: "待重测关卡" }),
+    artwork: itemRef("artwork").meta({ title: "原画作", description: "必须与关卡的直接来源一致" }),
+    deep: z.boolean().default(false).meta({ title: "追加深测" }),
+  })
+  .meta({ "x-item-action": { product: "level", input: "measured_from", sources: ["artwork"] } });
+
+// 只继承原批次身份和生产结论，不能把上次测得的可选读数带入新报告。
+const inherited = new Set([
+  "title",
+  "mech_level",
+  "spec_key",
+  "spec_digest",
+  "seed",
+  "colors_source",
+  "seat_cap",
+  "spec_hit",
+]);
+export async function remeasure(
+  ctx: Pick<GameContext<z.output<typeof params>>, "compute" | "readInput" | "fail">,
+  p: z.output<typeof params>,
+): Promise<ProductionOutput> {
+  const source = await ctx.readInput("measured_from");
+  const art = source.sources?.find((s) => s.role === "artwork");
+  if (!art || art.item_id !== p.artwork)
+    return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", "原画作与待重测的关卡来源不一致");
+  const original = readLevelText(
+    new TextDecoder("utf-8", { fatal: true }).decode(source.content),
+    PALETTE.map((c) => c.hex),
+  );
+  if (!original.ok) return ctx.fail("PIXEL_BUS_CONSTRAINT_UNMET", "关卡原件或解法回放无效");
+  const level = original.level;
+  const facts = levelFacts(level);
+  if (facts.size === "custom") return ctx.fail("PIXEL_BUS_CONSTRAINT_UNMET", "未登记的网格");
+  const model = source.attributes.difficulty_model;
+  if (typeof model !== "string" || !DIFFICULTY_RULERS.keys.includes(model))
+    return ctx.fail("PIXEL_BUS_CONSTRAINT_UNMET", "原测量模型未登记，不能重测");
+  const ruler = DIFFICULTY_RULERS.get(model);
+  // 同一内容、同一量尺使用同一组局次，避免反复抽种子挑选有利读数。
+  const seed = BigInt("0x" + source.sha256.slice(0, 16)).toString();
+  const { width, height, rows } = level.artwork;
+  const output = await ctx.compute(levelMeasureTask, {
+    grid: { width, height, rows },
+    columns: level.columns,
+    witness: level.witness,
+    model: ruler.key,
+    seed,
+    deep: p.deep,
+  });
+  const measurement = measureResultOf(0, output);
+  // 预算用尽也会形成记录，不能让自动分配从同一内容里重新挑中旧报告。
+  const measured = hasReadings(measurement) ? measurement : null;
+  const counts = measured?.readings.l2;
+  const report: ReportDocument = {
+    blocks: [
+      {
+        kind: "LIST",
+        title: "关卡重测",
+        entries: [
+          "来源关卡 " + source.item_id,
+          "原件 SHA-256 " + source.sha256,
+          "规则 " + RULES_VERSION,
+          "难度模型 " + ruler.title + " v" + ruler.version,
+          "测量种子 " + seed,
+          counts
+            ? "模型胜局 " + counts.wins + " / " + counts.games
+            : "本次读数待核实（" + measurement.status + "），不可按难度自动入册",
+          p.deep ? "包含深测" : "常规测量",
+          "派车步数 " + facts.steps,
+          "原生产命中保留原批次结论，选入草稿才切换测量记录。",
+          ...(output.precise.status === "SOLVED" && output.precise.unknown.length
+            ? ["缺少诊断 " + output.precise.unknown.join("、")]
+            : []),
+        ],
+      },
+    ],
+  };
+  return {
+    items: [
+      {
+        attributes: {
+          ...Object.fromEntries(Object.entries(source.attributes).filter(([key]) => inherited.has(key))),
+          ...facts,
+          teach_ok: facts.teach_ok && source.attributes.mech_level === "teach",
+          teach_structure: facts.teach_ok,
+          difficulty_model: ruler.key,
+          difficulty_model_version: ruler.version,
+          ...(measured
+            ? readingAttributes(measured)
+            : { title: "待核实 · " + String(source.attributes.title).slice(0, 72) }),
+          readings_exact: measured !== null && measured.exact,
+        },
+        content: { media_type: source.media_type, bytes: source.content },
+        report: { media_type: REPORT_MEDIA_TYPE, bytes: new TextEncoder().encode(JSON.stringify(report)) },
+      },
+    ],
+  };
+}
+
+export const levelRemeasure = defineJob({
+  type: JOB_NAMESPACE + ".level_remeasure",
+  title: "重测已有关卡",
+  description: "沿用关卡正文和原画作，验证解法并追加一份独立报告，不重排车辆，不替换已选的册位。",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  queue: "jobs.compute",
+  product: "level",
+  inputs: ["measured_from", "artwork"],
+  max_items: 1,
+  timeout_ms: 30 * 60_000,
+  errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED", "PIXEL_BUS_CONSTRAINT_UNMET"],
+  params,
+  execute: remeasure,
+});

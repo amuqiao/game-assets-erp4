@@ -1,3 +1,4 @@
+import { ART_CRAFT_SIZES } from "../../sizes.ts";
 // 合成链路「角色＋背景合成」（B2-0017 §5）：把一个角色件（画面大小的透明层）盖在一个背景件上，落成来源为「合成」的
 // 画作。三步：① 描边环——背景里与角色浅色格上下左右相邻的格改成描边色（角色最常见的深色剪影色，没有就用黑），让角色从
 // 背景里跳出来；② 颜色预算——角色的颜色（含描边色）原样保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；
@@ -40,7 +41,7 @@ const Params = singleParams(
       .optional()
       .meta({ title: "颜色上限", description: "合成后至多几色；不填取预设尺寸的上限" }),
   },
-  ["s38x52"],
+  ART_CRAFT_SIZES.art_compose,
 );
 type P = z.output<typeof Params>;
 

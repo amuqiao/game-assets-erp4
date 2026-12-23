@@ -7,11 +7,15 @@ import { artworkDecodeTool } from "./artwork-decode.ts";
 import { artworkEvaluateTool } from "./artwork-evaluate.ts";
 import { artworkPickTool } from "./artwork-pick.ts";
 import { layerEvaluateTool } from "./layer-evaluate.ts";
+import { levelPreflightTool } from "./level-preflight.ts";
 import { modelRenderPlanTool } from "./model-render-plan.ts";
 import { motionPlanTool } from "./motion-plan.ts";
 import { pictureReadingsTool } from "./picture-readings.ts";
+import { productionCapabilitiesTool } from "./production-capabilities.ts";
 
 export const TOOLS = [
+  levelPreflightTool,
+  productionCapabilitiesTool,
   artworkDecodeTool,
   pictureReadingsTool,
   artworkEvaluateTool,

@@ -119,6 +119,9 @@ export interface LadderSyncReport {
  * queries and ladders), recommended first, then newest, then id descending.
  */
 export interface CandidateSelection {
+  /** 先按这个单件来源去重，再截取 limit。 */
+  readonly distinct_source_role?: string;
+  readonly latest_by_content?: readonly string[];
   readonly product_id: string;
   readonly grade?: string;
   readonly conditions: readonly Condition[];
@@ -127,6 +130,7 @@ export interface CandidateSelection {
 
 /** What an allocator may see of a candidate. */
 export interface CandidateFacts {
+  readonly source_item_id?: string;
   readonly id: string;
   readonly product_id: string;
   readonly attributes: Readonly<Record<string, unknown>>;

@@ -122,3 +122,17 @@ describe("art_import", () => {
     expect(Buffer.from(a.items[0]?.content.bytes ?? [])).toEqual(Buffer.from(b.items[0]?.content.bytes ?? []));
   });
 });
+
+test("composition is explicit per imported artwork and cannot erase a required scene", async () => {
+  const grid = presetGrid("s24x28");
+  const png = artworkPng({ ...grid, rows: grid.rows.map((row, i) => (i === 0 ? "." + row.slice(1) : row)) });
+  const item = (await run(png, { size: "s24x28", composition: "SUBJECT" })).items[0];
+  expect(item?.attributes).toMatchObject({ size: "s24x28", transparent: true });
+  expect(gridOf(item?.content.bytes).rows[0]?.startsWith(".")).toBe(true);
+  await expect(run(png, { size: "s24x28", composition: "SCENE" })).rejects.toMatchObject({
+    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
+  });
+  await expect(run(artworkPng(presetGrid("s17x18")), { size: "s17x18", composition: "SCENE" })).rejects.toMatchObject({
+    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
+  });
+});

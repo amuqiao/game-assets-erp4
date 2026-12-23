@@ -1,5 +1,5 @@
 // 冻结测试集画作（test/fixtures/testset-v2、testset-v3）读给出关链路：画作的色数按「当前」预设的颜色区间放进来——
-// 超过上限就用生产的 `mergeToN` 合并到上限。区间是可调超参数（B2-0005 §2），测试不跟着某一版区间失效。
+// 与外部导入一样，用生产的 `mergeToN` 同时消除近似色和超限颜色。冻结原图不改写。
 // 低于下限无法补色，直接报错：那是测试集本身该换图。
 import { readFileSync } from "node:fs";
 import { artworkPng, mergeToN, readArtworkPng } from "../../../src/server/index.ts";
@@ -17,5 +17,6 @@ export function admissiblePng(file: string, dir: URL = TESTSET_V3): Uint8Array {
   const colors = Object.keys(beadCounts(read.grid.rows)).length;
   if (colors < preset.colors.min)
     throw new Error(`${file}: ${colors} colors, below the ${preset.key} minimum ${preset.colors.min}`);
-  return colors <= preset.colors.max ? bytes : artworkPng(mergeToN(read.grid, preset.colors.max).grid);
+  const merged = mergeToN(read.grid, preset.colors.max);
+  return merged.steps.length === 0 ? bytes : artworkPng(merged.grid);
 }

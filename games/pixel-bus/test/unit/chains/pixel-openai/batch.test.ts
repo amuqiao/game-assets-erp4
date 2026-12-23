@@ -16,7 +16,7 @@ const declared = (key: (typeof CHAINS)[number]) => {
 /** 与平台受理同口径：先按平台参数（含 preference、recommend）解析，再算计划。 */
 const planOf = (key: (typeof CHAINS)[number], raw: Record<string, unknown>) => {
   const { batch, entry } = declared(key);
-  const parsed = batchParams(batch, entry).parse(raw) as Record<string, unknown>;
+  const parsed = batchParams(batch, entry, pixelBusGame.products).parse(raw) as Record<string, unknown>;
   return {
     parsed,
     entries: batch.plan(parsed as never).map((e) => ({ ...e, ...entryPlatformParams(batch, parsed) })),
@@ -52,7 +52,7 @@ describe.each(CHAINS)("%s_batch", (key) => {
   test("every entry is accepted by the single chain's own parameter schema and keeps the shared knobs", () => {
     const { entries, entry } = planOf(key, { seed: 31, n: 4, quality: "medium", card: { subject: "cat" } });
     for (const planned of entries) {
-      const parsed = productionParams(entry).safeParse(planned);
+      const parsed = productionParams(entry, pixelBusGame.products).safeParse(planned);
       expect(parsed.error).toBeUndefined();
       expect(planned).toMatchObject({ quality: "medium", card: { subject: "cat" } });
     }
@@ -66,7 +66,8 @@ describe.each(CHAINS)("%s_batch", (key) => {
 
   test("a batch seed is required and n stays within 1 and the maximum", () => {
     const { batch, entry } = declared(key);
-    const parse = (raw: Record<string, unknown>) => batchParams(batch, entry).safeParse(raw).success;
+    const parse = (raw: Record<string, unknown>) =>
+      batchParams(batch, entry, pixelBusGame.products).safeParse(raw).success;
     expect(parse({})).toBe(false);
     expect(parse({ seed: 1 })).toBe(true);
     expect(parse({ seed: 1, n: 0 })).toBe(false);

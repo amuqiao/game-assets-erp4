@@ -160,6 +160,11 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
     else if (entry.kind !== "PRODUCTION") problems.add(at, `entry_type "${job.entry_type}" is not a PRODUCTION job`);
     if (!(BATCH_SELECTS as readonly string[]).includes(job.select))
       problems.add(at, `select must be ${BATCH_SELECTS.join(" or ")}`);
+    if (entry?.kind === "PRODUCTION" && job.select === "MATCHED") {
+      const product = game.products.find((p) => p.id === entry.product);
+      if (product !== undefined && (product.default_grades?.length ?? 0) === 0)
+        problems.add(at, `MATCHED batch requires grading for product "${product.id}"`);
+    }
     if (job.ranking !== undefined) checkRanking(problems, at, game, job, entry);
     if (typeof job.plan !== "function") problems.add(at, "plan must be a function");
     return;
@@ -292,11 +297,16 @@ function checkPresets(problems: Problems, game: GameDeclaration): void {
     }
     if (!(job.params instanceof z.ZodObject)) continue;
     const entry = job.kind === "BATCH" ? game.jobs.find((j) => j.type === job.entry_type) : undefined;
+    const productId =
+      job.kind === "PRODUCTION" ? job.product : entry?.kind === "PRODUCTION" ? entry.product : undefined;
+    const product = game.products.find((p) => p.id === productId);
+    if (productId !== undefined && product === undefined) continue;
+    if (job.kind === "BATCH" && job.select === "MATCHED" && (product?.default_grades?.length ?? 0) === 0) continue;
     const schema =
       job.kind === "PRODUCTION"
-        ? productionParams(job)
+        ? productionParams(job, game.products)
         : job.kind === "BATCH" && entry?.kind === "PRODUCTION"
-          ? batchParams(job, entry)
+          ? batchParams(job, entry, game.products)
           : job.params;
     const fill = preset.fill ?? [];
     if (job.kind === "BATCH" && fill.length > 0) problems.add(at, "a batch preset must be complete (no fill)");

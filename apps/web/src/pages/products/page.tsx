@@ -104,7 +104,7 @@ export function ProductsPage() {
     },
   ];
   return (
-    <PageContainer title="产品与档位">
+    <PageContainer title="产品">
       <Flex vertical gap="small">
         <PlanPanel gameId={gameId} products={list} />
         <Toolbar view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }) }} />

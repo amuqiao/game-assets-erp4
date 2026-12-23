@@ -43,6 +43,7 @@ export function resolveSpec(spec: SpecInput, size: SizeKey, ruler: DifficultyRul
     seatCap: seatCap ?? preset.seatCap,
     columns: preset.columns,
     colors: pick(override?.structure?.colors, spec.structure.colors) ?? null,
+    steps: spec.structure.steps ?? null,
     blindMax: spec.structure.blind_max,
     dockSlackMin: pick(override?.structure?.dock_slack_min, spec.structure.dock_slack_min),
     mechanisms: resolveMechanisms(pick(override?.structure?.mechanisms, spec.structure.mechanisms)),

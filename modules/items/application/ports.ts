@@ -121,6 +121,15 @@ export interface ItemStore extends ModelRenderStore {
   search(tx: Tx, plan: SearchPlan): Promise<{ rows: ItemRecord[]; total: number }>;
   /** The first `limit` items of the filter in `order`, without counting (allocation candidates). */
   pick(tx: Tx, filter: ItemFilter, order: readonly OrderKey[], limit: number): Promise<ItemRecord[]>;
+  /** 先满足条件并排除已用来源，每个来源只读最优件，最后截取 limit。 */
+  pickDistinctSource(
+    tx: Tx,
+    filter: ItemFilter,
+    order: readonly OrderKey[],
+    limit: number,
+    role: string,
+    latestByContent?: readonly string[],
+  ): Promise<(ItemRecord & { source_item_id: string })[]>;
   count(tx: Tx, filter: ItemFilter, groupBy: "PRODUCT" | "GRADE"): Promise<{ key: string; count: number }[]>;
   /** Images reachable from each root (itself, or up through non-image sources), one query for the batch. */
   imageCandidates(tx: Tx, roots: readonly string[]): Promise<ImageCandidateRow[]>;

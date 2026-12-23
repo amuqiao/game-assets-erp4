@@ -30,8 +30,7 @@ const MINUTE = 60_000;
 export const levelMake = defineJob({
   type: `${JOB_NAMESPACE}.level_make`,
   title: "出关",
-  description:
-    "按规格与种子出关。规格写难度模型与难度区间；出关配置可调排布、加难选择、停止规则与快测局数，精测与判档由难度模型给出。报告按出关链路记录每一步与结论",
+  description: "选择画作和难度规格，先预检颜色、车数和步数，再排车验证解法。精测报告会标明是否命中本次目标。",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   // 子 Job 主要是 `jobs.compute` 上的 CPU 叶子：限制同时开跑的编排个数，超出的在根排队阶段等（ADR-0015 §3，M7）。
@@ -92,7 +91,7 @@ export const levelMeasure = defineJob({
 
 /**
  * 批量出关（B2-0010 §1）：每条一个出关，plan 写显式种子（条目自带优先，否则批量种子流第 i 个输出的高 32 位），重新
- * 提交得到同样的关卡；一批可以混合不同画作与规格。`select: ALL`：生产不朝档位优化，档位产出后由阶梯判（Q10-2）。
+ * 提交得到同样的关卡；一批可以混合不同画作与规格。`select: ALL`：汇集各条目保留件，命中与入册分别验收。
  */
 export const levelsMake = defineJob({
   type: `${JOB_NAMESPACE}.levels_make`,

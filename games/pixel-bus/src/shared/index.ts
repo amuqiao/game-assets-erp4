@@ -2,7 +2,6 @@
 // 规则核心 `core/`（零依赖子包：结算核心、关卡读取器、随机流、规则上限与调色板）；属性派生与出题约束 `level/`、会话 `play/`、求解器、模拟玩家与读数 `solver/`、
 // 车队、画作特征 `features/`、规格 `spec/`、排布策略 `layouts/`、受控加难 `harden/`。
 export * from "./core/index.ts";
-export * from "./curve.ts";
 export * from "./difficulty/index.ts";
 export * from "./features/index.ts";
 export * from "./fleet.ts";
@@ -28,4 +27,3 @@ export * from "./solver/readings.ts";
 export * from "./solver/solve.ts";
 export * from "./solver/table.ts";
 export * from "./spec/index.ts";
-export * from "./tiers.ts";

@@ -25,7 +25,7 @@ import {
 } from "antd";
 import type { ReactNode } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
-import { useProducts } from "../../api/queries/games.ts";
+import { useJobTypes, useProducts } from "../../api/queries/games.ts";
 import {
   type Item,
   useDeleteItem,
@@ -49,6 +49,7 @@ import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { defaultLoop, descriptionOf, isAudio, waveformOf } from "../../lib/audio.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
+import { itemAction } from "../../lib/item-action.ts";
 import { nineSliceOf } from "../../lib/nine-slice.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { AudioOriginal } from "./audio-original.tsx";
@@ -464,6 +465,8 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const product = products.find((p) => p.id === item.product_id);
   const ladder = useGradeLadder(gameId, item.product_id);
   const description = descriptionOf(product, item.attributes);
+  const jobTypes = useJobTypes(gameId);
+  const navigate = useNavigate();
   return (
     <Flex vertical gap="large">
       {description === null ? null : (
@@ -473,6 +476,23 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       )}
       <Flex gap="middle" align="flex-start">
         <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={96} preview />
+        {item.deleted_at === null &&
+          jobTypes.data?.items
+            .filter((job) => itemAction(job)?.product === item.product_id)
+            .map((job) => (
+              <Button
+                key={job.type}
+                onClick={() =>
+                  void navigate({
+                    to: "/games/$gameId/production/new",
+                    params: { gameId },
+                    search: { type: job.type, from_item: item.id },
+                  })
+                }
+              >
+                {job.title}
+              </Button>
+            ))}
         <Flex vertical gap="small" style={{ flex: 1, minWidth: 0 }}>
           <Flex gap={4} align="center" wrap>
             {hasGradeLadder(ladder.data) ? <GradeTag grade={item.grade} ladder={ladder.data} /> : null}

@@ -2,13 +2,14 @@
 // left it (their last declaration, from the games service), so items of a deactivated product stay readable.
 import type { GamesService, LeftProduct } from "@erp4/mod-games";
 import { AppError, type FrozenRegistry, type Tx } from "@erp4/platform";
-import type { GameDeclaration, ProductDeclaration } from "@erp4/sdk";
+import { type GameDeclaration, hasProductGrades, type ProductDeclaration } from "@erp4/sdk";
 import { type Catalog, catalogOf, type ProductSpec } from "../domain/products.ts";
 
 export function declaredSpec(product: ProductDeclaration): ProductSpec {
   return {
     id: product.id,
     active: true,
+    grading: hasProductGrades(product),
     title_attribute: product.title_attribute,
     attributes: product.attributes.map((a) => ({
       name: a.name,
@@ -33,6 +34,7 @@ function deactivatedSpec(product: LeftProduct): ProductSpec {
   return {
     id: product.id,
     active: false,
+    grading: hasProductGrades(product),
     title_attribute: product.title_attribute,
     attributes: product.attributes.map((a) => ({
       name: a.name,

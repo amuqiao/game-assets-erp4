@@ -52,7 +52,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     title: "设置",
     icon: SettingOutlined,
     pages: [
-      { to: "/games/$gameId/products", title: "产品与档位" },
+      { to: "/games/$gameId/products", title: "产品" },
       { to: "/games/$gameId/operators", title: "算子" },
       { to: "/games/$gameId/integration", title: "游戏接入" },
       { to: "/games/$gameId/play-shares", title: "试玩分享" },

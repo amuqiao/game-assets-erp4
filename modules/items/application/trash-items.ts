@@ -125,6 +125,7 @@ const productKey = (gameId: string, productId: string) => `${gameId}\u0000${prod
  * each other, and a ladder save holds one row FOR UPDATE before items, so the extra rounds add no cycle.
  */
 export async function lockPurgeLadders(tx: Tx, deps: ItemsDeps, gameId: string, ids: readonly string[]): Promise<void> {
+  const catalog = await deps.catalogs.load(tx, gameId);
   const locked = new Set<string>();
   for (;;) {
     const touched = [...(await deps.trash.read(tx, gameId, ids)), ...(await deps.trash.descendants(tx, gameId, ids))];
@@ -133,7 +134,9 @@ export async function lockPurgeLadders(tx: Tx, deps: ItemsDeps, gameId: string, 
       .sort();
     if (fresh.length === 0) return;
     for (const productId of fresh) {
-      if ((await deps.ladders.lockShare(tx, gameId, productId)) === undefined)
+      const product = catalog.product(productId);
+      if (product === undefined) throw new Error(`Item of unknown product ${gameId}/${productId}`);
+      if (product.grading && (await deps.ladders.lockShare(tx, gameId, productId)) === undefined)
         throw new Error(`No grade ladder row for ${gameId}/${productId}: the start-up sync did not run`);
       locked.add(productKey(gameId, productId));
     }
@@ -224,6 +227,7 @@ export async function regrade(
   for (const [productId, ids] of [...byProduct].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const product = catalog.product(productId);
     if (product === undefined) throw new Error(`Item of unknown product ${gameId}/${productId}`);
+    if (!product.grading) continue;
     const ladder = await deps.ladders.lockShare(tx, gameId, productId);
     if (ladder === undefined) throw new Error(`No grade ladder row for ${gameId}/${productId}`);
     await deps.items.grade(tx, ids, gradingOf(catalog, product, ladder));

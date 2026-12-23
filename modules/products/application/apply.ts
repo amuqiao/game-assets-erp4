@@ -59,13 +59,13 @@ export async function executeApply(
   gameId: string,
   params: ApplyParams,
 ): Promise<ApplyResultValue> {
-  const entry = await deps.database.transaction(async (tx) => {
+  const { entry, declarationOnly } = await deps.database.transaction(async (tx) => {
     await ctx.guard(tx);
     const found = await confirmedEntry(tx, deps, gameId, params, ctx.job_id);
-    await requireUnblocked(tx, deps, gameId, found);
-    return found;
+    const declarationOnly = await requireUnblocked(tx, deps, gameId, found);
+    return { entry: found, declarationOnly };
   });
-  if (entry.kind === "DELETE") return { kind: "DELETE", items_affected: 0, items_trashed: 0 };
+  if (entry.kind === "DELETE" || declarationOnly) return { kind: entry.kind, items_affected: 0, items_trashed: 0 };
 
   const game = requireGame(deps, gameId);
   const declaration = targetDeclaration(game, entry);

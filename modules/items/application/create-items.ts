@@ -6,6 +6,7 @@
 import { AppError, type Audit, newId, type Tx } from "@erp4/platform";
 import { checkAttributes } from "@erp4/sdk";
 import type { CreateItemsInput, NewItem } from "../contract/index.ts";
+import type { ResolvedGrade } from "../domain/conditions.ts";
 import { type Issue, issue, under } from "../domain/issues.ts";
 import type { Catalog, ProductSpec } from "../domain/products.ts";
 import { checkSources, type StoredLink } from "../domain/sources.ts";
@@ -82,9 +83,13 @@ export async function createItemsIn(
   await deps.catalogs.lockProducts(tx, input.game_id, [input.product_id]);
 
   // 1. The rules in effect, locked against a concurrent save / start-up regrade until this transaction ends.
-  const ladder = await deps.ladders.lockShare(tx, input.game_id, input.product_id);
-  if (ladder === undefined)
-    throw new Error(`No grade ladder row for ${input.game_id}/${input.product_id}: the start-up sync did not run`);
+  let grading: readonly ResolvedGrade[] = [];
+  if (product.grading) {
+    const ladder = await deps.ladders.lockShare(tx, input.game_id, input.product_id);
+    if (ladder === undefined)
+      throw new Error(`No grade ladder row for ${input.game_id}/${input.product_id}: the start-up sync did not run`);
+    grading = gradingOf(catalog, product, ladder);
+  }
 
   const attributeIssues: Issue[] = [];
   const mediaIssues: Issue[] = [];
@@ -126,7 +131,7 @@ export async function createItemsIn(
     prepared.flatMap((p) => p.links.map((link) => ({ ...link, item_id: p.row.id }))),
   );
   const ids = prepared.map((p) => p.row.id);
-  const grades = await deps.items.grade(tx, ids, gradingOf(catalog, product, ladder));
+  const grades = await deps.items.grade(tx, ids, grading);
 
   // 3. The files are referenced now; a ledger row reclaimed meanwhile means the object is gone too.
   const files = [

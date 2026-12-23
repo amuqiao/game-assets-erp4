@@ -3,8 +3,8 @@
     {
       "key": "client",
       "title": "游戏客户端包",
-      "description": "给游戏运行时（Phaser 灰盒、Cocos 正式版）：清单 + 每关发布文件，不含解法；清单带档位、尺寸、机制、颜色数与车数，选关与图鉴不必打开关卡文件",
-      "manifest": ["tier", "size", "mechanisms", "colors", "cars"],
+      "description": "给游戏运行时（Phaser 灰盒、Cocos 正式版）：清单 + 每关发布文件，不含解法；清单带尺寸、机制、颜色数与车数，选关与图鉴不必打开关卡文件",
+      "manifest": ["size", "mechanisms", "colors", "cars"],
       "solutions": false,
       "rule_vectors": false
     },
@@ -12,18 +12,7 @@
       "key": "port",
       "title": "引擎移植对拍包",
       "description": "给引擎移植方：客户端包的全部内容，加每关原件（含获胜见证）与规则核对向量，用来逐步对拍规则；不进游戏工程",
-      "manifest": [
-        "tier",
-        "size",
-        "mechanisms",
-        "colors",
-        "cars",
-        "steps",
-        "spec_key",
-        "win_rate",
-        "item",
-        "artwork_item"
-      ],
+      "manifest": ["size", "mechanisms", "colors", "cars", "steps", "spec_key", "win_rate", "item", "artwork_item"],
       "solutions": true,
       "rule_vectors": true
     }

@@ -220,6 +220,7 @@ test("L3 rejects reserved ids, limits, conditions that do not fit (with pointers
 
 /** A product the fake games service reports as deactivated. */
 const gone: LeftProduct = {
+  default_grades: null,
   id: "gone",
   title_attribute: "name",
   attributes: [{ name: "name", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true }],
@@ -508,4 +509,24 @@ test("creation (ladder FOR SHARE) and a save (FOR UPDATE) never interleave: whic
     await h.database.transaction((tx) => parts.service.registerBlob(tx, file));
     return file;
   }
+});
+
+test("an ungraded product refuses ladder editing through the same API", async () => {
+  await resetDatabase();
+  const parts = h.parts([cardGame([])]);
+  await sync(parts);
+  const app = await serve(parts);
+  const head = await read(app, `${LADDERS}/card`);
+  expect(head.json()).toMatchObject({
+    source: "NONE",
+    actions: { save: { allowed: false, reason_code: "GRADE_NOT_ENABLED" } },
+  });
+  const response = await app.inject({
+    method: "PUT",
+    url: `${LADDERS}/card`,
+    headers: { ...HOST, "x-client": "CLI", "if-match": head.headers.etag as string },
+    payload: { grades: [{ id: "all", title: "全部", groups: [[]] }] },
+  });
+  expect(response.statusCode).toBe(422);
+  expect(response.json()).toMatchObject({ code: "GRADE_NOT_ENABLED" });
 });

@@ -16,7 +16,7 @@ import {
   slotId,
 } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
-import { CARD_ITEM, CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
+import { CARD_ITEM, CARD_LAB_PRODUCTS, CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -526,4 +526,52 @@ test("level stages add independent names and quantities and retain the server's 
     },
   ]);
   expect(dialog.getByRole("button", { name: "确认保存" })).toBeDefined();
+});
+
+test("slot requirements are edited through the product schema and submitted to the normal structure check", async () => {
+  head.album.slots = head.album.slots.map((slot, index) => (index === 0 ? { ...slot, spec: { max_steps: 30 } } : slot));
+  server.use(
+    http.get("/api/games/card-lab/products", () =>
+      HttpResponse.json(
+        page(
+          CARD_LAB_PRODUCTS.items.map((product) =>
+            product.id !== "card"
+              ? product
+              : {
+                  ...product,
+                  slot_spec: {
+                    schema: {
+                      type: "object",
+                      required: ["max_steps"],
+                      properties: { max_steps: { type: "integer", minimum: 1, title: "步数上限" } },
+                    },
+                  },
+                },
+          ),
+        ),
+      ),
+    ),
+    http.post(action("set-slots"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({ ok: true, removed: [] });
+    }),
+  );
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: "设置册位" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("设置册位")).toBeDefined();
+  fireEvent.click(await dialog.findByRole("button", { name: "编辑选件条件" }));
+  const editorTitle = await screen.findByText("第 1 个册位的选件条件");
+  const modal = editorTitle.closest<HTMLElement>('[role="dialog"]');
+  if (!modal) throw new Error("Missing slot conditions dialog");
+  const editor = within(modal);
+  const field = editor.getByRole("spinbutton", { name: /步数上限/ });
+  expect((field as HTMLInputElement).value).toBe("30");
+  fireEvent.change(field, { target: { value: "12" } });
+  fireEvent.click(editor.getByRole("button", { name: "保存条件" }));
+  await waitFor(() => expect(screen.queryByText("第 1 个册位的选件条件")).toBeNull());
+  fireEvent.click(dialog.getByRole("button", { name: /检\s?查$/ }));
+  expect(await dialog.findByText("不会移出任何件")).toBeDefined();
+  expect(writes[0]?.body).toMatchObject({ slots: [{ id: slotId(0), spec: { max_steps: 12 } }, {}, {}] });
 });

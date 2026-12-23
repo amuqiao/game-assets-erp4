@@ -26,7 +26,7 @@ export type Overlaid =
   | { readonly ok: true; readonly spec: SpecInput }
   | { readonly ok: false; readonly problems: SpecProblem[] };
 
-/** 把叠加的机制密度写进顶层机制要求；规格顶层或任一 `by_size` 的机制要求非 null 时拒绝（`SPEC_MECHANISMS_TWICE`）。 */
+/** 把叠加的机制密度写进顶层机制要求；规格顶层机制要求非 null，或任一 `by_size` 显式声明机制时拒绝（`SPEC_MECHANISMS_TWICE`）。 */
 export function overlaySpec(spec: SpecInput, overlay: MechanismOverlay): Overlaid {
   if (overlay === "none") return { ok: true, spec };
   const problems: SpecProblem[] = [];
@@ -38,7 +38,7 @@ export function overlaySpec(spec: SpecInput, overlay: MechanismOverlay): Overlai
     });
   if (spec.structure.mechanisms !== null) twice("structure.mechanisms");
   for (const [size, override] of Object.entries(spec.by_size ?? {}))
-    if (override?.structure?.mechanisms != null) twice(`by_size.${size}.structure.mechanisms`);
+    if (override?.structure?.mechanisms !== undefined) twice(`by_size.${size}.structure.mechanisms`);
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,

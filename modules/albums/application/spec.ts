@@ -6,8 +6,9 @@ import type { Tx } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type { Album } from "../contract/schemas.ts";
 import type { PublishChecks } from "../domain/rules.ts";
+import type { SlotInput } from "../domain/structure.ts";
 import { deliveryProblems } from "./asset-pack.ts";
-import { type AlbumsDeps, requireGame } from "./deps.ts";
+import { type AlbumsDeps, issuesError, requireGame } from "./deps.ts";
 import { hasExporter } from "./operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
 
@@ -113,4 +114,34 @@ export async function publishChecks(
     })),
     exporter_missing: !hasExporter(game, album.exporter),
   };
+}
+
+/** 仅手工册允许显式编辑已声明的单产品规格。清除写 null，不写则保留原规格。 */
+export function parseSlotSpecs(game: GameDeclaration, slots: readonly SlotInput[]): SlotInput[] {
+  return slots.map((slot, index) => {
+    if (slot.spec === undefined || slot.spec === null) return slot;
+    const definition =
+      slot.requirements.length === 1
+        ? game.products.find((p) => p.id === slot.requirements[0]?.product_id)?.slot_spec
+        : undefined;
+    if (definition === undefined)
+      throw issuesError("VALIDATION_FAILED", [
+        {
+          path: ["slots", index, "spec"],
+          code: "NOT_ALLOWED",
+          message: "只有已声明册位规格的单产品位置可以设置条件",
+        },
+      ]);
+    const parsed = definition.schema.safeParse(slot.spec);
+    if (!parsed.success)
+      throw issuesError(
+        "VALIDATION_FAILED",
+        parsed.error.issues.map((i) => ({
+          path: ["slots", index, "spec", ...i.path.map((p) => (typeof p === "symbol" ? String(p) : p))],
+          code: "NOT_ALLOWED" as const,
+          message: i.message,
+        })),
+      );
+    return { ...slot, spec: parsed.data as Record<string, unknown> };
+  });
 }

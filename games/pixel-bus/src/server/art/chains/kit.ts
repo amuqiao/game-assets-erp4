@@ -12,6 +12,7 @@ import {
   z,
 } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../../shared/game.ts";
+import { DEFAULT_SIZE } from "../../../shared/sizes.ts";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
@@ -33,7 +34,14 @@ import {
   pictureRow,
   step,
 } from "../report-parts.ts";
-import { type ArtSize, artSizeByKey, artSizeTitle } from "../sizes.ts";
+import {
+  ART_CRAFT_SIZES,
+  type ArtSize,
+  artSizeByKey,
+  artSizeTitle,
+  type ImportComposition,
+  resolveArtSize,
+} from "../sizes.ts";
 
 /** 链路的身份：Job 类型是 `pixel_bus.<key>`，画作属性 `chain` 记 key、`chain_version` 记版本（改生成算法即 +1）。 */
 export interface ChainInfo {
@@ -66,20 +74,15 @@ export interface ChainReport {
 }
 
 /** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
-export const CHAIN_SIZES = ["s38x52", "s38x42", "s30x32", "s24x28"] as const;
+export const CHAIN_SIZES = ART_CRAFT_SIZES.art_pixel_openai;
 
 /** 预设尺寸参数（`sizes` 是链路支持的尺寸，默认 38×52）。 */
 const sizeParam = (sizes: readonly string[]) =>
   choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
-    .default("s38x52")
+    .default(DEFAULT_SIZE)
     .meta({
       title: "预设尺寸",
-      description:
-        sizes.length === 1
-          ? "只支持 38×52（唯一按竞品标定过的尺寸）"
-          : sizes.every((k) => artSizeByKey(k).composition === "SCENE")
-            ? "铺满的预设尺寸；竞品基准只有 38×52"
-            : "预设尺寸（17×18 留空，其余铺满）；竞品基准只有 38×52",
+      description: sizes.map((key) => artSizeByKey(key).title).join("、") + "。颜色范围和默认构图见选项。",
     });
 
 const seedParam = () =>
@@ -94,6 +97,7 @@ export function singleParams<S extends z.core.$ZodLooseShape>(shape: S, sizes: r
 }
 
 export interface SingleCommon {
+  readonly composition?: ImportComposition;
   readonly size: string;
   readonly seed?: number | undefined;
 }
@@ -229,7 +233,7 @@ export function finishSingle(
   extraReport: ChainReport = {},
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
-  const size = artSizeByKey(params.size);
+  const size = resolveArtSize(params.size, params.composition);
   const candidate = { ...raw, grid: landingGrid(raw.grid, size) };
   const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
   const e: Evaluated = { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
@@ -341,6 +345,7 @@ function chainReport(
         ? []
         : [{ label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` }]),
       { label: "尺寸", value: size.title },
+      { label: "构图", value: size.composition === "SUBJECT" ? "主体，允许留空" : "场景，必须铺满" },
       { label: "种子", value: seed },
     ]),
   ]);

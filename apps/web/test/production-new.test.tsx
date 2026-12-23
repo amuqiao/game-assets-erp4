@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
-import { CARD_LADDER, CARD_ROWS, EMPTY_LADDER } from "./item-fixtures.ts";
-import { CARD_LAB_JOB_TYPES, DRAW_JOB, FAILED_JOB, jobId, PRESETS } from "./job-fixtures.ts";
+import { CARD_LADDER, CARD_ROWS, COMBO_ITEM, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, COMBO_MAKE, DRAW_JOB, FAILED_JOB, jobId, PRESETS } from "./job-fixtures.ts";
 import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -295,4 +295,55 @@ test("a broken draft or last parameters are dropped with a notice, and the form 
   expect(localStorage.getItem(LAST)).toBeNull();
   expect(await fieldValue("种子")).toBe("");
   expect(await fieldValue("张数")).toBe("1");
+});
+
+test("an item action binds the exact item and direct source and refuses a missing source", async () => {
+  const { itemAction, actionParams } = await import("../src/lib/item-action.ts");
+  const action = { product: "combo", input: "original", sources: ["lead"] };
+  expect(
+    itemAction({ ...COMBO_MAKE, params_schema: { ...COMBO_MAKE.params_schema, "x-item-action": action } }),
+  ).toEqual(action);
+  expect(actionParams(action, COMBO_ITEM)).toEqual({ original: COMBO_ITEM.id, lead: itemId(1) });
+  expect(actionParams(action, { ...COMBO_ITEM, sources: [] })).toBeNull();
+});
+test("preflight uses the original and submission seed and invalidates the previous pass on edit", async () => {
+  const combo = {
+    ...COMBO_MAKE,
+    params_schema: {
+      ...COMBO_MAKE.params_schema,
+      properties: {
+        ...(COMBO_MAKE.params_schema.properties as Record<string, unknown>),
+        seed: { type: "integer", title: "种子" },
+      },
+      "x-preflight": { tool: "check", input: "lead", bytes: "content", fields: ["title", "seed"] },
+    },
+  };
+  const calls: Record<string, unknown>[] = [];
+  server.use(
+    http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([combo]))),
+    http.get("/api/games/card-lab/items/:id/content", () => new HttpResponse(new Uint8Array([1, 2, 3]))),
+    http.post(/\/api\/games\/card-lab\/tools\/check:call$/, async ({ request }) => {
+      const { input } = (await request.json()) as { input: Record<string, unknown> };
+      calls.push(input);
+      return HttpResponse.json({ output: { ok: input.title === "迷雾", summary: "检查结果" } });
+    }),
+  );
+  renderApp(`/games/card-lab/production/new?type="card_lab.combo_make"&from_job="${jobId(5)}"`);
+  const title = await screen.findByLabelText(/名称/);
+  await passCheckDelay();
+  await screen.findByText("生产预检通过");
+  const btn = screen.getByRole("button", { name: "立即生产" }) as HTMLButtonElement;
+  expect(btn.disabled).toBe(false);
+  expect(calls[0]).toEqual({ title: "迷雾", content: "AQID", seed: expect.any(Number) });
+  fireEvent.change(title, { target: { value: "另选" } });
+  expect(btn.disabled).toBe(true);
+  await passCheckDelay();
+  await screen.findByText("生产要求冲突");
+  expect(btn.disabled).toBe(true);
+  fireEvent.change(title, { target: { value: "迷雾" } });
+  await passCheckDelay();
+  await screen.findByText("生产预检通过");
+  fireEvent.click(btn);
+  await waitFor(() => expect(submits()).toHaveLength(1));
+  expect(submits()[0]?.body.params.seed).toBe(calls[0]?.seed);
 });

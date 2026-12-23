@@ -22,8 +22,11 @@ import {
   publishedLevelBody,
   RULES_VERSION,
   readLevelText,
+  sizeOf,
 } from "../../shared/index.ts";
+import { PRODUCT_GRID_LIMITS } from "../../shared/sizes.ts";
 import { MANIFEST_FIELDS } from "./fields.ts";
+import target from "./level-receiver.json" with { type: "json" };
 import type { ExportProfile } from "./profiles.ts";
 import { RuleVector, ruleVector } from "./rule-vector.ts";
 
@@ -35,6 +38,27 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const number4 = (n: number) => String(n).padStart(4, "0");
+
+// 消费端批准的精确规格。更改生产参数不能自动扩大交付范围。
+const receiver = z
+  .strictObject({
+    version: z.int().positive(),
+    format: z.literal(PACK_FORMAT),
+    rules_version: z.literal(RULES_VERSION),
+    sizes: z
+      .array(z.tuple([z.int().min(1).max(PRODUCT_GRID_LIMITS.width), z.int().min(1).max(PRODUCT_GRID_LIMITS.height)]))
+      .min(1),
+  })
+  .parse(target);
+const accepted = new Set(
+  receiver.sizes.map(([w, h]) => {
+    const spec = sizeOf(w, h);
+    if (!spec) throw new Error(`Unregistered receiver grid ${w}x${h}`);
+    return spec.key;
+  }),
+);
+if (accepted.size !== receiver.sizes.length) throw new Error("Repeated receiver grid");
+export const RECEIVER_DIGEST = sha256(JSON.stringify(receiver));
 
 // ---- 合同（JSON Schema 随包交付） -------------------------------------------------------------------------------
 
@@ -55,8 +79,8 @@ export const PublishedLevelFile = z.strictObject({
   format: z.literal(PUBLISHED_LEVEL_FORMAT),
   id: z.int().min(1),
   artwork: z.strictObject({
-    width: z.int(),
-    height: z.int(),
+    width: z.int().min(1).max(38),
+    height: z.int().min(1).max(52),
     palette: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}$/)),
     rows: z.array(z.string()),
   }),
@@ -74,6 +98,7 @@ export function manifestSchema(profile: ExportProfile) {
   return z.strictObject({
     format: z.literal(PACK_FORMAT),
     rules_version: z.literal(RULES_VERSION),
+    receiver_digest: z.literal(RECEIVER_DIGEST),
     profile: z.strictObject({ key: z.literal(profile.key), digest: z.string() }),
     album: z.strictObject({
       id: z.string(),
@@ -154,6 +179,16 @@ function readEntries(snapshot: ExportSnapshot, problems: ExportProblem[]): Entry
           });
         continue;
       }
+      const { width, height } = read.level.artwork;
+      const spec = sizeOf(width, height);
+      if (!spec || !accepted.has(spec.key)) {
+        problems.push({
+          ...at,
+          code: "PIXEL_BUS_EXPORT_LEVEL_INVALID",
+          message: `${label}：游戏不接收 ${width}×${height} 的画作`,
+        });
+        continue;
+      }
       entries.push({ number, item: cell.item, level: read.level });
     }
   });
@@ -204,6 +239,7 @@ export function exportPack(snapshot: ExportSnapshot, profile: ExportProfile): Ex
   const manifest = {
     format: PACK_FORMAT,
     rules_version: RULES_VERSION,
+    receiver_digest: RECEIVER_DIGEST,
     profile: { key: profile.key, digest: profileDigest(profile) },
     album: {
       id: snapshot.album.id,

@@ -21,14 +21,18 @@ import {
   overlaySpec,
   type ResolvedSpec,
   resolveSpec,
+  SIZE_PRESETS,
   type SizeKey,
   type SpecInput,
   type SpecProblem,
   sizeOf,
+  slotRange,
   specKeyOf,
 } from "../../shared/index.ts";
+import { admissionChecks, failedChecks, gridStats } from "../art/admission.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
 import { type MergeStep, mergeToN } from "../art/merge.ts";
+import { artSizeByKey, withTransparent } from "../art/sizes.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
 import { parseSpec } from "../spec.ts";
 
@@ -100,6 +104,7 @@ export function effectiveSpecOf(spec: ResolvedSpec) {
     difficulty: { model: d.model, version: d.version, tier: d.tier, interval: d.interval, tolerance: d.tolerance },
     structure: {
       seat_cap: spec.seatCap,
+      steps: spec.steps ?? undefined,
       colors: spec.colors,
       blind_max: spec.blindMax,
       dock_slack_min: spec.dockSlackMin,
@@ -146,15 +151,12 @@ export function admitLevel(
     return {
       ok: false,
       code: ARTWORK_NOT_ADMITTED,
-      detail: `画作 ${grid.width}×${grid.height} 不是预设尺寸（17×18、24×28、30×32、38×42、38×52）`,
+      detail: `画作 ${grid.width}×${grid.height} 不是预设尺寸（${SIZE_PRESETS.map((s) => `${s.width}×${s.height}`).join("、")}）`,
     };
-  const sourceColors = Object.keys(beadCounts(grid.rows)).length;
-  if (sourceColors < preset.colors.min || sourceColors > preset.colors.max)
-    return {
-      ok: false,
-      code: ARTWORK_NOT_ADMITTED,
-      detail: `画作 ${sourceColors} 色，不在预设 ${preset.key} 的颜色区间 ${preset.colors.min}–${preset.colors.max} 内`,
-    };
+  // 原图件已核验声明的构图。出关只消费网格，允许合法的透明主体，不能根据画幅再强制铺满。
+  const problems = failedChecks(admissionChecks(grid, withTransparent(artSizeByKey(preset.key), true)));
+  if (problems.length > 0) return { ok: false, code: ARTWORK_NOT_ADMITTED, detail: problems.join("；") };
+  const sourceColors = gridStats(grid).colors;
 
   const resolved = resolveSpec(spec, preset.key, DIFFICULTY_RULERS.get(spec.difficulty.model));
   const drawn = drawN(resolved, sourceColors, root);
@@ -162,6 +164,13 @@ export function admitLevel(
   const merged = mergeToN(grid, drawn.n);
   const features = artworkFeatures(merged.grid, resolved.seatCap);
   const fleet = deriveFleet(beadCounts(merged.grid.rows), resolved.seatCap);
+  const stepRange = productionSteps(fleet.length, resolved.mechanisms);
+  if (resolved.steps !== null && (stepRange[1] < resolved.steps[0] || stepRange[0] > resolved.steps[1]))
+    return {
+      ok: false,
+      code: "PIXEL_BUS_CONSTRAINT_UNMET",
+      detail: `${fleet.length} 辆车在当前机制要求下需 ${stepRange[0]}–${stepRange[1]} 步，不满足要求 ${resolved.steps[0]}–${resolved.steps[1]} 步；请调整座位上限、机制或步数要求`,
+    };
   const target = drawTarget(resolved.difficulty, root);
 
   const occluded = features.colors
@@ -195,4 +204,12 @@ export function admitLevel(
       },
     },
   };
+}
+
+/** 只用车数与机制给出安全界限，最终步数须由实际双车对数复核。 */
+export function productionSteps(cars: number, mechanisms: ResolvedSpec["mechanisms"]): readonly [number, number] {
+  if (mechanisms === null) return [cars, cars];
+  if ("teach" in mechanisms) return mechanisms.teach === "pair" ? [cars - 1, cars - 1] : [cars, cars];
+  if (mechanisms.weights.pair === 0 || mechanisms.density[1] === 0) return [cars, cars];
+  return [Math.max(1, cars - Math.min(Math.floor(cars / 2), slotRange(mechanisms.density, cars)[1])), cars];
 }

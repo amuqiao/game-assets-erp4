@@ -57,6 +57,7 @@ export interface ProductSyncReport {
  * representation), so items of it stay readable (titles, attribute types, source roles; ADR-0023 §4, ADR-0043 §4).
  */
 export interface LeftProduct {
+  readonly default_grades: readonly unknown[] | null;
   readonly id: string;
   readonly title_attribute: string;
   readonly attributes: readonly {

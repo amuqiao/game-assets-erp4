@@ -90,6 +90,7 @@ export function checkSpec(
   const { structure } = spec;
   seatCap("structure.seat_cap", structure.seat_cap);
   colors("structure.colors", structure.colors);
+  if (structure.steps != null) integerInterval("structure.steps", structure.steps, 1, Number.MAX_SAFE_INTEGER);
   if (structure.blind_max !== null && !(Number.isSafeInteger(structure.blind_max) && structure.blind_max >= 0))
     push(
       "structure.blind_max",

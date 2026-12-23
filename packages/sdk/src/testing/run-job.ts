@@ -154,11 +154,11 @@ function declarationOf(game: GameDeclaration, type: string): AnyJob {
 
 /** 受理时解析参数用的 schema：生产类型带平台保留键，批量类型带条目类型的平台参数。 */
 function paramsSchemaOf(game: GameDeclaration, job: AnyJob): z.ZodObject {
-  if (job.kind === "PRODUCTION") return productionParams(job);
+  if (job.kind === "PRODUCTION") return productionParams(job, game.products);
   if (job.kind === "BATCH") {
     const entry = declarationOf(game, job.entry_type);
     if (entry.kind !== "PRODUCTION") throw new Error(`Batch ${job.type}: entry type ${entry.type} is not PRODUCTION`);
-    return batchParams(job, entry);
+    return batchParams(job, entry, game.products);
   }
   return job.params;
 }

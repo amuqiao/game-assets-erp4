@@ -142,7 +142,7 @@ describe("ladder chart", () => {
     } as unknown as MeasuredRecord;
     const chart = ladderChart(m, TIER);
     valid(chart);
-    expect(chart.x.categories).toEqual(["随机", "L1（前瞻 1 步）", "L2（档位依据）"]);
+    expect(chart.x.categories).toEqual(["随机", "L1（前瞻 1 步）", "L2（命中依据）"]);
     expect(chart.summary).toContain("可见贪心未知");
   });
 });

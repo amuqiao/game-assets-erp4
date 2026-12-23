@@ -115,7 +115,7 @@ describe("level making", () => {
     timeout: LONG,
   }, async () => {
     batchParams = {
-      entries: artworks.map((artwork) => ({ artwork, spec: "easy" })),
+      entries: artworks.map((artwork) => ({ artwork, spec: "starter" })),
       seed: 5,
       candidates: 4,
     };
@@ -132,7 +132,7 @@ describe("level making", () => {
       ["entry:1", "SUCCEEDED"],
     ]);
     for (const e of entries)
-      expect(e.params).toMatchObject({ spec: "easy", seed: expect.any(Number), candidates: 4, count: 1 });
+      expect(e.params).toMatchObject({ spec: "starter", seed: expect.any(Number), candidates: 4, count: 1 });
     batchSelected = batch.result.selected;
     expect(batchSelected).toHaveLength(2);
     for (const [i, id] of batchSelected.entries()) {
@@ -140,7 +140,7 @@ describe("level making", () => {
       expect(item).toMatchObject({
         product_id: "level",
         attributes: {
-          spec_key: "easy",
+          spec_key: "starter",
           size: "s17x18",
           seed: entries[i]?.params.seed,
           mech_total: 0,
@@ -164,6 +164,39 @@ describe("level making", () => {
     );
     expect(queues.map((q) => q.queue_name)).toEqual(["jobs.compute"]);
     console.info(`pixel-bus harness: batch of 2 levels × 4 candidates in ${elapsed} ms`);
+  });
+
+  test("remeasure appends evidence without rewriting the level or changing its artwork", {
+    timeout: LONG,
+  }, async () => {
+    const id = batchSelected[0] as string;
+    const before = await itemOf(id);
+    const params = { measured_from: id, artwork: artworks[0] };
+    const wrong = await run("pixel_bus.level_remeasure", { ...params, artwork: artworks[1] });
+    expect(wrong.state).toBe("FAILED");
+    expect(JSON.stringify(wrong.failure)).toContain("PIXEL_BUS_ARTWORK_NOT_ADMITTED");
+    const result = await run("pixel_bus.level_remeasure", params);
+    expect(result.state, JSON.stringify(result.failure)).toBe("SUCCEEDED");
+    const newId = result.result.items[0].item_id as string;
+    expect(newId).not.toBe(id);
+    const hashes = await shaOf([id, newId]);
+    expect(hashes[id]).toMatch(/^[a-f0-9]{64}$/);
+    expect(hashes[newId]).toBe(hashes[id]);
+    const measured = await itemOf(newId);
+    expect(measured.attributes).toMatchObject({
+      spec_hit: before.attributes.spec_hit,
+      spec_digest: before.attributes.spec_digest,
+      win_wins: expect.any(Number),
+      win_games: expect.any(Number),
+    });
+    expect(measured.attributes.win_rate).toBe(measured.attributes.win_wins / measured.attributes.win_games);
+    expect(measured.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "artwork", item: expect.objectContaining({ id: artworks[0] }) }),
+        expect.objectContaining({ role: "measured_from", item: expect.objectContaining({ id }) }),
+      ]),
+    );
+    expect((await itemOf(id)).attributes).toEqual(before.attributes);
   });
 
   test("the worker runs with the given stop and game counts and keeps the precise L2 reading", {
@@ -195,7 +228,7 @@ describe("level making", () => {
       {
         type: "pixel_bus.level_measure",
         call_key: "measure:0",
-        params: { model: { name: "l2" }, dock_limit: 3 },
+        params: { model: { name: "l2" }, dock_limit: 4 },
       },
     ]);
     const id = done.result.items[0].item_id as string;
@@ -248,7 +281,7 @@ describe("level making", () => {
       ],
     });
     console.info(
-      `pixel-bus harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}`,
+      `pixel-bus harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}`,
     );
   });
 
@@ -273,19 +306,23 @@ describe("level making", () => {
   });
 });
 
-describe("curve allocation and export", () => {
+describe("requirements allocation and export", () => {
   let albumId: string;
   const etag = async () => (await call("GET", `/albums/${albumId}`)).headers.etag as string;
 
-  test("the level curve fills its first row (intro, 17×18) with an intro level; the album is published", {
+  test("the requirements allocator fills a qualified slot without a grade; the album is published", {
     timeout: LONG,
   }, async () => {
-    const grades = await Promise.all(levels.map(async (id) => (await itemOf(id)).grade));
-    expect(grades).toContain("intro");
     const created = await call("POST", "/albums", {
       name: "小房子",
       exporter: "pixel-bus.client",
-      slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
+      slots: [
+        {
+          name: "第一章",
+          requirements: [{ product_id: "level", count: 1 }],
+          spec: { sizes: ["s17x18"], mechanisms: { freeze: { max: 0 } } },
+        },
+      ],
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     albumId = created.body.id;
@@ -298,7 +335,7 @@ describe("curve allocation and export", () => {
     expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
     const allocation = await settled(submitted.body.id);
     expect(allocation.state, JSON.stringify(allocation.failure)).toBe("SUCCEEDED");
-    expect(allocation.basis).toMatchObject({ allocator: "level_curve" });
+    expect(allocation.basis).toMatchObject({ allocator: "level_requirements" });
     const applied = await call(
       "POST",
       `/albums/${albumId}:apply-plan`,
@@ -308,7 +345,8 @@ describe("curve allocation and export", () => {
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     const cells = (await call("GET", `/albums/${albumId}/cells`)).body.cells as Json[];
     const placed = await itemOf(cells[0]?.item.id);
-    expect([placed.grade, placed.attributes.size]).toEqual(["intro", "s17x18"]);
+    expect(placed.attributes.size).toBe("s17x18");
+    expect(placed.attributes.mech_freeze).toBe(0);
     const review = await call("GET", `/albums/${albumId}/cells`);
     const published = await call("POST", `/albums/${albumId}:publish`, undefined, {
       "if-match": JSON.stringify(review.body.review_digest),
@@ -349,7 +387,8 @@ describe("curve allocation and export", () => {
     for (const name of Object.keys(first)) expect(text(first[name])).toBe(text(second[name]));
     const manifest = JSON.parse(text(first["manifest.json"]));
     expect(manifest.profile.key).toBe("client");
-    expect(manifest.levels.map((l: Json) => [l.size, l.tier])).toEqual([["s17x18", "intro"]]);
+    expect(manifest.levels.map((l: Json) => l.size)).toEqual(["s17x18"]);
+    expect(manifest.levels[0]).not.toHaveProperty("tier");
     expect(JSON.parse(text(first["level-0001.json"]))).not.toHaveProperty("witness");
     const port = await exportOnce("pixel-bus.port");
     expect(JSON.parse(text(port["rules-0001.json"])).steps.at(-1).win).toBe(true);

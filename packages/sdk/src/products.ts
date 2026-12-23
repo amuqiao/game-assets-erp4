@@ -299,3 +299,7 @@ export interface ProductDeclaration {
 export function defineProduct(declaration: ProductDeclaration): ProductDeclaration {
   return declaration;
 }
+
+/** 非空代码阶梯显式启用产品分级，运行时配置不能替产品开启。 */
+export const hasProductGrades = (product: { readonly default_grades?: readonly unknown[] | null }): boolean =>
+  (product.default_grades?.length ?? 0) > 0;

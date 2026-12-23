@@ -1,3 +1,5 @@
+import { levelJson, sizePreset } from "../../src/shared/index.ts";
+import { makeLevel } from "./support/built-level.ts";
 // Job 接入测试（ADR-0027 §7）：pixel-bus 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
@@ -54,6 +56,8 @@ const SHEET_ITEM = {
 };
 
 const art = artworkInput("s17x18", "猫");
+const sourceColors = art.attributes.colors;
+if (typeof sourceColors !== "number") throw new Error("Missing fixture color count");
 /** 参考图与画风的输入件。 */
 const REFERENCE = {
   item_id: "ref-1",
@@ -326,13 +330,41 @@ describeJobContract(pixelBusGame, [
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",
     type: "pixel_bus.level_make",
-    params: { artwork: art.item_id, spec: "easy", seed: 7, candidates: 1, config: { stop: { evaluations: 10 } } },
+    params: { artwork: art.item_id, spec: "starter", seed: 7, candidates: 1, config: { stop: { evaluations: 10 } } },
     inputs: { artwork: [art] },
+  },
+  {
+    name: "level_remeasure (immutable original)",
+    type: "pixel_bus.level_remeasure",
+    params: { measured_from: "original", artwork: art.item_id },
+    inputs: {
+      artwork: [art],
+      measured_from: [
+        {
+          item_id: "original",
+          product: "level",
+          content: new TextEncoder().encode(levelJson(makeLevel("s17x18"))),
+          media_type: "application/json",
+          sources: [{ role: "artwork", item_id: art.item_id }],
+          attributes: {
+            title: "复测",
+            mech_level: "none",
+            spec_key: "starter",
+            spec_digest: "abcd1234abcd1234",
+            seed: 1,
+            difficulty_model: "l2",
+            colors_source: sourceColors,
+            seat_cap: sizePreset("s17x18").seatCap,
+            spec_hit: true,
+          },
+        },
+      ],
+    },
   },
   {
     name: "levels_make",
     type: "pixel_bus.levels_make",
-    params: { entries: [{ artwork: art.item_id, spec: "easy", seed: 7 }], seed: 1, candidates: 1, count: 1 },
+    params: { entries: [{ artwork: art.item_id, spec: "starter", seed: 7 }], seed: 1, candidates: 1, count: 1 },
     inputs: { artwork: [art] },
   },
   // 风格（ADR-0042 §3）：定版读两张参考；参考图生成带画风（随附输入 style.references）。

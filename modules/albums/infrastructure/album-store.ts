@@ -309,10 +309,17 @@ export function albumStore(): AlbumStore {
              target = CASE WHEN t.name <> s.name THEN s.name ELSE t.target END,
              part = CASE WHEN t.name <> s.name THEN NULL ELSE t.part END,
              variant = CASE WHEN t.name <> s.name THEN 1 ELSE t.variant END,
-             name = s.name, position = s.position
-           FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)
+             name = s.name, position = s.position, spec = CASE WHEN s.change_spec THEN s.spec ELSE t.spec END
+           FROM unnest($2::uuid[], $3::text[], $4::int[], $5::boolean[], $6::jsonb[]) AS s(id, name, position, change_spec, spec)
            WHERE t.id = s.id AND t.album_id = $1`,
-          [albumId, kept.map((s) => s.id), kept.map((s) => s.name), kept.map((s) => s.position)],
+          [
+            albumId,
+            kept.map((s) => s.id),
+            kept.map((s) => s.name),
+            kept.map((s) => s.position),
+            kept.map((s) => s.spec !== undefined),
+            kept.map((s) => (s.spec == null ? null : JSON.stringify(s.spec))),
+          ],
         );
       if (plan.clearedSpecSlotIds.length > 0)
         await query(tx, "UPDATE albums.slots SET spec = NULL WHERE album_id = $1 AND id = ANY($2::uuid[])", [

@@ -1,31 +1,21 @@
 // 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
 import { readdirSync } from "node:fs";
-import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
+import { jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
   artwork,
   level,
+  levelAllocator,
   levelBuild,
-  levelCurveAllocator,
   levelExporters,
   levelMake,
   levelMeasure,
   levelsMake,
   pixelBusGame,
 } from "../../module.ts";
-import { CHAIN_JOBS, EXPORT_PROFILES, LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
+import { CHAIN_JOBS, EXPORT_PROFILES } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
-import {
-  CYCLE_ROWS,
-  high32,
-  INITIAL_ROWS,
-  SPEC_PRESETS,
-  specPreset,
-  splitMix64,
-  tierLadder,
-  tierThresholds,
-  WIN_RATE_PRECISION,
-} from "../../src/shared/index.ts";
+import { high32, SPEC_PRESETS, specPreset, splitMix64 } from "../../src/shared/index.ts";
 
 const MINUTE = 60_000;
 const attributeNames = (product: ProductDeclaration) => product.attributes.map((a) => a.name);
@@ -61,6 +51,7 @@ describe("game", () => {
       "pixel_bus.sprite_openai_batch",
       "pixel_bus.backdrop_openai_batch",
       "pixel_bus.level_make",
+      "pixel_bus.level_remeasure",
       "pixel_bus.level_build",
       "pixel_bus.level_measure",
       "pixel_bus.levels_make",
@@ -86,9 +77,14 @@ describe("game", () => {
       "pixel_bus.home_image_focus",
     ]);
     expect(pixelBusGame.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
-      ["level_curve", true, ["level"]],
+      ["level_requirements", true, ["level"]],
     ]);
-    expect(levelCurveAllocator.curves).toEqual([levelCurve]);
+    expect(levelAllocator.curves).toBeUndefined();
+    expect(levelAllocator.distinct_source).toEqual({
+      product: "level",
+      role: "artwork",
+      latest_by_content: ["difficulty_model", "difficulty_model_version"],
+    });
     // 每个导出档案一个导出格式（B2-0013 §2）；交付包用平台的 asset-pack，游戏只声明各产品的交付映射（ADR-0044 §7）。
     expect(pixelBusGame.exporters?.map((e) => e.format)).toEqual([...EXPORT_PROFILES.map((p) => `pixel-bus.${p.key}`)]);
     expect(
@@ -257,10 +253,12 @@ describe("products", () => {
       "mech_total",
       "mechanisms",
       "teach_ok",
+      "teach_structure",
       "base_blind",
       "difficulty_model",
       "difficulty_model_version",
       "win_rate",
+      "win_wins",
       "win_games",
       "l1_win_rate",
       "l3_win_rate",
@@ -277,7 +275,9 @@ describe("products", () => {
     ]);
     expect(keyAttributes(level)).toEqual(["mech_level", "size", "colors", "cars", "win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
+      "teach_structure",
       "win_rate",
+      "win_wins",
       "win_games",
       "l1_win_rate",
       "l3_win_rate",
@@ -292,13 +292,12 @@ describe("products", () => {
     ]);
     // 列表关键列（B2-0003 §4）：规格、机制密度、胜率、命中规格、尺寸、颜色数、车数。
     expect(level.summary_attributes).toEqual([
-      "spec_key",
-      "mech_level",
+      "size",
+      "steps",
+      "mechanisms",
+      "difficulty_model",
       "win_rate",
       "spec_hit",
-      "size",
-      "colors",
-      "cars",
     ]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     // 规格名是枚举：各预设加「自定义」，显示中文；尺寸只写「24×28」。
@@ -308,14 +307,7 @@ describe("products", () => {
     ]);
     expect(attr("size")?.title).toBe("尺寸");
     expect(attr("size")?.enum_values?.[1]).toEqual({ value: "s24x28", title: "24×28" });
-    expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
-      "s17x18",
-      "s24x28",
-      "s30x32",
-      "s38x42",
-      "s38x52",
-      "custom",
-    ]);
+    expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     // ENUM values come from the registries (B2-0003 §4).
     expect(attr("difficulty_model")).toMatchObject({ type: "ENUM", required: true });
     expect(attr("difficulty_model")?.enum_values?.map((v) => v.value)).toEqual([...DIFFICULTY_RULERS.keys]);
@@ -330,9 +322,13 @@ describe("products", () => {
     // 枚举值显示中文，尺寸直接写「24×28」；不出现英文键。
     for (const a of level.attributes)
       for (const v of a.enum_values ?? []) expect(v.title, a.name).toMatch(/[一-鿿]|^\d+×\d+$/);
-    expect(level.sources).toEqual([{ role: "artwork", title: "画作", product: "artwork", required: true }]);
+    expect(level.sources).toEqual([
+      { role: "artwork", title: "画作", product: "artwork", required: true },
+      { role: "measured_from", title: "重测前的关卡", product: "level", required: false, production_only: true },
+    ]);
     expect(level.media).toEqual({ content: ["application/json"], report: ["application/vnd.erp4.report+json"] });
-    expect(level.default_grades).toBe(LEVEL_GRADES);
+    expect(level.default_grades).toBeUndefined();
+    expect(level.slot_spec).toBeDefined();
   });
 });
 
@@ -386,6 +382,7 @@ describe("jobs", () => {
         false,
         60 * MINUTE,
       ],
+      ["pixel_bus.level_remeasure", "PRODUCTION", "LEAF", "PUBLIC", "jobs.compute", false, 30 * MINUTE],
       ["pixel_bus.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["pixel_bus.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["pixel_bus.levels_make", "BATCH", null, "PUBLIC", null, false, null],
@@ -531,8 +528,8 @@ describe("jobs", () => {
       ...SPEC_PRESETS.map((s) => s.key),
       "自定义规格",
     ]);
-    expect(options.slice(0, 3).map((option) => option.title)).toEqual(["轻松", "常规（主力）", "难（少量）"]);
-    expect(SPEC_PRESETS.slice(0, 3).map((s) => s.title)).toEqual(["轻松", "常规", "难"]);
+    expect(options.slice(0, 4).map((option) => option.title)).toEqual(["启蒙", "轻松", "常规（主力）", "难（少量）"]);
+    expect(SPEC_PRESETS.slice(0, 4).map((s) => s.title)).toEqual(["启蒙", "轻松", "常规", "难"]);
     const custom = options[SPEC_PRESETS.length]?.properties as Record<string, Record<string, unknown>>;
     const structure = custom.structure?.properties as Record<string, Record<string, unknown>>;
     expect(structure.colors?.anyOf).toContainEqual(
@@ -653,144 +650,14 @@ describe("random streams", () => {
   });
 });
 
-describe("tiers, grades and curve (B2-0011)", () => {
-  test("the default ladder: teach, challenge, casual, intro, by attribute conditions (§1)", () => {
-    expect(tierLadder(DIFFICULTY_RULERS.entries).map((t) => [t.id, t.title])).toEqual([
-      ["teach", "教学"],
-      ["challenge", "挑战"],
-      ["casual", "休闲"],
-      ["intro", "入门"],
-    ]);
-    const rate = (min: number, max: number) => ({ attribute: "win_rate", op: "RANGE", value: { min, max } });
-    const below = (x: number) => Math.round((x - WIN_RATE_PRECISION) * 1000) / 1000;
-    // One group set per registered model, each group carrying `difficulty_model = m` (B2-0011 §1).
-    const expected = (id: string) =>
-      DIFFICULTY_RULERS.entries.flatMap((model): unknown[][] => {
-        const { challenge, casual } = tierThresholds(model);
-        const m = { attribute: "difficulty_model", op: "EQ", value: model.key };
-        const groups: Record<string, unknown[][]> = {
-          teach: [
-            [
-              m,
-              { attribute: "mech_total", op: "EQ", value: 1 },
-              { attribute: "mech_kinds", op: "EQ", value: 1 },
-              rate(casual, 1),
-              { attribute: "teach_ok", op: "EQ", value: true },
-            ],
-          ],
-          challenge: [[m, rate(0, below(challenge))]],
-          // Mechanisms are orthogonal to difficulty (R51): the casual and intro rows read only the win rate.
-          casual: [[m, rate(challenge, below(casual))]],
-          intro: [[m, rate(casual, 1)]],
-        };
-        return groups[id] ?? [];
-      });
-    expect(LEVEL_GRADES.map((g) => [g.id, g.groups])).toEqual(
-      ["teach", "challenge", "casual", "intro"].map((id) => [id, expected(id)]),
-    );
-    // Every group of every grade names its model; a level of an unladdered model falls to UNGRADED.
-    for (const grade of LEVEL_GRADES)
-      for (const group of grade.groups) expect(group.filter((c) => c.attribute === "difficulty_model")).toHaveLength(1);
-    // The l2 thresholds sit in the gaps between its tier intervals: hard < challenge | regular | casual < easy.
-    const l2 = DIFFICULTY_RULERS.get("l2");
-    const { challenge, casual } = tierThresholds(l2);
-    expect(challenge).toBeGreaterThan(l2.meta.tiers.hard?.[1] ?? Number.NaN);
-    expect(challenge).toBeLessThan(l2.meta.tiers.regular?.[0] ?? Number.NaN);
-    expect(casual).toBeGreaterThan(l2.meta.tiers.regular?.[1] ?? Number.NaN);
-    expect(casual).toBeLessThan(l2.meta.tiers.easy?.[0] ?? Number.NaN);
-    // Left-closed, right-open on three-decimal values (the platform RANGE is closed): without a teaching level, every
-    // stored l2 win rate falls in exactly one of challenge, casual and intro.
-    const inRange = (c: { value: unknown }, v: number) => {
-      const b = c.value as { min?: number; max?: number };
-      return (b.min === undefined || v >= b.min) && (b.max === undefined || v <= b.max);
-    };
-    for (let k = 0; k <= 1000; k++) {
-      const v = k / 1000;
-      const matched = LEVEL_GRADES.filter((g) =>
-        g.groups.some((group) =>
-          group.every((c) =>
-            c.attribute === "win_rate" && c.op === "RANGE"
-              ? inRange(c, v)
-              : c.attribute === "difficulty_model"
-                ? c.op === "EQ" && c.value === "l2"
-                : c.attribute === "mech_total" && c.op === "EQ" && c.value === 0,
-          ),
-        ),
-      ).map((g) => g.id);
-      expect(matched, `l2 ${v}`).toHaveLength(1);
-    }
-    // 阶梯只读难度模型、胜率与机制计数（R4、R37），都是关卡产品声明过的属性。
-    const names = new Set(level.attributes.map((a) => a.name));
-    for (const grade of LEVEL_GRADES)
-      for (const group of grade.groups) for (const c of group) expect(names.has(c.attribute), c.attribute).toBe(true);
-  });
-
-  test("the curve (§3): 16 initial rows and a 4-row cycle; match by grade, size and mechanisms as ranges", () => {
-    expect(INITIAL_ROWS.map((r) => [r.key, r.tier, r.sizes.join("|")])).toEqual([
-      ["r1", "intro", "s17x18"],
-      ["r2", "intro", "s24x28"],
-      ["r3", "teach", "s24x28|s30x32"],
-      ["r4", "casual", "s30x32"],
-      ["r5", "casual", "s30x32"],
-      ["r6", "teach", "s30x32"],
-      ["r7", "casual", "s38x42"],
-      ["r8", "casual", "s38x42"],
-      ["r9", "challenge", "s38x42"],
-      ["r10", "teach", "s30x32"],
-      ["r11", "casual", "s38x52"],
-      ["r12", "challenge", "s38x52"],
-      ["r13", "intro", "s30x32"],
-      ["r14", "teach", "s30x32"],
-      ["r15", "casual", "s38x52"],
-      ["r16", "casual", "s38x52"],
-    ]);
-    expect(CYCLE_ROWS.map((r) => [r.key, r.tier])).toEqual([
-      ["c1", "casual"],
-      ["c2", "casual"],
-      ["c3", "challenge"],
-      ["c4", "intro"],
-    ]);
-    expect(levelCurve.initial[0]).toEqual({
-      key: "r1",
-      match: { grade: "intro" },
-      ranges: {
-        width: { min: 17, max: 17 },
-        height: { min: 18, max: 18 },
-        mech_freeze: { min: 0, max: 0 },
-        mech_pair: { min: 0, max: 0 },
-        mech_mystery: { min: 0, max: 0 },
-        mech_tunnel: { min: 0, max: 0 },
-      },
+describe("level selection requirements", () => {
+  test("levels do not declare a ladder or a fixed positional curve", () => {
+    expect(level.default_grades).toBeUndefined();
+    expect(levelAllocator.curves).toBeUndefined();
+    expect(levelAllocator.distinct_source).toEqual({
+      product: "level",
+      role: "artwork",
+      latest_by_content: ["difficulty_model", "difficulty_model_version"],
     });
-    expect(levelCurve.initial[2]?.ranges).toMatchObject({
-      width: { min: 24, max: 30 },
-      height: { min: 28, max: 32 },
-      mech_freeze: { min: 1, max: 1 },
-      mech_pair: { min: 0, max: 0 },
-    });
-    // 「可有」的机制不设区间。
-    expect(Object.keys(levelCurve.cycle[0]?.ranges ?? {})).toEqual(["width", "height"]);
-    expect(Object.keys(levelCurve.initial[10]?.ranges ?? {})).toEqual(["width", "height", "mech_tunnel"]);
-    const grades = new Set(LEVEL_GRADES.map((g) => g.id));
-    const names = new Set(level.attributes.map((a) => a.name));
-    for (const row of [...levelCurve.initial, ...levelCurve.cycle]) {
-      expect("grade" in row.match && grades.has(row.match.grade), row.key).toBe(true);
-      for (const name of Object.keys(row.ranges ?? {})) expect(names.has(name), `${row.key}.${name}`).toBe(true);
-    }
-  });
-
-  test("the rhythm (D3-55): first challenge at 9, after a challenge comes teach or intro; teach before use (D3-31)", () => {
-    const rows = Array.from({ length: 40 }, (_, i) => curveRowAt(levelCurve, i));
-    const tiers = rows.map((r) => (r !== null && "grade" in r.match ? r.match.grade : null));
-    expect(tiers.indexOf("challenge") + 1).toBe(9);
-    tiers.forEach((tier, i) => {
-      if (tier === "challenge") expect(["teach", "intro"]).toContain(tiers[i + 1]);
-    });
-    for (const kind of ["freeze", "pair", "mystery", "tunnel"]) {
-      const taught = INITIAL_ROWS.findIndex((r) => r.tier === "teach" && r.mechanisms[kind as "freeze"]?.[0] === 1);
-      expect(taught, kind).toBeGreaterThan(0);
-      for (const row of INITIAL_ROWS.slice(0, taught))
-        expect(row.mechanisms[kind as "freeze"], row.key).toEqual([0, 0]);
-    }
   });
 });

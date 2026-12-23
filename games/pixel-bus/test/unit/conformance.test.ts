@@ -15,7 +15,6 @@ import {
   SIZE_KEYS,
   STREAMS,
   siblingFor,
-  TIER_IDS,
   VisibleLookahead,
 } from "../../src/shared/index.ts";
 import { layout, randomLevel, type TestLevel } from "./support/levels.ts";
@@ -85,13 +84,12 @@ describe.each(DIFFICULTY_RULERS.entries)("difficulty ruler $key", (model) => {
     expect(playWith(policyFor(model.meta.player, meanSeats(board)), board, seeds)).toEqual(first);
   });
 
-  test("tier intervals: two decimals, 0 ≤ lo ≤ hi ≤ 1, width ≥ 2ε or lo = hi; names apart from product tiers", () => {
+  test("tier intervals: two decimals, 0 ≤ lo ≤ hi ≤ 1, width ≥ 2ε or lo = hi; registered model target names", () => {
     expect(Object.keys(model.meta.tiers).length).toBeGreaterThan(0);
     for (const [name, [lo, hi]] of Object.entries(model.meta.tiers)) {
       expect([cents(lo), cents(hi)], name).toEqual([true, true]);
       expect(0 <= lo && lo <= hi && hi <= 1, name).toBe(true);
       expect(lo === hi || hi - lo >= 2 * model.meta.tolerance - 1e-9, name).toBe(true);
-      expect((TIER_IDS as readonly string[]).includes(name), name).toBe(false);
     }
   });
 
@@ -128,7 +126,7 @@ describe("unreachable: the nearest candidate is emitted with a note", () => {
 
   test("only a run where every candidate misses carries the note", async () => {
     const cat = artworkInput("s17x18", "猫");
-    const hit = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
+    const hit = await runMake({ spec: "starter", seed: 7, candidates: 1 }, cat);
     expect(hit.output.items[0]?.attributes.spec_hit).toBe(true);
     expect(JSON.stringify(reportOf(hit.output))).not.toContain("全部候选都没命中");
     const miss = await runMake(

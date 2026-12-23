@@ -6,21 +6,17 @@ import type { WidgetProps } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";
 import { Select } from "antd";
 import { useState } from "react";
-import { errorTitle } from "../../api/client.ts";
-import { useProducts } from "../../api/queries/games.ts";
-import { useEvidence } from "../../api/queries/images.ts";
-import { type ItemRow, useGradeLadder, useItemSearch, useItemsByIds } from "../../api/queries/items.ts";
-import {
-  EVIDENCE_PAGE_SIZE,
-  EvidencePicker,
-  type EvidencePickerQuery,
-} from "../../components/forms/evidence-picker.tsx";
-import { ItemPicker, PICKER_PAGE_SIZE, type PickerQuery } from "../../components/forms/item-picker.tsx";
-import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
-import { audioCoverOf } from "../../lib/audio.ts";
-import { evidenceContentUrl } from "../../lib/urls.ts";
+import { errorTitle } from "../api/client.ts";
+import { useProducts } from "../api/queries/games.ts";
+import { useEvidence } from "../api/queries/images.ts";
+import { type ItemRow, useGradeLadder, useItemSearch, useItemsByIds } from "../api/queries/items.ts";
+import { EVIDENCE_PAGE_SIZE, EvidencePicker, type EvidencePickerQuery } from "../components/forms/evidence-picker.tsx";
+import { ItemPicker, PICKER_PAGE_SIZE, type PickerQuery } from "../components/forms/item-picker.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb } from "../components/item/item-thumb.tsx";
+import { audioCoverOf } from "../lib/audio.ts";
+import { evidenceContentUrl } from "../lib/urls.ts";
 
-const route = getRouteApi("/games/$gameId/production/new");
+const route = getRouteApi("/games/$gameId");
 
 const productOf = (props: WidgetProps): string => {
   const product = props.options.product;

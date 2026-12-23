@@ -3,7 +3,9 @@ import Form from "@rjsf/antd";
 import type { ErrorSchema, RJSFSchema, RJSFValidationError, WidgetProps } from "@rjsf/utils";
 import { customizeValidator } from "@rjsf/validator-ajv8";
 import Ajv2020 from "ajv/dist/2020.js";
+import { Select } from "antd";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
+import { Base64FileWidget } from "./base64-file-widget.tsx";
 import { ExampleFieldTemplate } from "./params-form-example-field.tsx";
 import { PercentWidget } from "./percent-widget.tsx";
 import { uiSchemaOf } from "./schema-ui.ts";
@@ -33,6 +35,23 @@ export interface ParamsFormProps {
   readonly children: ReactNode;
 }
 
+function OptionalBoolean({ id, value, onChange, disabled, readonly, label }: WidgetProps) {
+  return (
+    <Select
+      id={id}
+      aria-label={label}
+      allowClear
+      placeholder="不限制"
+      disabled={Boolean(disabled || readonly)}
+      value={value === undefined ? undefined : String(value)}
+      options={[
+        { value: "true", label: "是" },
+        { value: "false", label: "否" },
+      ]}
+      onChange={(next) => onChange(next === undefined ? undefined : next === "true")}
+    />
+  );
+}
 const validator = customizeValidator({ AjvClass: Ajv2020 });
 
 const LIMIT_WORDS: Readonly<Record<string, (limit: unknown) => string>> = {
@@ -126,7 +145,14 @@ export function ParamsForm(props: ParamsFormProps) {
         uiSchema={uiSchemaOf(props)}
         formData={props.formData}
         validator={validator}
-        widgets={{ itemRef, gradeRef, evidenceRef, percent: PercentWidget }}
+        widgets={{
+          itemRef,
+          gradeRef,
+          evidenceRef,
+          percent: PercentWidget,
+          base64File: Base64FileWidget,
+          optionalBoolean: OptionalBoolean,
+        }}
         fields={{ variant: VariantField }}
         templates={{ ObjectFieldTemplate: TuningTemplate, FieldTemplate: ExampleFieldTemplate }}
         experimental_defaultFormStateBehavior={{

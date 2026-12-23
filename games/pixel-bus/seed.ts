@@ -19,9 +19,9 @@ const seedPng = (key: string) =>
   readFileSync(new URL(`./seed-assets/pixel-bus-${key}-17x18.png`, import.meta.url)).toString("base64");
 
 /**
- * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `easy` 一次批量出关（显式批量种子）、
- * 热气球再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 + 种子
- * 生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
+ * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `starter` 一次批量出关（显式批量种子）、
+ * 热气球再按 `regular` 单关出关 → 一册一关按 17×18 规格分配、应用、发布。出关按规格 + 种子
+ * 生产，按册位条件挑选（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
 export async function seedPixelBus(client: SeedClient): Promise<void> {
   const game = "pixel-bus";
@@ -42,12 +42,12 @@ export async function seedPixelBus(client: SeedClient): Promise<void> {
     return id;
   };
 
-  const batch = await client.run(game, "levels-easy", "pixel_bus.levels_make", {
-    entries: PIXEL_BUS_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "easy" })),
+  const batch = await client.run(game, "levels-starter", "pixel_bus.levels_make", {
+    entries: PIXEL_BUS_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "starter" })),
     seed: 2026,
   });
   const selected = (batch.result as { selected: string[] }).selected;
-  client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
+  client.log(`  ${game} 批量出关（starter）选中 ${selected.length} 件`);
   await client.run(game, "level-balloon-regular", "pixel_bus.level_make", {
     artwork: artworkOf("balloon"),
     spec: "regular",
@@ -57,8 +57,9 @@ export async function seedPixelBus(client: SeedClient): Promise<void> {
   await seedAlbum(client, {
     game,
     name: PIXEL_BUS_ALBUM,
-    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
-    allocator: "level_curve",
+    releaseExporter: "pixel-bus.client",
+    slots: [{ name: "第一章", spec: { sizes: ["s17x18"] }, requirements: [{ product_id: "level", count: 1 }] }],
+    allocator: "level_requirements",
     publish: true,
   });
 }

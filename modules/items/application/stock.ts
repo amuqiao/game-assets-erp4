@@ -16,7 +16,10 @@ export async function countStock(
   const product = (await deps.catalogs.load(tx, gameId)).product(query.product_id);
   if (product === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: query.product_id });
   if (!product.active) throw new AppError("PRODUCT_FROZEN", { detail: query.product_id });
+  if (query.grade !== undefined && !product.grading)
+    throw new AppError("GRADE_NOT_ENABLED", { detail: query.product_id });
   const facts = await deps.stock.read(tx, gameId, query.product_id, query.grade);
+  if (!product.grading) return facts.stock;
   if (facts.grades === null) throw new Error(`Product ${gameId}/${query.product_id} has no grade ladder row`);
   if (facts.invalid || facts.pending) throw new AppError("GRADE_LADDER_PENDING", { detail: query.product_id });
   if (query.grade !== undefined && !facts.grades.includes(query.grade))

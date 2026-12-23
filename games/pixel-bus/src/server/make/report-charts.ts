@@ -225,7 +225,7 @@ export function ladderChart(m: MeasuredRecord, t: Tier): ChartBlock {
     { name: "随机", value: r.p_rand },
     { name: "可见贪心", value: r.p_greedy },
     { name: "L1（前瞻 1 步）", value: ratio(r.l1) },
-    { name: "L2（档位依据）", value: ratio(r.l2) },
+    { name: "L2（命中依据）", value: ratio(r.l2) },
     ...(m.deep === null ? [] : [{ name: "L3（深测）", value: ratio(m.deep.l3) }]),
   ];
   const known = rungs.filter((g): g is { name: string; value: number } => g.value !== null);

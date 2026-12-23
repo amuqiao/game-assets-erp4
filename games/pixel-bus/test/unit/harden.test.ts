@@ -303,8 +303,8 @@ describe("harden", () => {
   });
 
   test("reaching the target point: the extra test uses only the fresh games 64..255, and reaching stops at once", () => {
-    // 17×18 is the intro size: the base level wins every game, so target 0.95 is reached by the base itself.
-    const input = setup("s17x18", specPreset("easy"), 1n);
+    // An explicit starter target admits this all-wins base on the first evaluation.
+    const input = setup("s17x18", specPreset("starter"), 1n);
     const r = built(harden(input));
     expect(r.reached).toBe(true);
     expect(r.loss.loss).toBe(0);

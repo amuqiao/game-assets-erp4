@@ -90,13 +90,8 @@ const step = (title: string, result: string, blocks: readonly ReportBlock[]): Re
   blocks,
 });
 
-/** 生效的机制密度；叠加了轻 / 中 / 重却被 `by_size` 去掉机制（17×18）时写明原因。 */
-function mechLevelLine(a: Admission): string {
-  const title = MECH_LEVEL_TITLE[a.mechLevel];
-  return a.overlay !== "none" && a.mechLevel === "none"
-    ? `${title}（本尺寸按 by_size 不放机制；叠加参数为${MECH_LEVEL_TITLE[a.overlay]}）`
-    : title;
-}
+/** 本次请求生效的机制密度。 */
+const mechLevelLine = (a: Admission): string => MECH_LEVEL_TITLE[a.mechLevel];
 
 /** 搜索方向以本次目标点为准，结论另按区间判断。 */
 function lossLine(chosen: Ranked, a: Admission): string {
@@ -116,7 +111,7 @@ export function stopLine(stop: StopReason): string {
 function readingGuide(config: EffectiveConfig): string {
   const m = config.difficulty_model;
   const quick = m.games.sequential ? `至多 ${m.games.quick} 局` : `${m.games.quick} 局`;
-  return `读法：快测（${quick}）在加难时估胜率、决定每步接不接受 → 加测（${m.games.extra} 局）在到达目标点时确认 → 精测（${m.games.precise} 局）判定档位。难度按「${m.title}」（前瞻 ${m.player.depth} 步）的胜率定档`;
+  return `读法：快测（${quick}）在加难时估胜率、决定每步接不接受 → 加测（${m.games.extra} 局）在到达目标点时确认 → 精测（${m.games.precise} 局）判断是否命中。用「${m.title}」（前瞻 ${m.player.depth} 步）的胜率对照目标区间`;
 }
 
 function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
@@ -130,7 +125,7 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBloc
   const dockLimit = r.dockSlackMin === null ? null : DOCKS - r.dockSlackMin;
   const dockBoundProved = dockLimit !== null && hasDockProof(chosen.measurement, dockLimit);
   // 可挑的候选已通过精测复核（Q10-5）：启用的约束要么满足、要么由单点证明满足；读数未知只出现在不约束的项上。
-  const verdictOf = (limit: number | null, meets: boolean) => (limit === null ? "不约束" : meets ? "满足" : "不满足");
+  const verdictOf = (limit: unknown, meets: boolean) => (limit === null ? "不约束" : meets ? "满足" : "不满足");
   const verdict = chosen.hit ? "命中" : direction === "命中区间" ? "未命中" : `未命中 · ${direction}`;
   return section("结论", [
     {
@@ -148,6 +143,12 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBloc
           requirement: `难度区间「${tierTitle(d.tier)}」${percent(lo)}–${percent(hi)}（含端点）`,
           measured: boundaryRate(readings.l2, d.interval),
           verdict: direction,
+        },
+        {
+          metric: "派车步数",
+          requirement: r.steps === null ? "不约束" : `${r.steps[0]}–${r.steps[1]} 步`,
+          measured: `${facts.steps} 步`,
+          verdict: verdictOf(r.steps, r.steps === null || (facts.steps >= r.steps[0] && facts.steps <= r.steps[1])),
         },
         {
           metric: "车位余量",
@@ -200,6 +201,7 @@ function admissionSection(record: MakeRecord): ReportBlock {
           { label: "目标产出数", value: record.requestedCount },
           { label: "取 N 的区间", value: interval(a.nRange) },
           { label: "单车上限 Smax", value: r.seatCap },
+          { label: "派车步数要求", value: r.steps === null ? "不约束" : interval(r.steps) },
           {
             label: "车队",
             value: `${a.fleet.length} 辆，${r.columns} 列，座位 ${Math.min(...fleetSeats)}–${Math.max(...fleetSeats)}`,
@@ -469,6 +471,7 @@ function searchTable(record: MakeRecord): TableBlock {
 function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBlock {
   const a = record.admission;
   const usable = usableMeasurements(record.measurements, a.resolved);
+  const hits = record.ranked.filter((candidate) => candidate.hit).length;
   const search = searchTable(record);
   const chart = candidatesChart(
     record.builds,
@@ -514,8 +517,14 @@ function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBl
         detailsTable([
           { label: "候选上限", value: record.candidateLimit },
           { label: "已尝试候选数（含构造失败）", value: record.builds.length },
-          { label: "返回精测结果的候选数（含无读数）", value: record.measurements.size },
+          { label: "通过解法回放并返回精测结果", value: record.measurements.size },
+          { label: "未精测或缺少读数", value: unmeasured.length },
           { label: "可用精测数（有读数且通过复核）", value: usable },
+          { label: "命中候选数", value: hits },
+          {
+            label: "可用候选命中率",
+            value: usable === 0 ? "无法计算" : `${hits} / ${usable}（${((100 * hits) / usable).toFixed(1)}%）`,
+          },
           { label: "目标产出数", value: record.requestedCount },
           { label: "最终选中数", value: record.selectedCount },
         ]),

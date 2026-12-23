@@ -19,6 +19,7 @@ import {
 } from "../deps.ts";
 import { unsupportedProduct } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
+import { parseSlotSpecs } from "../spec.ts";
 
 export interface SetSlotsInput {
   readonly ifMatch: string | undefined;
@@ -65,6 +66,8 @@ export async function setSlots(
 
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
   const bound = album.manifest;
+  if (bound !== null && input.slots.some((s) => s.spec !== undefined)) throw new AppError("ALBUM_MANIFEST_BOUND");
+  const requested = parseSlotSpecs(game, input.slots);
   const contract = game.asset_contracts?.find((c) => c.digest === bound?.contract_digest);
   if (bound?.contract_digest) {
     if (!contract) throw new AppError("ALBUM_MANIFEST_BOUND");
@@ -128,7 +131,7 @@ export async function setSlots(
     ];
     if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues, "册位不能作为素材包交付");
   }
-  const plan = reconcileStructure(input.slots, { slots, cells }, deps.newId);
+  const plan = reconcileStructure(requested, { slots, cells }, deps.newId);
   const leaving = plan.removed.filter((c) => c.item_id !== null);
 
   if (input.validateOnly) {
@@ -150,7 +153,9 @@ export async function setSlots(
   await deps.store.writeStructure(tx, album.id, {
     slots: plan.slots,
     removedSlotIds: plan.removedSlotIds,
-    clearedSpecSlotIds: plan.productChangedSlotIds,
+    clearedSpecSlotIds: plan.productChangedSlotIds.filter(
+      (id) => !requested.some((s) => s.id === id && s.spec !== undefined),
+    ),
     removedCellIds: plan.removed.map((c) => c.id),
     renumbered: plan.renumbered,
     added: plan.added,
@@ -171,11 +176,16 @@ export async function setSlots(
     action: "ALBUM_SET_SLOTS",
     before: {
       revision: album.revision,
-      slots: slots.map((s) => ({ id: s.id, name: s.name, requirements: before.get(s.id) ?? [] })),
+      slots: slots.map((s) => ({ id: s.id, name: s.name, requirements: before.get(s.id) ?? [], spec: s.spec })),
     },
     after: {
       revision: written.revision,
-      slots: plan.slots.map((s, i) => ({ id: s.id, name: s.name, requirements: input.slots[i]?.requirements ?? [] })),
+      slots: plan.slots.map((s, i) => ({
+        id: s.id,
+        name: s.name,
+        requirements: input.slots[i]?.requirements ?? [],
+        ...(s.spec === undefined ? {} : { spec: s.spec }),
+      })),
       removed: leaving.map((c) => ({ slot_id: c.slot_id, cell_id: c.id, item_id: c.item_id })),
     },
   });

@@ -1,5 +1,5 @@
 // 清单的字段目录（B2-0013 §1）：清单条目可带的元数据字段，每个字段的含义、取值与 schema 只在这里写一次；档案只选、
-// 不定义。能由原件推出的从原件推（`levelFacts`），档位取件的档位，难度读数取件属性。口径变了加新键，不改旧键。
+// 不定义。能由原件推出的从原件推（`levelFacts`），难度读数取件属性。口径变了加新键，不改旧键。
 import type { ExportSnapshotItem } from "@erp4/sdk";
 import { z } from "@erp4/sdk";
 import { type LevelFacts, MECHANISM_KINDS, sizeOf } from "../../shared/index.ts";
@@ -24,7 +24,6 @@ const attribute = (item: ExportSnapshotItem, name: string) => item.attributes[na
 
 /** 目录：键序即清单条目里的输出顺序。 */
 export const MANIFEST_FIELDS = {
-  tier: field({ title: "档位", schema: z.string(), value: ({ item }) => item.grade }),
   size: field({
     title: "预设尺寸",
     schema: z.string(),

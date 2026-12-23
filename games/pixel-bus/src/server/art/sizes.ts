@@ -2,7 +2,7 @@
 // 这里只补画作独有的两项：构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）与生图画布。颜色区间的上限进
 // 提示词（P = 上限）并作画作阶段的合并停止值；下限是「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在
 // 画作阶段只用于属性 `accent_colors` 与特征（按预设默认 Smax，S4）。
-import { SIZE_PRESETS, type SizeKey, type SizePreset } from "../../shared/sizes.ts";
+import { DEFAULT_SIZE, SIZE_PRESETS, type SizeKey } from "../../shared/sizes.ts";
 
 /** 构图：`SUBJECT` 单主体留空（去背景、裁主体），`SCENE` 铺满场景（不去背景、取中心）。 */
 export type Composition = "SUBJECT" | "SCENE";
@@ -32,7 +32,7 @@ const CANVAS: Readonly<Record<SizeKey, ArtSize["canvas"]>> = {
   s38x52: "1024x1536",
 };
 
-const artSizeOf = (preset: SizePreset): ArtSize => ({
+const artSizeOf = (preset: (typeof SIZE_PRESETS)[number]): ArtSize => ({
   key: preset.key,
   title: `${preset.width}×${preset.height}`,
   width: preset.width,
@@ -67,3 +67,33 @@ export function withTransparent(size: ArtSize, transparent: boolean | undefined)
 /** 预设的中文说明（参数选项用）：构图是不填透明开关时的默认。 */
 export const artSizeTitle = (s: ArtSize): string =>
   `${s.title}，默认${s.composition === "SUBJECT" ? "透明留空" : "铺满"}，${s.colors.min}–${s.colors.max} 色`;
+
+/** 工艺声明引用统一网格键，缺失的组合不进入参数选项。 */
+const sceneSizes = SIZE_PRESETS.filter((s) => s.fill === "full")
+  .map((s) => s.key)
+  .reverse();
+const standardSizes = [DEFAULT_SIZE] as const;
+export const ART_CRAFT_SIZES = {
+  art_import: SIZE_PRESETS.map((s) => s.key),
+  art_pixel_openai: sceneSizes,
+  art_chibi: sceneSizes,
+  art_procedural: standardSizes,
+  sprite_openai: standardSizes,
+  backdrop_openai: standardSizes,
+  art_compose: standardSizes,
+  art_split_openai: standardSizes,
+} as const;
+
+/** 按原图像素导入可以选构图。分层工艺和合成成品的构图由工艺约束。 */
+export const IMPORT_COMPOSITION = {
+  PRESET: "按尺寸默认",
+  SUBJECT: "主体，可透明留空",
+  SCENE: "场景，必须铺满",
+} as const;
+export type ImportComposition = keyof typeof IMPORT_COMPOSITION;
+export function resolveArtSize(size: string, composition?: ImportComposition): ArtSize {
+  const preset = artSizeByKey(size);
+  return composition === undefined || composition === "PRESET"
+    ? preset
+    : withTransparent(preset, composition === "SUBJECT");
+}

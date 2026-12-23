@@ -88,7 +88,7 @@ describe("artwork content", () => {
     const scene = {
       width: 24,
       height: 28,
-      rows: Array.from({ length: 28 }, (_, y) => (y < 14 ? "u" : "q").repeat(24)),
+      rows: Array.from({ length: 28 }, (_, y) => "uqab".charAt(Math.floor(y / 7)).repeat(24)),
     };
     const attrs = {
       source_kind: "generated",
@@ -96,9 +96,9 @@ describe("artwork content", () => {
       size: "s24x28",
       transparent: false,
       beads: 672,
-      colors: 2,
+      colors: 4,
       accent_colors: 0,
-      min_color_beads: 336,
+      min_color_beads: 168,
       fidelity: 0.97,
       ...featuresOf(scene, "s24x28"),
     };
@@ -117,14 +117,14 @@ describe("artwork content", () => {
     ]);
     const holed = { ...scene, rows: [`.${"u".repeat(23)}`, ...scene.rows.slice(1)] };
     expect(validateArtworkContent(artworkPng(holed), { ...attrs, ...featuresOf(holed, "s24x28") })).toEqual([
-      "铺满构图不允许空格（透明像素），原件有 1 格",
+      "空格：要求 不允许（铺满），实际 1 格",
       "属性 beads 为 672，画作实际为 671",
-      "属性 min_color_beads 为 336，画作实际为 335",
+      "属性 min_color_beads 为 168，画作实际为 167",
     ]);
     // 透明留空开着时同一尺寸允许空格（R60）；开关必须是布尔。
     expect(
       validateArtworkContent(artworkPng(holed), { ...attrs, ...featuresOf(holed, "s24x28"), transparent: true }),
-    ).toEqual(["属性 beads 为 672，画作实际为 671", "属性 min_color_beads 为 336，画作实际为 335"]);
+    ).toEqual(["属性 beads 为 672，画作实际为 671", "属性 min_color_beads 为 168，画作实际为 167"]);
     const { transparent: _, ...untold } = attrs;
     expect(validateArtworkContent(artworkPng(scene), untold)).toEqual(["属性 transparent 为 undefined，应为布尔"]);
     // A color with fewer beads than Smax 24 is an accent; the counts must agree with the picture.
@@ -132,7 +132,7 @@ describe("artwork content", () => {
     expect(
       validateArtworkContent(artworkPng(accent), {
         ...attrs,
-        colors: 3,
+        colors: 5,
         min_color_beads: 1,
         ...featuresOf(accent, "s24x28"),
       }),
@@ -141,7 +141,7 @@ describe("artwork content", () => {
     const subject = {
       width: 17,
       height: 18,
-      rows: Array.from({ length: 18 }, (_, y) => (y < 9 ? "." : "j").repeat(17)),
+      rows: Array.from({ length: 18 }, (_, y) => (y < 9 ? "." : y < 14 ? "j" : "q").repeat(17)),
     };
     expect(
       validateArtworkContent(artworkPng(subject), {
@@ -151,9 +151,9 @@ describe("artwork content", () => {
         width: 17,
         height: 18,
         beads: 153,
-        colors: 1,
+        colors: 2,
         accent_colors: 0,
-        min_color_beads: 153,
+        min_color_beads: 68,
         ...featuresOf(subject, "s17x18"),
       }),
     ).toEqual([]);
@@ -209,4 +209,13 @@ describe("texture (layering readings)", () => {
     // 贴画边的孤立珠：画外算不同，不算平坦区。
     expect(textureOf({ width: 3, height: 2, rows: ["aba", "aaa"] }).flatNoise).toBe(0);
   });
+});
+
+test.each([
+  ["aa", "颜色不足"],
+  ["ef", "同图色差"],
+])("rejects internally consistent but unusable artwork %s", (pair, problem) => {
+  const grid = { width: 17, height: 18, rows: Array.from({ length: 18 }, (_, i) => pair.charAt(i % 2).repeat(17)) };
+  const attrs = artworkAttributes({ title: "测试", size: artSizeByKey("s17x18"), source_kind: "imported" }, grid, 1);
+  expect(validateArtworkContent(artworkPng(grid), attrs)).toEqual([expect.stringContaining(problem)]);
 });

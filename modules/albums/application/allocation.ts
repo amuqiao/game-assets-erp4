@@ -108,7 +108,8 @@ type SelectorTag = { readonly kind: "named"; readonly key: string } | { readonly
 interface Pass {
   readonly allocator: AllocatorDeclaration;
   readonly targets: ReadonlySet<string>;
-  readonly selectors: readonly CandidateSelector[];
+  readonly selectors: readonly (CandidateSelector & { readonly distinct_source_role?: string })[];
+  readonly slotReads?: ReadonlyMap<string, number>;
   /** The platform's pass only: the targets with their groups and what each selector reads. */
   readonly grouped?: { readonly cells: readonly GroupedCell[]; readonly tags: readonly SelectorTag[] };
 }
@@ -256,6 +257,30 @@ async function readSnapshot(
           grouped: { cells: reads.cells, tags: reads.tags },
         };
       }
+      const source = share.allocator.distinct_source;
+      if (source !== undefined) {
+        const reads = new Map<string, number>();
+        const unique = new Map<string, number>();
+        const selectors: (CandidateSelector & { distinct_source_role: string })[] = [];
+        for (const slot of inputSlots(view, targets)) {
+          if (!slot.cells.some((c) => c.target)) continue;
+          const conditions = slot.conditions;
+          const key = JSON.stringify(conditions);
+          let index = unique.get(key);
+          if (index === undefined) {
+            index = selectors.length;
+            unique.set(key, index);
+            selectors.push({
+              product: source.product,
+              distinct_source_role: source.role,
+              match: conditions,
+              limit: targets.size,
+            });
+          }
+          reads.set(slot.slot_id, index);
+        }
+        return { allocator: share.allocator, targets, selectors, slotReads: reads };
+      }
       return {
         allocator: share.allocator,
         targets,
@@ -272,6 +297,10 @@ async function readSnapshot(
     passes.flatMap((p) =>
       p.selectors.map((s) => ({
         product_id: s.product,
+        ...(s.distinct_source_role === undefined ? {} : { distinct_source_role: s.distinct_source_role }),
+        ...(p.allocator.distinct_source?.latest_by_content?.some((key) => s.match.some((c) => c.attribute === key))
+          ? { latest_by_content: p.allocator.distinct_source.latest_by_content }
+          : {}),
         ...(s.grade === undefined ? {} : { grade: s.grade }),
         // The SDK's condition type and the items contract's describe the same shape (ADR-0023 §3).
         conditions: s.match.map((c) => ({ ...c }) as CandidateSelection["conditions"][number]),
@@ -288,6 +317,7 @@ async function readSnapshot(
       facts.map(
         (f): AllocationCandidate => ({
           item_id: f.id,
+          ...(f.source_item_id === undefined ? {} : { source_item_id: f.source_item_id }),
           product: f.product_id,
           attributes: f.attributes as AttributeValues,
           grade: f.grade,
@@ -332,7 +362,12 @@ export async function runAllocation(
     }
     const input: AllocationInput = {
       mode: params.mode,
-      slots: inputSlots(snapshot, pass.targets),
+      slots: inputSlots(snapshot, pass.targets).map((slot) => {
+        const read = pass.slotReads?.get(slot.slot_id);
+        return read === undefined
+          ? slot
+          : { ...slot, candidate_ids: (snapshot.lists[index]?.[read] ?? []).map((c) => c.item_id) };
+      }),
       candidates,
     };
     const output = pass.allocator.allocate(input);

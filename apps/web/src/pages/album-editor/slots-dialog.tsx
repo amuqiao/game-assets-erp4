@@ -3,6 +3,8 @@
 // is two steps: the check (`:set-slots?validate_only=true`) lists the items the change would take out — which cells go
 // is the API's rule, the page does not work it out — and only the confirmation writes, with `If-Match`. A `412` (the
 // album changed meanwhile) rereads it and returns to editing; the edits stay.
+
+import type { RJSFSchema } from "@rjsf/utils";
 import { Alert, App, Button, Flex, Form, Input, InputNumber, Modal, Select, Typography, theme } from "antd";
 import { useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
@@ -16,7 +18,9 @@ import {
   useSetAlbumSlots,
 } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
+import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "../../app/param-ref-widgets.tsx";
 import { ContractPosition } from "../../components/content/contract-position.tsx";
+import { ParamsForm } from "../../components/params-form/params-form.tsx";
 import { STALE_MESSAGE } from "./feedback.ts";
 import { conditionLine, SlotSpec } from "./spec-panel.tsx";
 
@@ -51,9 +55,18 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
   const eligible = products.filter((p) => !exporter?.products || exporter.products.includes(p.id));
   const productMap = new Map(products.map((p) => [p.id, p]));
   const required = new Set(contract?.slots.map((s) => s.name));
+  const editableSpec = (slot: SlotInput | undefined) =>
+    album.manifest === null && slot?.requirements.length === 1
+      ? productMap.get(slot.requirements[0]?.product_id ?? "")?.slot_spec
+      : null;
   const save = useSetAlbumSlots(gameId, album.id);
   const [checking, setChecking] = useState(false);
   const [removed, setRemoved] = useState<readonly RemovedCell[] | null>(null);
+  const [editingSpec, setEditingSpec] = useState<{
+    index: number;
+    schema: RJSFSchema;
+    value: Record<string, unknown>;
+  } | null>(null);
   const [problem, setProblem] = useState<{ title: string; lines: string[] } | null>(null);
   const slotName = new Map(album.slots.map((slot, index) => [slot.id, `#${index + 1} ${slot.name}`]));
 
@@ -72,6 +85,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
       ...(slot.id === undefined ? {} : { id: slot.id }),
       name: slot.name,
       requirements: slot.requirements,
+      ...(slot.spec === undefined || !editableSpec(slot) ? {} : { spec: slot.spec }),
     }));
 
   const check = async () => {
@@ -188,7 +202,12 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
         hidden={removed !== null}
         initialValues={{
           count: album.slots.length,
-          slots: album.slots.map((slot) => ({ id: slot.id, name: slot.name, requirements: slot.requirements })),
+          slots: album.slots.map((slot) => ({
+            id: slot.id,
+            name: slot.name,
+            requirements: slot.requirements,
+            ...(album.manifest === null && slot.spec !== null ? { spec: slot.spec } : {}),
+          })),
         }}
       >
         {contract ? (
@@ -198,7 +217,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
           </Typography.Paragraph>
         ) : levels ? (
           <Typography.Paragraph type="secondary">
-            各阶段按顺序编排，每阶段配置产品和关卡数量。保存前会列出移出的件。
+            各阶段按顺序编排，可配置关卡数量及尺寸、步数、机制、难度等硬条件。仅填空位会保护已选关卡。保存后不合条件的已选关卡会提示，发布前须处理。
           </Typography.Paragraph>
         ) : (
           <Form.Item label="册位数" name="count" rules={[{ required: true }]}>
@@ -266,22 +285,56 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
                       )}
                     </>
                   )}
-                  {!contract &&
-                    album.slots
-                      .filter(
-                        (slot) =>
-                          slot.id === form.getFieldValue(["slots", field.name, "id"]) &&
-                          (slot.spec !== null || slot.conditions.length > 0),
-                      )
-                      .map((slot) => (
-                        <details key={slot.id} style={{ flexBasis: "100%" }}>
-                          <summary>已登记规格（只读）</summary>
-                          <SlotSpec
-                            slot={slot}
-                            conditionsOf={conditionLine(productMap, slot.requirements[0]?.product_id ?? "")}
-                          />
-                        </details>
-                      ))}
+                  {album.manifest === null && (
+                    <Form.Item noStyle shouldUpdate>
+                      {() => {
+                        const slot = form.getFieldValue(["slots", field.name]) as SlotInput | undefined;
+                        const definition = editableSpec(slot);
+                        if (!definition) return null;
+                        return (
+                          <Flex gap="small" align="center" style={{ flexBasis: "100%", paddingLeft: 48 }}>
+                            <Button
+                              onClick={() =>
+                                setEditingSpec({
+                                  index: field.name,
+                                  schema: definition.schema as RJSFSchema,
+                                  value: slot?.spec ?? {},
+                                })
+                              }
+                            >
+                              {slot?.spec && Object.keys(slot.spec).length ? "编辑选件条件" : "设置选件条件"}
+                            </Button>
+                            {slot?.spec && Object.keys(slot.spec).length > 0 && (
+                              <>
+                                <Typography.Text type="secondary">
+                                  已设置 {Object.keys(slot.spec).length} 项条件
+                                </Typography.Text>
+                                <Button onClick={() => form.setFieldValue(["slots", field.name, "spec"], null)}>
+                                  清除条件
+                                </Button>
+                              </>
+                            )}
+                          </Flex>
+                        );
+                      }}
+                    </Form.Item>
+                  )}
+                  {album.slots
+                    .filter(
+                      (slot) =>
+                        !editableSpec(slot) &&
+                        slot.id === form.getFieldValue(["slots", field.name, "id"]) &&
+                        (slot.spec !== null || slot.conditions.length > 0),
+                    )
+                    .map((slot) => (
+                      <details key={slot.id} style={{ flexBasis: "100%" }}>
+                        <summary>已登记规格（只读）</summary>
+                        <SlotSpec
+                          slot={slot}
+                          conditionsOf={conditionLine(productMap, slot.requirements[0]?.product_id ?? "")}
+                        />
+                      </details>
+                    ))}
                 </Flex>
               ))}
               {levels && (
@@ -316,6 +369,44 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
           )}
         </Form.List>
       </Form>
+      {editingSpec && (
+        <Modal
+          open
+          title={`第 ${editingSpec.index + 1} 个册位的选件条件`}
+          centered
+          width={640}
+          styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 10 } }}
+          footer={null}
+          onCancel={() => setEditingSpec(null)}
+          destroyOnHidden
+        >
+          <Typography.Paragraph>
+            只填写本阶段必须满足的条件，留空不限制。保存册位后，手动选件、自动分配与发布会使用相同要求。
+          </Typography.Paragraph>
+          <ParamsForm
+            schema={editingSpec.schema}
+            formData={editingSpec.value}
+            onChange={(value) => setEditingSpec({ ...editingSpec, value })}
+            onSubmit={(value) => {
+              form.setFieldValue(["slots", editingSpec.index, "spec"], value);
+              setEditingSpec(null);
+            }}
+            serverErrors={[]}
+            refWidgets={{ ITEM: ItemRefWidget, GRADE: GradeRefWidget, IMAGE_EVIDENCE: EvidenceRefWidget }}
+            enumTitles={{}}
+            paramTitles={{}}
+            disabled={false}
+          >
+            <div
+              style={{ position: "sticky", bottom: 0, paddingBlock: 12, background: token.colorBgElevated, zIndex: 2 }}
+            >
+              <Button htmlType="submit" type="primary">
+                保存条件
+              </Button>
+            </div>
+          </ParamsForm>
+        </Modal>
+      )}
     </Modal>
   );
 }

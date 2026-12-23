@@ -331,3 +331,30 @@ test("percentage controls share one accessible slider and number value without c
   await waitFor(() => expect((number as HTMLInputElement).value).toBe("130"));
   expect((screen.getByRole("textbox", { name: "名称" }) as HTMLInputElement).value).toBe("原名");
 });
+
+test("a declared base64 PNG field uploads through the file widget and submits only the bytes", async () => {
+  const submitted = vi.fn();
+  const schema = {
+    type: "object",
+    required: ["image"],
+    properties: {
+      image: {
+        type: "string",
+        title: "原图",
+        contentEncoding: "base64",
+        contentMediaType: "image/png",
+        maxLength: 1000,
+      },
+    },
+  } as RJSFSchema;
+  render(<StatefulForm schema={schema} submit={submitted} />);
+  const input = screen.getByLabelText("原图", { exact: true }) as HTMLInputElement;
+  expect(input.type).toBe("file");
+  expect(input.accept).toBe("image/png");
+  fireEvent.change(input, {
+    target: { files: [new File([new Uint8Array([1, 2, 3])], "sample.png", { type: "image/png" })] },
+  });
+  await waitFor(() => expect(screen.getByRole("img", { name: "Preview" })).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submitted).toHaveBeenCalledWith({ image: "AQID" }));
+});

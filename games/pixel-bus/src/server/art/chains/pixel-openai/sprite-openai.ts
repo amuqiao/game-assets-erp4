@@ -5,6 +5,7 @@
 import { z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../../../shared/core/palette.ts";
 import { SPRITE_LOSS } from "../../preferences.ts";
+import { ART_CRAFT_SIZES } from "../../sizes.ts";
 import { assessSprite, SPRITE_MODEL, type SpriteKey, spriteAttributes } from "../../sprite.ts";
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
@@ -43,7 +44,7 @@ export const SPRITE_SHAPE = {
     }),
 };
 /** 角色层支持的尺寸。 */
-export const SPRITE_SIZES = ["s38x52"] as const;
+export const SPRITE_SIZES = ART_CRAFT_SIZES.sprite_openai;
 
 type P = PaidCommon;
 

@@ -27,6 +27,7 @@ export const ITEMS_ERRORS = defineErrors([
     retryable: false,
   },
   { code: "PRODUCT_HAS_NO_PLAYER", status: 422, title: "产品没有试玩器", retryable: false },
+  { code: "GRADE_NOT_ENABLED", status: 422, title: "这个产品未启用分级", retryable: false },
   { code: "GRADE_LADDER_NOT_OVERRIDDEN", status: 409, title: "阶梯没有运行时覆盖，已是代码默认", retryable: false },
   // Grade ladder editing (L3–L5, ADR-0023 §4; agent 裁决，M5).
   {

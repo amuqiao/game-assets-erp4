@@ -17,6 +17,7 @@ export async function staleLadderIssues(tx: Tx, deps: ItemsDeps, gameId: string)
   return rows.flatMap((row) => {
     const product = catalog.product(row.product_id);
     if (product === undefined) throw new Error(`Ladder row of unknown product ${gameId}/${row.product_id}`);
+    if (!product.grading) return [];
     const reasons = staleReasons(catalog, product, row.grades);
     if (reasons.length === 0 && !row.invalid) return [];
     const name = game.products.find((p) => p.id === row.product_id)?.title ?? row.product_id;

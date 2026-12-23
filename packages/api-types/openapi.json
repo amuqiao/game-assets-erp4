@@ -1312,6 +1312,20 @@
             "items": {
               "$ref": "#/components/schemas/SlotRequirement"
             }
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1382,6 +1396,20 @@
             "items": {
               "$ref": "#/components/schemas/SlotRequirement"
             }
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"

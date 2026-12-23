@@ -285,6 +285,7 @@ describe("lineage, sources and thumbnails", () => {
       insertRaw(parts, tx, "poster", { label: "旧海报" }, [], "image/png"),
     );
     h.deactivated.push({
+      default_grades: null,
       id: "poster",
       title_attribute: "label",
       attributes: [

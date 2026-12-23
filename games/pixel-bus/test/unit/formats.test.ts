@@ -30,7 +30,7 @@ test("data format names keep their golden values", () => {
     motion: "pixel-bus.motion@1",
     skinSelection: "pixel-bus.skin-selection/1",
     paletteFace: "pixel-bus.palette-face@1",
-    pack: "pixel-bus-pack@2",
+    pack: "pixel-bus-pack@3",
     ruleVector: "pixel-bus-rule-vector@3",
     exportPrefix: "pixel-bus.",
     exportClient: "pixel-bus.client",

@@ -158,7 +158,19 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       );
     const keys = indexes.map(buildKey);
     const { children } = await ctx.awaitChildren(keys);
-    const wave = keys.map((key) => LevelBuildResult.parse(succeededResult(children, key)));
+    const wave = keys.map((key) => {
+      const build = LevelBuildResult.parse(succeededResult(children, key));
+      if (!isBuilt(build) || admission.resolved.steps === null) return build;
+      const pairs = new Set(build.columns.flat().flatMap((car) => (car.pair === undefined ? [] : [car.pair]))).size;
+      const steps = build.columns.flat().length - pairs;
+      const [min, max] = admission.resolved.steps;
+      return steps >= min && steps <= max
+        ? build
+        : {
+            ...build,
+            violations: [...build.violations, `派车 ${steps} 步，不满足要求 ${min}–${max} 步`],
+          };
+    });
     builds.push(...wave);
     await measure(waveMeasures(wave, usableMeasurements(measurements, admission.resolved), params.count));
     await ctx.progress(builds.length, params.candidates);
@@ -253,6 +265,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           mechanisms: [...facts.mechanisms],
           // 只有教学规格的关才可能是教学构成（R51）；叠加机制少放到 1 个的关不算。
           teach_ok: facts.teach_ok && admission.mechLevel === "teach",
+          teach_structure: facts.teach_ok,
           difficulty_model: model.name,
           difficulty_model_version: model.version,
           ...productionAttributes({
@@ -292,7 +305,7 @@ export function levelTitle(artwork: string, specKey: string, level: MechLevel): 
 }
 
 /**
- * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写
+ * 精测读数 → 关卡属性（B2-0003 §4）：主胜率保留原始比值与胜局、局数，其他胜率存三位小数；未知（null）的不写；L3 与信息代价只在深测写
  * （出关不深测）。诊断读数由报告直接读取精测结果。
  */
 export function readingAttributes(measurement: MeasuredRecord): Record<string, number> {
@@ -303,7 +316,8 @@ export function readingAttributes(measurement: MeasuredRecord): Record<string, n
       out[name] = digits === undefined ? value : Math.round(value * 10 ** digits) / 10 ** digits;
   };
   const l2 = r.l2.wins / r.l2.games;
-  put("win_rate", l2, 3);
+  put("win_rate", l2);
+  put("win_wins", r.l2.wins);
   put("win_games", r.l2.games);
   put("l1_win_rate", r.l1.wins / r.l1.games, 3);
   put("fatal_share", r.fatal_share, 4);

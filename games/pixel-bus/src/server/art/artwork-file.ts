@@ -5,7 +5,7 @@ import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/core/palette.ts";
 import { artworkFeatures, OCCLUSION_SCALE, structureReadings } from "../../shared/features/index.ts";
-import { accentColors, gridStats } from "./admission.ts";
+import { accentColors, admissionChecks, failedChecks, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment } from "./picture/index.ts";
 import { referenceDistances } from "./reference.ts";
@@ -156,10 +156,9 @@ export function validateArtworkContent(content: Uint8Array, attributes: Attribut
   const { grid } = read;
   if (grid.width !== size.width || grid.height !== size.height)
     return [`原件 ${grid.width}×${grid.height}，预设 ${size.key} 是 ${size.width}×${size.height}`];
-  const problems: string[] = [];
-  const empty = grid.rows.join("").split(EMPTY_CELL).length - 1;
-  if (size.composition === "SCENE" && empty > 0) problems.push(`铺满构图不允许空格（透明像素），原件有 ${empty} 格`);
-  if (empty === grid.width * grid.height) return [...problems, "原件没有珠子"];
+  const checks = admissionChecks(grid, size);
+  const problems = failedChecks(checks);
+  if (checks.some((check) => check.id === "EXIT" && !check.ok)) return problems;
   // 保真分不影响读数，核对时按无原图量。
   for (const [name, value] of Object.entries(measuredAttributes(grid, size, assessPicture(grid, size, null))))
     if (attributes[name] !== value) problems.push(`属性 ${name} 为 ${String(attributes[name])}，画作实际为 ${value}`);

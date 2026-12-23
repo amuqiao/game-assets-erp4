@@ -80,3 +80,51 @@ test("L2 reads the row with the code default, NONE for a product without rules, 
     code: "NOT_FOUND",
   });
 });
+
+test("disabling grading retires runtime rules and rejects further edits", async () => {
+  const initial = h.parts();
+  await sync(initial, true);
+  const head = await h.database.transaction((tx) => initial.useCases.ladder(tx, GAME, "card"));
+  await asCli(() =>
+    h.database.transaction((tx) =>
+      initial.useCases.saveLadder(tx, GAME, "card", {
+        ifMatch: head.etag,
+        grades: [{ id: "runtime", title: "运行时", groups: [[]] }],
+      }),
+    ),
+  );
+  const [id] = await create(h, initial, "card", [{ attributes: { name: "graded", cost: 1 } }]);
+  expect((await h.database.transaction((tx) => initial.useCases.get(tx, GAME, id as string))).grade).toBe("runtime");
+  const disabled = h.parts([cardGame([])]);
+  await sync(disabled, true);
+  const current = await h.database.transaction((tx) => disabled.useCases.ladder(tx, GAME, "card"));
+  expect(current.view).toMatchObject({
+    source: "NONE",
+    grades: [],
+    code_default: null,
+    actions: { save: { allowed: false, reason_code: "GRADE_NOT_ENABLED" } },
+  });
+  expect((await h.database.transaction((tx) => disabled.useCases.get(tx, GAME, id as string))).grade).toBe("UNGRADED");
+  await expect(
+    asCli(() =>
+      h.database.transaction((tx) =>
+        disabled.useCases.saveLadder(tx, GAME, "card", {
+          ifMatch: current.etag,
+          grades: [{ id: "back", title: "恢复", groups: [[]] }],
+        }),
+      ),
+    ),
+  ).rejects.toMatchObject({ code: "GRADE_NOT_ENABLED" });
+  await expect(
+    h.database.transaction((tx) => disabled.service.gradeLadderSnapshot(tx, GAME, "card")),
+  ).rejects.toMatchObject({ code: "GRADE_NOT_ENABLED" });
+  expect(await sync(disabled, true)).toEqual({ created: [], regraded: [] });
+});
+
+test("ungraded products create items without a ladder row", async () => {
+  const parts = h.parts();
+  await h.database.pool.query("DELETE FROM items.grade_ladders WHERE game_id = $1 AND product_id = $2", [GAME, "deck"]);
+  const [id] = await create(h, parts, "deck", [{ attributes: { name: "plain" } }]);
+  expect((await h.database.transaction((tx) => parts.useCases.get(tx, GAME, id as string))).grade).toBe("UNGRADED");
+  await sync(parts, false);
+});

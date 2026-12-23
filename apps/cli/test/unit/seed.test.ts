@@ -530,10 +530,16 @@ function pixelBusApi() {
         case "POST /albums/album-2:apply-plan":
           state.revision += 1;
           return head();
+        case "GET /albums/album-2/cells":
+          return HttpResponse.json({ review_digest: "review" });
         case "POST /albums/album-2:publish":
+          expect(request.headers.get("if-match")).toBe('"review"');
           state.published = true;
           state.revision += 1;
-          return head();
+          return HttpResponse.json(
+            { id: "release-2", type: "albums.publish", state: "SUCCEEDED", result: {} },
+            { status: 202 },
+          );
         case "POST /jobs": {
           // 批量出关的结果带选中的件；其余 Job 交给默认处理器。
           const body = (await request.clone().json()) as { type: string; params: Record<string, unknown> };
@@ -557,7 +563,7 @@ function pixelBusApi() {
   return state;
 }
 
-test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
+test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a batch by spec preset and one single level → level album published", async () => {
   const state = pixelBusApi();
   const log: string[] = [];
   await seedPixelBus(client(log));
@@ -565,7 +571,7 @@ test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a 
     ["seed-v1:pixel-bus:art-cat-s17x18", "pixel_bus.art_import"],
     ["seed-v1:pixel-bus:art-balloon-s17x18", "pixel_bus.art_import"],
     ["seed-v1:pixel-bus:art-tractor-s17x18", "pixel_bus.art_import"],
-    ["seed-v1:pixel-bus:levels-easy", "pixel_bus.levels_make"],
+    ["seed-v1:pixel-bus:levels-starter", "pixel_bus.levels_make"],
     ["seed-v1:pixel-bus:level-balloon-regular", "pixel_bus.level_make"],
   ]);
   // 画作由随种子带的 PNG 导入（免费、确定）；出关取画作的产出，规格用预设名。
@@ -577,9 +583,9 @@ test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a 
   });
   expect(submissions[3]?.params).toEqual({
     entries: [
-      { artwork: "job-1-a", spec: "easy" },
-      { artwork: "job-2-a", spec: "easy" },
-      { artwork: "job-3-a", spec: "easy" },
+      { artwork: "job-1-a", spec: "starter" },
+      { artwork: "job-2-a", spec: "starter" },
+      { artwork: "job-3-a", spec: "starter" },
     ],
     seed: 2026,
   });
@@ -587,15 +593,15 @@ test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a 
   expect(state.created).toEqual([
     {
       name: PIXEL_BUS_ALBUM,
-      exporter: "zip",
-      slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
+      exporter: "pixel-bus.client",
+      slots: [{ name: "第一章", spec: { sizes: ["s17x18"] }, requirements: [{ product_id: "level", count: 1 }] }],
     },
   ]);
   expect(state.allocate).toEqual([
-    { body: { mode: "EMPTY_ONLY", allocator: "level_curve" }, key: "seed-v1:pixel-bus:album-allocate:album-2" },
+    { body: { mode: "EMPTY_ONLY", allocator: "level_requirements" }, key: "seed-v1:pixel-bus:album-allocate:album-2" },
   ]);
   expect(state.published).toBe(true);
-  expect(log).toContain("  pixel-bus 批量出关（easy）选中 3 件");
+  expect(log).toContain("  pixel-bus 批量出关（starter）选中 3 件");
 
   // 再跑一次：Job 按同一防重键重放，已发布的册不动。
   await seedPixelBus(client(log));

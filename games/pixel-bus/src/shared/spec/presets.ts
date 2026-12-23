@@ -1,24 +1,9 @@
-// 规格预设（B2-0008 §3 表，暂定，R42）：都用难度模型 `l2`，难度区间见 `difficulty/l2.ts`。手感「看得见、要想、留余地」
-// （R40）：常规至少留 1 个车位，难关可以不留。全部预设盲发上限 1、颜色区间不写（R44），并对 17×18（无难度的入门关，
-// R39）统一用 `by_size`：`starter` 区间、车位余量 2；难度预设另带 `mechanisms: null`（R51 叠加机制后 17×18 仍无机制）。
-// 预设只按难度给，机制用 Job 参数 `mechanisms`（轻 / 中 / 重）叠加（B2-0008 §3）。
+// 预设只填写生产目标。尺寸不会改变难度或删除机制，启蒙由用户显式选择。
 import type { MechanismKind } from "../core/rules/mechanisms.ts";
-import type { SpecInput, SpecSizeOverride } from "./types.ts";
+import type { SpecInput } from "./types.ts";
 
 /** 盲发上限的默认值（R41，暂定）。 */
 export const BLIND_MAX_DEFAULT = 1;
-
-/** 17×18 的入门覆盖（R39）：颜色下限仍为 2，不改。教学预设用这份（机制要求不覆盖，17×18 照样出教学关）。 */
-export const INTRO_17X18: SpecSizeOverride = {
-  structure: { dock_slack_min: 2 },
-  difficulty: { tier: "starter" },
-};
-
-/** 难度预设的 17×18 覆盖：入门要求之外 `mechanisms: null`，叠加机制后 17×18 仍是无机制的入门关（R39、R51）。 */
-export const INTRO_17X18_PLAIN: SpecSizeOverride = {
-  structure: { ...INTRO_17X18.structure, mechanisms: null },
-  difficulty: INTRO_17X18.difficulty,
-};
 
 const preset = (
   key: string,
@@ -37,10 +22,10 @@ const preset = (
     dock_slack_min: slack,
     mechanisms: teach === null ? null : { teach },
   },
-  by_size: { s17x18: teach === null ? INTRO_17X18_PLAIN : INTRO_17X18 },
 });
 
 export const SPEC_PRESETS: readonly SpecInput[] = [
+  preset("starter", "启蒙", "starter", 2),
   preset("easy", "轻松", "easy", 2),
   preset("regular", "常规", "regular", 1),
   preset("hard", "难", "hard", 0),

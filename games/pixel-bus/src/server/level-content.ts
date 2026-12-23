@@ -36,6 +36,21 @@ export function factMismatches(attributes: AttributeValues, facts: LevelFacts): 
   const problems = LEVEL_FACT_NAMES.flatMap((name) =>
     attributes[name] === facts[name] ? [] : [`属性 ${name} 为 ${String(attributes[name])}，原件实际为 ${facts[name]}`],
   );
+  if (facts.size === "custom") problems.push("未登记的画作尺寸");
+  if (attributes.teach_structure !== undefined && attributes.teach_structure !== facts.teach_ok)
+    problems.push("教学构成与关卡不一致");
+  if (attributes.win_wins !== undefined) {
+    const { win_wins: wins, win_games: games, win_rate: rate } = attributes;
+    if (
+      typeof wins !== "number" ||
+      typeof games !== "number" ||
+      games < 1 ||
+      wins < 0 ||
+      wins > games ||
+      wins / games !== rate
+    )
+      problems.push("胜局数与测量结果不一致");
+  }
   const teachOk = facts.teach_ok && attributes.mech_level === "teach";
   if (attributes.teach_ok !== teachOk)
     problems.push(

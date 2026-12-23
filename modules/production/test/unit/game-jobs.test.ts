@@ -24,6 +24,7 @@ const card = defineProduct({
   title: "卡",
   attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN" }],
   title_attribute: "name",
+  default_grades: [{ id: "top", title: "优", groups: [[]] }],
   media: { content: ["text/plain"] },
   sources: [{ role: "base", title: "底卡", product: "card", required: false }],
 });
@@ -274,14 +275,14 @@ describe("game Job types", () => {
 
   test("a batch plan gets the platform parameters and is parsed with the entry's; bad plans are refused", () => {
     if (drawMany.kind !== "BATCH" || draw.kind !== "PRODUCTION") throw new Error("fixture kinds");
-    expect(planEntries(drawMany, productionParams(draw), { counts: [1, 2], target_grade: "top" })).toEqual([
+    expect(planEntries(drawMany, productionParams(draw, [card]), { counts: [1, 2], target_grade: "top" })).toEqual([
       { count: 1, target_grade: "top" },
       { count: 2, target_grade: "top" },
     ]);
-    expect(() => planEntries(drawMany, productionParams(draw), { counts: [0], target_grade: "top" })).toThrow(
+    expect(() => planEntries(drawMany, productionParams(draw, [card]), { counts: [0], target_grade: "top" })).toThrow(
       expect.objectContaining({ code: "VALIDATION_FAILED" }),
     );
-    expect(() => planEntries(drawMany, productionParams(draw), { counts: [] })).toThrow(
+    expect(() => planEntries(drawMany, productionParams(draw, [card]), { counts: [] })).toThrow(
       expect.objectContaining({ code: "VALIDATION_FAILED" }),
     );
   });

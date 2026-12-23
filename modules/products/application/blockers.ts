@@ -8,6 +8,7 @@ import type { PlanEntryView } from "@erp4/mod-games";
 import { AppError, type ObjectRef, type Tx } from "@erp4/platform";
 import type { ProductsDeps } from "./deps.ts";
 import { requireGame } from "./deps.ts";
+import { countEntry } from "./impact.ts";
 
 const REFS_PER_QUERY = 500;
 const JOBS_LISTED = 50;
@@ -28,17 +29,35 @@ export function producingTypes(
 
 export async function blockersOf(
   tx: Tx,
-  deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs">,
+  deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs" | "games">,
   gameId: string,
-  entry: Pick<PlanEntryView, "product_id" | "renamed_to" | "kind">,
-): Promise<ObjectRef[]> {
+  entry: PlanEntryView,
+): Promise<{ holders: ObjectRef[]; declarationOnly: boolean }> {
   const holders: ObjectRef[] = [];
   const add = (ref: ObjectRef) => {
     if (!holders.some((h) => same(h, ref))) holders.push(ref);
   };
   if (entry.kind === "DELETE")
     for (const ref of await deps.items.productBlockers(tx, gameId, entry.product_id)) add(ref);
-  for (const ref of await deps.albums.publishedHolders(tx, gameId, entry.product_id)) add(ref);
+  const published = await deps.albums.publishedHolders(tx, gameId, entry.product_id);
+  // 只允许撤下库存中无人使用的枚举值。每次都重查含回收站的库存，不能凭历史计划的计数放行。
+  const impactful = entry.changes.filter((c) => c.category !== "LOSSLESS");
+  const declarationOnly =
+    published.length > 0 &&
+    entry.kind === "IMPACT" &&
+    !entry.recheck &&
+    entry.attribute_renames.length === 0 &&
+    entry.renamed_to === null &&
+    impactful.length > 0 &&
+    impactful.every(
+      (c) =>
+        c.category === "IMPACT" &&
+        /^attributes\.[^.]+\.enum_values$/.test(c.path) &&
+        Array.isArray(c.before) &&
+        Array.isArray(c.after),
+    ) &&
+    (await countEntry(tx, deps, gameId, entry)).noncompliant === 0;
+  if (!declarationOnly) for (const ref of published) add(ref);
 
   const types = producingTypes(deps, gameId, [
     entry.product_id,
@@ -62,20 +81,21 @@ export async function blockersOf(
     if (batch.next === null) break;
     after = batch.next;
   }
-  return holders;
+  return { holders, declarationOnly };
 }
 
 /** 409 PRODUCT_APPLY_BLOCKED listing the holders (`extensions.holders`, as ITEM_HAS_HOLDERS does). */
 export async function requireUnblocked(
   tx: Tx,
-  deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs">,
+  deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs" | "games">,
   gameId: string,
-  entry: Pick<PlanEntryView, "product_id" | "renamed_to" | "kind">,
-): Promise<void> {
-  const holders = await blockersOf(tx, deps, gameId, entry);
+  entry: PlanEntryView,
+): Promise<boolean> {
+  const { holders, declarationOnly } = await blockersOf(tx, deps, gameId, entry);
   if (holders.length > 0)
     throw new AppError("PRODUCT_APPLY_BLOCKED", {
       detail: `还挂着：${holders.map((h) => h.name).join("、")}`,
       extensions: { holders },
     });
+  return declarationOnly;
 }

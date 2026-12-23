@@ -13,6 +13,7 @@ export interface SlotInput {
   readonly id?: string | undefined;
   readonly name: string;
   readonly requirements: readonly RequirementInput[];
+  readonly spec?: Readonly<Record<string, unknown>> | null | undefined;
 }
 
 export interface StructureLimits {
@@ -158,6 +159,7 @@ export interface StructurePlan {
     readonly name: string;
     readonly position: number;
     readonly isNew: boolean;
+    readonly spec?: Readonly<Record<string, unknown>> | null;
   }[];
   readonly removedSlotIds: readonly string[];
   /** Kept slots whose set of products changed (a slot's spec belongs to its products, ADR-0042 §10). */
@@ -191,7 +193,13 @@ export function reconcileStructure(
 
   for (const [position, slot] of slots.entries()) {
     const id = slot.id ?? newId();
-    planned.push({ id, name: slot.name, position, isNew: slot.id === undefined });
+    planned.push({
+      id,
+      name: slot.name,
+      position,
+      isNew: slot.id === undefined,
+      ...(slot.spec === undefined ? {} : { spec: slot.spec }),
+    });
     const cells = current.cells.filter((c) => c.slot_id === id);
     const wanted = new Map(slot.requirements.map((r) => [r.product_id, r.count]));
     if (slot.id !== undefined) {
@@ -249,8 +257,16 @@ export function orderCells<C extends CellState>(slots: readonly SlotState[], cel
 export function expandStructure(
   slots: readonly SlotInput[],
   newId: () => string,
-): { slots: { id: string; name: string; position: number }[]; cells: Omit<CellState, "item_id">[] } {
-  const planned = slots.map((slot, position) => ({ id: newId(), name: slot.name, position }));
+): {
+  slots: { id: string; name: string; position: number; spec?: Readonly<Record<string, unknown>> | null }[];
+  cells: Omit<CellState, "item_id">[];
+} {
+  const planned = slots.map((slot, position) => ({
+    id: newId(),
+    name: slot.name,
+    position,
+    ...(slot.spec === undefined ? {} : { spec: slot.spec }),
+  }));
   const cells = slots.flatMap((slot, s) =>
     [...slot.requirements]
       .sort((a, b) => (a.product_id < b.product_id ? -1 : a.product_id > b.product_id ? 1 : 0))

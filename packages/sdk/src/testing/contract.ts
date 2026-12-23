@@ -56,7 +56,7 @@ function planOf(game: GameDeclaration, type: string, params: unknown): Record<st
   const batch = game.jobs.find((j) => j.type === type);
   if (batch?.kind !== "BATCH") throw new Error(`${type} is not a BATCH type of ${game.id}`);
   const entry = game.jobs.find((j) => j.type === batch.entry_type) as ProductionJobDeclaration;
-  const parsed = batchParams(batch, entry).parse(params) as Record<string, unknown>;
+  const parsed = batchParams(batch, entry, game.products).parse(params) as Record<string, unknown>;
   const entries = batch.plan(parsed as never);
   if (entries.length < PLAN_MIN || entries.length > PLAN_MAX)
     throw new Error(`Batch ${type}: the plan has ${entries.length} entries, it must have ${PLAN_MIN}-${PLAN_MAX}`);
@@ -67,7 +67,7 @@ function planOf(game: GameDeclaration, type: string, params: unknown): Record<st
       ...(JSON.parse(JSON.stringify(raw)) as Record<string, unknown>),
       ...entryPlatformParams(batch, parsed),
     };
-    return productionParams(entry).parse(merged) as Record<string, unknown>;
+    return productionParams(entry, game.products).parse(merged) as Record<string, unknown>;
   });
 }
 

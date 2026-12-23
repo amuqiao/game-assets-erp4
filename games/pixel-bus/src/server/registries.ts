@@ -3,6 +3,7 @@
 // 全部表经 `module.ts` 的 `registries` 列出。
 import { defineRegistry, registryContract, z } from "@erp4/sdk";
 import { Board, DOCKS, L2_META, preciseReadings, SplitMix64 } from "../shared/index.ts";
+import { SIZE_KEYS } from "../shared/sizes.ts";
 
 export const DIFFICULTY_RULER_KIND = "difficulty_ruler";
 
@@ -44,7 +45,7 @@ export const DifficultyRulerContract = registryContract({
     games: z.strictObject({ quick: z.int().min(1), extra: z.int().min(1), precise: z.int().min(1) }),
     plans: z.strictObject({
       default: QuickPlan,
-      sizes: z.partialRecord(z.enum(["s17x18", "s24x28", "s38x52"]), QuickPlan),
+      sizes: z.partialRecord(z.enum(SIZE_KEYS), QuickPlan),
     }),
   }),
   input: z.strictObject({

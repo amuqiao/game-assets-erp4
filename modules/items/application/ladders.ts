@@ -6,7 +6,7 @@
 // the row is marked invalid (or valid) and every item regraded — PENDING while invalid (GRADE_LADDER_INVALID). Rows are
 // visited in (game, product) order so concurrent starts never dead-lock.
 import { AppError, type FrozenRegistry, type Tx } from "@erp4/platform";
-import type { ProductDeclaration } from "@erp4/sdk";
+import { hasProductGrades, type ProductDeclaration } from "@erp4/sdk";
 import type {
   FrozenGrade,
   GradeLadderSnapshot,
@@ -41,7 +41,7 @@ export function frozenGrades(
 
 /** The row the code asks for: the default ladder (`CODE`) or none (`NONE`), with its digest. */
 export function codeLadder(gameId: string, product: ProductDeclaration): CodeLadder {
-  const source = product.default_grades === undefined ? "NONE" : "CODE";
+  const source = hasProductGrades(product) ? "CODE" : "NONE";
   const grades = frozenGrades(product.default_grades ?? []);
   return { game_id: gameId, product_id: product.id, source, grades, digest: digestOf({ source, grades }) };
 }
@@ -57,6 +57,7 @@ export function gradingOf(
   product: ProductSpec,
   row: { readonly source: LadderRow["source"]; readonly invalid: boolean; readonly grades: readonly GradeRules[] },
 ): readonly ResolvedGrade[] {
+  if (!product.grading) return [];
   if (row.source !== "RUNTIME") return resolveGrades(catalog, product, row.grades);
   if (row.invalid) return PENDING_LADDER;
   return resolveFitting(catalog, product, row.grades) ?? PENDING_LADDER;
@@ -81,7 +82,11 @@ export async function syncGradeLadders(
       if (product === undefined)
         throw new Error(`Declared product ${key(code.game_id, code.product_id)} is not in the catalog`);
       let grading: readonly ResolvedGrade[];
-      if (row.source === "RUNTIME") {
+      if (code.source === "NONE") {
+        if (row.source === "NONE" && row.code_digest === code.digest && row.digest === code.digest) continue;
+        await deps.ladders.rewrite(tx, code);
+        grading = [];
+      } else if (row.source === "RUNTIME") {
         const fitting = resolveFitting(catalog, product, row.grades);
         const invalid = fitting === null;
         if (row.code_digest === code.digest && row.invalid === invalid) continue;
@@ -113,6 +118,10 @@ export async function gradeLadderSnapshot(
 ): Promise<GradeLadderSnapshot> {
   const row = await deps.ladders.read(tx, gameId, productId);
   if (row === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: `${gameId}/${productId}` });
+  const currentCatalog = await deps.catalogs.load(tx, gameId);
+  const currentProduct = currentCatalog.product(productId);
+  if (currentProduct === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: `${gameId}/${productId}` });
+  if (!currentProduct.grading) throw new AppError("GRADE_NOT_ENABLED", { detail: productId });
   if (row.source === "RUNTIME") {
     const catalog = await deps.catalogs.load(tx, gameId);
     const product = catalog.product(productId);
