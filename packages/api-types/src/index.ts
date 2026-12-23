@@ -925,7 +925,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 放入、替换、移出、多格清空（原子，逐格期望值；修订号不加） */
+        /** 放入、替换、移出、多格清空。validate_only=true 预演，不写入，返回预计格和来源变化 */
         post: operations["setAlbumCells"];
         delete?: never;
         options?: never;
@@ -2986,6 +2986,13 @@ export interface components {
         };
         ChangedCells: {
             cells: components["schemas"]["Cell"][];
+            sources: {
+                cell_id: string;
+                role: string;
+                position: number | null;
+                before_item_id: string | null;
+                after_item_id: string | null;
+            }[];
         };
         PlacementPage: {
             items: components["schemas"]["Placement"][];
@@ -7778,7 +7785,9 @@ export interface operations {
     };
     setAlbumCells: {
         parameters: {
-            query?: never;
+            query?: {
+                validate_only?: boolean;
+            };
             header: {
                 "x-client": "WORKBENCH" | "CLI";
             };

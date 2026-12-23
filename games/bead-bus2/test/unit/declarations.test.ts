@@ -47,6 +47,8 @@ describe("game", () => {
       "model_asset",
       "skin_image",
       "ui_image",
+      "vehicle_skin",
+      "passenger_skin",
       "audio",
       "procedural_motion",
     ]);
@@ -67,6 +69,8 @@ describe("game", () => {
       "bead_bus2.skin_image_generate",
       "bead_bus2.home_image_generate",
       "bead_bus2.ui_image_generate",
+      "bead_bus2.vehicle_skin_compose",
+      "bead_bus2.passenger_skin_compose",
       "bead_bus2.skin_parts_generate",
       "bead_bus2.asset_sheet_generate",
       "bead_bus2.asset_sheet_slice",
@@ -111,6 +115,7 @@ describe("game", () => {
   test("error codes carry the prefix and Chinese titles; jobs list only declared codes", () => {
     const codes = (beadBus2Game.errors ?? []).map((e) => e.code);
     expect(codes).toEqual([
+      "BEAD_BUS2_SKIN_SELECTION_INVALID",
       "BEAD_BUS2_NO_WORDS",
       "BEAD_BUS2_WRITE_FAILED",
       "BEAD_BUS2_WRITE_INVALID",
@@ -400,17 +405,22 @@ describe("jobs", () => {
         "skin_image_generate",
         "home_image_generate",
         "ui_image_generate",
+        "vehicle_skin_compose",
+        "passenger_skin_compose",
         "skin_parts_generate",
         "asset_sheet_generate",
-      ].map((key) => [
-        `bead_bus2.${key}`,
-        "PRODUCTION",
-        "ORCHESTRATED",
-        "PUBLIC",
-        null,
-        true,
-        beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
-      ]),
+      ].map((key) => {
+        const composed = key.endsWith("_compose");
+        return [
+          `bead_bus2.${key}`,
+          "PRODUCTION",
+          composed ? "LEAF" : "ORCHESTRATED",
+          "PUBLIC",
+          null,
+          !composed,
+          beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
+        ];
+      }),
       // 组图切分（ADR-0042 §6）：免费的叶子。
       ...["asset_sheet_slice", "asset_sheet_slice_ui"].map((key) => [
         `bead_bus2.${key}`,

@@ -2,7 +2,7 @@
 // all at assembly, reporting every problem at once.
 
 import type { z } from "zod";
-import type { AssetContract } from "./asset-contract.ts";
+import { type AssetContract, contractAlbumSlots } from "./asset-contract.ts";
 import type { GameErrorDeclaration } from "./errors.ts";
 import type { JobDeclaration } from "./jobs.ts";
 import type {
@@ -48,7 +48,11 @@ export function defineGame(declaration: GameDeclaration): GameDeclaration {
     if (
       d.game_id !== declaration.id ||
       keys.has(key) ||
-      d.slots.some((s) => !declaration.products.some((p) => p.id === s.product_id && p.delivery && p.slot_spec))
+      d.slots.some((s) => !declaration.products.some((p) => p.id === s.product_id && p.delivery && p.slot_spec)) ||
+      contractAlbumSlots({ definition: d }).some(
+        (s) =>
+          !declaration.products.some((p) => p.id === s.product_id && (p.delivery || p.delivery_roles) && p.slot_spec),
+      )
     )
       throw Error("Invalid asset contract: " + key);
     keys.add(key);

@@ -1,7 +1,9 @@
 // `erp4 openapi` 与 `erp4 api <operationId>`（ADR-0038 §3）：按合同调任意接口，参数与请求体都对照合同检查。
 import type { components } from "@erp4/api-types";
 import { apiUrl, type Call, type Command, flag, type Io, list, text, UsageError } from "./cli-types.ts";
-import { describeProblem, download, request, call as send } from "./http.ts";
+import { deadline, timeoutSeconds } from "./deadline.ts";
+import { CliFailure } from "./errors.ts";
+import { download, httpFailure, request, call as send } from "./http.ts";
 
 type OpenApi = components["schemas"]["OpenApiDocument"];
 
@@ -251,8 +253,8 @@ export const openapiCommand: Command = {
   options: {},
   async run(call: Call) {
     if (call.positionals.length > 0) throw new UsageError("openapi 不接受参数");
-    const spec = await request(call.io, "GET", `${apiUrl(call.io.env)}/api/openapi.json`);
-    if (spec === undefined) return 1;
+    const spec = await request("GET", `${apiUrl(call.io.env)}/api/openapi.json`);
+
     call.io.out(JSON.stringify(spec, null, 2));
     return 0;
   },
@@ -261,13 +263,14 @@ export const openapiCommand: Command = {
 export const apiCommand: Command = {
   name: "api",
   usage:
-    "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json] [--with-etag]",
+    "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json] [--with-etag] [--timeout 秒]",
   summary: "按合同调用任意接口",
   details: [
     "--with-etag     读取 JSON 资源时，返回 {etag, body}，保留引号供 If-Match 使用",
     "--param 名=值   路径、查询、头参数，可重复（数组参数重复给出）；头参数名大小写不敏感",
     "--body 请求体   JSON 文本、@文件 或 -（标准输入，须是管道）；Content-Type 取合同声明的媒体类型",
-    "--json          机读输出（成功时只把结果 JSON 写到标准输出）",
+    "--json          成功 stdout 一个 JSON，失败 stderr 一个结构化错误",
+    "--timeout 秒    整次调用的总期限，覆盖合同发现、上传、下载和响应读体（默认 60 秒）",
     "--file 字段=路径 multipart 接口的文件部分，可重复；媒体类型按扩展名（png、wav、mp3、ogg、json、txt），认不出用 ;type= 指明；--body 的各字段排在前面成文本部分（导入的 metadata 须在文件之前）",
     "--out 文件      只用于 GET：把响应字节原样写进文件（件原件、证据原图等二进制），如 getItemContent",
     "写请求自动带 X-Client: CLI；请求体与合同不符（必填缺失、没声明却给、媒体类型不唯一）以 2 退出。",
@@ -279,61 +282,87 @@ export const apiCommand: Command = {
     json: { type: "boolean" },
     out: { type: "string" },
     "with-etag": { type: "boolean" },
+    timeout: { type: "string" },
   },
   async run(call: Call) {
-    const [operationId, ...extra] = call.positionals;
-    if (operationId === undefined || extra.length > 0)
-      throw new UsageError(
-        "用法：erp4 api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径]... [--json]",
-      );
-    const base = apiUrl(call.io.env);
-    const source = text(call, "body");
-    if (source === "-" && call.io.stdinIsTerminal)
-      throw new UsageError("--body - 要从标准输入读取，但标准输入是终端；请用管道或 --body @文件");
-    const spec = (await request(call.io, "GET", `${base}/api/openapi.json`)) as OpenApi | undefined;
-    if (spec === undefined) return 1;
-    const operation = findOperation(spec, operationId);
-    const { url, headers } = buildRequest(base, operation, list(call, "param"));
-    const out = text(call, "out");
-    if (flag(call, "with-etag")) {
-      if (operation.method !== "GET" || out !== undefined || source !== undefined || list(call, "file").length > 0)
-        throw new UsageError("--with-etag 仅支持不带 --out 的 GET 请求");
-      const response = await send(operation.method, url, { headers });
-      if (!response.ok) {
-        call.io.err(describeProblem(response.status, response.body));
-        return 1;
-      }
-      if (!response.etag) {
-        call.io.err("该接口没有返回 ETag");
-        return 1;
-      }
-      call.io.out(JSON.stringify({ etag: response.etag, body: response.body }));
-      return 0;
+    const scope = deadline(timeoutSeconds(text(call, "timeout"), 60));
+    try {
+      return await runApi(call, scope.signal);
+    } finally {
+      scope.dispose();
     }
-    if (out !== undefined) {
-      if (operation.method !== "GET" || source !== undefined || list(call, "file").length > 0)
-        throw new UsageError("--out 只用于不带请求体的 GET 接口");
-      const bytes = await download(call.io, url, headers);
-      if (bytes === undefined) return 1;
-      await call.io.writeFile(out, bytes);
-      call.io.out(
-        flag(call, "json")
-          ? JSON.stringify({ file: out, bytes: bytes.length })
-          : `已写入 ${out}（${bytes.length} 字节）`,
-      );
-      return 0;
-    }
-    const files = list(call, "file");
-    const plan = bodyPlan(operation, source !== undefined || files.length > 0, files.length > 0);
-    const body = plan === undefined || source === undefined ? undefined : await readBody(call.io, source);
-    const form =
-      plan?.mediaType === MULTIPART ? await buildForm(call.io, operation.requestBody?.form, body, files) : undefined;
-    const answer = await request(call.io, operation.method, url, {
-      headers,
-      ...(plan === undefined ? {} : form === undefined ? { body, contentType: plan.mediaType } : { form }),
-    });
-    if (answer === undefined) return 1;
-    if (answer !== "") call.io.out(flag(call, "json") ? JSON.stringify(answer) : humanize(answer));
-    return 0;
   },
 };
+
+async function runApi(call: Call, signal: AbortSignal) {
+  const [operationId, ...extra] = call.positionals;
+  if (operationId === undefined || extra.length > 0)
+    throw new UsageError(
+      "用法：erp4 api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径]... [--json]",
+    );
+  const base = apiUrl(call.io.env);
+  const source = text(call, "body");
+  if (source === "-" && call.io.stdinIsTerminal)
+    throw new UsageError("--body - 要从标准输入读取，但标准输入是终端；请用管道或 --body @文件");
+  const spec = (await request("GET", `${base}/api/openapi.json`, { signal })) as OpenApi;
+
+  const operation = findOperation(spec, operationId);
+  const { url, headers } = buildRequest(base, operation, list(call, "param"));
+  const out = text(call, "out");
+  if (flag(call, "with-etag")) {
+    if (operation.method !== "GET" || out !== undefined || source !== undefined || list(call, "file").length > 0)
+      throw new UsageError("--with-etag 仅支持不带 --out 的 GET 请求");
+    const response = await send(operation.method, url, { headers, signal });
+    if (!response.ok) {
+      throw httpFailure(response, operation.method);
+    }
+    if (!response.etag) {
+      throw new CliFailure("该接口没有返回 ETag", {
+        code: "ETAG_MISSING",
+        title: "该接口没有返回 ETag",
+        request_id: response.request_id,
+        retryable: false,
+        issues: [],
+        next_action: "inspect_failure",
+      });
+    }
+    call.io.out(JSON.stringify({ etag: response.etag, body: response.body }));
+    return 0;
+  }
+  if (out !== undefined) {
+    if (operation.method !== "GET" || source !== undefined || list(call, "file").length > 0)
+      throw new UsageError("--out 只用于不带请求体的 GET 接口");
+    const bytes = await download(url, headers, signal);
+
+    try {
+      await call.io.writeFile(out, bytes);
+    } catch (error) {
+      throw new CliFailure(`无法写入「${out}」：${error instanceof Error ? error.message : String(error)}`, {
+        code: "OUTPUT_WRITE_FAILED",
+        title: "无法写入下载文件",
+        request_id: null,
+        retryable: false,
+        issues: [],
+        next_action: "inspect_failure",
+      });
+    }
+    call.io.out(
+      flag(call, "json") ? JSON.stringify({ file: out, bytes: bytes.length }) : `已写入 ${out}（${bytes.length} 字节）`,
+    );
+    return 0;
+  }
+  const files = list(call, "file");
+  const plan = bodyPlan(operation, source !== undefined || files.length > 0, files.length > 0);
+  const body = plan === undefined || source === undefined ? undefined : await readBody(call.io, source);
+  const form =
+    plan?.mediaType === MULTIPART ? await buildForm(call.io, operation.requestBody?.form, body, files) : undefined;
+  const answer = await request(operation.method, url, {
+    headers,
+    signal,
+    ...(plan === undefined ? {} : form === undefined ? { body, contentType: plan.mediaType } : { form }),
+  });
+
+  if (flag(call, "json")) call.io.out(JSON.stringify(answer === "" ? null : answer));
+  else if (answer !== "") call.io.out(humanize(answer));
+  return 0;
+}

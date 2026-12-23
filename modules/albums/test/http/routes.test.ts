@@ -159,7 +159,7 @@ const useCases: AlbumsUseCases = {
           ],
         },
       });
-    return [{ id: "c1", slot_id: "s1", product_id: "note", item: null }];
+    return { cells: [{ id: "c1", slot_id: "s1", product_id: "note", item: null }], sources: [] };
   },
   placements: async (_tx, _game, query) => ({ items: [], total: 0, page: query.page, page_size: query.page_size }),
   candidates: async (_tx, _game, _album, query) => {
@@ -372,7 +372,7 @@ test("A12 answers the changed cells; a conflict is 409 with conflicts[]; a reque
     });
   const ok = await set(null);
   expect(ok.statusCode).toBe(200);
-  expect(ok.json()).toEqual({ cells: [{ id: "c1", slot_id: "s1", product_id: "note", item: null }] });
+  expect(ok.json()).toEqual({ sources: [], cells: [{ id: "c1", slot_id: "s1", product_id: "note", item: null }] });
   const conflict = await set("taken");
   expect(conflict.statusCode).toBe(409);
   expect(conflict.json()).toMatchObject({

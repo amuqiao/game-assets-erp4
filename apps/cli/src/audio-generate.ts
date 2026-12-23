@@ -111,25 +111,24 @@ export const audioGenerateCommand: Command = {
       ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)),
     };
     const base = `${apiUrl(io.env)}/api/games/${encodeURIComponent(game)}`;
-    const submitted = (await request(io, "POST", `${base}/jobs`, {
+    const submitted = (await request("POST", `${base}/jobs`, {
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: { type: "audio.custom", params },
-    })) as Job | undefined;
-    if (submitted === undefined) return 1;
+    })) as Job;
+
     const job = await waitTerminal(io, `${base}/jobs/${encodeURIComponent(submitted.id)}`, seconds);
-    if (job === undefined) return 1;
+
     const page = (await request(
-      io,
       "GET",
       `${base}/audio-evidence?root_job_id=${encodeURIComponent(job.id)}&page_size=50`,
-    )) as AudioEvidencePage | undefined;
-    if (page === undefined) return 1;
+    )) as AudioEvidencePage;
+
     // 按创建时间正序编号（接口固定倒序返回）。
     const evidence = [...page.items].reverse();
     const files: string[] = [];
     for (const [index, e] of evidence.entries()) {
-      const bytes = await download(io, `${base}/audio-evidence/${encodeURIComponent(e.id)}/content`);
-      if (bytes === undefined) return 1;
+      const bytes = await download(`${base}/audio-evidence/${encodeURIComponent(e.id)}/content`);
+
       const path = join(out, `${job.id}-${index + 1}.${EXTENSIONS[e.media_type] ?? "bin"}`);
       await io.writeFile(path, bytes);
       files.push(path);

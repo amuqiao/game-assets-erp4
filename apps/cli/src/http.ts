@@ -1,9 +1,8 @@
-// 经 HTTP 调 api 的唯一出口：公共请求头、problem 的中文描述、网络错误的一行提示（ADR-0038 §3）。
+// 经 HTTP 调 api 的唯一出口。失败由命令边界统一呈现，传输期间不自动重试。
 import type { components } from "@erp4/api-types";
-import { Failure, type Io } from "./cli-types.ts";
+import { CliFailure } from "./errors.ts";
 
 type Problem = components["schemas"]["Problem"];
-
 const READS = new Set(["GET", "HEAD"]);
 
 export function describeProblem(status: number, body: unknown): string {
@@ -12,11 +11,11 @@ export function describeProblem(status: number, body: unknown): string {
   const lines = [`错误 ${status} ${problem.code}：${problem.title}`];
   if (problem.detail) lines.push(problem.detail);
   for (const error of problem.errors ?? []) lines.push(`  ${error.pointer}：${error.message}`);
+  for (const issue of problem.problems ?? []) lines.push(`  ${issue.code}：${issue.message}`);
   for (const holder of problem.holders ?? []) lines.push(`  持有者 ${holder.kind} ${holder.name}（${holder.id}）`);
   return lines.join("\n");
 }
 
-/** api 不可达的原因：连接层的 code（ECONNREFUSED 等）优先，其次是错误消息。 */
 function reasonOf(error: unknown): string {
   const cause = error instanceof Error ? error.cause : undefined;
   if (cause instanceof Error) return (cause as NodeJS.ErrnoException).code ?? cause.message;
@@ -25,71 +24,138 @@ function reasonOf(error: unknown): string {
 
 export interface RequestOptions {
   readonly headers?: Record<string, string>;
-  /** 请求体（已解析的 JSON）与它的媒体类型。 */
   readonly body?: unknown;
   readonly contentType?: string;
-  /** multipart 请求体（`api --file`）：Content-Type 由 fetch 带上分界线，不另设。 */
   readonly form?: FormData;
+  readonly signal?: AbortSignal;
 }
 
 export interface Answer {
   readonly etag: string | null;
+  readonly request_id: string;
   readonly status: number;
   readonly ok: boolean;
   readonly body: unknown;
 }
 
-/** 一次 HTTP 调用；网络错误抛 Failure（一行中文，无堆栈），HTTP 错误状态原样返回。 */
-export async function call(method: string, url: string, options: RequestOptions = {}): Promise<Answer> {
-  const { headers = {}, body, contentType = "application/json", form } = options;
-  let response: Response;
+export function httpFailure(answer: Answer, method: string): CliFailure {
+  const body =
+    typeof answer.body === "object" && answer.body !== null
+      ? (answer.body as Partial<Problem> & { conflicts?: unknown; holders?: unknown })
+      : undefined;
+  const retryable = READS.has(method) && (answer.status === 429 || answer.status >= 500);
+  return new CliFailure(describeProblem(answer.status, answer.body), {
+    code: typeof body?.code === "string" ? body.code : "HTTP_ERROR",
+    title: typeof body?.title === "string" ? body.title : `api 返回 ${answer.status}`,
+    status: answer.status,
+    request_id: typeof body?.request_id === "string" ? body.request_id : answer.request_id,
+    retryable,
+    issues: [body?.errors, body?.conflicts, body?.holders, body?.problems].flatMap<unknown>((issues) =>
+      Array.isArray(issues) ? issues : [],
+    ),
+    next_action: retryable
+      ? "retry_read"
+      : answer.status === 409 || answer.status === 412
+        ? "refresh_review"
+        : "inspect_failure",
+  });
+}
+
+function transportFailure(
+  method: string,
+  url: string,
+  requestId: string,
+  error: unknown,
+  signal: AbortSignal | undefined,
+  sent: boolean,
+  reading: boolean,
+): CliFailure {
+  const unknown = sent && !READS.has(method);
+  const invalid = reading && error instanceof SyntaxError;
+  const code = unknown
+    ? "WRITE_RESULT_UNKNOWN"
+    : signal?.aborted
+      ? "REQUEST_TIMEOUT"
+      : invalid
+        ? "INVALID_RESPONSE"
+        : "API_UNAVAILABLE";
+  const message = unknown
+    ? `写请求的结果未知（${requestId}）：${reasonOf(error)}；请核对原请求或任务，勿自动重做`
+    : signal?.aborted
+      ? `请求超时（${requestId}）`
+      : invalid
+        ? `api 的响应不是合法 JSON：${reasonOf(error)}`
+        : `无法连接 api（${new URL(url).origin}）：${reasonOf(error)}`;
+  return new CliFailure(message, {
+    code,
+    title: message,
+    request_id: requestId,
+    retryable: !unknown && !invalid,
+    issues: [],
+    next_action: unknown ? "inspect_result" : invalid && !signal?.aborted ? "inspect_failure" : "retry_read",
+    ...(unknown ? { outcome: "unknown" as const } : {}),
+  });
+}
+
+/** 一次传输与完整读体共用 signal，写请求一旦发起就不假定服务端未执行。 */
+async function exchange(method: string, url: string, options: RequestOptions, binary: boolean): Promise<Answer> {
+  const { body, contentType = "application/json", form, signal } = options;
+  const headers = new Headers(options.headers);
+  const requestId = headers.get("X-Request-Id") ?? crypto.randomUUID();
+  headers.set("X-Request-Id", requestId);
+  headers.set("Accept", "application/json, application/problem+json");
+  if (!READS.has(method)) headers.set("X-Client", "CLI");
+  if (body !== undefined && form === undefined) headers.set("Content-Type", contentType);
+  let sent = false;
+  let reading = false;
   try {
-    response = await fetch(url, {
+    signal?.throwIfAborted();
+    sent = true;
+    const response = await fetch(url, {
       method,
-      headers: {
-        Accept: "application/json, application/problem+json",
-        "X-Request-Id": crypto.randomUUID(),
-        ...(READS.has(method) ? {} : { "X-Client": "CLI" }),
-        ...(body === undefined ? {} : { "Content-Type": contentType }),
-        ...headers,
-      },
+      headers,
+      ...(signal === undefined ? {} : { signal }),
       ...(form !== undefined ? { body: form } : body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    reading = true;
+    const type = response.headers.get("content-type") ?? "";
+    const result: unknown =
+      binary && response.ok
+        ? new Uint8Array(await response.arrayBuffer())
+        : type.includes("json")
+          ? await response.json()
+          : await response.text();
+    signal?.throwIfAborted();
+    return {
+      status: response.status,
+      ok: response.ok,
+      body: result,
+      etag: response.headers.get("etag"),
+      request_id: response.headers.get("x-request-id") ?? requestId,
+    };
   } catch (error) {
-    throw new Failure(`无法连接 api（${new URL(url).origin}）：${reasonOf(error)}`);
+    throw transportFailure(method, url, requestId, error, signal, sent, reading);
   }
-  const type = response.headers.get("content-type") ?? "";
-  let answer: unknown;
-  try {
-    answer = type.includes("json") ? await response.json() : await response.text();
-  } catch (error) {
-    throw new Failure(`api 的响应不是合法 JSON（${response.status}）：${reasonOf(error)}`);
-  }
-  return { status: response.status, ok: response.ok, body: answer, etag: response.headers.get("etag") };
 }
 
-/** 一次调用；失败的 problem 写到标准错误并返回 `undefined`。 */
-export async function request(io: Io, method: string, url: string, options: RequestOptions = {}) {
+export async function call(method: string, url: string, options: RequestOptions = {}): Promise<Answer> {
+  return exchange(method, url, options, false);
+}
+
+/** 失败抛出有结构的错误，由最外层命令恰好写一次 stderr。 */
+export async function request(method: string, url: string, options: RequestOptions = {}) {
   const answer = await call(method, url, options);
-  if (answer.ok) return answer.body;
-  io.err(describeProblem(answer.status, answer.body));
-  return undefined;
+  if (!answer.ok) throw httpFailure(answer, method);
+  return answer.body;
 }
 
-/** 下载字节（证据原图等二进制）；失败的 problem 写到标准错误并返回 `undefined`，网络错误抛 Failure。 */
 export async function download(
-  io: Io,
   url: string,
   headers: Record<string, string> = {},
-): Promise<Uint8Array | undefined> {
-  let response: Response;
-  try {
-    response = await fetch(url, { headers: { "X-Request-Id": crypto.randomUUID(), ...headers } });
-  } catch (error) {
-    throw new Failure(`无法连接 api（${new URL(url).origin}）：${reasonOf(error)}`);
-  }
-  if (response.ok) return new Uint8Array(await response.arrayBuffer());
-  const type = response.headers.get("content-type") ?? "";
-  io.err(describeProblem(response.status, type.includes("json") ? await response.json() : await response.text()));
-  return undefined;
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const answer = await exchange("GET", url, { headers, ...(signal === undefined ? {} : { signal }) }, true);
+  if (!answer.ok) throw httpFailure(answer, "GET");
+  if (!(answer.body instanceof Uint8Array)) throw new Error("Binary response was not decoded as bytes");
+  return answer.body;
 }

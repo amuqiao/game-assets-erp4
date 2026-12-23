@@ -35,13 +35,11 @@ export function describeEntry(entry: Entry): string[] {
   return lines;
 }
 
-async function gamesOf(call: Call): Promise<string[] | undefined> {
+async function gamesOf(call: Call): Promise<string[]> {
   const game = text(call, "game");
   if (game !== undefined) return [game];
-  const page = (await request(call.io, "GET", `${apiUrl(call.io.env)}/api/games?page_size=100`)) as
-    | { items: { id: string }[] }
-    | undefined;
-  return page?.items.map((g) => g.id);
+  const page = (await request("GET", `${apiUrl(call.io.env)}/api/games?page_size=100`)) as { items: { id: string }[] };
+  return page.items.map((g) => g.id);
 }
 
 export const productsPlanCommand: Command = {
@@ -52,11 +50,10 @@ export const productsPlanCommand: Command = {
   async run(call: Call) {
     if (call.positionals.length > 0) throw new UsageError("用法：erp4 products plan [--game 游戏] [--json]");
     const games = await gamesOf(call);
-    if (games === undefined) return 1;
     const plans: Record<string, Plan> = {};
     for (const game of games) {
-      const plan = (await request(call.io, "GET", `${gameUrl(call, game)}/product-plan`)) as Plan | undefined;
-      if (plan === undefined) return 1;
+      const plan = (await request("GET", `${gameUrl(call, game)}/product-plan`)) as Plan;
+
       plans[game] = plan;
     }
     if (flag(call, "json")) call.io.out(JSON.stringify(plans));
@@ -140,20 +137,20 @@ export const productsApplyCommand: Command = {
     const backfill = await backfillOf(call);
     const { io } = call;
     const base = gameUrl(call, game);
-    const plan = (await request(io, "GET", `${base}/product-plan`)) as Plan | undefined;
-    if (plan === undefined) return 1;
+    const plan = (await request("GET", `${base}/product-plan`)) as Plan;
+
     const entry = plan.entries.find((e) => e.product_id === product);
     if (entry === undefined) {
       io.err(`${game} 的计划里没有产品「${product}」（erp4 products plan --game ${game} 查看）`);
       return 1;
     }
     for (const line of describeEntry(entry)) io.out(line);
-    const accepted = (await request(io, "POST", `${base}/products/${encodeURIComponent(product)}:apply`, {
+    const accepted = (await request("POST", `${base}/products/${encodeURIComponent(product)}:apply`, {
       body: { plan_digest: entry.digest, ...(backfill === undefined ? {} : { backfill }) },
-    })) as Job | undefined;
-    if (accepted === undefined) return 1;
+    })) as Job;
+
     const job = await waitTerminal(io, `${base}/jobs/${accepted.id}`, seconds);
-    if (job === undefined) return 1;
+
     const succeeded = job.state === "SUCCEEDED";
     const write = succeeded ? io.out : io.err;
     write(flag(call, "json") ? JSON.stringify(job) : summarize(job).join("\n"));
@@ -176,11 +173,10 @@ export const productsRecheckCommand: Command = {
     if (call.positionals.length > 0 || game === undefined || product === undefined)
       throw new UsageError("用法：erp4 products recheck --game 游戏 --product 产品 [--json]");
     const plan = (await request(
-      call.io,
       "POST",
       `${gameUrl(call, game)}/products/${encodeURIComponent(product)}:recheck`,
-    )) as Plan | undefined;
-    if (plan === undefined) return 1;
+    )) as Plan;
+
     if (flag(call, "json")) call.io.out(JSON.stringify(plan));
     else for (const entry of plan.entries) for (const line of describeEntry(entry)) call.io.out(line);
     return 0;

@@ -14,6 +14,7 @@ import {
   withdrawRefusal,
 } from "../domain/rules.ts";
 import { orderCells, requirementsOf } from "../domain/structure.ts";
+import { contractExportRefusal } from "./asset-pack.ts";
 import { type AlbumsDeps, requireGame } from "./deps.ts";
 import type { AlbumListRecord, AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
 import { publishChecks, slotConditions } from "./spec.ts";
@@ -105,7 +106,10 @@ export async function albumCellsView(
     cells: await cellViews(tx, deps, album.game_id, ordered),
     actions: {
       publish: actionState(deps.registry.errors, publishRefusal(facts, ordered, checks)),
-      export: actionState(deps.registry.errors, exportRefusal(facts)),
+      export: actionState(
+        deps.registry.errors,
+        exportRefusal(facts) ?? contractExportRefusal(requireGame(deps, album.game_id), album),
+      ),
     },
     problems: [
       ...checks.stale.map((s) => ({

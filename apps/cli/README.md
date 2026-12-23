@@ -192,3 +192,21 @@ pnpm --silent erp4 api listModelRenders --param "game_id=$game" --param "item_id
 ```
 
 商店图改用 `PORTRAIT` 和 `portrait.png`，跑步审图用 `RUN` 和 `run.png`，同时换名称和对应原图件编号。相同参数重试返回原记录。名称或关联件冲突会被拒绝，请核对已登记内容。接口检查透明 RGBA PNG、游戏、模型和图片摘要，收据只能说明导入来源。登记不会启动 Blender、授予执行权限、创建美术件或改动任何册。选图导出与普通渲染相同，离线配方不进入相机预设和正式图转皮肤流程。
+
+## Agent 的 JSON 结果与恢复
+
+使用 `erp4 api <operationId> --json` 和 `erp4 job wait <游戏> <job_id> --json`。成功时标准输出只有一个 JSON 值，空响应为 `null`。失败时标准输出为空，标准错误只有一个 JSON 对象。用法错误退出 `2`，HTTP、传输、任务或本地写文件失败退出 `1`。
+
+错误包含 `code`、`title`、`request_id`、`retryable`、`issues` 和 `next_action`。本地参数错误尚未产生 HTTP 请求，`request_id` 为 `null`。服务端 problem 保留原 `code`，`issues` 收集字段问题、册格冲突和引用持有者的原始条目。任务错误还包含 `job_id`，终态失败附 `state` 与完整 `job`。
+
+`api --timeout <秒>` 限制整次调用，默认 60 秒，合同发现和实际接口共享期限。期限覆盖上传、响应和二进制下载的完整读体。`job wait --timeout <秒>` 默认 600 秒，覆盖轮询、响应读体和轮询间隔。超时不会自动重试写入。`--help` 可以查看这两个公开选项。
+
+- `WRITE_RESULT_UNKNOWN` 的 `outcome` 为 `unknown`，`retryable` 为 `false`，`next_action` 为 `inspect_result`。服务端可能已经执行写入。保留原游戏、操作、对象、请求内容和幂等键，先核对任务或目标记录。需要重放时必须使用原键和原报文。
+- `JOB_WAIT_TIMEOUT` 包含原 `job_id`，`next_action` 为 `resume_wait`。重新等待同一任务即可，不能重新提交生产或发布。
+- `next_action` 为 `refresh_review` 时重新读取草稿、核对变更并审核。
+- `next_action` 为 `retry_read` 时可以重试读取。`inspect_failure` 表示需要核对错误，`fix_request` 表示需要修正参数。
+
+```sh
+pnpm --silent erp4 api getAlbum --param game_id=bead-bus2 --param album_id=<册 id> --with-etag --json --timeout 30
+pnpm --silent erp4 job wait bead-bus2 <原任务 id> --json --timeout 120
+```

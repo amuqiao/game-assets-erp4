@@ -9,11 +9,13 @@ import type {
   ExportFile,
   ExportOutput,
   ExportSnapshot,
+  ExportSnapshotItem,
   GameDeclaration,
 } from "@erp4/sdk";
 import { type AssetContract, contractProblems } from "@erp4/sdk";
 import {
   ASSET_PACK_FILE_NAME,
+  type AssetPackSelection,
   assetPackDocument,
   assetPackIndexBytes,
   buildEntries,
@@ -25,6 +27,7 @@ import {
 import type { ImageExport } from "../contract/schemas.ts";
 import type { Issue } from "../domain/issues.ts";
 import { deliveryNameIssues } from "../domain/manifest.ts";
+import { type DeliverySource, expandDeliverySelections } from "./delivery-selections.ts";
 import type { AlbumsDeps } from "./deps.ts";
 import { knownMedia, mediaOf, readsMedia } from "./media.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
@@ -64,6 +67,14 @@ function checkContract(game: GameDeclaration, digest: string | undefined, cells:
   return { contract, problems: contractProblems(contract, cells) };
 }
 
+/** 已停用的接收合同仅可查看历史，不能新发交付。 */
+export function contractExportRefusal(game: GameDeclaration, album: Pick<AlbumRecord, "manifest">) {
+  const digest = album.manifest?.contract_digest;
+  return digest && !game.asset_contracts?.some((c) => c.digest === digest)
+    ? { code: "ALBUM_DELIVERY_UNMET", reason: "该册的交付合同已停用，请按当前合同重新组册" }
+    : null;
+}
+
 // 发布和导出使用相同的产品校验器。这里仅负责读原件与定位问题。
 function deliveryCheck(game: GameDeclaration, cell: PackCell) {
   const check = game.products.find((p) => p.id === cell.item.product)?.delivery_check?.(cell.slot);
@@ -79,9 +90,24 @@ function deliveryCheck(game: GameDeclaration, cell: PackCell) {
   };
 }
 
+function packItem(item: ExportSnapshotItem): PackCell["item"] {
+  return {
+    item_id: item.item_id,
+    ...(item.bake_output ? { bake_output: item.bake_output } : {}),
+    product: item.product,
+    title: item.title,
+    attributes: item.attributes,
+    grade: item.grade,
+    media_type: item.media_type,
+    media: item.media,
+    sha256: item.sha256,
+    size_bytes: item.content.byteLength,
+  };
+}
+
 /** The pack of a snapshot: the index and the files, or every problem. */
 function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
-  const cells = snapshot.slots.flatMap((slot, slot_index) =>
+  const selected = snapshot.slots.flatMap((slot, slot_index) =>
     slot.cells.map(
       (c): PackCell => ({
         slot_index,
@@ -109,22 +135,35 @@ function prepareAssetPack(snapshot: ExportSnapshot, game: GameDeclaration) {
       }),
     ),
   );
-  const checked = checkContract(game, snapshot.album.manifest?.contract_digest, cells);
+  const digest = snapshot.album.manifest?.contract_digest;
+  const contract = game.asset_contracts?.find((c) => c.digest === digest);
+  if (digest && !contract) return { problems: [{ code: "CONTRACT_UNKNOWN", message: "当前游戏未登记此版本的合同" }] };
+  const sourceItems = Object.values(snapshot.sources);
+  const allItems = new Map([
+    ...selected.map((c) => [c.item.item_id, c.item] as const),
+    ...sourceItems.map((item) => [item.item_id, packItem(item)] as const),
+  ]);
+  const sources = new Map(snapshot.slots.flatMap((s) => s.cells.map((c) => [c.item.item_id, c.item.sources] as const)));
+  const expanded = contract
+    ? expandDeliverySelections(contract, selected, game.products, sources, allItems)
+    : undefined;
+  if (expanded?.problems.length) return { problems: expanded.problems };
+  const cells = expanded?.cells ?? selected;
+  const checked = checkContract(game, digest, cells);
   if (checked.problems.length) return { problems: checked.problems };
   const built = buildEntries(cells, mappingOf(game));
   if ("problems" in built) return { problems: built.problems };
-  const contents = new Map(
-    snapshot.slots.flatMap((s) => s.cells.map((c) => [c.item.item_id, c.item.content] as const)),
-  );
+  const contents = new Map([
+    ...snapshot.slots.flatMap((s) => s.cells.map((c) => [c.item.item_id, c.item.content] as const)),
+    ...sourceItems.map((i) => [i.item_id, i.content] as const),
+  ]);
   const problems = cells.flatMap(
     (cell) => deliveryCheck(game, cell)?.(contents.get(cell.item.item_id) as Uint8Array) ?? [],
   );
   if (problems.length) return { problems };
   const products = new Map(cells.map((c) => [c.slot.name, c.item.product]));
-  const entries = checked.contract
-    ? built.entries.map((e) => ({ ...e, product_id: products.get(e.key) }))
-    : built.entries;
-  return { entries, contents, cells, contract: checked.contract };
+  const entries = contract ? built.entries.map((e) => ({ ...e, product_id: products.get(e.key) })) : built.entries;
+  return { entries, contents, cells, contract, selections: expanded?.selections };
 }
 
 function assetPackOutput(
@@ -134,6 +173,7 @@ function assetPackOutput(
   encoded: ReadonlyMap<string, Uint8Array>,
   projection: boolean,
   contract: AssetContract | undefined,
+  selections?: AssetPackSelection[],
 ): ExportOutput {
   const document = assetPackDocument(
     {
@@ -146,6 +186,7 @@ function assetPackOutput(
     },
     entries,
   );
+  if (selections) document.selections = selections;
   if (contract)
     document.asset_contract = {
       id: contract.definition.id,
@@ -168,7 +209,7 @@ export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration)
   if ("problems" in pack) return { problems: pack.problems };
   if (pack.contract?.definition.jpeg)
     return { problems: [{ code: "ENCODER_REQUIRED", message: "合同要求正式交付编码" }] };
-  return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract);
+  return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract, pack.selections);
 }
 
 export type ImageEncoder = (
@@ -188,14 +229,14 @@ export async function exportImageAssetPack(
   const pack = prepareAssetPack(snapshot, game);
   if ("problems" in pack) return { problems: pack.problems };
   const jpeg = pack.contract?.definition.jpeg;
-  let encoding = options;
-  if (!encoding) {
-    if (!jpeg) return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract);
-    const target = pack.entries.find((e) => e.key === jpeg.key);
-    if (!target) throw Error("Missing contract image");
-    encoding = { format: "JPEG", quality: jpeg.quality, slot_id: target.slot_id };
-  }
-  const selected = pack.entries.filter((entry) => entry.slot_id === encoding.slot_id);
+  const encoding = options ?? (jpeg && { format: "JPEG" as const, quality: jpeg.quality });
+  if (!encoding)
+    return assetPackOutput(snapshot, pack.entries, pack.contents, new Map(), false, pack.contract, pack.selections);
+  // 手选投影作用于册位，正式合同编码只作用于指定角色的交付键。
+  const selected = pack.entries.filter((entry) =>
+    options ? entry.slot_id === options.slot_id : entry.key === jpeg?.key,
+  );
+  const selectedKeys = new Set(selected.map((entry) => entry.key));
   const problems = selected.flatMap((entry): PackProblem[] => {
     const allowed =
       entry.kind === "image" &&
@@ -222,7 +263,7 @@ export async function exportImageAssetPack(
   const encoded = new Map<string, Uint8Array>();
   const entries: ResolvedEntry[] = [];
   for (const entry of pack.entries) {
-    if (entry.slot_id !== encoding.slot_id || entry.kind !== "image") {
+    if (!selectedKeys.has(entry.key) || entry.kind !== "image") {
       entries.push(entry);
       continue;
     }
@@ -264,7 +305,15 @@ export async function exportImageAssetPack(
     });
   }
   signal.throwIfAborted();
-  return assetPackOutput(snapshot, entries, pack.contents, encoded, options !== undefined, pack.contract);
+  return assetPackOutput(
+    snapshot,
+    entries,
+    pack.contents,
+    encoded,
+    options !== undefined,
+    pack.contract,
+    pack.selections,
+  );
 }
 
 // ---- early rejection (ADR-0044 §7) ------------------------------------------------------------------------------
@@ -279,7 +328,7 @@ export interface RequestedProduct {
 export function deliveryProductIssues(game: GameDeclaration, products: readonly RequestedProduct[]): Issue[] {
   const declared = mappingOf(game);
   return products.flatMap((p) =>
-    declared(p.product_id) === undefined
+    declared(p.product_id) === undefined && !game.products.find((d) => d.id === p.product_id)?.delivery_roles
       ? [{ path: p.path, code: "NOT_ALLOWED", message: `产品 ${p.product_id} 没有声明交付映射，不能放进素材包` }]
       : [],
   );
@@ -327,6 +376,22 @@ export async function deliveryProblems(
       i,
     ]),
   );
+  const compositeIds = placed
+    .filter((c) => game.products.find((p) => p.id === c.product_id)?.delivery_roles)
+    .map((c) => c.item_id);
+  const relations = await deps.items.directSources(tx, album.game_id, compositeIds);
+  const sourceIds = [...new Set(relations.map((r) => r.source_item_id))];
+  const sourceItems = await deps.items.snapshotItems(tx, album.game_id, sourceIds);
+  const sources = new Map<string, DeliverySource[]>();
+  for (const relation of relations)
+    sources.set(relation.item_id, [
+      ...(sources.get(relation.item_id) ?? []),
+      {
+        role: relation.role,
+        position: relation.position,
+        item_id: relation.source_item_id,
+      },
+    ]);
   const index = new Map(slots.map((s, i) => [s.id, i]));
   const packCells: PackCell[] = [];
   const problems: PackProblem[] = [];
@@ -368,8 +433,35 @@ export async function deliveryProblems(
     const check = deliveryCheck(game, placedCell);
     if (check) problems.push(...check(await deps.items.readBlob(item.content)));
   }
-  if (placed.length === cells.length)
-    problems.push(...checkContract(game, album.manifest?.contract_digest, packCells).problems);
-  const built = buildEntries(packCells, mappingOf(game));
+  const digest = album.manifest?.contract_digest;
+  const contract = game.asset_contracts?.find((c) => c.digest === digest);
+  const allItems = new Map(packCells.map((c) => [c.item.item_id, c.item]));
+  for (const item of sourceItems) {
+    if (item.deleted_at) continue;
+    allItems.set(item.id, {
+      item_id: item.id,
+      ...(item.bake_output ? { bake_output: item.bake_output } : {}),
+      product: item.product_id,
+      title: item.title,
+      attributes: item.attributes as never,
+      grade: item.grade,
+      media_type: item.content.media_type,
+      media: { sample_frames: null },
+      sha256: item.content.sha256,
+      size_bytes: item.content.size_bytes,
+    });
+  }
+  const expanded = contract
+    ? expandDeliverySelections(contract, packCells, game.products, sources, allItems)
+    : undefined;
+  if (expanded?.problems.length) return [...problems, ...expanded.problems];
+  const leafCells = expanded?.cells ?? packCells;
+  for (const cell of expanded?.cells ?? []) {
+    const source = sourceItems.find((i) => i.id === cell.item.item_id);
+    const check = deliveryCheck(game, cell);
+    if (source && check) problems.push(...check(await deps.items.readBlob(source.content)));
+  }
+  if (placed.length === cells.length) problems.push(...checkContract(game, digest, leafCells).problems);
+  const built = buildEntries(leafCells, mappingOf(game));
   return "problems" in built ? [...built.problems, ...problems] : problems;
 }

@@ -4,7 +4,7 @@
 // first applications meet) → the album's state and the client's `base_digest` → the diff → write (revision +1) or
 // nothing at all when there is no difference.
 import { AppError, type Tx } from "@erp4/platform";
-import { canonicalJson, PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
+import { canonicalJson, contractAlbumSlots, PACK_KEY, type SlotManifest, slotManifestDigest } from "@erp4/sdk";
 import type { z } from "zod";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import type { Issue } from "../../domain/issues.ts";
@@ -79,7 +79,7 @@ function incomingSlots(deps: AlbumsDeps, gameId: string, request: ManifestReques
   const issues: Issue[] = [];
   const slots: IncomingSlot[] = [];
   const contract = game.asset_contracts?.find((c) => c.digest === request.manifest.contract_digest);
-  const declared = new Map(contract?.definition.slots.map((s) => [s.name, s]));
+  const declared = new Map(contract ? contractAlbumSlots(contract).map((s) => [s.name, s] as const) : []);
   for (const [i, slot] of request.manifest.slots.entries()) {
     const product = game.products.find((p) => p.id === slot.product_id);
     if (product === undefined || status(slot.product_id) === "MISSING")

@@ -55,10 +55,8 @@ export const devClearItemsCommand: Command = {
     if (game === undefined || product === undefined) throw new UsageError(CLEAR_USAGE);
     if (confirm === undefined) throw new UsageError(`清空不可恢复：请用 --confirm ${product} 再输入一遍产品 id`);
     const url = `${apiUrl(call.io.env)}/api/games/${encodeURIComponent(game)}/items:clear`;
-    const body = (await request(call.io, "POST", url, { body: { product_id: product, confirm } })) as
-      | { deleted: number }
-      | undefined;
-    if (body === undefined) return 1;
+    const body = (await request("POST", url, { body: { product_id: product, confirm } })) as { deleted: number };
+
     call.io.out(`已清空 ${game}/${product} 的 ${body.deleted} 件`);
     return 0;
   },

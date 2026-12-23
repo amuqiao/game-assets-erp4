@@ -231,17 +231,17 @@ export const useAlbumCells = (gameId: string, albumId: string) =>
  * (`expected_item_id`); the contract takes no `If-Match` here (ADR-0009 §2). A refusal (409 `conflicts[]`) rereads the
  * cells, since they changed under the page.
  */
-export function useSetAlbumCells(gameId: string, albumId: string) {
+export function useSetAlbumCells(gameId: string, albumId: string, validateOnly = false) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (changes: CellChange[]) =>
       unwrap(
         await api.POST("/api/games/{game_id}/albums/{album_id}:set-cells", {
-          params: { path: albumPath(gameId, albumId), header: CLIENT },
+          params: { path: albumPath(gameId, albumId), header: CLIENT, query: { validate_only: validateOnly } },
           body: { changes },
         }),
       ),
-    onSuccess: () => refresh(client, gameId, albumId),
+    onSuccess: () => (validateOnly ? undefined : refresh(client, gameId, albumId)),
     onError: (error) =>
       error instanceof ApiError && error.status === 409 ? refresh(client, gameId, albumId) : undefined,
   });

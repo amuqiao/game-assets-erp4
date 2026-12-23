@@ -88,8 +88,21 @@ export const CellChanges = z
   })
   .meta({ id: "CellChanges" });
 
-/** A12: the changed cells. */
-export const ChangedCells = z.strictObject({ cells: z.array(Cell) }).meta({ id: "ChangedCells" });
+/** A12 预演和写入都返回格与直接来源的前后绑定。 */
+export const ChangedCells = z
+  .strictObject({
+    cells: z.array(Cell),
+    sources: z.array(
+      z.strictObject({
+        cell_id: z.string(),
+        role: z.string(),
+        position: z.int32().min(0).nullable(),
+        before_item_id: z.string().nullable(),
+        after_item_id: z.string().nullable(),
+      }),
+    ),
+  })
+  .meta({ id: "ChangedCells" });
 
 /**
  * A14: one allocator (default rule when absent), the mode, and `fill_unmatched` for products that declare a slot

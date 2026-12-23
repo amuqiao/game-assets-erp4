@@ -13,7 +13,13 @@ const spec = {
   use: "departure",
 };
 const slots = [{ name: "departure", product_id: "procedural_motion", spec }];
-const contract = defineAssetContract({ game_id: game, id: "unit", version: 1, slots });
+const contract = defineAssetContract({
+  game_id: game,
+  id: "unit",
+  version: 1,
+  slots,
+  selections: slots.map((s) => ({ position: s.name, product_id: s.product_id, outputs: { main: s.name } })),
+});
 let h: AlbumsHarness;
 beforeAll(async () => {
   h = await openAlbumsHarness({
@@ -165,7 +171,16 @@ test("motion: import, restore, publish a single selected config and recover orig
   const denied = await api("POST", other + ":publish", undefined, (await api("GET", other)).etag);
   expect(denied.status).toBe(409);
   expect(denied.body.code).toBe("ALBUM_DELIVERY_UNMET");
-  expect(JSON.stringify(denied.body)).toContain("CONTRACT_SLOT_INVALID");
+  const missing = visual.definition.selections.filter((s) => !slots.some((slot) => slot.name === s.position));
+  expect(denied.body.problems).toHaveLength(missing.length);
+  for (const selection of missing) {
+    expect(denied.body.problems).toContainEqual(
+      expect.objectContaining({
+        code: "CONTRACT_SELECTION_INVALID",
+        message: expect.stringContaining(selection.position),
+      }),
+    );
+  }
   expect((await api("GET", other)).body.state).toBe("DRAFT");
   expect((await api("GET", path)).body.state).toBe("PUBLISHED");
 });

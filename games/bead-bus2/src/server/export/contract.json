@@ -1,7 +1,7 @@
 {
   "game_id": "bead-bus2",
   "id": "pixel-bus",
-  "version": 1,
+  "version": 2,
   "slots": [
     {
       "name": "home.illustration",
@@ -162,5 +162,76 @@
   "jpeg": {
     "key": "home.illustration",
     "quality": 85
-  }
+  },
+  "selections": [
+    {
+      "position": "home.illustration",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "home.illustration"
+      }
+    },
+    {
+      "position": "home.title",
+      "product_id": "ui_image",
+      "outputs": {
+        "main": "home.title"
+      }
+    },
+    {
+      "position": "fleet.tour",
+      "product_id": "vehicle_skin",
+      "outputs": {
+        "drive": "fleet.tour.drive",
+        "portrait": "fleet.tour.portrait"
+      }
+    },
+    {
+      "position": "fleet.swift",
+      "product_id": "vehicle_skin",
+      "outputs": {
+        "drive": "fleet.swift.drive",
+        "portrait": "fleet.swift.portrait"
+      }
+    },
+    {
+      "position": "passengers.default",
+      "product_id": "passenger_skin",
+      "outputs": {
+        "drive": "passengers.default.drive",
+        "portrait": "passengers.default.portrait",
+        "shine": "passengers.default.shine"
+      }
+    },
+    {
+      "position": "passengers.kitten",
+      "product_id": "passenger_skin",
+      "outputs": {
+        "drive": "passengers.kitten.drive",
+        "portrait": "passengers.kitten.portrait",
+        "shine": "passengers.default.shine"
+      }
+    },
+    {
+      "position": "frame.orchard",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "frame.orchard.border"
+      }
+    },
+    {
+      "position": "frame.bay",
+      "product_id": "skin_image",
+      "outputs": {
+        "main": "frame.bay.border"
+      }
+    },
+    {
+      "position": "departure",
+      "product_id": "procedural_motion",
+      "outputs": {
+        "main": "departure"
+      }
+    }
+  ]
 }

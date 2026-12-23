@@ -126,7 +126,50 @@ const renderInputs = {
     },
   ],
 };
+const selectionCase = (product: string) => {
+  const contract = beadBus2Game.asset_contracts?.[0]?.definition;
+  const selection = contract?.selections.find((s) => s.product_id === product);
+  if (!selection || !contract) throw Error("Missing skin selection fixture");
+  const inputs = Object.fromEntries(
+    Object.entries(selection.outputs).map(([role, key]) => {
+      const slot = contract.slots.find((s) => s.name === key);
+      if (!slot) throw Error("Missing skin output fixture");
+      const spec = slot.spec as {
+        frame_width: number;
+        frame_height: number;
+        frames: number;
+        layers?: string[];
+        alpha: boolean;
+      };
+      return [
+        role,
+        [
+          {
+            item_id: role,
+            product: "skin_image",
+            media_type: "image/png",
+            content: new Uint8Array(),
+            attributes: {
+              ...spec,
+              target_slot: slot.target ?? slot.name,
+              width: spec.frame_width * spec.frames,
+              height: spec.frame_height * (spec.layers?.length ?? 1),
+            },
+          },
+        ],
+      ];
+    }),
+  );
+  return {
+    name: product + "组合",
+    type: "bead_bus2." + product + "_compose",
+    params: { name: "外观", ...Object.fromEntries(Object.keys(selection.outputs).map((role) => [role, role])) },
+    inputs,
+  };
+};
 describeJobContract(beadBus2Game, [
+  selectionCase("vehicle_skin"),
+  selectionCase("passenger_skin"),
   {
     name: "首页插画取景",
     type: "bead_bus2.home_image_focus",

@@ -160,3 +160,28 @@ describe("the reader runs in any runtime", () => {
     for (const source of sources) expect(source).not.toMatch(/from "node:|require\("node:|from "fflate|from "fast-png/);
   });
 });
+
+test("contract packs expose exact selections and reject orphaned, duplicated or mismatched bindings", () => {
+  const files = filesOf("positive/single-image");
+  const index = JSON.parse(new TextDecoder().decode(files[ASSET_PACK_FILE_NAME]));
+  const { key, item_id } = index.entries[0];
+  const output = { role: "main", key, item_id };
+  const selection = { position: "cover", product_id: "picture", item_id, outputs: [output] };
+  const contract = { id: "simple", version: 2, digest: "a".repeat(64) };
+  const read = (fields: object) =>
+    readAssetPack({
+      ...files,
+      [ASSET_PACK_FILE_NAME]: new TextEncoder().encode(JSON.stringify({ ...index, ...fields })),
+    });
+  const valid = { asset_contract: contract, selections: [selection] };
+  expect(read(valid)).toMatchObject(valid);
+  expect(() => read({ asset_contract: contract })).toThrow(/SELECTION/);
+  expect(() => read({ selections: [selection] })).toThrow(/SELECTION/);
+  for (const selections of [
+    [selection, selection],
+    [{ ...selection, outputs: [output, output] }],
+    [{ ...selection, outputs: [{ ...output, item_id: "other" }] }],
+    [{ ...selection, outputs: [{ ...output, key: "missing" }] }],
+  ])
+    expect(() => read({ asset_contract: contract, selections })).toThrow(/SELECTION/);
+});

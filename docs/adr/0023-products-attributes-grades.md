@@ -50,6 +50,8 @@
 
 ### 2. 产品声明
 
+产品可声明具名输出角色及其直接来源。组合成品固定叶子，单图产品可以直接交付。角色与件的身份见 ADR-0042。
+
 `{ id, title, description?, attributes[], title_attribute, description_attribute?, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型], max_bytes?, fields?: [{ key, title }] }, sources: [{ role, title, product, required, many?: { min, max }, required_on_restore?, propagate? }], validate_content?, measure_content?, importable?, slot_attribute?, default_grades?, appearance?: { icon?, color? } }`
 
 - 内容产品（ADR-0042）加的字段：`media.max_bytes` 按产品的内容上限（缺省 32 MiB）；`media.fields` 让 JSON 原件在件详情按字段与标题显示（只限 JSON 媒体类型，ADR-0042 §12）；`media.frames: { count, labels? }` 说明图片原件是等宽帧的横条，帧数与各帧状态名取自哪两个属性（必填 `INTEGER`、`LIST` of `STRING`，只限图片媒体类型，ADR-0042 §12），另可声明 `layers`（层按行叠放的层名属性）与 `anchors`（锚点属性），两者都须是 `LIST` of `STRING`；`measure_content(bytes) → MEASURED 属性` 由服务端在导入与产件入库时量出写入（声明它就必须同时声明 `validate_content`：先校验再量，量法不会碰到不合格的字节），客户端只传 `GIVEN` 属性；`importable` 只决定工作台是否给导入入口；`slot_attribute` 是分配时按「该属性 = 册位名」排优先的属性名；`required_on_restore` 见 ADR-0020 §3；`propagate`（消费这件即一并消费这些来源：生产与批量受理时并入原料并加锁，ADR-0042 §6）。用法与取舍见 ADR-0042 §1、§6、§7、§12。

@@ -255,11 +255,24 @@ v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规
 
 ### 从已发布册交付
 
-- 打开「编排 → 册 → 新建册」，选择「素材包」和游戏合同。填写名称后自动生成必需槽。也可复制已有册，在新草稿内换件。点击「设置册位」增减储备槽。每个键选择一件，车辆和乘客的展示图与关卡图要成套。发布时会检查完整性、成组关系和原图凭据。发布后按合同导出整册 ZIP。
-- [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。 已发布册保持原合同。仍需重导时保留对应版本登记，撤掉登记后拒绝导出。
+- 打开「编排 → 册 → 新建册」，选择「素材包」和游戏合同。填写名称后自动生成必需槽。也可复制已有册，在新草稿内换件。点击「设置册位」增减储备槽。每个位置选一件。单图直接选图。车辆和乘客在「新建生产 → 车辆外观 / 乘客外观」选择原件并生产成品，册内选一次即可。换展示图时复用旧关卡图，按「预演」检查来源，再替换。乘客共用的光泽须指向同一件。发布时会检查完整性、成组关系和原图凭据。发布后按合同导出整册 ZIP。
+- [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。已停用的合同不再导出。历史册、原件和既有包按原样保留。
 - 关卡只放独立关卡册，走关卡导出档案。程序动效以参数 JSON 参与素材册。未登记的音频不随本轮合同更新。
 - 原件可以跨册共用。模型交接包、预览图、单件下载仅用于生产或复查。原图被册引用时，源模型也受保护。
 - 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。规整试样须独立审阅。
+
+### 用 CLI 预演换件
+
+在本仓根目录运行。用 `listExporters` 读取当前合同，用 `getAlbum` 读取草稿的稳定位置和册位 ID，用 `getAlbumCells` 取得格 ID 和当前件。调用 `searchAlbumCandidates` 时同时传 `slot_id` 和 `product_id`。复制后重新读取副本，格 ID 与原册不同。
+
+```sh
+pnpm --silent erp4 api getAlbumCells --param game_id=bead-bus2 --param album_id="$ALBUM" --json
+pnpm --silent erp4 api setAlbumCells --param game_id=bead-bus2 --param album_id="$ALBUM" --param validate_only=true --body @change.json --json
+```
+
+`change.json` 的 `changes` 数组每项含 `cell_id`、`expected_item_id`、`item_id`。返回 `sources` 中的角色、来源序号及前后件 ID。确认后以原请求去掉 `validate_only` 写草稿，过期选择会报冲突。预演会检查预计整册中的共享原件。若需要换光泽，在同一请求里修改所有消费者，或先移出冲突的选件再依次放入。发布时还会核对完整性与交付规格。发布和导出分别使用 `publishAlbum`、`exportAlbum`。仅在接口支持幂等键时用原键重放，已拿到任务号就继续等待原任务。
+
+车辆组合的 `submitJob` 类型为 `bead_bus2.vehicle_skin_compose`，参数为 `name`、`drive`、`portrait`。乘客使用 `bead_bus2.passenger_skin_compose` 并增加 `shine`。图片参数均传对应原件 ID。组合使用现有图片，不触发重新烘焙。
 
 ### 注册工作台和子页
 

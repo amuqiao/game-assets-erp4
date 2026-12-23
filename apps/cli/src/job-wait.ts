@@ -3,6 +3,8 @@
 // 的 JobState 改名时这里编译失败，而不是悄悄漏掉一个终态。
 import type { components } from "@erp4/api-types";
 import { apiUrl, type Call, type Command, flag, type Io, text, UsageError } from "./cli-types.ts";
+import { deadline, timeoutSeconds } from "./deadline.ts";
+import { CliFailure } from "./errors.ts";
 import { request } from "./http.ts";
 
 type Job = components["schemas"]["Job"];
@@ -16,11 +18,7 @@ const DEFAULT_TIMEOUT_SECONDS = 600;
 const isTerminal = (state: JobState) => (TERMINAL_STATES as readonly JobState[]).includes(state);
 
 export function parseTimeout(value: string | undefined): number {
-  if (value === undefined) return DEFAULT_TIMEOUT_SECONDS;
-  const seconds = Number(value);
-  if (value.trim() === "" || !Number.isFinite(seconds) || seconds <= 0)
-    throw new UsageError(`--timeout 须是正数（秒），收到「${value}」`);
-  return seconds;
+  return timeoutSeconds(value, DEFAULT_TIMEOUT_SECONDS);
 }
 
 function durationSeconds(job: Job): string {
@@ -44,26 +42,52 @@ export function summarize(job: Job): string[] {
   return lines;
 }
 
-/**
- * 轮询 J4 到终态并返回终态的 Job；请求失败（problem 已写标准错误）或超时（写一行到标准错误）返回 `undefined`。
- */
-export async function waitTerminal(io: Io, url: string, seconds: number): Promise<Job | undefined> {
-  const deadline = io.now() + seconds * 1000;
-  for (;;) {
-    const job = (await request(io, "GET", url)) as Job | undefined;
-    if (job === undefined || isTerminal(job.state)) return job;
-    if (io.now() >= deadline) {
-      io.err(`等待超时（${seconds} 秒）：Job ${job.id} 仍是 ${job.state}`);
-      return undefined;
+/** 等待期限同时限制每次 GET、完整读体及两次轮询之间的间隔。 */
+export async function waitTerminal(
+  io: Io,
+  url: string,
+  seconds: number,
+  requestId = crypto.randomUUID(),
+): Promise<Job> {
+  const expires = io.now() + seconds * 1000;
+  const scope = deadline(seconds);
+  const jobId = decodeURIComponent(new URL(url).pathname.split("/").at(-1) ?? "");
+  let last: Job | undefined;
+  const timedOut = () =>
+    new CliFailure(
+      `等待超时（${seconds} 秒）：Job ${jobId} ${last === undefined ? "状态未知" : `仍是 ${last.state}`}`,
+      {
+        code: "JOB_WAIT_TIMEOUT",
+        title: "等待超时，任务结果未知",
+        request_id: requestId,
+        retryable: true,
+        issues: [],
+        next_action: "resume_wait",
+        job_id: jobId,
+        outcome: "unknown",
+      },
+    );
+  try {
+    for (;;) {
+      if (scope.signal.aborted || io.now() >= expires) throw timedOut();
+      last = (await request("GET", url, { signal: scope.signal, headers: { "X-Request-Id": requestId } })) as Job;
+      if (scope.signal.aborted || io.now() >= expires) throw timedOut();
+      if (isTerminal(last.state)) return last;
+      await io.sleep(Math.min(POLL_INTERVAL_MS, expires - io.now()));
     }
-    await io.sleep(POLL_INTERVAL_MS);
+  } catch (error) {
+    if (scope.signal.aborted) throw timedOut();
+    if (error instanceof CliFailure) throw new CliFailure(error.message, { ...error.problem, job_id: jobId });
+    throw error;
+  } finally {
+    scope.dispose();
   }
 }
 
 export const jobWaitCommand: Command = {
   name: "job wait",
   usage: "job wait <游戏> <job_id> [--timeout 秒] [--json]",
-  summary: "等 Job 到终态；成功退出 0，失败、取消与超时（默认 600 秒）退出 1",
+  summary: "等 Job 到终态；总期限默认 600 秒，含请求和读体；失败退出 1，--json 输出结构化错误",
   options: { timeout: { type: "string" }, json: { type: "boolean" } },
   async run(call: Call) {
     const [game, jobId, ...extra] = call.positionals;
@@ -73,12 +97,22 @@ export const jobWaitCommand: Command = {
     const json = flag(call, "json");
     const { io } = call;
     const url = `${apiUrl(io.env)}/api/games/${encodeURIComponent(game)}/jobs/${encodeURIComponent(jobId)}`;
-    const job = await waitTerminal(io, url, seconds);
-    if (job === undefined) return 1;
-    const succeeded = job.state === "SUCCEEDED";
-    // 成功时结果写标准输出；失败与取消时同一份内容写标准错误，退出码 1。
-    const write = succeeded ? io.out : io.err;
-    write(json ? JSON.stringify(job) : summarize(job).join("\n"));
-    return succeeded ? 0 : 1;
+    const requestId = crypto.randomUUID();
+    const job = await waitTerminal(io, url, seconds, requestId);
+
+    if (job.state !== "SUCCEEDED")
+      throw new CliFailure(summarize(job).join("\n"), {
+        code: job.failure?.code ?? (job.state === "CANCELED" ? "JOB_CANCELED" : "JOB_FAILED"),
+        title: job.failure?.title ?? (job.state === "CANCELED" ? "任务已取消" : "任务失败"),
+        request_id: requestId,
+        retryable: false,
+        issues: [],
+        next_action: "inspect_failure",
+        job_id: job.id,
+        state: job.state,
+        job,
+      });
+    io.out(json ? JSON.stringify(job) : summarize(job).join("\n"));
+    return 0;
   },
 };

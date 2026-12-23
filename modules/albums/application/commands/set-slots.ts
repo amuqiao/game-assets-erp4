@@ -68,7 +68,7 @@ export async function setSlots(
   if (bound?.contract_digest) {
     const contract = game.asset_contracts?.find((c) => c.digest === bound.contract_digest);
     if (!contract) throw new AppError("ALBUM_MANIFEST_BOUND");
-    const required = new Set(contract.definition.slots.map((s) => s.name));
+    const required = new Set(contract.definition.selections.map((s) => s.position));
     const mandatory = slots.filter((s) => required.has(s.name));
     checkBoundEdit(
       input.slots.filter((s) => required.has(s.name)),

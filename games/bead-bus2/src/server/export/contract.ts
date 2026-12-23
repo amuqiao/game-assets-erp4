@@ -64,13 +64,7 @@ export const visualContract = defineAssetContract(definition, (cells) => {
           fail("标题造型、画布尺寸或裁切范围不符合交付要求");
       } else if (!frameDetails.safeParse(result.data.details).success) fail("画框主题、开口或伸缩区不符合交付要求");
     } else if (slot.name.endsWith(".drive")) {
-      const other = cells.find((c) => c.slot.name === slot.name.replace(/\.drive$/, ".portrait"));
-      if (
-        item.attributes.target_slot !== slot.target ||
-        !item.attributes.theme ||
-        item.attributes.theme !== other?.item.attributes.theme
-      )
-        fail("关卡图与展示图必须配套");
+      if (item.attributes.target_slot !== slot.target) fail("关卡图用途不符");
     } else if (slot.name.endsWith(".portrait")) {
       const role = String(item.attributes.target_slot);
       if (!role.startsWith(slot.name.split(".")[0] + ".") || !role.endsWith(".portrait")) fail("请放入同类展示图");

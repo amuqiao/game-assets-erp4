@@ -21,6 +21,8 @@
 
 ### 2. 规则
 
+一格选择一件，交付数量由产品角色决定。换件预演和写入共用期望值、产品、规格与整册唯一性判断，预演不改草稿和审计。已冻结合同不能再次交付，现有数据不删除。
+
 - 同册一件只占一格；件须在库且是该格要求的产品（放置事务调用 `items.lockAlive`，与删件互斥，ADR-0012）；并发放置一胜一败。唯一性按**写入后的整册状态**判定：`ITEM_ALREADY_IN_ALBUM` 的口径是「件在本册 `:set-cells` **请求之外**（`:apply-plan` 为**方案未涉及**）的格里」，同一请求内换位合法。`:set-cells` 与 `:apply-plan` 在事务内 `SET CONSTRAINTS … DEFERRED`，换位的中间状态不撞约束；写完后在保存点内把约束切回 `IMMEDIATE` 触发检查，23505 在保存点内捕获，映射为 409 冲突、原因码 `ITEM_ALREADY_IN_ALBUM`（`:set-cells` 为 `ALBUM_CELL_CONFLICT`，`:apply-plan` 为 `ALLOCATION_PLAN_STALE`），不让数据库错误成为 500（agent 裁决，M3 审查）。
 - 全局锁序（agent 裁决，M3 审查）：**件**（`items.lockAlive`，按 id 排序，`FOR SHARE`）→ **册行** → **格**。M5 起前面加上**阶梯行**（`items.grade_ladders`，按 `(game_id, product_id)` 排序），即全平台 阶梯行 → 件 → 册行 → 格（ADR-0020 §3，M5 审查）。
   - `:set-cells`、`:apply-plan`、`:set-slots`、发布、撤回、删除（及 M5 的恢复）对册行一律 `FOR UPDATE`，并在锁内复核状态与修订号；需要锁件的操作先不加锁读出涉及的件，再按锁序加锁。

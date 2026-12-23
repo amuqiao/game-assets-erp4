@@ -3,6 +3,7 @@
 // allocator rule applied at admission.
 import { AppError } from "@erp4/platform";
 import type { AllocationInput, AllocatorDeclaration, ExporterDeclaration, GameDeclaration } from "@erp4/sdk";
+import { contractAlbumSlots } from "@erp4/sdk";
 import type { Allocator, Exporter } from "../contract/schemas.ts";
 import { RECOMMENDED_FIRST, recommendedFirst } from "../domain/allocation.ts";
 import { GENERIC_FORMAT } from "../domain/export.ts";
@@ -93,14 +94,14 @@ export function exporterRows(game: GameDeclaration): Exporter[] {
     {
       ...ASSET_PACK_EXPORTER,
       origin: "PLATFORM" as const,
-      products: game.products.filter((p) => p.delivery).map((p) => p.id),
+      products: game.products.filter((p) => p.delivery || p.delivery_roles).map((p) => p.id),
       ...(game.asset_contracts?.length
         ? {
-            contracts: game.asset_contracts.map(({ definition, digest }) => ({
-              digest,
-              id: definition.id,
-              version: definition.version,
-              slots: definition.slots.map(({ name, product_id }) => ({ name, product_id })),
+            contracts: game.asset_contracts.map((contract) => ({
+              digest: contract.digest,
+              id: contract.definition.id,
+              version: contract.definition.version,
+              slots: contractAlbumSlots(contract).map(({ name, product_id }) => ({ name, product_id })),
             })),
           }
         : {}),

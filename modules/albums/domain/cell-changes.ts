@@ -1,8 +1,7 @@
 // `:set-cells` rules (ADR-0026 §2, ADR-0009 §2, ADR-0040 A12): a request may not name a cell twice nor put one item
 // into two cells (422); then each change is judged against the locked cell and the locked items, and every conflict is
 // reported at once (409, nothing written). Whether an item already sits in a cell outside the request is judged on the
-// whole album after writing, by the database's deferred unique constraint (see the use case), so swaps in one request
-// pass.
+// projected state under the album lock. The database also enforces uniqueness on commit.
 import type { Issue } from "./issues.ts";
 
 export interface CellChange {

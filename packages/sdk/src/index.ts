@@ -4,6 +4,8 @@ export { allocateByCurve, allocationSelectors, curveAllocator, curveSelectors, E
 export {
   type AssetContract,
   type ContractDefinition,
+  type ContractSelection,
+  contractAlbumSlots,
   contractProblems,
   defineAssetContract,
 } from "./asset-contract.ts";

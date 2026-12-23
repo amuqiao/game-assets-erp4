@@ -96,8 +96,8 @@ export function SlotSpec({
 
 /** A condition as one line, named by the attribute titles of the product the slot's cells ask for. */
 export const conditionLine =
-  (products: ReadonlyMap<string, Product>, row: SlotRow) => (condition: Slot["conditions"][number]) => {
-    const product = products.get(row.cells[0]?.product_id ?? "");
+  (products: ReadonlyMap<string, Product>, productId: string) => (condition: Slot["conditions"][number]) => {
+    const product = products.get(productId);
     return describeCondition(condition, product === undefined ? [] : conditionFields(product, [...products.values()]));
   };
 

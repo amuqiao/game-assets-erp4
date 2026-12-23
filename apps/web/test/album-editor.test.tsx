@@ -391,3 +391,30 @@ test("a published cell previews its image separately from selection and links to
   expect(idLink.getAttribute("href")).toBe(`/games/card-lab/items/${itemId(1)}`);
   expect(selected.getByRole("button", { name: "复制资源 ID" })).toBeDefined();
 });
+
+test("the editor previews a replacement without applying it", async () => {
+  server.use(
+    http.post(action("set-cells"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({
+        cells: [],
+        sources: [
+          { cell_id: cellId(2, 1), role: "front", position: null, before_item_id: itemId(5), after_item_id: itemId(5) },
+          { cell_id: cellId(2, 1), role: "back", position: null, before_item_id: itemId(6), after_item_id: itemId(7) },
+        ],
+      });
+    }),
+  );
+  renderApp(`${EDITOR}?cell=${cellId(2, 1)}`);
+  const selected = await panel();
+  const candidate = await selected.findByRole("listitem", { name: "fire-21-1" });
+  fireEvent.click(within(candidate).getByRole("button", { name: /预\s?演/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("front · 复用")).toBeDefined();
+  expect(dialog.getByText("back · 替换")).toBeDefined();
+  expect(writes).toHaveLength(1);
+  expect(new URL(writes[0]?.url ?? "").searchParams.get("validate_only")).toBe("true");
+  expect(writes[0]?.body).toEqual({
+    changes: [{ cell_id: cellId(2, 1), expected_item_id: itemId(11), item_id: itemId(1) }],
+  });
+});

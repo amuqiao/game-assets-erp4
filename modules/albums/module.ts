@@ -107,7 +107,8 @@ export function albumsParts(options: AlbumsPartsOptions) {
       return outcome.kind === "CHECKED" ? outcome : { ...outcome, head: await headOf(tx, deps, outcome.album) };
     },
     cells: (tx, gameId, albumId) => getAlbumCells(tx, deps, gameId, albumId),
-    setCells: (tx, gameId, albumId, changes) => setCells(tx, deps, gameId, albumId, changes),
+    setCells: (tx, gameId, albumId, changes, validateOnly) =>
+      setCells(tx, deps, gameId, albumId, changes, validateOnly),
     placements: (tx, gameId, query) => listPlacements(tx, deps, gameId, query),
     candidates: (tx, gameId, albumId, query) => searchAlbumCandidates(tx, deps, gameId, albumId, query),
     allocate: (tx, gameId, albumId, input) =>

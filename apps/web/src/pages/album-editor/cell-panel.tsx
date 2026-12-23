@@ -36,9 +36,10 @@ export interface CellPanelProps {
 
 export function CellPanel({ gameId, albumId, place, product, edit, locate }: CellPanelProps) {
   const { token } = theme.useToken();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { cell, row, position } = place;
   const ladder = useGradeLadder(gameId, cell.product_id).data;
+  const preview = useSetAlbumCells(gameId, albumId, true);
   const setCells = useSetAlbumCells(gameId, albumId);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -51,6 +52,50 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
     page_size: CANDIDATE_PAGE_SIZE,
   });
 
+  const showError = (error: unknown) =>
+    void message.error(
+      error instanceof ApiError && error.errors.length
+        ? error.errors.map((e) => e.message).join("、")
+        : errorTitle(error),
+    );
+  const inspect = (candidate: ItemRow) => {
+    preview.mutate([{ cell_id: cell.id, expected_item_id: cell.item?.id ?? null, item_id: candidate.id }], {
+      onError: showError,
+      onSuccess: ({ sources }) => {
+        modal.info({
+          title: "换件预演",
+          okText: "关闭",
+          content: (
+            <Flex vertical gap="small">
+              <Typography.Text>{locate(cell.id)}</Typography.Text>
+              <Typography.Text>
+                {cell.item === null ? "空格" : cell.item.purged ? "已清除的件" : cell.item.title} → {candidate.title}
+              </Typography.Text>
+              {sources.map((s) => {
+                const title = product?.sources.find((source) => source.role === s.role)?.title ?? s.role;
+                const label = s.position === null ? title : `${title} #${s.position + 1}`;
+                const action =
+                  s.before_item_id === s.after_item_id
+                    ? "复用"
+                    : !s.before_item_id
+                      ? "新增"
+                      : !s.after_item_id
+                        ? "移除"
+                        : "替换";
+                return (
+                  <Typography.Text key={JSON.stringify([s.role, s.position])}>
+                    {label} · {action}
+                  </Typography.Text>
+                );
+              })}
+              <Typography.Text type="secondary">本次仅检查选件，未修改草稿。</Typography.Text>
+            </Flex>
+          ),
+        });
+      },
+    });
+  };
+
   const write = (itemId: string | null, done: string) => {
     setRefusal(null);
     setCells.mutate([{ cell_id: cell.id, expected_item_id: cell.item?.id ?? null, item_id: itemId }], {
@@ -58,7 +103,7 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
       onError: (error) => {
         if (error instanceof ApiError && error.conflicts.length > 0)
           setRefusal({ title: error.title, conflicts: error.conflicts });
-        else void message.error(errorTitle(error));
+        else showError(error);
       },
     });
   };
@@ -132,14 +177,24 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
                 product={product}
                 ladder={ladder}
                 action={
-                  <ActionButton
-                    state={edit}
-                    size="small"
-                    loading={setCells.isPending}
-                    onClick={() => write(candidate.id, cell.item === null ? "已放入" : "已替换")}
-                  >
-                    {cell.item === null ? "放入" : "替换"}
-                  </ActionButton>
+                  <Flex gap={4}>
+                    <ActionButton
+                      state={edit}
+                      size="small"
+                      loading={preview.isPending}
+                      onClick={() => inspect(candidate)}
+                    >
+                      预演
+                    </ActionButton>
+                    <ActionButton
+                      state={edit}
+                      size="small"
+                      loading={setCells.isPending}
+                      onClick={() => write(candidate.id, cell.item === null ? "已放入" : "已替换")}
+                    >
+                      {cell.item === null ? "放入" : "替换"}
+                    </ActionButton>
+                  </Flex>
                 }
               />
             ))}

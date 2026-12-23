@@ -1,6 +1,6 @@
 // 素材包的跨条目规则（ADR-0044 §4–§5）：schema 管不到的约束，导出器与读取器用同一份。`validateEntries` 只看通过了 schema 的
 // 已知条目（图片、音频），问题一次列全并定位到条目键；不用 `node:*`。
-import type { ResolvedEntry } from "./schema.ts";
+import type { AssetPackDocument, ResolvedEntry } from "./schema.ts";
 
 export interface AssetPackProblem {
   readonly code: string;
@@ -148,4 +148,35 @@ export function validateEntries(entries: readonly ResolvedEntry[]): AssetPackPro
   return [...identityProblems(entries), ...entries.flatMap(entryProblems)].sort(
     (a, b) => compare(a.key ?? "", b.key ?? "") || compare(a.code, b.code) || compare(a.message, b.message),
   );
+}
+
+/** 无游戏合同的通用素材包不含选择表。合同包的每个角色都必须落到可读取的真实条目。 */
+export function selectionProblems(
+  { asset_contract, selections }: Pick<AssetPackDocument, "asset_contract" | "selections">,
+  entries: readonly ResolvedEntry[],
+): AssetPackProblem[] {
+  if (!asset_contract && !selections) return [];
+  if (!asset_contract || !selections)
+    return [{ code: "SELECTION_CONTRACT_MISMATCH", message: "合同与选件表必须同时声明" }];
+  const problems: AssetPackProblem[] = [];
+  const positions = new Set<string>();
+  const items = new Set<string>();
+  const leaves = new Map(entries.map((e) => [e.key, e.item_id]));
+  for (const selection of selections) {
+    if (positions.has(selection.position) || items.has(selection.item_id))
+      problems.push({ code: "SELECTION_DUPLICATE", message: `位置「${selection.position}」或成品被重复选择` });
+    positions.add(selection.position);
+    items.add(selection.item_id);
+    const roles = new Set<string>();
+    for (const { role, key, item_id } of selection.outputs) {
+      if (roles.has(role) || leaves.get(key) !== item_id)
+        problems.push({
+          code: "SELECTION_OUTPUT_INVALID",
+          key,
+          message: `位置「${selection.position}」的角色「${role}」重复或与原件不符`,
+        });
+      roles.add(role);
+    }
+  }
+  return problems;
 }

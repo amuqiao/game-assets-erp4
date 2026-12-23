@@ -134,6 +134,8 @@ describe("assembleHost", () => {
       ["bead_bus2.skin_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.home_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.ui_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.vehicle_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.passenger_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.skin_parts_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       // 组图（ADR-0042 §4、§6）：生成编排一个生图子 Job；两个切分是免费的叶子。
       ["bead_bus2.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],

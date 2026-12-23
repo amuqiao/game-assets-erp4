@@ -152,10 +152,21 @@ export const AlbumBlock = z.looseObject({
 
 export const GeneratorBlock = z.looseObject({ name: z.string().min(1), contract: z.string().min(1) });
 
+export const SelectionBlock = z.strictObject({
+  position: z.string().min(1),
+  product_id: z.string().min(1),
+  item_id: z.string().min(1),
+  outputs: z
+    .array(z.strictObject({ role: z.string().min(1), key: z.string().min(1), item_id: z.string().min(1) }))
+    .min(1),
+});
+export type AssetPackSelection = z.output<typeof SelectionBlock>;
+
 const headerFields = {
   format: z.literal(ASSET_PACK_FORMAT),
   version: z.string().regex(new RegExp(`^${ASSET_PACK_MAJOR}\\.(0|[1-9][0-9]*)$`)),
   generator: GeneratorBlock,
+  selections: z.array(SelectionBlock).min(1).optional(),
   asset_contract: z.object({ id: z.string().min(1), version: int(1), digest: sha256 }).optional(),
   game_id: z.string().min(1),
   pack: z.string().min(1).nullable(),

@@ -1,6 +1,8 @@
 // A2 (ADR-0026 §1–§2): a new draft with its slots expanded into empty cells. The structure is checked by the same rule
 // as `:set-slots` (every slot is new, so a deactivated product cannot be asked for at all).
+
 import type { Tx } from "@erp4/platform";
+import { contractAlbumSlots } from "@erp4/sdk";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { checkStructure, expandStructure, type SlotInput } from "../../domain/structure.ts";
 import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
@@ -42,7 +44,7 @@ export async function createAlbum(
           format: "erp4.slot-manifest/1",
           pack: "assets." + deps.newId(),
           contract_digest: contract.digest,
-          slots: contract.definition.slots.map((s) => ({ ...s, spec: { ...s.spec } })),
+          slots: contractAlbumSlots(contract).map((s) => ({ ...s, spec: { ...s.spec } })),
         },
       },
       { validateOnly: false, name: input.name },

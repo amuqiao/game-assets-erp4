@@ -3,7 +3,13 @@ import { contractProblems, defineAssetContract } from "../../src/asset-contract.
 import type { PackCell } from "../../src/asset-pack/build.ts";
 
 const slot = { name: "cover", product_id: "picture", spec: { width: 50, alpha: true } };
-const spec = { game_id: "example", id: "skin", version: 1, slots: [slot] };
+const spec = {
+  game_id: "example",
+  id: "skin",
+  version: 1,
+  slots: [slot],
+  selections: [{ position: "cover", product_id: "picture", outputs: { main: "cover" } }],
+};
 const contract = defineAssetContract(spec);
 const cell: PackCell = {
   slot_index: 0,

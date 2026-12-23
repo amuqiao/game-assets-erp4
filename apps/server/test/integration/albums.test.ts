@@ -524,3 +524,38 @@ test("the items reference checker lists the albums (not deleted) that hold each 
     { id: held, holder: { kind: "ALBUM", id: album.id, name: "持有者" } },
   ]);
 });
+
+test("A12 previews swaps, rejects duplicates and leaves cells and audit untouched", async () => {
+  const album = await createAlbum(h, "预演", [{ name: "一", requirements: [{ product_id: "card", count: 2 }] }]);
+  const [a, b] = (await createItems(h, "card", [{ name: "甲" }, { name: "乙" }])) as [string, string];
+  const [first, second] = (await cellsOf(h, album.id)).map((cell) => cell.id) as [string, string];
+  await place(h, album.id, [
+    [first, a],
+    [second, b],
+  ]);
+  const original = await cellsOf(h, album.id);
+  const actions = await auditActions(album.id);
+  const changes = [
+    { cell_id: first, expected_item_id: a, item_id: b },
+    { cell_id: second, expected_item_id: b, item_id: a },
+  ];
+  const preview = (limit: number) =>
+    call(h, "POST", `/albums/${album.id}:set-cells?validate_only=true`, {
+      body: { changes: changes.slice(0, limit) },
+    });
+  expect((await preview(1)).status).toBe(409);
+  const plan = await preview(2);
+  expect(plan.status).toBe(200);
+  expect(plan.body).toMatchObject({
+    cells: [
+      { id: first, item: { id: b } },
+      { id: second, item: { id: a } },
+    ],
+    sources: [],
+  });
+  expect(await cellsOf(h, album.id)).toEqual(original);
+  expect(await auditActions(album.id)).toEqual(actions);
+  const written = await call(h, "POST", `/albums/${album.id}:set-cells`, { body: { changes } });
+  expect(written.body.cells).toEqual(plan.body.cells);
+  expect((await preview(2)).status).toBe(409);
+});

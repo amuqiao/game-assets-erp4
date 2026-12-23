@@ -185,9 +185,6 @@ export function AlbumEditorPage() {
             />
           )}
           <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
-          {selected === undefined ? null : (
-            <SlotSpec slot={selected.row.slot} conditionsOf={conditionLine(productById, selected.row)} />
-          )}
           {selected === undefined ? (
             <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>
           ) : (
@@ -200,6 +197,9 @@ export function AlbumEditorPage() {
               edit={album.actions.edit}
               locate={locate}
             />
+          )}
+          {selected === undefined ? null : (
+            <SlotSpec slot={selected.row.slot} conditionsOf={conditionLine(productById, selected.cell.product_id)} />
           )}
         </aside>
       </div>

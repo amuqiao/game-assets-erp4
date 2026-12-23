@@ -13,6 +13,7 @@ import { AUDIO_COMMANDS } from "./audio/commands.ts";
 import { audioGenerateCommand } from "./audio-generate.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
+import { machineProblem } from "./errors.ts";
 import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { mcpCommand } from "./mcp.ts";
@@ -121,6 +122,7 @@ function unknownCommand(argv: readonly string[]): UsageError {
 }
 
 export async function run(argv: readonly string[], io: Io): Promise<number> {
+  const machine = argv.includes("--json") && (argv[0] === "api" || (argv[0] === "job" && argv[1] === "wait"));
   try {
     if (argv.length === 0) {
       io.err(generalHelp());
@@ -146,11 +148,11 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     return await found.command.run({ io, positionals: parsed.positionals, values: parsed.values });
   } catch (error) {
     if (error instanceof UsageError) {
-      io.err(error.message);
+      io.err(machine ? JSON.stringify(machineProblem(error)) : error.message);
       return 2;
     }
     if (error instanceof Failure) {
-      io.err(error.message);
+      io.err(machine ? JSON.stringify(machineProblem(error)) : error.message);
       return 1;
     }
     throw error;

@@ -7,6 +7,7 @@ import {
   ASSET_PACK_FILE_NAME,
   ASSET_PACK_FORMAT,
   ASSET_PACK_MAJOR,
+  type AssetPackDocument,
   AssetPackHeader,
   AudioEntry,
   ENTRY_KINDS,
@@ -16,7 +17,7 @@ import {
   resolveEntry,
 } from "./schema.ts";
 import { sha256Hex } from "./sha256.ts";
-import { type AssetPackProblem, extensionProblems, validateEntries } from "./validate.ts";
+import { type AssetPackProblem, extensionProblems, selectionProblems, validateEntries } from "./validate.ts";
 
 export type { AssetPackProblem } from "./validate.ts";
 
@@ -43,6 +44,8 @@ export interface SkippedEntry {
 }
 
 export interface ReadAssetPack {
+  readonly asset_contract?: NonNullable<AssetPackDocument["asset_contract"]>;
+  readonly selections?: NonNullable<AssetPackDocument["selections"]>;
   readonly version: string;
   readonly generator: { readonly name: string; readonly contract: string };
   readonly game_id: string;
@@ -165,6 +168,7 @@ export function readAssetPack(files: PackFiles, options: ReadOptions = {}): Read
 
   const problems: AssetPackProblem[] = [
     ...validateEntries(accepted),
+    ...selectionProblems(header, accepted),
     ...extensionProblems(accepted, header.extensions_used, header.extensions_required),
   ];
   const bytes = new Map<string, Uint8Array>();
@@ -191,6 +195,8 @@ export function readAssetPack(files: PackFiles, options: ReadOptions = {}): Read
   if (problems.length > 0) throw new AssetPackError(problems);
 
   return {
+    ...(header.asset_contract && { asset_contract: header.asset_contract }),
+    ...(header.selections && { selections: header.selections }),
     version: header.version,
     generator: header.generator,
     game_id: header.game_id,

@@ -7213,10 +7213,58 @@
             "items": {
               "$ref": "#/components/schemas/Cell"
             }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cell_id": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647,
+                      "format": "int32"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "before_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "after_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "cell_id",
+                "role",
+                "position",
+                "before_item_id",
+                "after_item_id"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
-          "cells"
+          "cells",
+          "sources"
         ],
         "additionalProperties": false
       },
@@ -15832,7 +15880,7 @@
     "/api/games/{game_id}/albums/{album_id}:set-cells": {
       "post": {
         "operationId": "setAlbumCells",
-        "summary": "放入、替换、移出、多格清空（原子，逐格期望值；修订号不加）",
+        "summary": "放入、替换、移出、多格清空。validate_only=true 预演，不写入，返回预计格和来源变化",
         "tags": [
           "albums"
         ],
@@ -15847,6 +15895,13 @@
           }
         },
         "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "validate_only"
+          },
           {
             "schema": {
               "type": "string"

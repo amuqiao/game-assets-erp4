@@ -1,3 +1,4 @@
+import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/selections.ts";
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
 // 是游戏的全部声明：角色与背景素材（B2-0017）、画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
 // → 导出，以及试玩器入口。设计见 `docs/`。
@@ -88,6 +89,7 @@ import {
 const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as const;
 
 export const BEAD_BUS2_ERRORS = defineErrors([
+  { code: "BEAD_BUS2_SKIN_SELECTION_INVALID", status: 422, title: "外观组合不合格", retryable: false },
   {
     code: "BEAD_BUS2_NO_WORDS",
     status: null,
@@ -1058,6 +1060,7 @@ export const beadBus2Game = defineGame({
     assetSheet,
     modelAsset,
     ...SKIN_PRODUCTS,
+    ...SKIN_SELECTION_PRODUCTS,
     ...AUDIO_PRODUCTS,
     proceduralMotion,
   ],
@@ -1072,6 +1075,7 @@ export const beadBus2Game = defineGame({
     levelsMake,
     ...STYLE_JOBS,
     ...SKIN_JOBS,
+    ...SKIN_SELECTION_JOBS,
     skinPartsGenerate,
     ...SHEET_JOBS,
     ...AUDIO_JOBS,

@@ -9,6 +9,8 @@
 
 ## 决定
 
+组合件的角色绑定随件固定。复用原图不转移其生产证据。新组合对叶子的引用与其他来源引用一样阻止误删。
+
 ### 1. 件
 
 - 字段：`id`、`game_id`、`product_id`、`attributes`（按产品声明类型）、`content`（原件引用）、`report?`、`grade`、`recommended`、`producer_job_id`、`created_at`、删除字段（ADR-0020）。

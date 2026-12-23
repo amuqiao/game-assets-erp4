@@ -31,7 +31,7 @@ import {
 } from "../domain/export.ts";
 import { exportRefusal } from "../domain/rules.ts";
 import { orderCells } from "../domain/structure.ts";
-import { ASSET_PACK, exportImageAssetPack, type ImageEncoder } from "./asset-pack.ts";
+import { ASSET_PACK, contractExportRefusal, exportImageAssetPack, type ImageEncoder } from "./asset-pack.ts";
 import { type AlbumsDeps, issuesError, notFound, refusalError, requireGame } from "./deps.ts";
 import { mediaOf } from "./media.ts";
 import { exporterOf } from "./operators.ts";
@@ -103,7 +103,9 @@ const extensionOf = (mediaType: string) => EXPORT_FILE_TYPES[mediaType]?.[0] ?? 
 export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, albumId: string): Promise<void> {
   const album = await deps.store.lock(tx, gameId, albumId, "SHARE");
   if (album === undefined) throw notFound(albumId);
-  const refusal = exportRefusal({ state: album.state, deleted: album.deleted_at !== null });
+  const refusal =
+    exportRefusal({ state: album.state, deleted: album.deleted_at !== null }) ??
+    contractExportRefusal(requireGame(deps, gameId), album);
   if (refusal !== null) throw refusalError(refusal);
 }
 
@@ -111,6 +113,8 @@ export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, a
 export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams) {
   const album = await deps.store.find(tx, gameId, params.album_id);
   if (album === undefined) throw notFound(params.album_id);
+  const retired = contractExportRefusal(requireGame(deps, gameId), album);
+  if (retired) throw refusalError(retired);
   const format = params.format ?? album.exporter;
   if (album.manifest?.contract_digest && (format !== ASSET_PACK || params.image_export))
     throw issuesError("VALIDATION_FAILED", [
@@ -168,10 +172,13 @@ export async function readExport(tx: Tx, deps: ExportDeps, gameId: string, album
   const slots = await deps.store.slots(tx, album.id);
   const cells = orderCells(slots, await deps.store.cells(tx, album.id)).map((c) => {
     if (c.item_id === null) throw new Error(`Published album ${album.id} has an empty cell ${c.id}`);
-    return { id: c.id, slot_id: c.slot_id, item_id: c.item_id };
+    return { id: c.id, slot_id: c.slot_id, item_id: c.item_id, product_id: c.product_id };
   });
   const ids = cells.map((c) => c.item_id);
-  const relations = needsSources(exporter) ? await deps.items.directSources(tx, gameId, ids) : [];
+  const sourceParents = needsSources(exporter)
+    ? ids
+    : cells.filter((c) => game.products.find((p) => p.id === c.product_id)?.delivery_roles).map((c) => c.item_id);
+  const relations = await deps.items.directSources(tx, gameId, sourceParents);
   const sourceIds = [...new Set(relations.map((r) => r.source_item_id))];
   const found = await deps.items.snapshotItems(tx, gameId, [...new Set([...ids, ...sourceIds])]);
   const items = new Map(found.map((i) => [i.id, i]));

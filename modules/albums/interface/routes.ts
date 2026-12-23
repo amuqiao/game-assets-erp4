@@ -29,7 +29,6 @@ import {
   AlbumCells,
   AlbumRow,
   Allocator,
-  type Cell,
   Exporter,
   ManifestApplied,
   type ManifestDiff,
@@ -99,7 +98,13 @@ export interface AlbumsUseCases {
     | { kind: "WRITTEN"; head: Head; digest: string; diff: z.output<typeof ManifestDiff>; created: boolean }
   >;
   cells(tx: Tx, gameId: string, albumId: string): Promise<z.output<typeof AlbumCells>>;
-  setCells(tx: Tx, gameId: string, albumId: string, changes: z.output<typeof CellChanges>["changes"]): Promise<Cell[]>;
+  setCells(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    changes: z.output<typeof CellChanges>["changes"],
+    validateOnly: boolean,
+  ): Promise<z.output<typeof ChangedCells>>;
   placements(tx: Tx, gameId: string, query: z.output<typeof PlacementQuery>): Promise<Page<z.output<typeof Placement>>>;
   candidates(
     tx: Tx,
@@ -393,7 +398,8 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "setAlbumCells",
         tags: [TAG],
-        summary: "放入、替换、移出、多格清空（原子，逐格期望值；修订号不加）",
+        summary: "放入、替换、移出、多格清空。validate_only=true 预演，不写入，返回预计格和来源变化",
+        querystring: validateOnlyQuery,
         params: albumParams,
         headers: clientHeaders,
         body: CellChanges,
@@ -401,8 +407,9 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
       },
       handler: async (request) => {
         const { game_id, album_id } = request.params;
-        const cells = await run(game_id, (tx) => useCases.setCells(tx, game_id, album_id, request.body.changes));
-        return { cells };
+        return run(game_id, (tx) =>
+          useCases.setCells(tx, game_id, album_id, request.body.changes, request.query.validate_only),
+        );
       },
     }),
     defineRoute({
