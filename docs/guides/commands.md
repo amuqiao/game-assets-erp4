@@ -26,7 +26,7 @@
 | `pnpm verify` | lint + typecheck + deps + contract、unit、http、web 测试 |
 | `pnpm verify:full` | 里程碑收口：暂存树上的全量验收（lint、类型、依赖规则、contract、unit、http、web、试玩器构建、integration、e2e、布局检查，需 Docker），不含 perf；先暂存再跑，运行期间不改工作树；写验收证明 `var/verify/full-<树哈希>-<时间>.json` |
 | `pnpm perf` | 性能门槛（perf 层，串行、独占机器，需 Docker）；起容器前等 1 分钟负载 ≤ 3（最多 300 秒，超时退出 1）；改动求解器、出关链路、重判时交付前跑；同样写证明 `var/verify/perf-<树哈希>-<时间>.json` |
-| `pnpm drill:game` | 游戏接入演练：临时 worktree 里先按锁文件安装依赖，再用脚手架建游戏、按接入步骤接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、工具 G10/G11（http）与合同测试，无论成败清理 worktree 与分支；约一两分钟，不进 `verify:full`；改脚手架、SDK 公开面、host 装配、example 模板时跑；日志 `var/drill-<时间>.log`；基于当前树，有未跟踪文件时先 `git add` |
+| `pnpm drill:game` | 游戏接入演练：临时 worktree 里用脚手架建游戏、按接入步骤接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、工具 G10/G11（http）与合同测试，无论成败清理 worktree 与分支；约一两分钟，不进 `verify:full`；改脚手架、SDK 公开面、host 装配、example 模板时跑；日志 `var/drill-<时间>.log`；基于当前树，有未跟踪文件时先 `git add` |
 | `pnpm db:generate` | 由表定义生成迁移 |
 | `pnpm db:check` | 检查迁移与表定义一致 |
 | `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types`，并重生成素材包的 JSON Schema 与示例包（`packages/sdk/schema`、`packages/sdk/examples/asset-pack`） |
@@ -72,7 +72,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 status` | `status [--since <ISO 时间>] [--json]`：就绪口径的唯一实现，全部就绪退出 0，否则（含 api 未响应）退出 1 |
 | `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |
 | `erp4 dev clear-items` | `dev clear-items --game 游戏 --product 产品 --confirm 产品`：清空某产品的全部件（有持有者整体拒绝） |
-| `erp4 dev new-game` | `dev new-game <id>`：从 Git 暂存区复制 `games/example` 为新游戏并改名，打印接入步骤 |
+| `erp4 dev new-game` | `dev new-game <id>`：复制 `games/example` 为新游戏并改名，打印接入步骤 |
 | `erp4 products plan` | `products plan [--game 游戏] [--json]`：产品变更计划（G12）：待确认的影响旧件、改名、删除，含差异与不合规件样例；不传游戏列全部游戏 |
 | `erp4 products apply` | `products apply --game 游戏 --product 产品 --confirm 产品 [--backfill 属性=值]... [--backfill-file 属性=@映射.json]... [--timeout 秒] [--json]`：确认计划里该产品的一条变更并等 `products.apply` 执行完（G13）；`--confirm` 再输入一遍产品 id（改名时是旧 id），缺它退出 2；`--backfill` 给新增必填 GIVEN 属性回填一个值（值先按 JSON 读，全部缺值件同一值），`--backfill-file` 按件回填（`{ "<件 id>": 值 }`，须覆盖全部缺值件）；有持有者时 api 回 409 并列出，退出 1 |
 | `erp4 products recheck` | `products recheck --game 游戏 --product 产品 [--json]`：声明里的函数改了，把产品作为「影响旧件」条目加入计划并冻结（G14），之后用 apply 确认 |

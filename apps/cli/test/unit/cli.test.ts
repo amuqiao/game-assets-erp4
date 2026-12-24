@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,15 +140,6 @@ test("dev clear-items prints the holders of a refusal, exit 1; without --confirm
   expect(seen).toEqual([]);
 });
 
-// 隔离提交钩子的 GIT_INDEX_FILE 等环境变量，夹具只写临时仓库。
-function git(cwd: string, ...args: string[]) {
-  return execFileSync("git", args, {
-    cwd,
-    env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
-    encoding: "utf8",
-  });
-}
-
 test("dev new-game copies and renames the template without the api, then prints the next steps", async () => {
   const root = await mkdtemp(join(tmpdir(), "erp4-new-game-"));
   try {
@@ -162,19 +152,11 @@ test("dev new-game copies and renames the template without the api, then prints 
       'export const exampleGame = defineGame({ id: "example" }); // Example\n',
     );
     await writeFile(join(template, "src", "shared", "index.ts"), 'export const FORMAT = "example.pinned";\n');
-    const original = Buffer.from([255, 0, ...Buffer.from("example")]);
-    await writeFile(join(template, "piece.png"), original);
-    git(root, "init", "-q");
-    git(root, "add", "--", "games/example");
-    await writeFile(join(template, "module.ts"), "// local draft");
-    await mkdir(join(template, "docs/research/local"), { recursive: true });
-    await writeFile(join(template, "docs/research/local/trial.md"), "private research");
-    await writeFile(join(template, "src/draft.ts"), "// draft");
     await writeFile(join(template, "node_modules", "dep", "index.js"), "skipped\n");
     await writeFile(join(template, "tsconfig.tsbuildinfo"), "{}\n");
     const cli = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
-    expect(cli.out[0]).toBe("已生成 games/space-cats（4 个文件）。下一步：");
+    expect(cli.out[0]).toBe("已生成 games/space-cats（3 个文件）。下一步：");
     expect(cli.out.join("\n")).toContain("spaceCatsGame");
     const dir = join(root, "games", "space-cats");
     expect(await readFile(join(dir, "module.ts"), "utf8")).toBe(
@@ -182,18 +164,8 @@ test("dev new-game copies and renames the template without the api, then prints 
     );
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe('{ "name": "@erp4/game-space-cats" }\n');
     expect(await readFile(join(dir, "src", "shared", "index.ts"), "utf8")).toContain('"space-cats.pinned"');
-    expect(await readFile(join(dir, "piece.png"))).toEqual(original);
-    await expect(readFile(join(dir, "docs/research/local/trial.md"))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(readFile(join(dir, "src/draft.ts"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(join(dir, "node_modules", "dep", "index.js"), "utf8")).rejects.toThrow();
     await expect(readFile(join(dir, "tsconfig.tsbuildinfo"), "utf8")).rejects.toThrow();
-
-    await symlink("module.ts", join(template, "shortcut"));
-    git(root, "add", "--", "games/example/shortcut");
-    const invalid = io({}, root);
-    expect(await run(["dev", "new-game", "bad-template"], invalid.value)).toBe(1);
-    expect(invalid.err[0]).toContain("shortcut");
-    await expect(readdir(join(root, "games/bad-template"))).rejects.toMatchObject({ code: "ENOENT" });
 
     const again = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], again.value)).toBe(1);
@@ -245,17 +217,16 @@ test("Job type names are renamed as whole words into the game's namespace", () =
 test("dev new-game on the real template leaves no example Job type behind", async () => {
   const root = await mkdtemp(join(tmpdir(), "erp4-new-game-real-"));
   try {
-    const repo = join(TEMPLATE_DIR, "../..");
-    const paths = git(repo, "ls-files", "-z", "--", "games/example").split("\0").filter(Boolean);
-    git(repo, "checkout-index", `--prefix=${root}/`, "--", ...paths);
-    git(root, "init", "-q");
-    git(root, "add", "--", "games/example");
+    await cp(TEMPLATE_DIR, join(root, "games", "example"), {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
     const cli = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
     const dir = join(root, "games", "space-cats");
     const module = await readFile(join(dir, "module.ts"), "utf8");
     // 模板的每个 Job 类型按序改到命名空间（不锁模板有哪些类型）。
-    const templateTypes = templateJobTypes(await readFile(join(root, "games/example/module.ts"), "utf8"));
+    const templateTypes = templateJobTypes(await readFile(join(TEMPLATE_DIR, "module.ts"), "utf8"));
     expect(templateJobTypes(module)).toEqual(templateTypes.map((type) => renamedJobType(type, "space-cats")));
     expect(module).toContain('child_types: ["images.generate"]');
     expect(module).toContain('entry_type: "space_cats.art_draw"');
