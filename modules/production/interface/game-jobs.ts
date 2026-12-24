@@ -43,6 +43,7 @@ import {
   type ProductDeclaration,
   type ProductionJobDeclaration,
   type ProductionOutput,
+  productionFlow,
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
@@ -301,11 +302,12 @@ function refsAdmit(
   game: GameDeclaration,
   schema: Record<string, unknown>,
   outputTypes: string[],
+  declaration: AnyJobDeclaration,
 ) {
   return async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
     return {
-      basis: { output_types: outputTypes },
+      basis: { output_types: outputTypes, flow: productionFlow(declaration) },
       inputs: await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`),
     };
   };
@@ -415,7 +417,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
               ),
             }
           : granted;
-    const frozen = { ...basis, output_types: jobProductIds(game, declaration) };
+    const frozen = { ...basis, output_types: jobProductIds(game, declaration), flow: productionFlow(declaration) };
     if (target === undefined) return { inputs, basis: frozen };
     const snapshot = await freezeGrade(
       tx,
@@ -663,7 +665,13 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
             };
       return {
         inputs: [...inputs, ...attached.flatMap((a) => a.inputs)],
-        basis: { [BATCH_PLAN]: plan, ...grade, ...granted, output_types: jobProductIds(game, declaration) },
+        basis: {
+          [BATCH_PLAN]: plan,
+          ...grade,
+          ...granted,
+          output_types: jobProductIds(game, declaration),
+          flow: productionFlow(declaration),
+        },
       };
     },
     async run(ctx): Promise<BatchRun> {
@@ -716,7 +724,7 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
     ...common(declaration),
     kind: declaration.kind,
     result: declaration.result,
-    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input"), jobProductIds(game, declaration)),
+    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input"), jobProductIds(game, declaration), declaration),
   };
   const errorsWith = (extra: readonly string[]) => unique([...(declaration.errors ?? []), ...extra]);
   const evidence: EvidenceReaders = {

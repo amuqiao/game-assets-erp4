@@ -500,3 +500,24 @@ describe("buying in an orchestration", () => {
     expect(submitted).toEqual(["img0", "img1", "img2"]);
   });
 });
+
+test("every game admission freezes its own flow alongside the original basis", async () => {
+  const many = { ...drawMany, select: "ALL" } as const;
+  const declared = defineGame({ ...game, jobs: [draw, many, combo, rounds] });
+  const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [declared], game: () => declared } });
+  for (const type of adapted) {
+    const params = type.type === many.type ? { counts: [1] } : type.type === draw.type ? { count: 1 } : {};
+    const decision = await type.admit?.({} as never, {
+      game_id: declared.id,
+      type: type.type,
+      params,
+      parent: { job_id: "parent", basis: { flow: [{ key: "old", title: "父工序", kind: "JOB", after: [] }] } },
+    });
+    expect(decision?.basis).toHaveProperty("flow");
+    expect(decision?.basis?.flow).not.toContainEqual(expect.objectContaining({ key: "old" }));
+    if (type.type === many.type) {
+      expect(decision?.basis).toHaveProperty("batch_plan", [{ count: 1 }]);
+      expect(decision?.basis?.flow).toMatchObject([{ kind: "CHILD", child_types: [draw.type] }]);
+    } else expect(decision?.basis?.flow).toMatchObject([{ kind: "JOB", title: type.title }]);
+  }
+});

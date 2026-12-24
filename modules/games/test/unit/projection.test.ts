@@ -183,3 +183,19 @@ test("a declared method binds a public entry and its ranked batch to one product
     defineGame({ ...declaration, production_methods: [{ type: bindType.type }, { type: bindType.type }] }),
   ).toThrow(/duplicate/);
 });
+
+test("flow is published from the game declaration and absent from platform types", () => {
+  const declared = stickers.jobs[0];
+  if (!declared) throw Error("missing declaration");
+  expect(jobTypeView(bindType, stickers, declared).flow).toEqual([
+    { key: "execute", title: declared.title, kind: "JOB", after: [], paid: true },
+  ]);
+  expect(jobTypeView(exportType, undefined, undefined)).not.toHaveProperty("flow");
+});
+
+test("capability axis remains available on both a method and its batch", () => {
+  const axis = { key: "size", title: "尺寸", parameter: "size", values: [{ value: "S", title: "小" }] };
+  const game = { ...stickers, production_methods: [{ type: bindType.type, batch_type: "stickers.many", axis }] };
+  expect(jobTypeView(bindType, game, game.jobs[0]).production_method?.axis).toEqual(axis);
+  expect(jobTypeView({ ...bindType, type: "stickers.many" }, game, game.jobs[0]).production_method?.axis).toEqual(axis);
+});

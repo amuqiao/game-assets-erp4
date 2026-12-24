@@ -2,6 +2,7 @@
 // neutral inputs and outputs (`first` is a neutral reference: titles and thumbnails come from the owning module's
 // queries, ADR-0012 §2), cost, failure and `actions`. No business words.
 import { ActionState, ExportProblem, ObjectKindSchema, RequestSourceSchema } from "@erp4/platform";
+import { ProductionFlowSchema } from "@erp4/sdk";
 import { z } from "zod";
 import { CostStatusSchema, JobStateSchema, RefKindSchema, StepStateSchema } from "../contract/schemas.ts";
 
@@ -74,7 +75,7 @@ export const Job = z
     target: z.strictObject({ kind: ObjectKindSchema, id: z.string(), action: z.string() }).nullable(),
     params: JsonObject,
     /** The frozen basis: chosen preference / allocator / provider and model, rule snapshot, code fingerprint. */
-    basis: z.looseObject({ output_types: z.array(z.string()).optional() }),
+    basis: z.looseObject({ output_types: z.array(z.string()).optional(), flow: ProductionFlowSchema.optional() }),
     inputs: z.array(z.strictObject({ role: z.string(), ref_kind: RefKindSchema, ref_id: z.string() })),
     /** From `job_outputs`; `first` is the registrant's first output (lowest `position`). */
     outputs: z.strictObject({

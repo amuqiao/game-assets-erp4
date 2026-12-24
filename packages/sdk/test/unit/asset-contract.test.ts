@@ -84,6 +84,8 @@ test("assembly rejects mismatched outputs before any draft can be created", () =
   ) =>
     defineGame({
       id: spec.game_id,
+      title: "交付测试",
+      jobs: [],
       products: product_id === "picture" ? [product] : [picture, product],
       asset_contracts: [
         defineAssetContract({ ...spec, slots: [output], selections: [{ position: "main", product_id, outputs }] }),
@@ -115,6 +117,8 @@ test("two direct positions cannot require the same item", () => {
   expect(() =>
     defineGame({
       id: spec.game_id,
+      title: "交付测试",
+      jobs: [],
       products: [{ id: "picture", delivery: () => ({}) }],
       asset_contracts: [repeated],
     } as unknown as GameDeclaration),

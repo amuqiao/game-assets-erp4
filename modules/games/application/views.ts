@@ -2,6 +2,7 @@
 // view types the projection builds. Each enum is a named component defined once.
 import { JobExecutionSchema, JobKindSchema, JobVisibilitySchema } from "@erp4/jobs";
 import { ObjectKindSchema, OriginSchema } from "@erp4/platform";
+import { ProductionAxisSchema, ProductionFlowSchema } from "@erp4/sdk";
 import { z } from "zod";
 import type { AttributeDeclaration, Product } from "../contract/schemas.ts";
 
@@ -57,6 +58,7 @@ export const JobType = z
         batch_type: z.string().nullable(),
         primary_product_id: z.string(),
         purpose: z.enum(["STANDARD", "PREFERRED", "CALIBRATION"]),
+        axis: ProductionAxisSchema.optional(),
       })
       .nullable(),
     inputs: z.array(z.strictObject({ role: z.string(), product_id: z.string() })),
@@ -73,6 +75,7 @@ export const JobType = z
     target_kind: ObjectKind.nullable(),
     /** Titles of the steps the attempt timeline shows by key (J11 `steps[].name`, ADR-0027). */
     steps: z.array(z.strictObject({ key: z.string(), title: z.string() })),
+    flow: ProductionFlowSchema.optional(),
   })
   .meta({ id: "JobType" });
 

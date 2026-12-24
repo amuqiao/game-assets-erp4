@@ -130,6 +130,14 @@ export {
   RECOMMEND_MAX,
 } from "./platform-params.ts";
 export {
+  type FlowNode,
+  FlowNodeSchema,
+  type ProductionAxis,
+  ProductionAxisSchema,
+  ProductionFlowSchema,
+} from "./production-flow.ts";
+export { productionFlow } from "./production-flow-check.ts";
+export {
   ANCHOR_PATTERN,
   type Anchor,
   type Condition,

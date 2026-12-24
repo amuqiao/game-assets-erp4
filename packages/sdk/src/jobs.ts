@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { AttributeValues } from "./attributes.ts";
 import type { GameContext, OrchestrationContext } from "./context.ts";
 import type { BatchSelect, GameQueue, JobVisibility } from "./enums.ts";
+import type { FlowNode } from "./production-flow.ts";
 
 export interface RetryPolicy {
   readonly max: number;
@@ -69,6 +70,8 @@ interface JobBase<P extends z.ZodObject> {
    * (ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
    */
   readonly steps?: readonly { readonly key: string; readonly title: string }[];
+  /** 工序和执行证据的对应关系，受理时随依据冻结。 */
+  readonly flow?: readonly FlowNode[];
 }
 
 type Leaf<P extends z.ZodObject, R> = {

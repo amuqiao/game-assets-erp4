@@ -579,8 +579,8 @@ describe("用法与帮助", () => {
 
   test.each([
     [[], "用法：erp4 <命令>"],
-    [["job"], "job 需要子命令：wait"],
-    [["job", "frob"], "未知子命令「job frob」（可选：wait）"],
+    [["job"], "job 需要子命令：wait、trace"],
+    [["job", "frob"], "未知子命令「job frob」（可选：wait、trace）"],
     [["dev"], "dev 需要子命令：seed、clear-items、new-game"],
     [["status", "--bogus"], "未知选项 --bogus"],
     [["job", "wait", "g", "j", "--timeout"], "--timeout 需要一个值"],

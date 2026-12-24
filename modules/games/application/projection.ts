@@ -10,6 +10,7 @@ import {
   jobProductIds,
   jsonSchemaOf,
   type ProductDeclaration,
+  productionFlow,
 } from "@erp4/sdk";
 import type { Decl, PublicDecl } from "../contract/schemas.ts";
 import { publicDecl } from "./diff.ts";
@@ -133,6 +134,9 @@ export function jobTypeView(
           batch_type: method.batch_type ?? null,
           primary_product_id: assembled(method.primary_product_id ?? products[0], "primary product"),
           purpose: method.purpose ?? "STANDARD",
+          ...(method.axis
+            ? { axis: { ...method.axis, values: method.axis.values.map((entry) => ({ ...entry })) } }
+            : {}),
         }
       : null,
     inputs: (production?.inputs ?? []).map((role) => ({
@@ -168,5 +172,6 @@ export function jobTypeView(
     paid: declaration?.paid ?? false,
     target_kind: null,
     steps: (type.steps ?? []).map((s) => ({ key: s.key, title: s.title })),
+    ...(declaration ? { flow: productionFlow(declaration) } : {}),
   };
 }

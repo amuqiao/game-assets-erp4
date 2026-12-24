@@ -20,6 +20,7 @@ import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { mcpCommand } from "./mcp.ts";
 import { PNG_COMMANDS } from "./png/commands.ts";
+import { jobTrace, productionPlan } from "./production-flow.ts";
 import { PRODUCTS_COMMANDS } from "./products-commands.ts";
 import { statusCommand } from "./status.ts";
 
@@ -42,6 +43,8 @@ export const COMMANDS: readonly Command[] = [
   openapiCommand,
   apiCommand,
   jobWaitCommand,
+  productionPlan,
+  jobTrace,
   imageGenerateCommand,
   audioGenerateCommand,
   mcpCommand,

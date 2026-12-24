@@ -1953,6 +1953,7 @@ export interface components {
             };
             basis: {
                 output_types?: string[];
+                flow?: components["schemas"]["ProductionFlow"];
             } & {
                 [key: string]: unknown;
             };
@@ -1997,6 +1998,17 @@ export interface components {
                 set_handled: components["schemas"]["ActionState"];
                 rerun: components["schemas"]["ActionState"];
             };
+        };
+        ProductionFlow: components["schemas"]["FlowNode"][];
+        FlowNode: {
+            key: string;
+            title: string;
+            after: string[];
+            /** @enum {string} */
+            kind: "JOB" | "STEP" | "CHILD";
+            child_types?: string[];
+            note?: string;
+            paid?: boolean;
         };
         JobFailure: {
             code: string;
@@ -2382,6 +2394,7 @@ export interface components {
                 primary_product_id: string;
                 /** @enum {string} */
                 purpose: "STANDARD" | "PREFERRED" | "CALIBRATION";
+                axis?: components["schemas"]["ProductionAxis"];
             } | null;
             inputs: {
                 role: string;
@@ -2411,6 +2424,7 @@ export interface components {
                 key: string;
                 title: string;
             }[];
+            flow?: components["schemas"]["ProductionFlow"];
         };
         /** @enum {string} */
         Origin: "PLATFORM" | "GAME";
@@ -2418,6 +2432,15 @@ export interface components {
         JobKind: "PRODUCTION" | "BATCH" | "COMPOSITE" | "OBJECT_ACTION" | "PLAIN";
         /** @enum {string} */
         JobExecution: "LEAF" | "ORCHESTRATED";
+        ProductionAxis: {
+            key: string;
+            title: string;
+            parameter: string;
+            values: {
+                value: string;
+                title: string;
+            }[];
+        };
         /** @description JSON Schema 2020-12；Job 参数与结果里的件、档位、证据引用带 x-ref { kind, product? }（工具的 schema 不含引用） */
         JsonSchema: {
             [key: string]: unknown;

@@ -2308,6 +2308,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "flow": {
+                "$ref": "#/components/schemas/ProductionFlow"
               }
             },
             "additionalProperties": {}
@@ -2532,6 +2535,62 @@
           "started_at",
           "finished_at",
           "actions"
+        ],
+        "additionalProperties": false
+      },
+      "ProductionFlow": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/FlowNode"
+        }
+      },
+      "FlowNode": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "STEP",
+              "CHILD"
+            ]
+          },
+          "child_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "after",
+          "kind"
         ],
         "additionalProperties": false
       },
@@ -4334,6 +4393,9 @@
                       "PREFERRED",
                       "CALIBRATION"
                     ]
+                  },
+                  "axis": {
+                    "$ref": "#/components/schemas/ProductionAxis"
                   }
                 },
                 "required": [
@@ -4504,6 +4566,9 @@
               ],
               "additionalProperties": false
             }
+          },
+          "flow": {
+            "$ref": "#/components/schemas/ProductionFlow"
           }
         },
         "required": [
@@ -4555,6 +4620,52 @@
           "LEAF",
           "ORCHESTRATED"
         ]
+      },
+      "ProductionAxis": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parameter": {
+            "type": "string",
+            "minLength": 1
+          },
+          "values": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "value",
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "parameter",
+          "values"
+        ],
+        "additionalProperties": false
       },
       "JsonSchema": {
         "type": "object",

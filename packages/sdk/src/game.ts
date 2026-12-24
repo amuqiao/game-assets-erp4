@@ -15,6 +15,8 @@ import type {
   PresetDeclaration,
   ScheduleDeclaration,
 } from "./operators.ts";
+import type { ProductionAxis } from "./production-flow.ts";
+import { checkProductionAxis, checkProductionFlow } from "./production-flow-check.ts";
 import type { ProductDeclaration } from "./products.ts";
 import type { AnyRegistry } from "./registry.ts";
 import type { AnyToolDeclaration } from "./tools.ts";
@@ -43,17 +45,32 @@ export interface ProductionMethod {
   readonly batch_type?: string;
   readonly primary_product_id?: string;
   readonly purpose?: "STANDARD" | "PREFERRED" | "CALIBRATION";
+  readonly axis?: ProductionAxis;
 }
 
 function checkProductionMethods(game: GameDeclaration): void {
   const types = new Set<string>();
   const preferred = new Set<string>();
+  const axes = new Map<string, { title: string; values: Map<string, string> }>();
   for (const method of game.production_methods ?? []) {
     const entry = game.jobs.find((j) => j.type === method.type);
     if (!entry || (entry.kind !== "PRODUCTION" && entry.kind !== "COMPOSITE") || entry.visibility === "INTERNAL")
       throw Error(`Invalid production entry: ${method.type}`);
     if (types.has(entry.type)) throw Error(`duplicate production method: ${entry.type}`);
     types.add(entry.type);
+    if (method.axis) {
+      const axis = method.axis;
+      checkProductionAxis(axis, entry);
+      const known = axes.get(axis.key) ?? { title: axis.title, values: new Map<string, string>() };
+      if (known.title !== axis.title) throw Error(`Conflicting production axis: ${axis.key}`);
+      for (const value of axis.values) {
+        const title = known.values.get(value.value);
+        if (title !== undefined && title !== value.title)
+          throw Error(`Conflicting production axis value: ${axis.key}/${value.value}`);
+        known.values.set(value.value, value.title);
+      }
+      axes.set(axis.key, known);
+    }
     const products = jobProductIds(game, entry);
     const primary = method.primary_product_id ?? (products.length === 1 ? products[0] : undefined);
     if (!primary || !products.includes(primary)) throw Error(`Invalid primary product: ${entry.type}`);
@@ -98,6 +115,7 @@ export interface GameDeclaration {
 /** The error code prefix (`gameErrorPrefix`) and the Job namespace (`jobNamespace`) are derived from `id`, never declared. */
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
   checkProductionMethods(declaration);
+  for (const job of declaration.jobs) checkProductionFlow(job);
   const keys = new Set<string>();
   for (const contract of declaration.asset_contracts ?? []) {
     const d = contract.definition;
