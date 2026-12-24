@@ -1,5 +1,8 @@
 // 同卡五档实测的离线看图报告。图片和证据随 HTML 携带，可直接打开和转交。
+import type { GridProfile } from "../src/server/art/review/profile.ts";
+import { gridReport } from "./art-profile-html.ts";
 export interface ReviewSample {
+  profile?: GridProfile;
   round: string;
   job: string;
   chain: string;
@@ -21,6 +24,7 @@ export interface ReviewSample {
   details: unknown;
 }
 export interface ReviewReference {
+  profile?: GridProfile;
   name: string;
   size: string;
   image: string;
@@ -45,7 +49,7 @@ const matchAttributes = (row: Pick<ReviewSample, "round" | "size">) =>
 function figure(image: string | null, label: string, pixel: boolean) {
   return `<figure><figcaption>${label}<small>${pixel ? "游戏网格 · 最近邻放大" : "供应商原图 · 等比显示"}</small></figcaption><div class="canvas ${pixel ? "pixel" : "source"}">${image ? `<button type="button" aria-haspopup="dialog" aria-label="打开${label}完整图片"><img src="${imageSource(image)}" alt="${label}" loading="lazy"></button>` : `<p class="missing">${pixel ? "未产出游戏网格" : "没有原图证据"}</p>`}</div></figure>`;
 }
-function sample(row: ReviewSample, index: number) {
+function sample(row: ReviewSample, index: number, refs: GridProfile[]) {
   const status = row.state === "SUCCEEDED" ? "ok" : row.state === "FAILED" ? "bad" : "pending";
   return `<article id="attempt-${index}" class="sample" ${matchAttributes(row)} aria-labelledby="sample-${index}">
     <header class="sample-head"><div><span class="eyebrow">${escapeHtml(row.round)} · ${escapeHtml(row.size)} · 种子 ${row.seed === null ? "未记录" : escapeHtml(row.seed)}</span><h2 id="sample-${index}">${escapeHtml(row.title)}</h2></div><span class="status ${status}">${escapeHtml(stateText(row.state))}</span></header>
@@ -54,6 +58,7 @@ function sample(row: ReviewSample, index: number) {
       ${row.note ? `<div class="observation"><h3>看图结论</h3><p>${escapeHtml(row.note)}</p></div>` : ""}
       ${row.failure ? `<p class="failure">${escapeHtml(row.failure)}</p>` : ""}
     </div>${figure(row.source, "生成原图", false)}${figure(row.image, "还原结果", true)}</div>
+    ${row.profile ? gridReport(row.profile, refs) : ""}
     <details class="evidence"><summary>查看任务与完整证据</summary><p>任务 <code>${escapeHtml(row.job)}</code></p><pre>${escapeHtml(JSON.stringify(row.details, null, 2) ?? "未记录")}</pre></details>
   </article>`;
 }
@@ -105,14 +110,15 @@ export function renderArtReview(
   const choices = (values: readonly string[]) =>
     [...new Set(values)].map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
   const unbilled = rows.filter((r) => r.unbilled).length;
+  const profiles = references.flatMap((r) => (r.profile ? [r.profile] : []));
   const confirmed = rows.filter((row) => row.cost !== null);
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Pixel Bus · 画作生产对照</title><style>${STYLE}</style></head><body><main>
 <header class="report-head"><p class="eyebrow">ERP4 / PIXEL BUS / ART REVIEW</p><h1>五档画幅 · 原图与成图</h1><p class="lead">从生成原图到关卡网格，按画幅核对主体、轮廓、色块与裁切。每次尝试保留原始证据，方便沿结果调整生产配方。</p><div class="totals"><div class="total"><b>${rows.length}</b><span>全部尝试</span></div><div class="total"><b>${rows.filter((row) => row.state === "SUCCEEDED").length}</b><span>生产成功</span></div><div class="total"><b>${money(confirmed.reduce((sum, row) => sum + (row.cost as number), 0))}</b><span>已确认图像费 · ${rows.length - confirmed.length - unbilled} 项未确认 · ${unbilled} 项无图像账单</span></div></div><nav class="report-nav" aria-label="报告章节"><a href="#samples">实验对照</a><a href="#statistics">分组统计</a><a href="#references">竞品参考</a></nav></header>
 ${summary ? `<aside class="brief" aria-label="本轮评估">${escapeHtml(summary)}</aside>` : ""}
 <form id="filters" class="controls" aria-label="筛选实验"><label for="size-filter">画幅<select id="size-filter"><option value="">全部画幅</option>${choices(rows.map((row) => row.size))}</select></label><label for="round-filter">轮次<select id="round-filter"><option value="">全部轮次</option>${choices(rows.map((row) => row.round))}</select></label><button type="reset">重置筛选</button><p id="visible-count" class="visible-count" role="status" aria-live="polite">显示 ${rows.length} / ${rows.length} 次尝试</p></form>
 <details open><summary>成图速览 · 点击查看原图和评语</summary><div class="overview">${rows.map((r, i) => `<a ${matchAttributes(r)} href="#attempt-${i}"><span>${r.image ? `<img alt="${escapeHtml(r.title)}" src="${imageSource(r.image)}">` : escapeHtml(stateText(r.state))}</span><b>${escapeHtml(r.round)}</b><small>${escapeHtml(r.size)} · 种子 ${r.seed ?? "未记录"}</small></a>`).join("")}</div></details>
-<section id="samples" aria-label="原图与还原结果对照">${rows.map(sample).join("")}<p id="no-results" class="empty" ${rows.length ? "hidden" : ""}>当前筛选下没有实验记录。</p></section>
+<section id="samples" aria-label="原图与还原结果对照">${rows.map((r, i) => sample(r, i, profiles)).join("")}<p id="no-results" class="empty" ${rows.length ? "hidden" : ""}>当前筛选下没有实验记录。</p></section>
 <section id="statistics" aria-labelledby="statistics-title"><h2 id="statistics-title" class="section-title">分组统计</h2><p class="section-note">按轮次、工艺版本和画幅分别统计。命中与识别的分母只包含已测样本，同时展示测量覆盖率。结构命中不能替代看图判断。</p><div class="table-wrap"><table><thead><tr><th scope="col">轮次 / 工艺版本</th><th scope="col">画幅</th><th scope="col">尝试</th><th scope="col">生产成功 / 尝试</th><th scope="col">结构命中 / 已测</th><th scope="col">认得出 / 已测</th></tr></thead><tbody>${statistics(rows)}</tbody></table></div></section>
-<section id="references" aria-labelledby="references-title"><h2 id="references-title" class="section-title">竞品参考</h2><p class="section-note">参考图仅用于观察造型与色块。不同画幅分别标示，作为当前画幅的视觉参照时请结合格数判断。</p><div class="references">${references.map((reference) => `<figure class="reference"><div class="canvas pixel"><button type="button" aria-haspopup="dialog" aria-label="打开参考图 ${escapeHtml(reference.name)}"><img src="${imageSource(reference.image)}" alt="${escapeHtml(reference.name)}" loading="lazy"></button></div><figcaption>${escapeHtml(reference.name)}<small>${escapeHtml(reference.size)}</small></figcaption></figure>`).join("")}</div>${references.length ? "" : '<p class="empty">本报告尚未附上参考图。</p>'}</section>
+<section id="references" aria-labelledby="references-title"><h2 id="references-title" class="section-title">竞品参考</h2><p class="section-note">同尺寸的原格参考会参与逐行分布统计。不同画幅分别标示，作为当前画幅的视觉参照时请结合格数判断。</p><div class="references">${references.map((reference) => `<figure class="reference"><div class="canvas pixel"><button type="button" aria-haspopup="dialog" aria-label="打开参考图 ${escapeHtml(reference.name)}"><img src="${imageSource(reference.image)}" alt="${escapeHtml(reference.name)}" loading="lazy"></button></div><figcaption>${escapeHtml(reference.name)}<small>${escapeHtml(reference.size)}</small></figcaption></figure>`).join("")}</div>${references.length ? "" : '<p class="empty">本报告尚未附上参考图。</p>'}</section>
 <p class="report-footer">ERP4 实测报告 · 图像费用以已确认记录为准。图片已嵌入，可离线打开。页面筛选不会改变实验数据。</p></main><dialog id="viewer" aria-label="放大图片"><button type="button" autofocus>关闭</button><div class="canvas"><img alt=""></div></dialog><script>${FILTER_SCRIPT}</script></body></html>`;
 }

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "@erp4/sdk";
 import { decodePng } from "@erp4/sdk/png";
+import { measureGrid } from "../src/server/art/review/profile.ts";
 import { artChildren, getItem, getJob, imageEvidence, itemContent } from "./api.ts";
 import { collectReview, dataUri, parseRuns } from "./art-review.ts";
 import { type ReviewSample, renderArtReview } from "./art-review-html.ts";
@@ -23,9 +24,19 @@ if (!values.run?.length || !values.out)
 const load = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 const runs = parseRuns(values.run, load);
 const notes = z
-  .strictObject({ summary: z.string().default(""), jobs: z.record(z.string(), z.string()).default({}) })
+  .strictObject({
+    summary: z.string().default(""),
+    jobs: z.record(z.string(), z.string()).default({}),
+    masks: z
+      .record(
+        z.string(),
+        z.strictObject({ source: z.string().trim().min(1), reviewed: z.literal(true), rows: z.array(z.string()) }),
+      )
+      .default({}),
+  })
   .parse(values.notes ? load(values.notes) : {});
-for (const id of Object.keys(notes.jobs)) if (!runs.some((r) => r.job === id)) throw Error(`Unknown review job: ${id}`);
+for (const id of Object.keys({ ...notes.jobs, ...notes.masks }))
+  if (!runs.some((r) => r.job === id)) throw Error(`Unknown review job: ${id}`);
 const refs = values.reference;
 const references = refs
   ? readdirSync(refs)
@@ -33,20 +44,29 @@ const references = refs
       .sort()
       .map((name) => {
         const img = readFileSync(join(refs, name));
-        const { width, height } = decodePng(img);
-        return { name, size: `${width}×${height}`, image: dataUri(img) };
+        const decoded = decodePng(img);
+        const { width, height } = decoded;
+        return { name, profile: measureGrid(decoded), size: `${width}×${height}`, image: dataUri(img) };
       })
   : [];
 if (refs && !references.length) throw Error("Reference directory has no PNG files");
 const rows: ReviewSample[] = [];
-for (const run of runs)
-  rows.push(
-    await collectReview(
-      run,
-      { job: getJob, children: artChildren, item: getItem, content: itemContent, evidence: imageEvidence },
-      notes.jobs[run.job],
-    ),
+for (const run of runs) {
+  const row = await collectReview(
+    run,
+    { job: getJob, children: artChildren, item: getItem, content: itemContent, evidence: imageEvidence },
+    notes.jobs[run.job],
   );
+  const mask = notes.masks[run.job];
+  if (!row.image && mask) throw Error("Mask for missing image: " + run.job);
+  if (row.image) {
+    const img = decodePng(Buffer.from(row.image.split(",")[1] as string, "base64"));
+    if (row.size !== img.width + "×" + img.height) throw Error("Incorrect grid size: " + run.job);
+    row.profile = measureGrid(img, mask?.rows);
+    if (mask) row.note = [row.note, "主体标注来源 · " + mask.source].filter(Boolean).join(" · ");
+  }
+  rows.push(row);
+}
 // 稳定排序保留 --run 顺序，同种子同画幅直接相邻。
 rows.sort((a, b) => a.size.localeCompare(b.size, "en", { numeric: true }) || (a.seed ?? -1) - (b.seed ?? -1));
 const out = resolve(values.out);
