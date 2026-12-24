@@ -388,7 +388,7 @@ const common = {
   target_slot: z
     .string()
     .regex(SLOT_NAME)
-    .meta({ title: "目标槽", description: "游戏槽表里的槽名，如 bead.body；写进件的属性" }),
+    .meta({ title: "目标槽", description: "游戏中接收此素材的位置标识，如 car.body。用于选件与交付。" }),
   prompt: z.string().min(1).max(1000).meta({ title: "画面", description: "画什么（英文更稳）" }),
   style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
   frames: z
@@ -405,7 +405,11 @@ const common = {
       rows: z.int().min(1).max(GRID_MAX).meta({ title: "行" }),
     })
     .optional()
-    .meta({ title: "网格", description: "不填按帧宽高比在三档画布里自动挑；填了按它画（列 × 行放得下帧数）" }),
+    .meta({
+      title: "生成网格",
+      description: "留空时按帧数和宽高比自动安排。手动设置时，行列数必须容纳所有帧。",
+      "x-parameter-role": "TUNING",
+    }),
   frame_notes: z
     .array(z.string().min(1).max(80))
     .min(1)
@@ -463,13 +467,13 @@ function commonProblems(p: CommonParams): { path: string; message: string }[] {
 
 /** 皮肤图生成另有：键色模式、锚点与零件套名（M11 阶段 2a+）。 */
 export const layeredParams = {
-  key: KeyParam.optional(),
-  anchors: AnchorsParam.optional(),
+  key: KeyParam.optional().meta({ ...KeyParam.meta(), "x-parameter-role": "TUNING" }),
+  anchors: AnchorsParam.optional().meta({ ...AnchorsParam.meta(), "x-parameter-role": "TUNING" }),
   assembly: z
     .string()
     .regex(SLOT_NAME)
     .optional()
-    .meta({ title: "零件套", description: "同一套零件的套名（如 bus），写进件的属性" }),
+    .meta({ title: "零件套", description: "同一套零件的名称，如 bus。", "x-parameter-role": "TUNING" }),
 };
 
 const UI_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, UI_ROLE];
@@ -480,8 +484,9 @@ const largeFrameSide = (title: string) =>
 /** 透明底内容在帧里的锚点；皮肤图默认 `bottom`（游戏对象的脚底基线），图标类给 `center`。 */
 export const FitAnchorChoice = choice({ bottom: "底边居中（脚底）", center: "水平垂直居中（图标）" });
 export const FitAnchorParam = FitAnchorChoice.default("bottom").meta({
-  title: "锚点",
-  description: "bottom：水平居中、底边贴留白线；center：水平垂直居中（图标）",
+  title: "内容对齐",
+  description: "底边居中适合角色和车辆，水平垂直居中适合图标。",
+  "x-parameter-role": "TUNING",
 });
 
 export const SkinImageGenerateParams = z
@@ -495,8 +500,7 @@ export const SkinImageGenerateParams = z
     frame_height: largeFrameSide("帧高"),
     upscale: z.boolean().default(false).meta({
       title: "放大到交付尺寸",
-      description:
-        "不透明单帧背景：裁切框用 Lanczos-3 放大到交付尺寸（生图画布最大 1536，@3x 背景要 2532）；声明后交付边长可到 4096，件记放大自与放大工序",
+      description: "仅适用于不透明单帧背景。开启后可放大至交付尺寸，最长边上限为 4096 像素，并记录放大来源。",
     }),
     fit_anchor: FitAnchorParam,
     ...layeredParams,
@@ -517,12 +521,11 @@ export const SkinImageGenerateParams = z
 
 const sliceSide = (title: string) => z.int().min(0).max(SLICE_MAX).meta({ title });
 /** 规整前边带残差的上限令牌（不给就用 SDK 的默认）。 */
-export const residualMax = z
-  .number()
-  .min(0)
-  .max(255)
-  .default(NINE_SLICE_RESIDUAL_MAX)
-  .meta({ title: "边带残差上限", description: "规整前边带沿拉伸方向的平均绝对偏差（0–255），超过即判不通过" });
+export const residualMax = z.number().min(0).max(255).default(NINE_SLICE_RESIDUAL_MAX).meta({
+  title: "边带质量容差",
+  description: "允许的边带颜色偏差（0–255），超过则拒绝生成结果。",
+  "x-parameter-role": "TUNING",
+});
 
 /** 一帧的九宫格判定：量源图圆角与描边，给建议边距；残差超限、边距小于圆角都列为问题。 */
 export function nineSliceJudgement(
@@ -845,9 +848,8 @@ const skinProduction = {
 
 export const skinImageGenerate = defineJob({
   type: `${JOB_NAMESPACE}.skin_image_generate`,
-  title: "游戏美术图生成",
-  description:
-    "按画面生成一件游戏美术图，画风与指定参考均可不选：单图，或在一张图里按网格画 N 帧再切开、对齐、拼成横条；透明底按内容底边居中留白",
+  title: "AI 游戏美术图生成",
+  description: "按描述生成游戏美术图，可选画风和参考素材。支持单图或多帧，按交付尺寸对齐并保存。",
   ...skinProduction,
   params: SkinImageGenerateParams,
   run: (ctx, params) => generateSkinImage(ctx, params),
@@ -855,8 +857,8 @@ export const skinImageGenerate = defineJob({
 
 export const homeImageGenerate = defineJob({
   type: `${JOB_NAMESPACE}.home_image_generate`,
-  title: "首页图生成",
-  description: `按自由主题创作完整首页插画，可独立指定窗口内像素画与补充创意；原生${HOME_CANVAS.width}×${HOME_CANVAS.height}不透明竖屏单图，产出一件游戏美术图`,
+  title: "AI 首页插画生成",
+  description: `按主题创作完整首页插画，支持指定画中内容与场景创意。输出 ${HOME_CANVAS.width}×${HOME_CANVAS.height} 竖屏游戏美术图。`,
   ...skinProduction,
   params: HomeImageGenerateParams,
   async run(ctx, params) {
@@ -1014,9 +1016,8 @@ export const uiSubject = (prompt: string) =>
 
 export const uiImageGenerate = defineJob({
   type: `${JOB_NAMESPACE}.ui_image_generate`,
-  title: "界面图生成",
-  description:
-    "带画风生成一件界面图：按交付尺寸与九宫格边距规整四角与边带；有状态时在一张图里按网格画各状态，再拼成横条",
+  title: "AI 界面图生成",
+  description: "按画风生成按钮、面板等界面图，按交付尺寸和九宫格边距处理，支持多种状态。",
   kind: "PRODUCTION",
   product: "ui_image",
   max_items: 1,

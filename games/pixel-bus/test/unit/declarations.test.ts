@@ -650,3 +650,22 @@ describe("random streams", () => {
     expect(high32(0xe220a8397b1dcdafn)).toBe(0xe220a839);
   });
 });
+
+test("each public production has one method and every product can be created or imported", () => {
+  const methods = pixelBusGame.production_methods ?? [];
+  const covered = methods.flatMap((m) => (m.batch_type ? [m.type, m.batch_type] : [m.type]));
+  const publicJobs = pixelBusGame.jobs.filter((j) => j.kind !== "PLAIN" && j.visibility !== "INTERNAL");
+  expect(covered.sort()).toEqual(publicJobs.map((j) => j.type).sort());
+  for (const product of pixelBusGame.products) {
+    expect(
+      product.importable ||
+        publicJobs.some((j) =>
+          j.kind === "PRODUCTION"
+            ? j.product === product.id
+            : j.kind === "COMPOSITE" && j.products.includes(product.id),
+        ),
+      product.id,
+    ).toBe(true);
+  }
+  expect(methods.find((m) => m.type === levelMake.type)?.batch_type).toBe(levelsMake.type);
+});

@@ -2,7 +2,7 @@
 // 产品按领域在 `products/`、`skin/`、`style/`、`audio/`、`motion/` 声明，关卡分配与导出见 `export/declarations.ts`。
 // 设计见 `docs/`。
 
-import { defineGame, modelAsset } from "@erp4/sdk";
+import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
 import { audioBatch, audioDesign } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
@@ -51,6 +51,45 @@ export { backdrop } from "./src/server/products/backdrop.ts";
 export { level } from "./src/server/products/level.ts";
 export { sprite } from "./src/server/products/sprite.ts";
 
+const jobs: readonly AnyJobDeclaration[] = [
+  ...CHAIN_JOBS,
+  ...ASSET_CHAIN_JOBS,
+  backdropProcedural,
+  artSplitOpenai,
+  ...PAID_BATCH_JOBS,
+  levelMake,
+  levelRemeasure,
+  levelBuild,
+  levelMeasure,
+  levelsMake,
+  ...STYLE_JOBS,
+  ...SKIN_JOBS,
+  ...SKIN_SELECTION_JOBS,
+  skinPartsGenerate,
+  ...SHEET_JOBS,
+  ...AUDIO_JOBS,
+  audioBatch,
+  modelSkinJob,
+  modelUiJob,
+  homeTitleJob,
+  motionGenerate,
+  homeImageFocus,
+];
+
+// 按公开产物建入口，批量关系直接读执行合同。只在这里指定用途和多产物的主产品。
+const productionMethods: ProductionMethod[] = jobs
+  .filter((j) => (j.kind === "PRODUCTION" || j.kind === "COMPOSITE") && j.visibility !== "INTERNAL")
+  .map(({ type }) => {
+    const batch = jobs.find((j) => j.kind === "BATCH" && j.visibility !== "INTERNAL" && j.entry_type === type);
+    const preferred = type === levelMake.type || PAID_CHAINS.some((c) => c.job.type === type);
+    return {
+      type,
+      ...(batch ? { batch_type: batch.type } : {}),
+      ...(type === artSplitOpenai.type ? { primary_product_id: artwork.id } : {}),
+      purpose: type === artProcedural.type ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
+    };
+  });
+
 export const pixelBusGame = defineGame({
   id: GAME_ID,
   title: "Pixel Bus",
@@ -67,39 +106,8 @@ export const pixelBusGame = defineGame({
     ...AUDIO_PRODUCTS,
     proceduralMotion,
   ],
-  production_methods: [
-    ...PAID_CHAINS.map(({ job, batch }) => ({ type: job.type, batch_type: batch.type, purpose: "PREFERRED" as const })),
-    { type: artSplitOpenai.type, primary_product_id: artwork.id },
-    { type: artProcedural.type, purpose: "CALIBRATION" },
-    { type: backdropProcedural.type },
-    ...CHAIN_JOBS.filter((j) => j.type !== artProcedural.type && !PAID_CHAINS.some((c) => c.job.type === j.type)).map(
-      (j) => ({ type: j.type }),
-    ),
-  ],
-  jobs: [
-    ...CHAIN_JOBS,
-    ...ASSET_CHAIN_JOBS,
-    backdropProcedural,
-    artSplitOpenai,
-    ...PAID_BATCH_JOBS,
-    levelMake,
-    levelRemeasure,
-    levelBuild,
-    levelMeasure,
-    levelsMake,
-    ...STYLE_JOBS,
-    ...SKIN_JOBS,
-    ...SKIN_SELECTION_JOBS,
-    skinPartsGenerate,
-    ...SHEET_JOBS,
-    ...AUDIO_JOBS,
-    audioBatch,
-    modelSkinJob,
-    modelUiJob,
-    homeTitleJob,
-    motionGenerate,
-    homeImageFocus,
-  ],
+  jobs,
+  production_methods: productionMethods,
   preferences: ART_PREFERENCES,
   allocators: [levelAllocator],
   audio_design: audioDesign,

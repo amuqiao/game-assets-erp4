@@ -6,10 +6,11 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { Select } from "antd";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import { Base64FileWidget } from "./base64-file-widget.tsx";
+import { ContractActivation } from "./params-form-contract-activation.tsx";
 import { ExampleFieldTemplate } from "./params-form-example-field.tsx";
 import { ArtSubjectsField } from "./params-form-subjects.tsx";
 import { PercentWidget } from "./percent-widget.tsx";
-import { asSchema, uiSchemaOf } from "./schema-ui.ts";
+import { dependentParams, uiSchemaOf } from "./schema-ui.ts";
 import { TuningTemplate } from "./tuning-template.tsx";
 import { VariantField } from "./variant-field.tsx";
 
@@ -26,7 +27,12 @@ export interface ParamsFormProps {
   readonly onSubmit: (formData: Record<string, unknown>) => void;
   /** The server check's field errors (`errors[]` of the problem). */
   readonly serverErrors: readonly { readonly pointer: string; readonly message: string }[];
-  readonly refWidgets: { readonly ITEM: RefWidget; readonly GRADE: RefWidget; readonly IMAGE_EVIDENCE: RefWidget };
+  readonly refWidgets: {
+    readonly ITEM: RefWidget;
+    readonly GRADE: RefWidget;
+    readonly IMAGE_EVIDENCE: RefWidget;
+    readonly MODEL_RENDER?: RefWidget;
+  };
   /** Titles of enum values by parameter name, where the schema carries none (`preference`). */
   readonly enumTitles: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Titles of parameters the schema leaves untitled (the reserved `preference`, `target_grade`). */
@@ -147,6 +153,8 @@ export function ParamsForm(props: ParamsFormProps) {
         formData={props.formData}
         validator={validator}
         widgets={{
+          ...(props.refWidgets.MODEL_RENDER ? { MODEL_RENDER: props.refWidgets.MODEL_RENDER } : {}),
+          contractActivation: ContractActivation,
           itemRef,
           gradeRef,
           evidenceRef,
@@ -176,18 +184,7 @@ export function ParamsForm(props: ParamsFormProps) {
           // rjsf reports filling in defaults as a change without a field id; only a touched field is an edit.
           const touched = fieldId !== undefined;
           if (touched) setEdited(true);
-          // 背景来源只能由来源选择器切换。清空子字段保留无效值，防止缺项变成购买 AI 背景。
-          const next: Record<string, unknown> = { ...event.formData };
-          for (const [key, node] of Object.entries(props.schema.properties ?? {})) {
-            const role = asSchema(node)?.["x-parameter-role"];
-            if (
-              (role === "SCENE_THEME" || role === "SCENE_EVIDENCE") &&
-              props.formData[key] !== undefined &&
-              next[key] === undefined
-            )
-              next[key] = "";
-          }
-          props.onChange(next, touched);
+          props.onChange(dependentParams(props.schema, props.formData, event.formData ?? {}), touched);
         }}
         onSubmit={(event) => props.onSubmit((event.formData ?? {}) as Record<string, unknown>)}
       >

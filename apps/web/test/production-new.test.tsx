@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
-import { CARD_LADDER, CARD_ROWS, COMBO_ITEM, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
+import { CARD, CARD_LADDER, CARD_ROWS, COMBO_ITEM, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
 import {
   CARD_LAB_JOB_TYPES,
   COMBO_MAKE,
@@ -483,5 +483,96 @@ test("discarding a description draft also resets local content controls to the a
   expect(await screen.findByText("随机创作")).toBeDefined();
   expect(screen.queryByText("使用已有描述")).toBeNull();
   expect(stored(DRAFT)).toBeNull();
+  expect(submits()).toHaveLength(0);
+});
+
+test("an import-only product opens its own importer without making a Job", async () => {
+  server.use(
+    http.get("/api/games/card-lab/products", () => HttpResponse.json(page([{ ...CARD, importable: true }]))),
+    http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([]))),
+  );
+  renderApp("/games/card-lab/production/new?product=card");
+  fireEvent.click(await screen.findByRole("button", { name: `导入${CARD.title}` }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(`导入${CARD.title}`)).toBeDefined();
+  expect(dialog.getByText("文件")).toBeDefined();
+  expect(submits()).toHaveLength(0);
+});
+
+test("the render picker only offers formal renders and a model change invalidates the saved image", async () => {
+  const model = "00000000-0000-4000-8000-000000000001";
+  const other = "00000000-0000-4000-8000-000000000002";
+  const render = "00000000-0000-4000-8000-000000000003";
+  const entry = {
+    ...DRAW,
+    params_schema: {
+      type: "object",
+      required: ["source", "image"],
+      properties: {
+        source: { type: "string", title: "模型", enum: [model, other] },
+        image: { type: "string", title: "渲染结果", "x-parameter-role": "MODEL_RENDER", "x-model-field": "source" },
+      },
+    },
+  };
+  server.use(
+    http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([entry]))),
+    http.get("/api/games/card-lab/items/:id/renders", ({ params }) =>
+      HttpResponse.json({
+        ...page(
+          params.id === model
+            ? [
+                {
+                  id: render,
+                  model_id: model,
+                  name: "蓝色车身",
+                  recipe: { purpose: "RENDER", pixel_width: 256, pixel_height: 128 },
+                },
+                { id: other, model_id: model, name: "低清预览", recipe: { purpose: "PREVIEW" } },
+              ]
+            : [],
+        ),
+        cover_id: null,
+      }),
+    ),
+  );
+  localStorage.setItem(DRAFT, JSON.stringify({ source: model }));
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  fireEvent.click(await screen.findByRole("radio", { name: /蓝色车身/ }));
+  expect(screen.queryByText("低清预览")).toBeNull();
+  expect(stored(DRAFT)).toEqual({ source: model, image: render });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "模型" }));
+  const option = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${other}"]`);
+    if (!node) throw Error("option missing");
+    return node;
+  });
+  fireEvent.click(option);
+  expect(await screen.findByText(/还没有正式渲染/)).toBeDefined();
+  expect(screen.getByRole("link", { name: "打开模型详情" }).getAttribute("href")).toBe(
+    `/games/card-lab/items/${other}`,
+  );
+  expect(stored(DRAFT)).toEqual({ source: other });
+  expect(submits()).toHaveLength(0);
+});
+test("a cached contract cannot be silently upgraded by a default", async () => {
+  const entry = {
+    ...DRAW,
+    params_schema: {
+      type: "object",
+      required: ["revision"],
+      properties: {
+        revision: { type: "string", title: "声音合同", "x-parameter-role": "CONTRACT_ACTIVATION", default: "current" },
+      },
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([entry]))));
+  localStorage.setItem(DRAFT, JSON.stringify({ revision: "old" }));
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  expect(await screen.findByText(/合同已变更/)).toBeDefined();
+  expect(screen.queryByDisplayValue("old")).toBeNull();
+  expect(stored(DRAFT)).toEqual({ revision: "old" });
+  fireEvent.click(screen.getByRole("button", { name: "核对后使用当前合同" }));
+  expect(await screen.findByText("已关联当前合同")).toBeDefined();
+  expect(stored(DRAFT)).toEqual({ revision: "current" });
   expect(submits()).toHaveLength(0);
 });

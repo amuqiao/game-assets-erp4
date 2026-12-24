@@ -29,8 +29,8 @@ const MINUTE = 60_000;
  */
 export const levelMake = defineJob({
   type: `${JOB_NAMESPACE}.level_make`,
-  title: "出关",
-  description: "选择画作和难度规格，先预检颜色、车数和步数，再排车验证解法。精测报告会标明是否命中本次目标。",
+  title: "从画作出关",
+  description: "选择一张画作与难度要求，生成并验证关卡。预检显示可用范围，完成后可查看难度是否命中。",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   // 子 Job 主要是 `jobs.compute` 上的 CPU 叶子：限制同时开跑的编排个数，超出的在根排队阶段等（ADR-0015 §3，M7）。
@@ -95,8 +95,8 @@ export const levelMeasure = defineJob({
  */
 export const levelsMake = defineJob({
   type: `${JOB_NAMESPACE}.levels_make`,
-  title: "批量出关",
-  description: "按清单为每张画作出关（每条一个「出关」，每批最多 8 条），种子写死在每条里，重新提交得到同样的关卡",
+  title: "从画作出关（批量）",
+  description: "按清单为多张画作分别出关，可逐条设置难度。每批最多 8 条，候选数与产出数对每条分别生效。",
   kind: "BATCH",
   entry_type: `${JOB_NAMESPACE}.level_make`,
   select: "ALL",

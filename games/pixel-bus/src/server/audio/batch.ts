@@ -14,7 +14,12 @@ const targets = new Map(
     .map((s) => [s.name, s.spec.max_duration_ms as number]),
 );
 const sound = z.strictObject({
-  key: z.string().min(1).meta({ title: "声音用途" }),
+  key: choice(
+    Object.fromEntries(audioDesign.cues.filter((cue) => targets.has(cue.key)).map((cue) => [cue.key, cue.name])),
+  ).meta({
+    title: "声音用途",
+    description: "选择已登记的音效用途，音乐需单独生成或导入",
+  }),
   brief: z.string().trim().min(1).max(4000).meta({ title: "本次设计" }),
   preset: choice(Object.fromEntries(SFX_PRESETS.map((p) => [p.name, p.title]))).meta({ title: "合成预设" }),
   duration_seconds: z
@@ -29,11 +34,28 @@ const params = z
     activation: z
       .string()
       .refine((a) => a === activation, "声音合同已变更，请刷新")
-      .meta({ title: "工作台合同摘要" }),
-    direction_id: z.string().trim().min(1).max(120).meta({ title: "设计方向标识" }),
-    style: z.string().trim().min(1).max(4000).meta({ title: "共同风格" }),
-    rounds: z.int().min(1).max(5).meta({ title: "轮数" }),
-    entries: z.array(sound).min(1).max(50).meta({ title: "生产用途" }),
+      .meta({
+        title: "声音合同",
+        default: activation,
+        "x-parameter-role": "CONTRACT_ACTIVATION",
+        description: "提交时校验声音设计和交付合同。旧配置需要重新核对。",
+      }),
+    direction_id: z.string().trim().min(1).max(120).meta({
+      title: "设计方向标识",
+      description: "用同一个标识追踪这组候选，如 soft-toy。试听和选型在音频工作台进行。",
+    }),
+    style: z
+      .string()
+      .trim()
+      .min(1)
+      .max(4000)
+      .meta({ title: "共同风格", description: "记录这组声音的统一听感。实际音色由各用途的合成预设决定。" }),
+    rounds: z
+      .int()
+      .min(1)
+      .max(5)
+      .meta({ title: "每个用途的候选数", description: "每个用途制作几轮，轮间音高略有变化；全部用途合计最多 50 件。" }),
+    entries: z.array(sound).min(1).max(50).meta({ title: "用途清单" }),
   })
   .superRefine((p, ctx) => {
     if (p.entries.length * p.rounds > 50) ctx.addIssue({ code: "custom", message: "一次最多制作 50 件" });
@@ -62,8 +84,9 @@ const result = z.strictObject({
 });
 export const audioBatch = defineJob({
   type: `${JOB_NAMESPACE}.audio_batch`,
-  title: "按方向成组试制音效",
-  description: "同一批次逐轮本地合成，按用途保留候选与失败原因。设计说明供追溯，音色由预设决定，每轮作小幅音高变化。",
+  title: "成组试制音效",
+  description:
+    "按同一设计方向为多个声音用途本地合成候选。每个用途可制作多轮，保留各轮声音和失败原因，供试听后混搭选择。",
   kind: "COMPOSITE",
   products: ["audio"],
   execution: "ORCHESTRATED",

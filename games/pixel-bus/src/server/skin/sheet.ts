@@ -380,13 +380,17 @@ export const AssetSheetGenerateParams = z
         rows: z.int().min(1).max(GRID_MAX).meta({ title: "行" }),
       })
       .optional()
-      .meta({ title: "网格", description: "不填按格数在画布档位里挑接近方格的；填了按它画" }),
-    key: KeyParam.optional(),
+      .meta({
+        title: "生成网格",
+        description: "留空时按素材数量自动安排，手动设置时须放得下全部素材。",
+        "x-parameter-role": "TUNING",
+      }),
+    key: KeyParam.optional().meta({ ...KeyParam.meta(), "x-parameter-role": "TUNING" }),
     assembly: z
       .string()
       .regex(SLOT_NAME)
       .optional()
-      .meta({ title: "零件套", description: "切出的游戏美术图都带上这个套名" }),
+      .meta({ title: "零件套", description: "切出的游戏美术图都带上这个套名。", "x-parameter-role": "TUNING" }),
     quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("medium").meta({ title: "生图质量" }),
     ...specifiedParams(SHEET_SPECIFIED),
   })
@@ -566,9 +570,8 @@ function sliceStep(
 
 export const assetSheetGenerate = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_generate`,
-  title: "组图生成",
-  description:
-    "带画风在一张透明底大图里按网格画多个物体（游戏美术图或界面图的格），落成一件组图；试切一遍，把每格的块数与越格写进报告",
+  title: "AI 组图生成",
+  description: "一次生成多种同画风素材，先保存整张组图。检查后可切分为游戏美术图或界面图。",
   kind: "PRODUCTION",
   product: "asset_sheet",
   max_items: 1,
@@ -702,7 +705,7 @@ const padding = z
   .min(0)
   .max(256)
   .default(SHEET_DEFAULTS.padding)
-  .meta({ title: "留边", description: "包围盒外留的边（组图像素）" });
+  .meta({ title: "切分留边", description: "在素材轮廓外保留的原图像素数。", "x-parameter-role": "TUNING" });
 const frameSide = (title: string) =>
   z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
@@ -752,9 +755,9 @@ export const AssetSheetSliceParams = z
           "个别件用自己的交付尺寸（盖过统一帧尺寸）：尺寸相同的件共用一个系数（相对大小不变），各尺寸互不影响；没列出的件用统一帧尺寸",
       }),
     fit_anchor: FitAnchorParam.meta({
-      title: "锚点",
-      description:
-        "帧里内容的位置（统一帧尺寸与逐件帧尺寸都用）：bottom 水平居中、底边贴帧底；center 水平垂直居中；逐件可覆盖",
+      title: "内容对齐",
+      description: "选择素材在帧中的对齐方式，逐件设置可覆盖此值。",
+      "x-parameter-role": "TUNING",
     }),
     layers: z
       .boolean()
@@ -815,8 +818,7 @@ function uniformFrames(
 export const assetSheetSlice = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_slice`,
   title: "组图切分（游戏美术图）",
-  description:
-    "把组图里目标为游戏美术图的格切成一块一件：按连通域归格、件数不符即失败；整张一个缩放系数或统一帧尺寸；组图带键色时拆层，锚点换算成帧坐标",
+  description: "从已有组图切出游戏美术图，按交付尺寸保存各件。支持统一缩放和键色拆层，无需再次生图。",
   kind: "PRODUCTION",
   product: "skin_image",
   max_items: SHEET_CELLS_MAX,
@@ -965,7 +967,7 @@ export const AssetSheetSliceUiParams = z
 export const assetSheetSliceUi = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_slice_ui`,
   title: "组图切分（界面图）",
-  description: "把组图里目标为界面图的格切成一块一件：按连通域归格、件数不符即失败；每块按交付尺寸与九宫格边距规整",
+  description: "从已有组图切出界面图，逐件检查尺寸和九宫格边距，无需再次生图。",
   kind: "PRODUCTION",
   product: "ui_image",
   max_items: SHEET_CELLS_MAX,

@@ -21,6 +21,7 @@ import type { JobType, Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
 import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule } from "../../api/queries/schedules.ts";
+import { ModelRenderWidget } from "../../app/model-render-widget.tsx";
 import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "../../app/param-ref-widgets.tsx";
 import { ParamsForm, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
@@ -68,7 +69,12 @@ const failedCheck = (error: unknown): Check => ({
 const INCOMPLETE = "INCOMPLETE";
 const incomplete = (title: string): Check => ({ state: "failed", code: INCOMPLETE, title, errors: [] });
 
-const REF_WIDGETS = { ITEM: ItemRefWidget, GRADE: GradeRefWidget, IMAGE_EVIDENCE: EvidenceRefWidget };
+const REF_WIDGETS = {
+  MODEL_RENDER: ModelRenderWidget,
+  ITEM: ItemRefWidget,
+  GRADE: GradeRefWidget,
+  IMAGE_EVIDENCE: EvidenceRefWidget,
+};
 
 /** The titles of the `preference` values: the type's declared preferences, or those of the child type it runs. */
 function preferenceTitles(jobType: JobType, all: readonly JobType[]): Record<string, Record<string, string>> {

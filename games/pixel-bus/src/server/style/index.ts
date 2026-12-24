@@ -218,7 +218,7 @@ const report = (blocks: readonly ReportBlock[]) => ({
 export const styleFinalize = defineJob({
   type: `${JOB_NAMESPACE}.style_finalize`,
   title: "画风定版",
-  description: "选参考图、写描述、禁止事项与提示词前缀，定版成一件画风（件 id 即版本）",
+  description: "选择参考图并写下风格要求，保存为可在后续生图中反复使用的画风。",
   kind: "PRODUCTION",
   product: "style",
   max_items: 1,
@@ -344,8 +344,8 @@ function generateReport(
 
 export const referenceImageGenerate = defineJob({
   type: `${JOB_NAMESPACE}.reference_image_generate`,
-  title: "参考图生成",
-  description: "按画面买一张图存为参考图；给了画风就带着画风的参考图与说明生图（带画风生图的验证）",
+  title: "AI 参考图生成",
+  description: "按描述生成一张参考图，可使用已有画风。用于确定风格和指导后续素材生产。",
   kind: "PRODUCTION",
   product: "reference_image",
   max_items: 1,

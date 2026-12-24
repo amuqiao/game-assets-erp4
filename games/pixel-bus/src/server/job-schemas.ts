@@ -176,8 +176,9 @@ export const LevelMakeParams = z
     spec: specParam,
     mechanisms: mechanismsParam,
     seed: Seed32.optional().meta({
-      title: "种子",
-      description: "留空时工作台为本次预检和提交选用同一种子。直接调用任务时省略则使用任务种子。实际种子写入报告。",
+      title: "随机种子",
+      description: "用于复现排车结果。留空时工作台为预检和正式生产选用相同种子，实际值记入报告。",
+      "x-parameter-role": "TUNING",
     }),
     candidates: candidatesParam,
     count: countParam,
@@ -213,10 +214,14 @@ export const LevelsMakeParams = z
       .min(1)
       .max(BATCH_ENTRIES_MAX)
       .meta({
-        title: "各条生产要求",
+        title: "画作与难度清单",
         description: `每批最多 ${BATCH_ENTRIES_MAX} 条，可混合画作与规格；候选数和产出数对每条分别生效`,
       }),
-    seed: Seed32.meta({ title: "批量种子", description: "没写种子的条目按它推出显式种子，重新提交得到同样的关卡" }),
+    seed: Seed32.meta({
+      title: "随机种子",
+      description: "为未指定种子的条目生成独立种子，使用相同清单与种子可复现结果。",
+      "x-parameter-role": "TUNING",
+    }),
     candidates: candidatesParam,
     count: countParam,
   })

@@ -25,6 +25,10 @@ const FILE_EXTENSIONS: Readonly<Record<string, string>> = {
   "audio/ogg": ".ogg",
 };
 
+export function importFormats(mediaTypes: readonly string[]) {
+  return mediaTypes.map((type) => (type === "image/png" ? ".png" : (FILE_EXTENSIONS[type] ?? type))).join("、");
+}
+
 function fileForImport(file: File, mediaTypes: readonly string[]): File {
   if (file.type === "audio/x-wav" && mediaTypes.includes("audio/wav"))
     return new File([file], file.name, { type: "audio/wav" });
@@ -165,7 +169,7 @@ export function ImportDialog({
             <Typography.Text>点击或拖入文件</Typography.Text>
             <br />
             <Typography.Text type="secondary">
-              {product.media.content.map((type) => FILE_EXTENSIONS[type] ?? type).join("、")}
+              {importFormats(product.media.content)}
               {limit === null ? "" : `，不超过 ${formatBytes(limit)}`}
             </Typography.Text>
           </Upload.Dragger>

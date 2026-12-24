@@ -72,7 +72,7 @@ export const SkinPartsGenerateParams = z
     prompt: z.string().min(1).max(1000).meta({ title: "整体", description: "这套零件拼起来是什么（英文更稳）" }),
     style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
     parts: z.array(Part).min(1).max(PARTS_MAX).meta({ title: "零件", description: "按顺序一格一个" }),
-    key: KeyParam.optional(),
+    key: KeyParam.optional().meta({ ...KeyParam.meta(), "x-parameter-role": "TUNING" }),
     alpha: z.boolean().default(true).meta({ title: "透明底" }),
     quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("medium").meta({ title: "生图质量" }),
   })
@@ -107,9 +107,8 @@ export function partsPrompt(p: PartsParams, layout: GridLayout): string {
 
 export const skinPartsGenerate = defineJob({
   type: `${JOB_NAMESPACE}.skin_parts_generate`,
-  title: "零件套生成",
-  description:
-    "带画风在一张图里画一套零件（如车身与左右门），切开后各按交付尺寸规整成一件单帧游戏美术图；可选键色模式拆层，锚点换算成帧坐标",
+  title: "AI 零件套生成",
+  description: "一次生成同画风的车身、车门等成套零件，切开后分别保存为游戏美术图。",
   kind: "PRODUCTION",
   product: "skin_image",
   max_items: PARTS_MAX,

@@ -1,6 +1,7 @@
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 
 interface SchemaUiProps {
+  readonly formData?: Record<string, unknown>;
   readonly schema: RJSFSchema;
   readonly enumTitles: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly paramTitles: Readonly<Record<string, string>>;
@@ -76,6 +77,14 @@ export function textExample(schema: RJSFSchema): string | undefined {
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
   const ui: UiSchema = {};
   if (schema["x-parameter-role"] === "ART_SUBJECTS") ui["ui:field"] = "artSubjects";
+  if (schema["x-parameter-role"] === "CONTRACT_ACTIVATION") ui["ui:widget"] = "contractActivation";
+  if (schema["x-parameter-role"] === "MODEL_RENDER") {
+    const key = schema["x-model-field"];
+    if (typeof key !== "string") throw Error("Missing model source field");
+    ui["ui:widget"] = "MODEL_RENDER";
+    const model = props.formData?.[key];
+    ui["ui:options"] = { model: typeof model === "string" ? model : undefined };
+  }
   const example = textExample(schema);
   if (example !== undefined) ui["ui:placeholder"] = `例如：${example}`;
   if (schema["x-parameter-role"] === "PERCENT" && (schema.type === "integer" || schema.type === "number"))
@@ -144,4 +153,19 @@ export function withDeclaredDefaults(schema: RJSFSchema, params: Record<string, 
     return value === undefined ? [] : [[key, value]];
   });
   return { ...Object.fromEntries(defaults), ...params };
+}
+
+/** 子字段的选择只在当前来源下有效。 */
+export function dependentParams(schema: RJSFSchema, before: Record<string, unknown>, values: Record<string, unknown>) {
+  // 背景来源只能由来源选择器切换。清空子字段保留无效值，防止缺项变成购买 AI 背景。
+  const next: Record<string, unknown> = { ...values };
+  for (const [key, node] of Object.entries(schema.properties ?? {})) {
+    const role = asSchema(node)?.["x-parameter-role"];
+    const model = asSchema(node)?.["x-model-field"];
+    if (role === "MODEL_RENDER" && typeof model === "string" && next[model] !== before[model]) delete next[key];
+    if ((role === "SCENE_THEME" || role === "SCENE_EVIDENCE") && before[key] !== undefined && next[key] === undefined)
+      next[key] = "";
+  }
+
+  return next;
 }

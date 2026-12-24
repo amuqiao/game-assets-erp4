@@ -18,7 +18,10 @@ const params = z
   .strictObject({
     measured_from: itemRef("level").meta({ title: "待重测关卡" }),
     artwork: itemRef("artwork").meta({ title: "原画作", description: "必须与关卡的直接来源一致" }),
-    deep: z.boolean().default(false).meta({ title: "追加深测" }),
+    deep: z
+      .boolean()
+      .default(false)
+      .meta({ title: "追加深度测量", description: "额外测量解法和信息代价，会增加计算时间。" }),
   })
   .meta({ "x-item-action": { product: "level", input: "measured_from", sources: ["artwork"] } });
 
@@ -102,8 +105,8 @@ export async function remeasure(
 
 export const levelRemeasure = defineJob({
   type: JOB_NAMESPACE + ".level_remeasure",
-  title: "重测已有关卡",
-  description: "沿用关卡正文和原画作，验证解法并追加一份独立报告，不重排车辆，不替换已选的册位。",
+  title: "重测关卡难度",
+  description: "选择已有的关卡与原画作，重新验证并测量难度。保留关卡内容，生成一份可独立选用的测量结果。",
   kind: "PRODUCTION",
   execution: "LEAF",
   queue: "jobs.compute",

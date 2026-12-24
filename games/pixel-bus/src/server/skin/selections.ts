@@ -92,7 +92,7 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
   defineJob({
     type: `${JOB_NAMESPACE}.${id}_compose`,
     title: title + "组合",
-    description: "明确选择关卡图、展示图及该产品的其他角色，生成可整套放入册的新外观。",
+    description: "选择局内图、展示图等已有素材，组合成一套可整体交付的外观。",
     kind: "PRODUCTION",
     visibility: "PUBLIC",
     product: id,

@@ -19,8 +19,8 @@ export function methodGroups(types: readonly JobType[], product: string) {
     else standard.push(job);
   }
   const order = (job: JobType) =>
-    job.production_method?.purpose === "PREFERRED" ? 0 : job.kind === "COMPOSITE" ? 1 : job.inputs.length ? 2 : 3;
-  if (standard.some((j) => j.production_method)) standard.sort((a, b) => order(a) - order(b));
+    job.production_method?.purpose === "PREFERRED" ? 0 : job.product_ids.length > 1 ? 1 : job.inputs.length ? 2 : 3;
+  if (standard.some((j) => j.production_method?.purpose === "PREFERRED")) standard.sort((a, b) => order(a) - order(b));
   return { standard, calibration, related };
 }
 
@@ -28,14 +28,19 @@ export function methodDetails(job: JobType) {
   const props = (job.params_schema as RJSFSchema).properties ?? {};
   const sizes = asSchema(props.size)
     ?.oneOf?.map((o) => asSchema(o)?.title?.split("，")[0])
-    .filter(Boolean);
+    .filter((size) => size && /^\d+×\d+$/.test(size));
   const split = Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "SCENE_THEME");
   const mode = job.production_method?.batch_type
-    ? "单张 / 批量"
+    ? `${singleLabel(job)} / 批量`
     : split
       ? "AI 背景 / 程序背景"
       : props.candidates
         ? "多候选"
         : null;
   return { sizes: sizes?.join(" · "), mode };
+}
+
+export function singleLabel(job: JobType) {
+  const props = (job.params_schema as RJSFSchema).properties ?? {};
+  return Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "ART_SUBJECTS") ? "单张" : "单次";
 }

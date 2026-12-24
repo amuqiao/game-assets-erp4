@@ -446,10 +446,10 @@ async function failing<T>(ctx: { fail(code: string, detail?: string): never }, w
   }
 }
 
-const slotParam = z
-  .string()
-  .regex(SLOT_NAME)
-  .meta({ title: "目标槽", description: "声音的用途键，如 sfx.board；正式用途按合同取混音目标，写入件属性" });
+const slotParam = z.string().regex(SLOT_NAME).meta({
+  title: "声音用途",
+  description: "可填写已登记的用途键，如 sfx.board，按该用途的目标响度和时长规整；留空可先制作通用候选。",
+});
 
 /** 件的身份参数（ADR-0042 §4）：名称、描述、分类；各来路的默认不同，所以都可选，必填与否由各 Job 判。 */
 const nameParam = z.string().min(1).max(NAME_MAX).meta({ title: "名称", description: "短名，如「小人上车」" });
@@ -457,10 +457,10 @@ const descriptionParam = z
   .string()
   .min(1)
   .max(DESCRIPTION_MAX)
-  .meta({ title: "描述", description: "一两句话写听起来是什么；槽的要求不写在这" });
+  .meta({ title: "描述", description: "用一两句话描述听到的动作、音色和情绪，方便选型时辨认。" });
 const categoryParam = choice(Object.fromEntries(AUDIO_CATEGORIES.map((c) => [c.key, `${c.title}（${c.ucs}）`]))).meta({
   title: "分类",
-  description: "UCS 的 Category 分类，取值见游戏数据 audio-categories.json",
+  description: "按声音内容分类，便于在素材库筛选。",
 });
 
 // ---- 音效：本地合成 ----------------------------------------------------------------------------------------------
@@ -518,34 +518,37 @@ const RecipeParam = z.strictObject({
 export const AudioSynthesizeParams = z
   .strictObject({
     target_slot: slotParam.optional(),
-    name: nameParam.optional().meta({ description: "预设类别时默认取预设的标题；配方必填" }),
-    description: descriptionParam.optional().meta({ description: "预设类别时默认取预设的描述；配方必填" }),
-    category: categoryParam.optional().meta({ description: "预设类别时默认取预设的分类；配方必填" }),
+    name: nameParam.optional().meta({ description: "合成预设时默认取预设的标题；配方必填" }),
+    description: descriptionParam.optional().meta({ description: "合成预设时默认取预设的描述；配方必填" }),
+    category: categoryParam.optional().meta({ description: "合成预设时默认取预设的分类；配方必填" }),
     preset: choice(Object.fromEntries(SFX_PRESETS.map((p) => [p.name, p.title])))
       .optional()
-      .meta({ title: "预设类别", description: "游戏预设表里的类别（本游戏的槽语义）；与「配方」二选一" }),
-    recipe: RecipeParam.optional().meta({ title: "配方", description: "分层合成配方；与「预设类别」二选一" }),
+      .meta({ title: "合成预设", description: "选择已有音色预设，与「分层配方」二选一。" }),
+    recipe: RecipeParam.optional().meta({
+      title: "分层配方",
+      description: "自行设计声源与包络，与「合成预设」二选一；使用配方时须填写名称、描述与分类。",
+    }),
     duration_seconds: z
       .number()
       .min(0.05)
       .max(10)
       .optional()
-      .meta({ title: "时长（秒）", description: "只用于预设类别：覆盖预设的默认时长" }),
+      .meta({ title: "时长（秒）", description: "覆盖合成预设的默认时长。使用分层配方时，在配方内填写。" }),
     seed: z
       .int()
       .min(0)
       .max(0xffffffff)
       .optional()
-      .meta({ title: "随机种子", description: "只用于预设类别；同种子同声音" }),
+      .meta({ title: "随机种子", description: "只用于合成预设；同种子同声音。", "x-parameter-role": "TUNING" }),
   })
   .superRefine((p, issue) => {
     if ((p.preset === undefined) === (p.recipe === undefined))
-      issue.addIssue({ code: "custom", path: ["preset"], message: "预设类别与配方必须二选一" });
+      issue.addIssue({ code: "custom", path: ["preset"], message: "合成预设与配方必须二选一" });
     for (const field of ["name", "description", "category"] as const)
       if (p.recipe !== undefined && p[field] === undefined)
-        issue.addIssue({ code: "custom", path: [field], message: "配方必须给名称、描述与分类" });
+        issue.addIssue({ code: "custom", path: [field], message: "使用分层配方时须填写名称、描述与分类" });
     if (p.recipe !== undefined && (p.duration_seconds !== undefined || p.seed !== undefined))
-      issue.addIssue({ code: "custom", path: ["recipe"], message: "时长与种子只用于预设类别；配方里自带" });
+      issue.addIssue({ code: "custom", path: ["recipe"], message: "时长与种子只用于合成预设；配方里自带" });
   });
 type AudioSynthesizeParams = z.output<typeof AudioSynthesizeParams>;
 
@@ -561,8 +564,8 @@ function synthesizedIdentity(params: AudioSynthesizeParams, preset: SfxPreset | 
 
 export const audioSynthesize = defineJob({
   type: `${JOB_NAMESPACE}.audio_synthesize`,
-  title: "音频合成（音效）",
-  description: "按游戏预设类别或分层配方本地合成一段音效，规整成规范 WAV（免费、确定性）",
+  title: "本地合成音效",
+  description: "选择合成预设或填写分层配方，免费制作一段音效。输出会按声音用途规整响度、声道与时长。",
   kind: "PRODUCTION",
   product: "audio",
   max_items: 1,
@@ -644,7 +647,7 @@ const LoopParam = z
 
 const typeParam = choice({ SFX: "音效", MUSIC: "音乐", VOICE: "语音" }).meta({
   title: "类型",
-  description: "引擎的音频总线：决定规整的目标响度与声道、默认模型",
+  description: "选择音效、音乐或语音，采用对应的默认模型与音频规格。",
 });
 const bpmParam = z
   .int()
@@ -799,9 +802,8 @@ const stringOf = (value: unknown): string | undefined => (typeof value === "stri
 
 export const audioConform = defineJob({
   type: `${JOB_NAMESPACE}.audio_conform`,
-  title: "音频规整",
-  description:
-    "把一件音频（可先按乐句截取、可做循环交叉淡化）规整成规范 WAV 的新件：解码、重采样、按类型取声道、按目标响度归一、修首尾静音；来源记 derived_from",
+  title: "规整已有音频",
+  description: "将已有声音处理为可交付的 WAV，可截取片段或制作循环。保留来源，生成新的音频件。",
   kind: "PRODUCTION",
   product: "audio",
   max_items: 1,
@@ -861,11 +863,14 @@ export const audioConform = defineJob({
 // ---- 模型生成 ----------------------------------------------------------------------------------------------------
 
 const SectionParam = z.strictObject({
-  start_ms: z.int().min(0),
-  end_ms: z.int().min(1),
-  text: z.string().min(1).max(500),
+  start_ms: z.int().min(0).meta({ title: "开始时间（毫秒）" }),
+  end_ms: z.int().min(1).meta({ title: "结束时间（毫秒）" }),
+  text: z.string().min(1).max(500).meta({ title: "段落描述" }),
 });
-const SpeakerParam = z.strictObject({ name: z.string().min(1).max(40), voice: z.string().min(1).max(40) });
+const SpeakerParam = z.strictObject({
+  name: z.string().min(1).max(40).meta({ title: "角色名称" }),
+  voice: z.string().min(1).max(40).meta({ title: "音色标识" }),
+});
 
 /** 生成的参数：与平台 `audio.generate` 同名同义（ADR-0042 §7），原样交给它，模型不支持的由受理即拒；再加件的身份与规整。 */
 export const AudioGenerateParams = z.strictObject({
@@ -958,9 +963,9 @@ const PURCHASE_STOPPERS = ["COST_UNKNOWN", "AUDIO_PURCHASE_HALTED"] as const;
 
 export const audioGenerate = defineJob({
   type: `${JOB_NAMESPACE}.audio_generate`,
-  title: "音频生成",
+  title: "AI 生成音频",
   description:
-    "按类型用游戏设置里的模型生成一段音频（Lyria 出音乐与音效，语音模型出人声），再规整成规范 WAV 的新件并记所用模型；请求与返回的歌词写进报告（真实供应商会花钱）",
+    "描述想听到的声音，选择音效、音乐或语音，由对应模型生成并规整为 WAV。使用真实供应商会产生费用，模型与请求可在生产记录中追溯。",
   kind: "PRODUCTION",
   product: "audio",
   max_items: 1,

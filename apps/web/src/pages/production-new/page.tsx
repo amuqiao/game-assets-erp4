@@ -16,6 +16,7 @@ import {
 import { useItem } from "../../api/queries/items.ts";
 import { useJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useSchedule } from "../../api/queries/schedules.ts";
+import { importFormats } from "../../components/item/import-dialog.tsx";
 import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
@@ -24,7 +25,8 @@ import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { actionParams, itemAction } from "../../lib/item-action.ts";
 import { MethodDirectory } from "./method-directory.tsx";
 import { Choice, MethodList } from "./method-list.tsx";
-import { methodGroups } from "./methods.ts";
+import { methodGroups, singleLabel } from "./methods.ts";
+import { ProductImport } from "./product-import.tsx";
 import { ProductionForm } from "./production-form.tsx";
 import type { NewProductionSearch } from "./search.ts";
 
@@ -208,7 +210,7 @@ export function NewProductionPage() {
                   选择生产方式
                 </Typography.Title>
                 <Typography.Text type="secondary">
-                  共 {groups.standard.length} 种
+                  共 {groups.standard.length + Number(product.importable)} 种
                   {groups.calibration.length ? `，另有 ${groups.calibration.length} 种实验方式` : ""}
                 </Typography.Text>
               </Flex>
@@ -217,18 +219,26 @@ export function NewProductionPage() {
               </Link>
             </Flex>
             <Typography.Paragraph type="secondary" style={{ marginTop: 6 }}>
-              选择生产方式后可配置参数，提交前请核对用量与执行计划。
+              {product.importable && !types.length
+                ? `从本地文件导入${product.title}，导入成功后查看素材详情。`
+                : "选择生产方式后可配置参数，提交前请核对用量与执行计划。"}
             </Typography.Paragraph>
             <section aria-label="生产方式">
-              {types.length === 0 ? (
+              {types.length === 0 && !product.importable ? (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`没有能产出${product.title}的生产方式`}>
                   <Link to="/games/$gameId/items" params={{ gameId }} search={{ product: product.id }}>
-                    {product.importable ? "去素材库导入" : "查看已有素材与来源"}
+                    查看已有素材与来源
                   </Link>
                 </Empty>
               ) : (
                 <MethodList groups={groups} products={active} onChoose={chooseMethod} />
               )}
+              {product.importable ? (
+                <Flex style={{ marginBlock: 16 }} gap="middle" align="center" wrap>
+                  <ProductImport key={product.id} gameId={gameId} product={product} primary={types.length === 0} />
+                  <Typography.Text type="secondary">{importFormats(product.media.content)}</Typography.Text>
+                </Flex>
+              ) : null}
             </section>
             {typePresets.length > 0 ? (
               <section aria-label="预设" style={{ marginTop: 24 }}>
@@ -269,14 +279,14 @@ export function NewProductionPage() {
               <Segmented
                 aria-label="生成方式"
                 options={[
-                  { label: "单张", value: method.entry_type },
+                  { label: singleLabel(jobType), value: method.entry_type },
                   { label: "批量", value: method.batch_type },
                 ]}
                 value={jobType.type}
                 onChange={(type) => go({ product: product.id, type })}
               />
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                单张和批量分别保存草稿
+                {singleLabel(jobType)}和批量分别保存草稿
               </Typography.Text>
             </Flex>
           ) : null}

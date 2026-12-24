@@ -7,7 +7,12 @@ import { SLOT_NAME } from "./skin/content.ts";
 
 const imageFields = {
   model: itemRef("model_asset").meta({ title: "三维模型" }),
-  render_id: z.uuid().meta({ title: "正式渲染记录" }),
+  render_id: z.uuid().meta({
+    title: "模型渲染图",
+    description: "只可选用正式渲染图。预览和烘焙记录可在模型详情中查看。",
+    "x-parameter-role": "MODEL_RENDER",
+    "x-model-field": "model",
+  }),
 };
 const slot = z.string().regex(SLOT_NAME);
 export const ModelSkinParams = z.strictObject({
@@ -53,8 +58,8 @@ export function modelSkin(ctx: GameContext<Skin>, params: Skin) {
 }
 export const modelUiJob = defineJob({
   type: `${JOB_NAMESPACE}.model_ui`,
-  title: "渲染图转界面图",
-  description: "登记单帧界面图，保留原始 PNG，九宫格边距为零。",
+  title: "模型渲染图转界面图",
+  description: "选用模型已完成的渲染图，保存为单帧界面图，保留原图与模型来源。",
   kind: "PRODUCTION",
   product: "ui_image",
   model_render_source: true,
@@ -66,8 +71,8 @@ export const modelUiJob = defineJob({
 });
 export const modelSkinJob = defineJob({
   type: `${JOB_NAMESPACE}.model_skin`,
-  title: "渲染图转游戏美术图",
-  description: "将模型已有的正式渲染图登记为游戏美术图，并校验目标槽规格",
+  title: "模型渲染图转游戏美术图",
+  description: "选用模型已完成的渲染图，保存为游戏美术图并检查交付规格，无需重新渲染。",
   kind: "PRODUCTION",
   product: "skin_image",
   model_render_source: true,

@@ -7,20 +7,20 @@ export const TitleParams = z.strictObject({
     .string()
     .regex(/^[一-鿿]{2,10}$/)
     .meta({ title: "游戏名称", description: "输入 2–10 个汉字，长标题自动分行。" }),
-  style: choice({ marshmallow: "棉花糖粗边（E 版）", toy: "立体玩具", candy: "亮面糖果" })
+  style: choice({ marshmallow: "棉花糖粗边", toy: "立体玩具", candy: "亮面糖果" })
     .default("marshmallow")
     .meta({ title: "标题造型", type: "string" }),
   palette: choice({ original: "造型原色", mint: "薄荷柠檬" })
     .default("original")
     .meta({ title: "配色", type: "string" }),
-  width: z.int().min(64).max(2048).default(768).meta({ title: "画布宽度（像素）" }),
-  height: z.int().min(64).max(2048).default(320).meta({ title: "画布高度（像素）" }),
+  width: z.int().min(64).max(2048).default(768).meta({ title: "画布宽度（像素）", "x-parameter-role": "TUNING" }),
+  height: z.int().min(64).max(2048).default(320).meta({ title: "画布高度（像素）", "x-parameter-role": "TUNING" }),
 });
 
 export const homeTitleJob = defineJob({
   type: `${JOB_NAMESPACE}.home_title`,
-  title: "游戏标题生产",
-  description: "从游戏名称生成三维模型和透明标题图。默认 768 × 320，适配首页 home.title。",
+  title: "三维标题制作",
+  description: "输入游戏名称，制作三维造型并渲染透明标题图。可调整造型与配色，默认适配游戏首页。",
   kind: "PRODUCTION",
   visibility: "PUBLIC",
   execution: "LEAF",
