@@ -7,6 +7,7 @@ import { z } from "zod";
 export const newProductionSearch = z.strictObject({
   from_item: z.uuid().optional(),
   product: z.string().min(1).optional(),
+  option: z.string().min(1).optional(),
   type: z.string().min(1).optional(),
   preset: z.string().min(1).optional(),
   from_job: z

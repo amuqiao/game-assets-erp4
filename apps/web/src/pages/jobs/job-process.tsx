@@ -1,11 +1,10 @@
 // Job 的过程（ADR-0036 §2 Job 详情，ADR-0040 J11）：每次尝试的步骤时间线——引擎自己的步骤用中文、淡化显示
-// （`platformStepTitle`），游戏的步骤用其 Job 类型声明的标题（G3 `JobType.steps`，ADR-0027；声明是可选的，没声明的步骤
-// 显示步骤键）；以及 Job 树（同一根下的 Job，J1 `root_job_id`，按父子嵌套并标出当前 Job），点行在抽屉内打开。
+// （`platformStepTitle`），游戏步骤只使用本次冻结的流程标题，未冻结的保留步骤键；以及 Job 树（同一根下的 Job，J1 `root_job_id`，按父子嵌套并标出当前 Job），点行在抽屉内打开。
 import { Alert, Card, Checkbox, Flex, Skeleton, Table, Timeline, Typography, theme } from "antd";
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
-import { type Job, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
+import { isUnfinished, type Job, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { platformStepTitle, STEP_STATE } from "../../dicts/index.ts";
@@ -15,15 +14,7 @@ import { callKeyTitle, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx
 
 const STEP_COLORS = { RUNNING: "blue", SUCCEEDED: "green", FAILED: "red", CANCELED: "gray" } as const;
 
-export function JobAttempts({
-  gameId,
-  job,
-  jobType,
-}: {
-  readonly gameId: string;
-  readonly job: Job;
-  readonly jobType: JobType | undefined;
-}) {
+export function JobAttempts({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
   const attempts = useJobAttempts(gameId, job);
   if (attempts.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
   if (attempts.isError) return <Alert type="error" showIcon title={errorTitle(attempts.error)} />;
@@ -61,7 +52,8 @@ export function JobAttempts({
                   <Flex gap="small" align="center" wrap>
                     {platform === null ? (
                       <Typography.Text strong>
-                        {jobType?.steps.find((declared) => declared.key === step.name)?.title ?? step.name}
+                        {job.basis.flow?.find((declared) => declared.kind === "STEP" && declared.key === step.name)
+                          ?.title ?? step.name}
                       </Typography.Text>
                     ) : (
                       <Typography.Text type="secondary">{platform}</Typography.Text>
@@ -120,7 +112,7 @@ export function JobTree({
   const { token } = theme.useToken();
   const [showInternal, setShowInternal] = useState(false);
   const inTree = job.child_count > 0 || job.parent_job_id !== null;
-  const tree = useJobTree(gameId, job.root_job_id, inTree);
+  const tree = useJobTree(gameId, job.root_job_id, inTree, isUnfinished(job));
   if (!inTree) return null;
   if (tree.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
   if (tree.isError) return <Alert type="error" showIcon title={errorTitle(tree.error)} />;

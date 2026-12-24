@@ -36,6 +36,7 @@ import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/
 import { JobAuditTrail } from "./audit-trail.tsx";
 import { generatesAudio, JobAudioEvidence } from "./job-audio-evidence.tsx";
 import { buysImages, JobEvidence } from "./job-evidence.tsx";
+import { JobProductionFlow } from "./job-flow.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
 import { AlbumActionResult, FailureProblems, isAlbumAction } from "./object-action.tsx";
@@ -278,8 +279,11 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
       <Section title="输入件">
         <JobInputs {...shared} />
       </Section>
+      <Section title="生产流程">
+        <JobProductionFlow key={job.id} gameId={gameId} job={job} open={open} from={name} />
+      </Section>
       <Section title="过程">
-        <JobAttempts gameId={gameId} job={job} jobType={jobType} />
+        <JobAttempts gameId={gameId} job={job} />
       </Section>
       {job.child_count > 0 || job.parent_job_id !== null ? (
         <Section title="Job 树">

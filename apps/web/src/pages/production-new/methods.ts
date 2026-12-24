@@ -26,9 +26,7 @@ export function methodGroups(types: readonly JobType[], product: string) {
 
 export function methodDetails(job: JobType) {
   const props = (job.params_schema as RJSFSchema).properties ?? {};
-  const sizes = asSchema(props.size)
-    ?.oneOf?.map((o) => asSchema(o)?.title?.split("，")[0])
-    .filter((size) => size && /^\d+×\d+$/.test(size));
+  const sizes = job.production_method?.axis?.values.map((value) => value.title);
   const split = Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "SCENE_THEME");
   const mode = job.production_method?.batch_type
     ? `${singleLabel(job)} / 批量`

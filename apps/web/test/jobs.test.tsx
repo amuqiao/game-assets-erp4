@@ -195,12 +195,12 @@ test("a production Job's outputs follow the result's rank, marking the recommend
   expect(outputs.getByText("未达标")).toBeDefined();
   // These outputs' product has no player: no 试玩 buttons.
   expect(outputs.queryAllByRole("button", { name: /试玩/ })).toHaveLength(0);
-  // 引擎步骤显示中文，游戏步骤显示 Job 类型声明的标题（G3 `steps`）；没声明的步骤显示步骤键。
+  // 未冻结流程的历史记录保留真实步骤键，不能套用今天的类型声明。
   const process = within(panel.getByRole("region", { name: "过程" }));
   expect(await process.findByText("开始")).toBeDefined();
   expect(process.getByText("执行")).toBeDefined();
-  expect(process.getByText("洗牌")).toBeDefined();
-  expect(process.queryByText("shuffle")).toBeNull();
+  expect(process.getByText("shuffle")).toBeDefined();
+  expect(process.queryByText("洗牌")).toBeNull();
   expect(process.getByText("polish")).toBeDefined();
   expect(process.getByText("登记成功")).toBeDefined();
 });

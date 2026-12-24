@@ -548,3 +548,42 @@ test("the narrow product directory clears a hidden search and restores keyboard 
   await directory.getByRole("button", { name: "组合", exact: true }).press("Enter");
   await expect(page.getByRole("button", { name: "组合两张卡", exact: true })).toBeVisible();
 });
+
+test("production plan renders the fork, shares the join and opens node details", async ({ page }) => {
+  const flow = [
+    { kind: "STEP", key: "pick", title: "选取", after: [] },
+    { kind: "CHILD", key: "front", title: "制作正面", after: ["pick"], child_types: ["g.front"] },
+    { kind: "CHILD", key: "back", title: "制作背面", after: ["pick"], child_types: ["g.back"] },
+    {
+      kind: "CHILD",
+      key: "join",
+      title: "合并",
+      after: ["front", "back"],
+      child_types: ["g.join"],
+      note: "两面都完成后合并。",
+    },
+  ];
+  await page.route("**/api/games/card-lab/job-types*", (route) =>
+    route.fulfill({ json: pageOf(CARD_LAB_JOB_TYPES.items.map((job) => ({ ...job, flow }))) }),
+  );
+  await page.goto("/games/card-lab/production/new?type=%22card_lab.card_draw%22");
+  await page.getByRole("button", { name: "流程计划" }).click();
+  await page.getByRole("button", { name: "查看流程图" }).click();
+  const graph = page.getByRole("dialog", { name: "生产流程图" });
+  await expect(graph.locator(".react-flow__node")).toHaveCount(4);
+  await expect(graph.locator(".react-flow__edge")).toHaveCount(4);
+  const front = graph.getByText("制作正面", { exact: true });
+  const back = graph.getByText("制作背面", { exact: true });
+  const join = graph.getByText("合并", { exact: true });
+  await expect(front).toBeVisible();
+  await expect(back).toBeVisible();
+  const [a, b, c] = await Promise.all([front.boundingBox(), back.boundingBox(), join.boundingBox()]);
+  if (!a || !b || !c) throw new Error("流程图缺少工序");
+  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  expect(Math.abs(a.x - b.x)).toBeGreaterThan(a.width);
+  expect(c.y).toBeGreaterThan(a.y + a.height);
+  await join.click();
+  await expect(graph.getByText("两面都完成后合并。")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(graph).toBeHidden();
+});

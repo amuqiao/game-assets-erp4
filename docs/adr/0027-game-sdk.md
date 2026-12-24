@@ -53,7 +53,7 @@ export default defineGame({
 
 队列（agent 裁决，B2）：Job 类型声明可带 `queue`，只能取 SDK 封闭枚举 `GAME_QUEUES`（CPU 队列 `jobs.compute` 给调用 `compute` 的叶子用；`jobs.compute_orchestration` 给子 Job 主要是 CPU 叶子的编排用，限制同时开跑的个数，ADR-0015 §3，M7）；不写时按执行形态取平台默认队列（ADR-0015 §3）。
 
-步骤标题（agent 裁决，M5）：Job 类型声明可带 `steps?: [{ key, title }]`，`key` 与执行时 `ctx.step` 的步骤名一致，`title` 是给人看的中文；经 G3 `JobType.steps` 对外，工作台在尝试时间线（J11 `steps[].name`）里按 `key` 显示标题，不在前端另写一份步骤词（ADR-0011）。装配校验 `key` 在类型内唯一、`title` 非空。
+步骤标题（agent 裁决，M5）：Job 类型声明可带 `steps?: [{ key, title }]`，`key` 与执行时 `ctx.step` 的步骤名一致，`title` 是给人看的中文；经 G3 `JobType.steps` 对外，G3 说明当前声明。工作台按 J11 步骤名读取本次冻结的 `basis.flow` 中的 STEP 标题，没有冻结标题时展示步骤键。能力维度和工序登记见 [ADR-0048](0048-production-flow.md)。装配校验 `key` 在类型内唯一、`title` 非空。
 
 分配算子与导出器（ADR-0026，agent 裁决，M3）：
 - 两者的声明带可选元数据 `curves?: CurveDeclaration[]`；用 SDK 的曲线辅助函数（如 `curveAllocator(curve)`）构造时自动带上，游戏不手写。

@@ -3,7 +3,7 @@
 import type { RJSFSchema } from "@rjsf/utils";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Alert, Breadcrumb, Button, Card, Empty, Flex, Result, Segmented, Skeleton, Typography } from "antd";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import {
   type JobType,
@@ -20,9 +20,11 @@ import { importFormats } from "../../components/item/import-dialog.tsx";
 import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
+import { ProductionFlow } from "../../components/production/production-flow.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { actionParams, itemAction } from "../../lib/item-action.ts";
+import { Capabilities } from "./capabilities.tsx";
 import { MethodDirectory } from "./method-directory.tsx";
 import { Choice, MethodList } from "./method-list.tsx";
 import { methodGroups, singleLabel } from "./methods.ts";
@@ -48,6 +50,7 @@ export function NewProductionPage() {
   const fromJob = useJob(gameId, search.from_job);
   const editing = useSchedule(gameId, search.schedule);
 
+  const [planFor, setPlanFor] = useState<string>();
   const formHeading = useRef<HTMLDivElement>(null);
   const choices = useRef<HTMLDivElement>(null);
   const lastChoice = useRef<string | null>(null);
@@ -134,6 +137,21 @@ export function NewProductionPage() {
   const types = all.filter((entry) => makes(entry, product.id));
   const groups = methodGroups(types, product.id);
   const method = jobType?.production_method;
+  const axis = method?.axis;
+  const option = search.option;
+  if (
+    option !== undefined &&
+    (!axis ||
+      method.entry_type !== search.type ||
+      !axis.values.some((v) => v.value === option) ||
+      search.from_item ||
+      search.preset ||
+      search.from_job ||
+      search.evidence ||
+      search.schedule)
+  )
+    return <Result status="warning" title="此生产方式不支持所选规格" />;
+  const selectedOption = axis && option !== undefined ? { [axis.parameter]: option } : undefined;
   const typePresets = presets.data.items.filter((p) => types.some((t) => t.type === p.job_type));
   const go = (next: NewProductionSearch) => void navigate({ search: next, replace: true });
   const openSchedule = (saved: Schedule) =>
@@ -214,9 +232,20 @@ export function NewProductionPage() {
                   {groups.calibration.length ? `，另有 ${groups.calibration.length} 种实验方式` : ""}
                 </Typography.Text>
               </Flex>
-              <Link to="/games/$gameId/items" params={{ gameId }} search={{ product: product.id }}>
-                查看已有素材
-              </Link>
+              <Flex align="center" gap="middle" wrap>
+                <Capabilities
+                  all={all}
+                  products={active}
+                  selected={product.id}
+                  choose={(entry, value) => {
+                    lastChoice.current = entry.title;
+                    go({ product: entry.production_method?.primary_product_id, type: entry.type, option: value });
+                  }}
+                />
+                <Link to="/games/$gameId/items" params={{ gameId }} search={{ product: product.id }}>
+                  查看已有素材
+                </Link>
+              </Flex>
             </Flex>
             <Typography.Paragraph type="secondary" style={{ marginTop: 6 }}>
               {product.importable && !types.length
@@ -258,6 +287,16 @@ export function NewProductionPage() {
         </div>
       ) : (
         <Card
+          extra={
+            jobType.flow ? (
+              <Button
+                aria-expanded={planFor === jobType.type}
+                onClick={() => setPlanFor(planFor === jobType.type ? undefined : jobType.type)}
+              >
+                流程计划
+              </Button>
+            ) : null
+          }
           title={
             <Flex ref={formHeading} tabIndex={-1} gap="small" align="center" wrap>
               <span>{schedule === undefined ? jobType.title : `${schedule.name} · ${jobType.title}`}</span>
@@ -274,6 +313,11 @@ export function NewProductionPage() {
             </Flex>
           }
         >
+          {jobType.flow && planFor === jobType.type ? (
+            <div style={{ marginBottom: 16 }}>
+              <ProductionFlow key={jobType.type} flow={jobType.flow} />
+            </div>
+          ) : null}
           {schedule === undefined && method?.batch_type && jobType ? (
             <Flex align="center" gap="small" wrap style={{ marginBottom: 14 }}>
               <Segmented
@@ -291,11 +335,19 @@ export function NewProductionPage() {
             </Flex>
           ) : null}
           <ProductionForm
-            key={`${search.from_item ?? ""}:${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${schedule?.id ?? ""}`}
+            key={`${option ?? ""}:${search.from_item ?? ""}:${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${schedule?.id ?? ""}`}
             gameId={gameId}
             jobType={jobType}
             all={all}
-            prefill={derived ?? schedule?.job.params ?? preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
+            prefill={
+              selectedOption ??
+              derived ??
+              schedule?.job.params ??
+              preset?.params ??
+              fromJob.data?.params ??
+              reselect ??
+              undefined
+            }
             toFill={preset?.fill ?? []}
             products={active}
             productId={product.id}

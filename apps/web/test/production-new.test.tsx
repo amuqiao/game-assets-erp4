@@ -576,3 +576,43 @@ test("a cached contract cannot be silently upgraded by a default", async () => {
   expect(stored(DRAFT)).toEqual({ revision: "current" });
   expect(submits()).toHaveLength(0);
 });
+
+test("capability matrix compares products and opens the exact method with its registered value", async () => {
+  const entry = (job: typeof DRAW, product: string, values: string[]) => ({
+    ...job,
+    flow: [{ key: "job", title: "按所选元素抽取", kind: "JOB", after: [] }],
+    production_method: {
+      primary_product_id: product,
+      entry_type: job.type,
+      batch_type: null,
+      purpose: "STANDARD",
+      axis: {
+        key: "element",
+        title: "元素",
+        parameter: "element",
+        values: values.map((value) => ({ value, title: value === "water" ? "水" : "火" })),
+      },
+    },
+  });
+  server.use(
+    http.get("/api/games/card-lab/job-types", () =>
+      HttpResponse.json(page([entry(DRAW, "card", ["fire", "water"]), entry(COMBO_MAKE, "combo", ["water"])])),
+    ),
+  );
+  const router = renderApp("/games/card-lab/production/new");
+  fireEvent.click(await screen.findByRole("button", { name: "生产能力" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("组合两张卡")).toBeDefined();
+  expect(dialog.queryByRole("button", { name: "组合两张卡 · 火" })).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "抽卡 · 水" }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ type: DRAW.type, option: "water" }));
+  await passCheckDelay();
+  await waitFor(() => expect(checks().at(-1)?.body.params.element).toBe("water"));
+  fireEvent.click(await screen.findByRole("button", { name: "流程计划" }));
+  expect(await screen.findByText("按所选元素抽取")).toBeDefined();
+});
+test("an unregistered matrix value cannot reach the form", async () => {
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"&option="unknown"');
+  expect(await screen.findByText("此生产方式不支持所选规格")).toBeDefined();
+  expect(checks()).toHaveLength(0);
+});
