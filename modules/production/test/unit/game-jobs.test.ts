@@ -501,7 +501,7 @@ describe("buying in an orchestration", () => {
   });
 });
 
-test("every game admission freezes its own flow alongside the original basis", async () => {
+test("game adapters declare flows and leave their freezing to the engine", async () => {
   const many = { ...drawMany, select: "ALL" } as const;
   const declared = defineGame({ ...game, jobs: [draw, many, combo, rounds] });
   const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [declared], game: () => declared } });
@@ -513,11 +513,10 @@ test("every game admission freezes its own flow alongside the original basis", a
       params,
       parent: { job_id: "parent", basis: { flow: [{ key: "old", title: "父工序", kind: "JOB", after: [] }] } },
     });
-    expect(decision?.basis).toHaveProperty("flow");
-    expect(decision?.basis?.flow).not.toContainEqual(expect.objectContaining({ key: "old" }));
+    expect(decision?.basis).not.toHaveProperty("flow");
     if (type.type === many.type) {
       expect(decision?.basis).toHaveProperty("batch_plan", [{ count: 1 }]);
-      expect(decision?.basis?.flow).toMatchObject([{ kind: "CHILD", child_types: [draw.type] }]);
-    } else expect(decision?.basis?.flow).toMatchObject([{ kind: "JOB", title: type.title }]);
+      expect(type.flow).toMatchObject([{ kind: "CHILD", child_types: [draw.type] }]);
+    } else expect(type.flow).toMatchObject([{ kind: "JOB", title: type.title }]);
   }
 });

@@ -85,3 +85,25 @@ test("missing snapshot never consults the current production plan", async () => 
   expect(await run(["job", "trace", "g", "old"], cli.value)).toBe(0);
   expect(cli.out.join("")).toContain("未记录流程");
 });
+
+test("plan lists public standalone production types and folds batch alternatives like the workbench", async () => {
+  const single = {
+    type: "g.one",
+    visibility: "PUBLIC",
+    kind: "PRODUCTION",
+    product_ids: ["note"],
+    inputs: [],
+    production_method: null,
+  };
+  const items = [
+    single,
+    { ...single, type: "g.private", visibility: "INTERNAL" },
+    { ...single, type: "g.action", kind: "OBJECT_ACTION" },
+    { ...single, type: "g.plain", kind: "PLAIN", product_ids: [] },
+    { ...single, type: "g.batch", kind: "BATCH", production_method: { entry_type: single.type } },
+  ];
+  server.use(http.get(`${base}/job-types`, () => HttpResponse.json({ items, total: items.length })));
+  const cli = io();
+  expect(await run(["production", "plan", "g", "--json"], cli.value)).toBe(0);
+  expect(JSON.parse(cli.out.join(""))).toMatchObject([{ type: single.type }]);
+});

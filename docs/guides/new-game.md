@@ -42,9 +42,21 @@
 
 遵循 [ADR-0048](../adr/0048-production-flow.md)。从游戏的 `defineGame` 登记开始。工作台与 CLI 已能读取声明，游戏无需自建流程页面。
 
-1. 给可比较的公开入口登记 `production_methods[].axis`。同一种规格在不同产品使用相同的维度键和值键。参数名由各入口指定，选项和参数枚举从同一组数据派生。普通文件导入不经过 Job 时不登记成生产工艺。
+先决定哪些执行证据值得展示。沿用现有 Job 类型与队列，游戏不直接导入 DBOS。可复制的最小示例在 [example 模板](../../games/example/module.ts)。
+
+| 任务 | 接入方式 | 示例 |
+| --- | --- | --- |
+| 一次执行完 | 叶子沿用默认 JOB，需要解释算法时加说明 | `notesWrite` |
+| 同一工艺批量执行 | 声明 BATCH 的 `entry_type`，用 `batch_type` 归入单件入口 | `notesBatch` |
+| 有可恢复的步骤 | 在 `steps` 登记检查点，流程按同名 STEP 绑定 | `notesCompose`、[卡组定稿](../../games/card-lab/module.ts) |
+| 并发、选优或多层调用 | 按直接子类型聚合 CHILD，进入子任务查看它自己的流程 | `notesMake`、`artDraw` |
+| 平台原生任务 | 在引擎类型上声明同一份 `flow`，子类型取自 `childTypes` | [自定义生图](../../modules/images/interface/jobs.ts)、[生成音频](../../modules/audio/interface/jobs.ts) |
+
+1. 在 `production_methods` 登记标准入口，指定批量关系或复合工艺的主要产物。给可比较的公开入口登记 `production_methods[].axis`。同一种规格在不同产品使用相同的维度键和值键。参数名由各入口指定，选项和参数枚举从同一组数据派生。普通文件导入不经过 Job 时不登记成生产工艺。
 2. 在 Job 的 `flow` 中按依赖顺序写工序。用 `after` 指明直接前序，用 `note` 说明何时执行或复用，用 `paid` 标记可能计费的节点。节点不能触发执行。单叶子默认显示任务整体，批量默认汇总条目。
-3. STEP 的键必须和 `ctx.step` 一致。CHILD 登记实际的直接子类型，同一类型只归到一个节点，多轮候选在该节点汇总。并发分支写同一个前序，汇合节点列出各分支。循环编排按业务阶段分组，保留原始调用记录。只有在确有独立证据时才拆节点。
+3. STEP 的键必须和 `ctx.step` 一致。CHILD 登记实际的直接子类型，同一类型只归到一个节点，多轮候选在该节点汇总。并发分支写同一个前序，汇合节点列出各分支。循环编排按业务阶段分组，保留原始调用记录。只有在确有独立证据时才拆节点。公开登记的编排若漏标已声明的步骤或子类型，`defineGame` 会拒绝装配。平台维护任务可不声明流程。业务钩子无需写 `basis.flow`。
 4. 在「新建生产」点击「生产能力」，从支持的规格进入配置，核对「流程计划」。CLI 可运行 `pnpm erp4 production plan <游戏> [Job类型] --json`。在隔离测试环境跑通正常、部分失败和重试路径，核对「生产记录 → 详情 → 生产流程」和 `pnpm erp4 job trace <游戏> <job_id> --json`。计划变更不改写历史，旧任务没有快照时按实际步骤与子任务排查。
+
+修改流程时，在 `describeJobContract` 的样例里执行对应路径，并用集成测试核对实际提交的子任务类型与检查点名。装配能检查声明之间的一致性，无法从函数体推断可选分支或证明执行先后。不要为画出一条线新增检查点、拆 Job 或更改重试语义。
 
 参考分层生成的[角色和背景并行](../../games/pixel-bus/src/server/art/chains/pixel-openai/split.ts)与[游戏能力登记](../../games/pixel-bus/module.ts)。合同变化执行 `pnpm contract:export`，运行 `pnpm exec vitest run packages/sdk/test/unit/production-flow.test.ts modules/production/test/unit/game-jobs.test.ts` 和游戏自己的登记、执行测试。

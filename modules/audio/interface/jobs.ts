@@ -113,6 +113,7 @@ export function audioJobTypes(deps: {
       : frozenOfBasis(inherited);
   const generate = defineJob({
     type: AUDIO_GENERATE_JOB_TYPE,
+    flow: [{ key: "generate", title: "生成音频并保存证据", kind: "JOB", after: [], paid: true }],
     title: "生成音频",
     description: "向本游戏选定的供应商买一段音频，存为证据",
     visibility: "INTERNAL",
@@ -172,6 +173,17 @@ export function audioJobTypes(deps: {
     errors: GENERATE_CODES,
     queue: DEFAULT_QUEUE.name,
     childTypes: [AUDIO_GENERATE_JOB_TYPE],
+    flow: [
+      {
+        key: "clips",
+        title: "按数量生成音频",
+        kind: "CHILD",
+        child_types: [AUDIO_GENERATE_JOB_TYPE],
+        after: [],
+        paid: true,
+        note: "每份都要成功，已生成的证据可在根任务中查看",
+      },
+    ],
     admit: async (tx, request) => {
       const { count: _count, ...asked } = request.params;
       checkModel(await frozenFor(tx, null, request.game_id), needsOf(asked), request.params.model);

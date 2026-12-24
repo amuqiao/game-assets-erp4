@@ -27,16 +27,32 @@ export function productionFlow(job: AnyJobDeclaration): z.infer<typeof Productio
 
 /** 拓扑顺序使依赖的解释固定，拒绝重复归属和没有实际记录来源的绑定。 */
 export function checkProductionFlow(job: AnyJobDeclaration): void {
+  checkFlowNodes(productionFlow(job), {
+    type: job.type,
+    execution: job.kind === "BATCH" ? "ORCHESTRATED" : job.execution,
+    steps: job.kind === "BATCH" ? [] : job.steps,
+    child_types: job.kind === "BATCH" ? [job.entry_type] : job.execution === "ORCHESTRATED" ? job.child_types : [],
+  });
+}
+
+/** 引擎与游戏登记共用同一套中性证据绑定校验。 */
+export function checkFlowNodes(
+  nodes: unknown,
+  binding: {
+    readonly type: string;
+    readonly execution: "LEAF" | "ORCHESTRATED";
+    readonly steps?: readonly { readonly key: string; readonly title: string }[] | undefined;
+    readonly child_types?: readonly string[] | undefined;
+  },
+): void {
   const seen = new Set<string>();
   const boundChildren = new Set<string>();
-  const children = new Set(
-    job.kind === "BATCH" ? [job.entry_type] : job.execution === "ORCHESTRATED" ? job.child_types : [],
-  );
-  const steps = new Set(job.steps?.map((step) => step.key));
-  const flow = productionFlow(job);
+  const children = new Set(binding.child_types ?? []);
+  const steps = new Set(binding.steps?.map((step) => step.key));
+  const flow = ProductionFlowSchema.parse(nodes);
   for (const node of flow) {
     const fail = () => {
-      throw Error(`Invalid production flow: ${job.type}/${node.key}`);
+      throw Error(`Invalid production flow: ${binding.type}/${node.key}`);
     };
     if (
       !node.key.trim() ||
@@ -47,8 +63,7 @@ export function checkProductionFlow(job: AnyJobDeclaration): void {
     )
       fail();
     if (node.kind === "JOB" && flow.length !== 1) fail();
-    if (node.kind === "STEP" && (job.kind === "BATCH" || job.execution !== "ORCHESTRATED" || !steps.has(node.key)))
-      fail();
+    if (node.kind === "STEP" && (binding.execution !== "ORCHESTRATED" || !steps.has(node.key))) fail();
     if (node.kind !== "CHILD" && node.child_types !== undefined) fail();
     if (node.kind === "CHILD") {
       if (!node.child_types?.length || new Set(node.child_types).size !== node.child_types.length) fail();

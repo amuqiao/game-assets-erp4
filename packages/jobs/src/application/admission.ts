@@ -14,6 +14,7 @@ import {
 import type { AnyJobType, CallerPrecheck, InputRef } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { paramsHash } from "../domain/canonical.ts";
+import { freezeFlow } from "../domain/flow.ts";
 import { dbosPriority } from "../domain/priority.ts";
 import * as store from "../infrastructure/store.ts";
 import { type EngineCore, enqueueAttempt } from "./core.ts";
@@ -228,12 +229,12 @@ async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue
     idempotency_key: key ?? null,
     params: prepared.params,
     params_hash: prepared.hash,
-    basis: {
+    basis: freezeFlow(prepared.type, {
       ...request.basis,
       ...closureBasis,
       ...decision.basis,
       fingerprint: core.fingerprints.get(prepared.type.type) as string,
-    },
+    }),
     target_kind: request.target?.kind ?? null,
     target_id: request.target?.id ?? null,
     target_action: request.target?.action ?? null,

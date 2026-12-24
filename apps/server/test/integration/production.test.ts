@@ -138,6 +138,7 @@ test("a note continues an earlier note (single role of its own product); a colle
 
 test("an orchestrated production: its outline and store steps show in the attempt timeline", async () => {
   const done = await produced("example", "example.notes_compose", { title: "提纲", lines: 4 });
+  expect(done.basis.flow).toMatchObject([{ kind: "STEP", key: "outline" }]);
   expect(done.result.items).toEqual([{ item_id: expect.any(String), rank: 1, recommended: false, matched: null }]);
   const attempts = (await call("GET", `/api/games/example/jobs/${done.id}/attempts`)).body;
   expect(attempts.total).toBe(1);
@@ -155,6 +156,8 @@ test("a composite runs two required production children and gathers their items"
   expect(done.result.item_ids).toHaveLength(2);
   expect(done.child_count).toBe(2);
   const children = (await call("GET", `/api/games/example/jobs?parent_job_id=${done.id}&sort=created_at`)).body;
+  expect(done.basis.flow).toMatchObject([{ kind: "CHILD", child_types: ["example.notes_write"] }]);
+  for (const child of children.items) expect(child.basis.flow).toMatchObject([{ kind: "JOB", key: "execute" }]);
   expect(children.items.map((c: Json) => [c.call_key, c.state, c.source])).toEqual([
     ["calm", "SUCCEEDED", "JOB"],
     ["bright", "SUCCEEDED", "JOB"],

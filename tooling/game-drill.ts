@@ -95,6 +95,8 @@ async function main(): Promise<number> {
   const wiring = integrationSteps(GAME_ID).flatMap(wiringOf);
   const game = `games/${GAME_ID}`;
   const steps: Step[] = [
+    // 独立工作树没有 node_modules。先按锁文件装好 CLI 及模板依赖，接入新包后再由脚手架更新工作区依赖。
+    { name: "准备工作树依赖", command: ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"] },
     {
       name: `erp4 dev new-game ${GAME_ID}`,
       command: ["node", "apps/cli/src/main.ts", "dev", "new-game", GAME_ID],

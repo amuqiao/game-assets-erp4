@@ -18,7 +18,7 @@ M7 调查（2026-12-03，开发库 pixel-bus 118 次成功出关）：出关耗�
 - 编排类型用 `ctx.submitChild(callKey, type, params, { required })` 提交子 Job；`callKey` 在父内唯一且稳定。
 - 子 Job 按 `(parent_job_id, call_key)` 唯一：父的多次尝试共用同一个子 Job；重放时找回已有子 Job，不重复受理。
 - `submitChild` 事务：按树序（祖先 → 父）`SELECT … FOR UPDATE` 锁住路径；父的当前尝试不是 RUNNING 或有祖先已结束 → 返回 `closed`，不入队。取消也按同一树序加锁，杜绝「取消递归时漏掉新插入的子」。
-- 子继承父冻结的执行依据；子不继承父的队列分区键。
+- 子任务继承父任务冻结的共享执行依据。代码指纹、[流程快照](0048-production-flow.md)和队列分区键各自由本任务的类型确定。
 - 必需子失败 → 父立即失败并关闭兄弟；可选子失败 → 父可继续。
 
 ### 2. 等待：`awaitChildren(callKeys)`

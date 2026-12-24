@@ -10,7 +10,7 @@ import {
   jobProductIds,
   jsonSchemaOf,
   type ProductDeclaration,
-  productionFlow,
+  ProductionFlowSchema,
 } from "@erp4/sdk";
 import type { Decl, PublicDecl } from "../contract/schemas.ts";
 import { publicDecl } from "./diff.ts";
@@ -169,9 +169,9 @@ export function jobTypeView(
         }
       : null,
     max_items: production?.max_items ?? null,
-    paid: declaration?.paid ?? false,
+    paid: declaration?.paid ?? type.flow?.some((node) => node.paid) ?? false,
     target_kind: null,
     steps: (type.steps ?? []).map((s) => ({ key: s.key, title: s.title })),
-    ...(declaration ? { flow: productionFlow(declaration) } : {}),
+    ...(type.flow ? { flow: ProductionFlowSchema.parse(type.flow) } : {}),
   };
 }

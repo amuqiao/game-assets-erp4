@@ -1,7 +1,7 @@
 // Job type and queue declarations (ADR-0014 §2, ADR-0015 §3, §5): values handed to the engine, checked at assembly.
 // Execution code sees only the contexts below; nothing here exposes DBOS (ADR-0014 §8).
 import type { Logger, Tx } from "@erp4/platform";
-import type { ChildOutcome, ChildrenOutcome, ComputeTask } from "@erp4/sdk";
+import type { ChildOutcome, ChildrenOutcome, ComputeTask, FlowNode } from "@erp4/sdk";
 import type { z } from "zod";
 import type { CostStatus, JobKind, JobVisibility, RefKind } from "./enums.ts";
 
@@ -261,6 +261,8 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
    * by key (G3 `JobType.steps`, ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
    */
   readonly steps?: readonly StepTitle[];
+  /** 工序及其执行证据绑定，受理时由引擎冻结到本任务依据。 */
+  readonly flow?: readonly FlowNode[];
   /** Required on a partitioned queue: the partition key, computed at acceptance (ADR-0015 §3). */
   readonly partitionKey?: (params: z.output<P>) => string;
   /** Part of the code fingerprint besides the parameter schema (a game sets its package version hash). */

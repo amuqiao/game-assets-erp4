@@ -275,6 +275,14 @@ export const makeDeck = defineJob({
   inputs: ["core", "extra"],
   max_items: 1,
   child_types: [],
+  steps: [
+    { key: "draft", title: "草拟卡组" },
+    { key: "settle", title: "定稿" },
+  ],
+  flow: [
+    { key: "draft", title: "草拟卡组", kind: "STEP", after: [] },
+    { key: "settle", title: "定稿", kind: "STEP", after: ["draft"] },
+  ],
   params: z.strictObject({
     title: titleParam,
     themes: z.array(elementParam).min(1).max(ELEMENTS.length).meta({ title: "主题元素" }),
@@ -365,6 +373,11 @@ export const cardLabGame = defineGame({
   title: "卡牌实验",
   products: [card, combo, deck],
   jobs: [drawCard, makeCombo, makeDeck, drawBatch],
+  production_methods: [
+    { type: drawCard.type, batch_type: drawBatch.type },
+    { type: makeCombo.type },
+    { type: makeDeck.type },
+  ],
   presets: [drawFivePreset, drawElementPreset],
   preferences: [strongest, cheapest],
   allocators: [cardCurveAllocator],

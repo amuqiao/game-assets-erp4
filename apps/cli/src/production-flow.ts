@@ -42,7 +42,15 @@ export const productionPlan: Command = {
     if (!game || extra.length) throw new UsageError(productionPlan.usage);
     const base = `${apiUrl(call.io.env)}/api/games/${encodeURIComponent(game)}`;
     const methods = (await pages<JobType>(`${base}/job-types`))
-      .filter((j) => j.visibility === "PUBLIC" && (type ? j.type === type : j.production_method?.entry_type === j.type))
+      .filter(
+        (j) =>
+          j.visibility === "PUBLIC" &&
+          (type
+            ? j.type === type
+            : j.kind !== "OBJECT_ACTION" &&
+              j.product_ids.length > 0 &&
+              (j.production_method?.entry_type ?? j.type) === j.type),
+      )
       .map(({ type, title, description, paid, product_ids, inputs, production_method, flow }) => ({
         type,
         title,

@@ -136,7 +136,7 @@ export {
   ProductionAxisSchema,
   ProductionFlowSchema,
 } from "./production-flow.ts";
-export { productionFlow } from "./production-flow-check.ts";
+export { checkFlowNodes, productionFlow } from "./production-flow-check.ts";
 export {
   ANCHOR_PATTERN,
   type Anchor,

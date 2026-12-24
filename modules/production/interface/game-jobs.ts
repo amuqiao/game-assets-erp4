@@ -261,6 +261,7 @@ function common(declaration: AnyJobDeclaration) {
     title: declaration.title,
     description: declaration.description,
     visibility: declaration.visibility ?? "PUBLIC",
+    flow: productionFlow(declaration),
     ...(declaration.timeout_ms === undefined ? {} : { timeout_ms: declaration.timeout_ms }),
     ...(declaration.steps === undefined
       ? {}
@@ -302,12 +303,11 @@ function refsAdmit(
   game: GameDeclaration,
   schema: Record<string, unknown>,
   outputTypes: string[],
-  declaration: AnyJobDeclaration,
 ) {
   return async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
     return {
-      basis: { output_types: outputTypes, flow: productionFlow(declaration) },
+      basis: { output_types: outputTypes },
       inputs: await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`),
     };
   };
@@ -417,7 +417,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
               ),
             }
           : granted;
-    const frozen = { ...basis, output_types: jobProductIds(game, declaration), flow: productionFlow(declaration) };
+    const frozen = { ...basis, output_types: jobProductIds(game, declaration) };
     if (target === undefined) return { inputs, basis: frozen };
     const snapshot = await freezeGrade(
       tx,
@@ -670,7 +670,6 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
           ...grade,
           ...granted,
           output_types: jobProductIds(game, declaration),
-          flow: productionFlow(declaration),
         },
       };
     },
@@ -724,7 +723,7 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
     ...common(declaration),
     kind: declaration.kind,
     result: declaration.result,
-    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input"), jobProductIds(game, declaration), declaration),
+    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input"), jobProductIds(game, declaration)),
   };
   const errorsWith = (extra: readonly string[]) => unique([...(declaration.errors ?? []), ...extra]);
   const evidence: EvidenceReaders = {

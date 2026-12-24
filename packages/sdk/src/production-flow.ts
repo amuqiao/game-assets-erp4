@@ -15,7 +15,7 @@ export const FlowNodeSchema = z
 
 export type FlowNode = Readonly<Omit<z.input<typeof FlowNodeSchema>, "after" | "child_types">> & {
   readonly after: readonly string[];
-  readonly child_types?: readonly string[];
+  readonly child_types?: readonly string[] | undefined;
 };
 
 export const ProductionFlowSchema = z.array(FlowNodeSchema).min(1).meta({ id: "ProductionFlow" });

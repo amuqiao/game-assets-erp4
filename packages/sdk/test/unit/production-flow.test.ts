@@ -132,3 +132,35 @@ test("shared capability dimensions reject conflicting titles across methods", ()
     /Conflicting production axis value/,
   );
 });
+
+test("registered production methods must account for every declared step and child type", () => {
+  const children = ["images.generate", "images.match"];
+  const entry = defineJob({
+    type: job.type,
+    title: job.title,
+    description: job.description,
+    params: job.params,
+    execution: "ORCHESTRATED",
+    steps: [{ key: "restore", title: "还原网格" }],
+    child_types: children,
+    kind: "PRODUCTION",
+    product: "art",
+    max_items: 1,
+    async run() {
+      return { items: [] };
+    },
+  });
+  const register = (nodes: readonly FlowNode[]) =>
+    defineGame({
+      id: "lab",
+      title: "测试",
+      products: [],
+      jobs: [{ ...entry, flow: nodes }],
+      production_methods: [{ type: entry.type }],
+    });
+  expect(register(flow).jobs).toHaveLength(1);
+  expect(() => register(flow.slice(0, 2))).toThrow(/images.match/);
+  expect(() => register([{ key: "all", title: "候选", kind: "CHILD", child_types: children, after: [] }])).toThrow(
+    /restore/,
+  );
+});

@@ -16,7 +16,7 @@ import type {
   ScheduleDeclaration,
 } from "./operators.ts";
 import type { ProductionAxis } from "./production-flow.ts";
-import { checkProductionAxis, checkProductionFlow } from "./production-flow-check.ts";
+import { checkProductionAxis, checkProductionFlow, productionFlow } from "./production-flow-check.ts";
 import type { ProductDeclaration } from "./products.ts";
 import type { AnyRegistry } from "./registry.ts";
 import type { AnyToolDeclaration } from "./tools.ts";
@@ -58,6 +58,16 @@ function checkProductionMethods(game: GameDeclaration): void {
       throw Error(`Invalid production entry: ${method.type}`);
     if (types.has(entry.type)) throw Error(`duplicate production method: ${entry.type}`);
     types.add(entry.type);
+    // 已登记的编排要能解释每个声明过的证据来源，避免工序增删后仍展示不完整的计划。
+    if (entry.execution === "ORCHESTRATED") {
+      const flow = productionFlow(entry);
+      const children = new Set(flow.flatMap((node) => node.child_types ?? []));
+      const steps = new Set(flow.filter((node) => node.kind === "STEP").map((node) => node.key));
+      for (const child of entry.child_types)
+        if (!children.has(child)) throw Error(`Missing production child: ${entry.type}/${child}`);
+      for (const step of entry.steps ?? [])
+        if (!steps.has(step.key)) throw Error(`Missing production step: ${entry.type}/${step.key}`);
+    }
     if (method.axis) {
       const axis = method.axis;
       checkProductionAxis(axis, entry);

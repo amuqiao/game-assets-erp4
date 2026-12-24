@@ -184,12 +184,14 @@ test("a declared method binds a public entry and its ranked batch to one product
   ).toThrow(/duplicate/);
 });
 
-test("flow is published from the game declaration and absent from platform types", () => {
+test("flow is published from the engine type for game and native tasks", () => {
   const declared = stickers.jobs[0];
   if (!declared) throw Error("missing declaration");
-  expect(jobTypeView(bindType, stickers, declared).flow).toEqual([
-    { key: "execute", title: declared.title, kind: "JOB", after: [], paid: true },
-  ]);
+  const flow = [{ key: "native", title: "引擎登记的名称", kind: "JOB", after: [], paid: true }] as const;
+  expect(jobTypeView({ ...bindType, flow }, stickers, declared).flow).toEqual(flow);
+  const native = jobTypeView({ ...exportType, flow }, undefined, undefined);
+  expect(native.flow).toEqual(flow);
+  expect(native.paid).toBe(true);
   expect(jobTypeView(exportType, undefined, undefined)).not.toHaveProperty("flow");
 });
 
