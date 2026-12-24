@@ -13,7 +13,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "AI 整图生成",
-  version: 31,
+  version: 32,
   source_kind: "generated",
 };
 

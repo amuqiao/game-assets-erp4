@@ -73,15 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 14,
+    version: 15,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       colors: 16,
       design:
-        "Write a tiny art brief, like a single emoji with a landscape. It must still work with the title hidden. For subject write JUST the noun plus its two defining marks and one readable gesture touching a single large prop. 20 words. If a creature, big front-facing head and two paws as one compact round shape. For things show the unmistakable silhouette at full size in profile; never add a face unless personified. Keep REQUIRED words. Background: one 12-word phrase, two colorful overlapping scenery shapes, opposite in hue to hero. No lists or extra actors. No decorative sprinkles. Palette: saturated local color, adjacent hue shadow, light rim, contrasting scenery.",
+        "Write a tiny art brief, like a single emoji with a landscape. It must still work with the title hidden. For subject write JUST the noun plus its two defining marks and one readable gesture touching a single large prop. 20 words. If a creature, big front-facing head and two paws as one compact round shape. For things show the unmistakable silhouette at full size in profile; never add a face unless personified. Keep REQUIRED words. Background: three overlapping asymmetric planes in a real setting. Bright distant sky or window, contrasting midground slopes, darker curved foreground rising up one side. Describe 18 words. No lists or extra actors. No decorative sprinkles. Palette: saturated local color, adjacent hue shadow, light rim, contrasting scenery.",
       render:
-        "Giant icon on a tiny grid, width 38 square tiles. The icon takes 34 tiles, surrounded by a distinct one-tile plum outline. Big features only. Nest highlights and colored shadows in wide curved steps. Darkest ink reserved for the subject. Contrasting scenery hugs the corners, two values on each side, quiet behind the hero. Clean solid pixel clusters. No grain or scattered details.",
+        "Giant icon on a tiny grid, width 38 square tiles. The icon takes 34 tiles, surrounded by a distinct one-tile plum outline. Big features only. Nest highlights and colored shadows in wide curved steps. Darkest ink reserved for the subject. Fill behind the hero with overlapping scenery cut from colored paper. Three depth planes: luminous distance, sloping middle, darker foreground curving up one edge. Unequal colored shapes at left and right, never flat empty fields, horizontal strips, stripes or rays. Clean solid pixel clusters. No grain or scattered details.",
     },
     compact: false,
     direction:
