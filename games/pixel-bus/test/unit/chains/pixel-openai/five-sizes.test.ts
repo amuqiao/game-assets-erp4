@@ -3,7 +3,7 @@ import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
-import { artDirection, RECIPES } from "../../../../src/server/art/chains/pixel-openai/direction.ts";
+import { artDirection, promptBudget, RECIPES } from "../../../../src/server/art/chains/pixel-openai/direction.ts";
 import { PAID_CHAINS } from "../../../../src/server/art/chains/pixel-openai/paid-chains.ts";
 import { ART_SIZES, layerPalette } from "../../../../src/server/art/sizes.ts";
 import { drawIngredients } from "../../../../src/server/card/draw.ts";
@@ -154,5 +154,15 @@ test("poster planning gets the story without the optional prop inventory and kee
     expect(poster).not.toContain(term);
     expect(request(tall, "sprite")).toContain(term);
     expect(request(tiny, "whole")).toContain(term);
+  }
+});
+
+test("a poster uses its own tested palette cap unless production supplies one", () => {
+  const size = ART_SIZES.find((s) => s.key === "s38x52");
+  if (!size) throw Error("Missing size");
+  for (const seed of [0, 5, 6, 7, 42]) {
+    expect(promptBudget("whole", size, seed)).toBe(RECIPES.s38x52.poster.colors);
+    for (const limit of [size.colors.min, size.colors.max])
+      expect(promptBudget("whole", size, seed, limit)).toBe(limit);
   }
 });

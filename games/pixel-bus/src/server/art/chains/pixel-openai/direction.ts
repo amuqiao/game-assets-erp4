@@ -24,7 +24,7 @@ interface Recipe {
   readonly foreground: string;
   readonly landscape: string;
   /** 整图需要独立的构图与用色指导时，分别交给文字和图像模型。 */
-  readonly poster?: { readonly design: string; readonly render: string };
+  readonly poster?: { readonly colors: number; readonly design: string; readonly render: string };
 }
 export const RECIPES = {
   s17x18: {
@@ -73,14 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 13,
+    version: 14,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
+      colors: 16,
       design:
-        "Design a very large, iconic three-quarter portrait facing us. Show the entire identifying shape. Frame animals chest-up, heads 26 tiles wide with big paired eyes, natural facial markings and ONE readable gesture. For objects use an unmistakable broad profile, no invented face unless personified. Show only one dominant subject and one enlarged prop; separate them by color and value. No secondary characters unless explicitly required. Make the near foreground curl across the lower corners, with contrasting midground on both sides and one distant shape above. Use saturated hues with two shadow steps. Keep the story concise: 30 words subject, 18 scenery. Honor all required phrases.",
+        "Write a tiny art brief, like a single emoji with a landscape. It must still work with the title hidden. For subject write JUST the noun plus its two defining marks and one readable gesture touching a single large prop. 20 words. If a creature, big front-facing head and two paws as one compact round shape. For things show the unmistakable silhouette at full size in profile; never add a face unless personified. Keep REQUIRED words. Background: one 12-word phrase, two colorful overlapping scenery shapes, opposite in hue to hero. No lists or extra actors. No decorative sprinkles. Palette: saturated local color, adjacent hue shadow, light rim, contrasting scenery.",
       render:
-        "Retro game cartridge cover in BIG square tiles, only 38 across. Hero spans 34 tiles. Unbroken dark plum outer outline one full tile wide with a pale rim on the lit side. Three nested solid shapes per form: bright highlight, base hue, vivid colored shadow. Keep facial features only on characters. Offset foreground corners, layered curved landscape contrasting the hero, calm behind its face. No background ink, bands, confetti or tiny props.",
+        "Giant icon on a tiny grid, width 38 square tiles. The icon takes 34 tiles, surrounded by a distinct one-tile plum outline. Big features only. Nest highlights and colored shadows in wide curved steps. Darkest ink reserved for the subject. Contrasting scenery hugs the corners, two values on each side, quiet behind the hero. Clean solid pixel clusters. No grain or scattered details.",
     },
     compact: false,
     direction:
@@ -98,7 +99,9 @@ export const transparent = (size: ArtSize, craft: Craft) =>
 
 export function promptBudget(image: ImageKey, size: ArtSize, seed: number, colors?: number) {
   const limit = image === "sprite" ? layerPalette(size).spriteMax : size.colors.max;
-  return Math.min(limit, imageColors(CARDS, image, cardSeed(seed), colors));
+  const recipe: Recipe = RECIPES[size.key];
+  const budget = image === "whole" ? (colors ?? recipe.poster?.colors) : colors;
+  return Math.min(limit, imageColors(CARDS, image, cardSeed(seed), budget));
 }
 
 function illustrationBrief(recipe: Recipe, craft: Craft) {
