@@ -111,6 +111,22 @@ export const audioBatch = defineJob({
   child_types: [`${JOB_NAMESPACE}.audio_synthesize`],
   errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_INTERRUPTED"],
   params,
+  examples: [
+    {
+      title: "两种用途各合成两轮",
+      params: {
+        activation,
+        direction_id: "soft-toy",
+        style: "柔和有弹性的玩具声",
+        tone: "soft",
+        rounds: 2,
+        entries: [
+          { key: "sfx.car.start", preset: "car_roll", brief: "轻快滚动，短促收尾" },
+          { key: "sfx.board.2", preset: "board", brief: "第二位乘客落座" },
+        ],
+      },
+    },
+  ],
   result,
   async run(ctx, p) {
     const tasks = [];
@@ -334,6 +350,21 @@ export const audioGenerateBatch = defineJob({
   description: "按声音合同拼接共同风格、用途设计和轮次提示，逐件生成音效或音乐。每轮每项都可能计费，失败即停止。",
   child_types: [generateType],
   params: generateParams,
+  examples: [
+    {
+      title: "逐件生成两种声音",
+      params: {
+        activation,
+        direction_id: "wood",
+        style: "轻柔木质敲击，短尾音",
+        rounds: 1,
+        entries: [
+          { key: "sfx.car.start", brief: "木轮快速滚出，轻微上扬" },
+          { key: "sfx.board", brief: "落座时清脆的一下木琴" },
+        ],
+      },
+    },
+  ],
   async run(ctx, p) {
     const tasks: Candidate[] = [];
     for (let round = 1; round <= p.rounds; round++)
@@ -355,6 +386,20 @@ export const audioConformBatch = defineJob({
   description: "为已入库的原件指定用途和截取起点，按目标时长、声道、响度和循环要求规整。风格与设计仅用于留档。",
   child_types: [conformType],
   params: conformParams,
+  examples: [
+    {
+      title: "两件分别截取（需选择原件）",
+      params: {
+        activation,
+        direction_id: "toy-cut",
+        style: "保留原始音色",
+        entries: [
+          { key: "sfx.car.start", brief: "保留起步瞬间", source: "示例发车音频件", start_ms: 0 },
+          { key: "sfx.board", brief: "去掉开头空白", source: "示例落座音频件", start_ms: 100 },
+        ],
+      },
+    },
+  ],
   async run(ctx, p) {
     const tasks = p.entries.map((e, i) => ({
       call: `s${i + 1}`,

@@ -675,3 +675,82 @@ test("declared examples preview parameters and change the diagram without editin
   expect((seed as HTMLInputElement).value).toBe("321");
   expect(submits()).toHaveLength(0);
 });
+
+test("switching a matrix selection to batch retains the selection and both drafts", async () => {
+  const axis = {
+    key: "element",
+    title: "元素",
+    parameter: "element",
+    values: [
+      { value: "water", title: "水" },
+      { value: "fire", title: "火" },
+    ],
+  };
+  const method = {
+    primary_product_id: "card",
+    entry_type: DRAW.type,
+    batch_type: DRAW_BATCH.type,
+    purpose: "STANDARD",
+    axis,
+  };
+  const one = { ...DRAW, production_method: method };
+  const batch = {
+    ...DRAW_BATCH,
+    production_method: method,
+    params_schema: {
+      ...DRAW_BATCH.params_schema,
+      properties: {
+        seed: { type: "integer", title: "起始种子" },
+        element: { type: "string", title: "元素", enum: ["fire", "water"] },
+      },
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([one, batch]))));
+  localStorage.setItem(DRAFT, JSON.stringify({ seed: 9, count: 3 }));
+  localStorage.setItem(
+    "erp4:job-draft:card-lab:card_lab.card_draw_batch",
+    JSON.stringify({ seed: 0, element: "fire" }),
+  );
+  const router = renderApp('/games/card-lab/production/new?type="card_lab.card_draw"&option="water"');
+  await passCheckDelay();
+  expect(await fieldValue("张数")).toBe("3");
+  fireEvent.click(await screen.findByText("批量", { selector: ".ant-segmented-item-label" }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ type: DRAW_BATCH.type, option: "water" }));
+  await passCheckDelay();
+  await waitFor(() => expect(checks().at(-1)?.body.params).toMatchObject({ seed: 0, element: "water" }));
+  fireEvent.click(await screen.findByText("单次", { selector: ".ant-segmented-item-label" }));
+  expect(await fieldValue("张数")).toBe("3");
+  const beforeDiscard = checks().length;
+  fireEvent.click(await screen.findByRole("button", { name: "丢弃草稿" }));
+  await passCheckDelay();
+  await waitFor(() => expect(checks().length).toBeGreaterThan(beforeDiscard));
+  expect(checks().at(-1)?.body.params).toMatchObject({ element: "water" });
+  cleanup();
+  localStorage.setItem(DRAFT, JSON.stringify({ seed: 9, count: 3, element: "fire" }));
+  localStorage.setItem(
+    "erp4:job-draft:card-lab:card_lab.card_draw_batch",
+    JSON.stringify({ seed: 0, element: "water" }),
+  );
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  fireEvent.click(await screen.findByText("批量", { selector: ".ant-segmented-item-label" }));
+  await passCheckDelay();
+  await waitFor(() => expect(checks().at(-1)?.body.params).toMatchObject({ seed: 0, element: "water" }));
+});
+
+test("related directory links lead to the actual product and never count as direct jobs", async () => {
+  const related = {
+    ...COMBO_MAKE,
+    production_method: {
+      entry_type: COMBO_MAKE.type,
+      primary_product_id: "combo",
+      related_product_ids: ["card"],
+      batch_type: null,
+      purpose: "STANDARD",
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([related]))));
+  const router = renderApp("/games/card-lab/production/new?product=card");
+  const list = within(await screen.findByRole("region", { name: "生产方式" }));
+  fireEvent.click(list.getByRole("button", { name: /组合 · 组合两张卡/ }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo", type: COMBO_MAKE.type }));
+});

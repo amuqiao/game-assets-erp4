@@ -68,7 +68,15 @@ const Params = singleParams(
       .meta({ title: "颜色上限", description: "合并到至多几色；不填取预设尺寸的上限" }),
   },
   ART_CRAFT_SIZES.art_import,
-);
+).superRefine((params, ctx) => {
+  const size = resolveArtSize(params.size, params.composition);
+  if (params.colors !== undefined && (params.colors < size.colors.min || params.colors > size.colors.max))
+    ctx.addIssue({
+      code: "custom",
+      path: ["colors"],
+      message: `颜色上限须在 ${size.title} 的 ${size.colors.min}–${size.colors.max} 色范围内`,
+    });
+});
 type P = z.output<typeof Params>;
 
 /** 一格一像素的原图：逐像素取最近的调色板色（透明为空格）；保真分 = 合并后颜色没变的珠子占比。 */
@@ -157,11 +165,6 @@ export const artImport = defineJob({
   execute: async (ctx: GameContext<P>, p: P) => {
     const seed = p.seed ?? ctx.seed();
     const size = resolveArtSize(p.size, p.composition);
-    if (p.colors !== undefined && (p.colors < size.colors.min || p.colors > size.colors.max))
-      return ctx.fail(
-        "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
-        `颜色上限须在 ${size.title} 的 ${size.colors.min}–${size.colors.max} 色范围内`,
-      );
     let image: RgbaImage;
     try {
       image = decodePng(Uint8Array.from(Buffer.from(p.image, "base64")));

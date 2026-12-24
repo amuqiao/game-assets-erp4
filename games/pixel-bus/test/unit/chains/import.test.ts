@@ -26,6 +26,16 @@ const gridOf = (bytes: Uint8Array | undefined) => {
 const colorsIn = (rows: readonly string[]) => new Set(rows.join("").replaceAll(".", "")).size;
 
 describe("art_import", () => {
+  test("the parameter contract rejects colors outside the selected size before production", () => {
+    const params = { size: "s17x18", image: "AAAA", title: "测试", source: "测试", colors: 19 };
+    const result = artImport.params.safeParse(params);
+    expect(result.success).toBe(false);
+    if (result.success) throw Error("Expected color rejection");
+    expect(result.error.issues[0]?.path).toEqual(["colors"]);
+    expect(artImport.params.safeParse({ ...params, colors: 6 }).success).toBe(true);
+    expect(artImport.params.safeParse({ ...params, colors: undefined }).success).toBe(true);
+  });
+
   test("a one-cell-per-pixel picture at the preset size lands as an imported artwork, cell for cell", async () => {
     const grid = presetGrid("s38x52");
     const output = await run(artworkPng(grid));

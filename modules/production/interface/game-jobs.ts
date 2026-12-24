@@ -85,7 +85,7 @@ import { readInputItem } from "../application/read-input.ts";
 import { type StoredOutput, storeOutput } from "../application/store-output.ts";
 import { BATCH_RESULT, PRODUCTION_RESULT } from "../contract/shapes.ts";
 import { bindings, boundId, type RoleBinding } from "../domain/inputs.ts";
-import { refsIn } from "../domain/refs.ts";
+import { plannedRefs, refsIn } from "../domain/refs.ts";
 import { select } from "../domain/selection.ts";
 
 /**
@@ -603,13 +603,15 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
   const entryType = productionType(deps, game, entry);
   const entryParams = productionParams(entry, game.products);
   const entrySchema = jsonSchemaOf(entryParams, "input");
+  const params = batchParams(declaration, entry, game.products);
+  const batchSchema = jsonSchemaOf(params, "input");
   const entryAttached = attachedInputRoles(game.products, entryParams);
   const entryReferenceRoles = referenceRolesOf(game, entry);
   return defineJob({
     ...common(declaration),
     kind: "BATCH",
     execution: "ORCHESTRATED",
-    params: batchParams(declaration, entry, game.products),
+    params,
     result: BATCH_RESULT,
     errors: unique([...(declaration.errors ?? []), ...entryType.errors, "JOB_BATCH_ENTRY_FAILED"]),
     queue: declaration.queue ?? BATCH_QUEUE.name,
@@ -623,8 +625,8 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
         tx,
         deps,
         gameId,
-        plan.flatMap((entryParamsValue) => refsIn(entrySchema, entryParamsValue)),
-        () => "/params",
+        plannedRefs(batchSchema, request.params, entrySchema, plan),
+        (r) => `/params${r.pointer}`,
       );
       // Each entry's attached inputs are bound to the batch too; the batch grants all their digests at once.
       const attached = [];

@@ -215,3 +215,17 @@ test("job examples preserve declared input and disappear when the declaration ha
   expect(jobTypeView(bindType, stickers, base)).not.toHaveProperty("examples");
   expect(jobTypeView(exportType, undefined, undefined)).not.toHaveProperty("examples");
 });
+
+test("a related directory links to a method without changing its formal outputs", async () => {
+  const { defineGame } = await import("@erp4/sdk");
+  const method = { type: bindType.type, related_product_ids: [sticker.id] };
+  const game = defineGame({ ...stickers, production_methods: [method] });
+  const view = jobTypeView(bindType, game, game.jobs[0]);
+  expect(view.product_ids).toEqual([album.id]);
+  expect(view.production_method?.related_product_ids).toEqual([sticker.id]);
+  for (const ids of [["missing"], [album.id], [sticker.id, sticker.id]]) {
+    expect(() => defineGame({ ...stickers, production_methods: [{ ...method, related_product_ids: ids }] })).toThrow(
+      /related product/,
+    );
+  }
+});

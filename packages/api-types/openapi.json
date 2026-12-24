@@ -4406,6 +4406,12 @@
                   "primary_product_id": {
                     "type": "string"
                   },
+                  "related_product_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "purpose": {
                     "type": "string",
                     "enum": [

@@ -51,6 +51,10 @@ export function NewProductionPage() {
   const editing = useSchedule(gameId, search.schedule);
 
   const formHeading = useRef<HTMLDivElement>(null);
+  const formParams = useRef<{ params: Record<string, unknown>; initial: Record<string, unknown> }>({
+    params: {},
+    initial: {},
+  });
   const choices = useRef<HTMLDivElement>(null);
   const lastChoice = useRef<string | null>(null);
   const loading =
@@ -134,14 +138,24 @@ export function NewProductionPage() {
     action && origin.data && action.product === origin.data.product_id ? actionParams(action, origin.data) : null;
   if (search.from_item && !derived) return <Result status="warning" title="原料不存在或来源不完整，无法发起生产" />;
   const types = all.filter((entry) => makes(entry, product.id));
-  const groups = methodGroups(types, product.id);
+  // 关联目录只提供导航。可选预设、直接入口和提交目标仍只认正式产物。
+  const groups = methodGroups(
+    all.filter(
+      (entry) =>
+        makes(entry, product.id) ||
+        (entry.visibility === "PUBLIC" &&
+          entry.production_method?.related_product_ids?.includes(product.id) &&
+          active.some((p) => p.id === entry.production_method?.primary_product_id)),
+    ),
+    product.id,
+  );
   const method = jobType?.production_method;
   const axis = method?.axis;
   const option = search.option;
   if (
     option !== undefined &&
     (!axis ||
-      method.entry_type !== search.type ||
+      (method.entry_type !== search.type && method.batch_type !== search.type) ||
       !axis.values.some((v) => v.value === option) ||
       search.from_item ||
       search.preset ||
@@ -227,7 +241,8 @@ export function NewProductionPage() {
                   选择生产方式
                 </Typography.Title>
                 <Typography.Text type="secondary">
-                  共 {groups.standard.length + Number(product.importable)} 种
+                  直接方式 {groups.standard.length + Number(product.importable)} 种
+                  {groups.related.length ? `，关联入口 ${groups.related.length} 个` : ""}
                   {groups.calibration.length ? `，另有 ${groups.calibration.length} 种实验方式` : ""}
                 </Typography.Text>
               </Flex>
@@ -252,7 +267,7 @@ export function NewProductionPage() {
                 : "选择生产方式后可配置参数，提交前请核对用量与执行计划。"}
             </Typography.Paragraph>
             <section aria-label="生产方式">
-              {types.length === 0 && !product.importable ? (
+              {types.length === 0 && !product.importable && !groups.related.length ? (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`没有能产出${product.title}的生产方式`}>
                   <Link to="/games/$gameId/items" params={{ gameId }} search={{ product: product.id }}>
                     查看已有素材与来源
@@ -312,7 +327,22 @@ export function NewProductionPage() {
                   { label: "批量", value: method.batch_type },
                 ]}
                 value={jobType.type}
-                onChange={(type) => go({ product: product.id, type })}
+                onChange={(type) => {
+                  const target = all.find((entry) => entry.type === type)?.production_method?.axis;
+                  const selected = axis ? formParams.current.params[axis.parameter] : undefined;
+                  const explicit =
+                    option !== undefined || (axis && selected !== formParams.current.initial[axis.parameter]);
+                  go({
+                    product: product.id,
+                    type,
+                    ...(explicit &&
+                    target &&
+                    typeof selected === "string" &&
+                    target.values.some((v) => v.value === selected)
+                      ? { option: selected }
+                      : {}),
+                  });
+                }}
               />
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {singleLabel(jobType)}和批量分别保存草稿
@@ -324,15 +354,11 @@ export function NewProductionPage() {
             gameId={gameId}
             jobType={jobType}
             all={all}
-            prefill={
-              selectedOption ??
-              derived ??
-              schedule?.job.params ??
-              preset?.params ??
-              fromJob.data?.params ??
-              reselect ??
-              undefined
-            }
+            initialOverrides={selectedOption}
+            onParams={(next, initial) => {
+              formParams.current = { params: next, initial };
+            }}
+            prefill={derived ?? schedule?.job.params ?? preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
             toFill={preset?.fill ?? []}
             products={active}
             productId={product.id}

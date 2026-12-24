@@ -630,6 +630,7 @@ export const audioSynthesize = defineJob({
   execution: "LEAF",
   errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioSynthesizeParams,
+  examples: [{ title: "乘客落座", params: { target_slot: "sfx.board", preset: "board" } }],
   queue: "jobs.compute",
   async execute(ctx, params: AudioSynthesizeParams) {
     return await ctx.compute(audioSynthesizeTask, params);
@@ -1096,6 +1097,17 @@ export const audioGenerate = defineJob({
   paid: true,
   errors: ["PIXEL_BUS_AUDIO_NOT_BOUGHT", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioGenerateParams,
+  examples: [
+    {
+      title: "关内音乐",
+      params: {
+        type: "MUSIC",
+        prompt: "轻快温暖的木琴与拨弦，无人声，稳定节拍，适合循环",
+        name: "春日车站",
+        description: "关内背景音乐",
+      },
+    },
+  ],
   timeout_ms: 1_200_000,
   async run(ctx, params: AudioGenerateParams) {
     // 用途类型在购买前核对。未处理成可循环的候选仍保留为来源，由后续规整交付。

@@ -225,7 +225,16 @@ export const LevelsMakeParams = z
     candidates: candidatesParam,
     count: countParam,
   })
-  .refine(countWithin, COUNT_WITHIN);
+  .refine(countWithin, COUNT_WITHIN)
+  .meta({
+    "x-preflight": {
+      tool: "level_preflight",
+      input: "artwork",
+      bytes: "png_base64",
+      fields: ["spec", "mechanisms", "seed"],
+      rows: "entries",
+    },
+  });
 
 /** 子 Job 的网格（合并到 N 后；只要行，调色板不参与计算）。 */
 export const PlainGrid = z.strictObject({

@@ -63,7 +63,7 @@ export function modelSkin(ctx: GameContext<Skin>, params: Skin) {
 export const modelUiJob = defineJob({
   type: `${JOB_NAMESPACE}.model_ui`,
   title: "模型渲染图转界面图",
-  description: "选用模型已完成的渲染图，保存为单帧界面图，保留原图与模型来源。",
+  description: "将已完成的模型渲染图保存为单帧界面图。首页标题请选择「三维标题制作」。",
   kind: "PRODUCTION",
   product: "ui_image",
   model_render_source: true,
@@ -76,7 +76,7 @@ export const modelUiJob = defineJob({
 export const modelSkinJob = defineJob({
   type: `${JOB_NAMESPACE}.model_skin`,
   title: "模型渲染图转游戏美术图",
-  description: "选用模型已完成的渲染图，保存为单帧游戏美术图，无需重新渲染。",
+  description: "选用模型已完成的渲染图，保存为单帧美术图。画框须离线烘焙并登记原图，不能通过普通渲染转图交付。",
   kind: "PRODUCTION",
   product: "skin_image",
   model_render_source: true,

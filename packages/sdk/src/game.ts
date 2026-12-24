@@ -41,6 +41,8 @@ export interface ProductionMethod {
   readonly type: string;
   readonly batch_type?: string;
   readonly primary_product_id?: string;
+  /** 在其他产品目录提供跳转，不增加正式产物。 */
+  readonly related_product_ids?: readonly string[];
   readonly purpose?: "STANDARD" | "PREFERRED" | "CALIBRATION";
   readonly axis?: ProductionAxis;
 }
@@ -71,6 +73,12 @@ function checkProductionMethods(game: GameDeclaration): void {
     const products = jobProductIds(game, entry);
     const primary = method.primary_product_id ?? (products.length === 1 ? products[0] : undefined);
     if (!primary || !products.includes(primary)) throw Error(`Invalid primary product: ${entry.type}`);
+    const related = method.related_product_ids ?? [];
+    if (
+      new Set(related).size !== related.length ||
+      related.some((id) => products.includes(id) || !game.products.some((product) => product.id === id))
+    )
+      throw Error(`Invalid related product: ${entry.type}`);
     if (method.purpose === "PREFERRED") {
       if (preferred.has(primary)) throw Error(`duplicate preferred method: ${primary}`);
       preferred.add(primary);

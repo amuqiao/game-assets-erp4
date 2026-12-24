@@ -108,6 +108,9 @@ const productionMethods: ProductionMethod[] = jobs
           }
         : {}),
       ...(batch ? { batch_type: batch.type } : {}),
+      ...(type === homeTitleJob.type || SERIES_JOBS.some((job) => job.type === type)
+        ? { related_product_ids: [modelAsset.id] }
+        : {}),
       ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
       ...(type === artSplitOpenai.type ? { primary_product_id: artwork.id } : {}),
       purpose: type === artProcedural.type ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",

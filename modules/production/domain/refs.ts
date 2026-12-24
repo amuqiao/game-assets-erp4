@@ -59,3 +59,23 @@ export function refsIn(schema: Schema, value: unknown): FoundRef[] {
     return true;
   });
 }
+
+/** 绑定角色取计划条目。仅当原请求同一行同一字段确实引用该原料时，才把错误指向该字段。 */
+export function plannedRefs(
+  batchSchema: Schema,
+  params: unknown,
+  entrySchema: Schema,
+  plan: readonly unknown[],
+): FoundRef[] {
+  const preflight = batchSchema["x-preflight"];
+  const rows = isObject(preflight) && typeof preflight.rows === "string" ? preflight.rows : undefined;
+  const original = new Map(rows ? refsIn(batchSchema, params).map((ref) => [ref.pointer, ref]) : []);
+  return plan.flatMap((entry, index) =>
+    refsIn(entrySchema, entry).map((ref) => {
+      const path = rows ? `/${escapePointer(rows)}/${index}${ref.pointer}` : "";
+      const source = original.get(path);
+      const matched = source && source.kind === ref.kind && source.product === ref.product && source.id === ref.id;
+      return { ...ref, pointer: matched ? path : "" };
+    }),
+  );
+}

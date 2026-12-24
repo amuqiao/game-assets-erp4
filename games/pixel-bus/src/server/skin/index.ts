@@ -873,6 +873,12 @@ export const skinImageGenerate = defineJob({
   description: "按描述生成游戏美术图，可选画风和参考素材。支持单图或多帧，按交付尺寸对齐并保存。",
   ...skinProduction,
   params: SkinImageGenerateParams,
+  examples: [
+    {
+      title: "单帧美术图",
+      params: { prompt: "俯视浅蓝色软胶小巴，透明背景", target_slot: "study.bus", frame_width: 128, frame_height: 128 },
+    },
+  ],
   run: (ctx, params) => generateSkinImage(ctx, params),
 });
 
@@ -882,6 +888,7 @@ export const homeImageGenerate = defineJob({
   description: `按主题创作完整首页插画，支持指定画中内容与场景创意。输出 ${HOME_CANVAS.width}×${HOME_CANVAS.height} 竖屏游戏美术图。`,
   ...skinProduction,
   params: HomeImageGenerateParams,
+  examples: [{ title: "首页场景", params: { theme: "雪松林中的木屋车站" } }],
   async run(ctx, params) {
     // 模板生成的画面不经过用户手写 prompt 的 1000 字限制；最终完整请求仍由 buyGrid 守住 4000 字。
     return generateSkinImage(
@@ -1079,6 +1086,21 @@ export const uiImageGenerate = defineJob({
     "PIXEL_BUS_REFERENCE_UNUSABLE",
   ],
   params: UiImageGenerateParams,
+  examples: [
+    {
+      title: "按钮两种状态（需选择画风）",
+      params: {
+        target_slot: "ui.button",
+        prompt: "无字圆角按钮",
+        style: "示例画风件",
+        frames: 2,
+        states: ["normal", "pressed"],
+        frame_width: 96,
+        frame_height: 48,
+        slice: { top: 12, right: 12, bottom: 12, left: 12 },
+      },
+    },
+  ],
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);

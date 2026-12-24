@@ -1,6 +1,5 @@
 import { defineJob } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
-import { high32, splitMix64 } from "../../shared/index.ts";
 import {
   executeLevelBuild,
   executeLevelMeasure,
@@ -15,6 +14,7 @@ import {
   LevelsMakeParams,
   runLevelMake,
 } from "../index.ts";
+import { levelEntrySeed } from "./batch-seed.ts";
 
 /** 出关 Job 声明：编排根、构造候选、精测候选、批量出关。 */
 
@@ -53,6 +53,34 @@ export const levelMake = defineJob({
     { key: "fallback", title: "兜底" },
     { key: "emit", title: "落件" },
   ],
+  examples: [
+    {
+      title: "正常出关（替换示例画作）",
+      params: { artwork: "11111111-1111-4111-8111-111111111111", spec: "starter", seed: 7 },
+      fallback: false,
+    },
+    {
+      title: "未命中时保留最近结果（替换画作）",
+      params: { artwork: "11111111-1111-4111-8111-111111111111", spec: "hard", seed: 7 },
+      fallback: true,
+    },
+  ].map(({ title, params, fallback }) => ({
+    title,
+    params,
+    diagram: {
+      edges: [
+        { source: "step:admit", target: `child:${LEVEL_BUILD}` },
+        { source: `child:${LEVEL_BUILD}`, target: `child:${LEVEL_MEASURE}` },
+        { source: `child:${LEVEL_MEASURE}`, target: "step:pick" },
+        ...(fallback
+          ? [
+              { source: "step:pick", target: "step:fallback" },
+              { source: "step:fallback", target: "step:emit" },
+            ]
+          : [{ source: "step:pick", target: "step:emit" }]),
+      ],
+    },
+  })),
   timeout_ms: 60 * MINUTE,
   run: runLevelMake,
 });
@@ -101,13 +129,24 @@ export const levelsMake = defineJob({
   entry_type: `${JOB_NAMESPACE}.level_make`,
   select: "ALL",
   params: LevelsMakeParams,
+  examples: [
+    {
+      title: "两条出关要求（替换示例画作）",
+      params: {
+        seed: 7,
+        entries: [
+          { artwork: "11111111-1111-4111-8111-111111111111", spec: "starter" },
+          { artwork: "22222222-2222-4222-8222-222222222222", spec: "hard" },
+        ],
+      },
+    },
+  ],
   plan: (params) => {
-    const derived = splitMix64(BigInt(params.seed), params.entries.length);
     return params.entries.map((entry, index) => ({
       artwork: entry.artwork,
       spec: entry.spec,
       mechanisms: entry.mechanisms,
-      seed: entry.seed ?? high32(derived[index] as bigint),
+      seed: levelEntrySeed(params.seed, index, entry.seed),
       candidates: params.candidates,
       count: params.count,
     }));

@@ -2,9 +2,17 @@ import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { admitLevel } from "../../src/server/make/admit.ts";
+import { levelsMake } from "../../src/server/make/jobs.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import { levelPreflightTool } from "../../src/server/tools/level-preflight.ts";
-import { resolveSpec, SIZE_PRESETS, specPreset, validateSizePresets } from "../../src/shared/index.ts";
+import {
+  high32,
+  resolveSpec,
+  SIZE_PRESETS,
+  specPreset,
+  splitMix64,
+  validateSizePresets,
+} from "../../src/shared/index.ts";
 
 const rows = Array.from({ length: 18 }, (_, y) => (y < 9 ? "a".repeat(17) : "n".repeat(17)));
 const png = artworkPng({ width: 17, height: 18, rows });
@@ -70,4 +78,36 @@ test("preflight and level production reject source colors that would silently me
     ok: false,
     detail: expect.stringContaining("同图色差"),
   });
+});
+
+test("batch preflight derives the same seed as the formal plan, preserving explicit zero", () => {
+  if (levelsMake.kind !== "BATCH") throw Error("Expected batch");
+  const base = { artwork: "11111111-1111-4111-8111-111111111111", spec: "starter" };
+  const input = levelsMake.params.parse({ seed: 37, entries: [base, { ...base, seed: 0 }] });
+  const plan = levelsMake.plan(input);
+  expect(plan.map((entry) => entry.seed)).toEqual([high32(splitMix64(37n, 2)[0] as bigint), 0]);
+  for (let index = 0; index < plan.length; index++) {
+    const planned = plan[index];
+    const entry = input.entries[index];
+    const preview = invokeTool(levelPreflightTool, {
+      png_base64: Buffer.from(png).toString("base64"),
+      spec: entry?.spec,
+      seed: entry?.seed,
+      batch: { seed: input.seed, index },
+    });
+    const single = invokeTool(levelPreflightTool, {
+      png_base64: Buffer.from(png).toString("base64"),
+      spec: entry?.spec,
+      seed: planned?.seed,
+    });
+    expect(preview).toEqual(single);
+    expect(preview).toMatchObject({ kind: "OK", output: { resolved_seed: index === 1 ? 0 : planned?.seed } });
+  }
+});
+
+test("preflight requires a single seed or a valid batch position", () => {
+  const base = { png_base64: Buffer.from(png).toString("base64"), spec: "starter" };
+  expect(levelPreflightTool.input.safeParse(base).success).toBe(false);
+  expect(levelPreflightTool.input.safeParse({ ...base, batch: { seed: 5, index: -1 } }).success).toBe(false);
+  expect(levelPreflightTool.input.safeParse({ ...base, batch: { seed: 5, index: 0 } }).success).toBe(true);
 });

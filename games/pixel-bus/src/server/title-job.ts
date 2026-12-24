@@ -27,6 +27,7 @@ export const homeTitleJob = defineJob({
   product: "ui_image",
   max_items: 1,
   params: TitleParams,
+  examples: [{ title: "首页标题", params: { text: "拼了个车" } }],
   model_builder: {
     id: "home_title",
     version: 1,

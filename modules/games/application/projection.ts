@@ -133,6 +133,7 @@ export function jobTypeView(
           entry_type: method.type,
           batch_type: method.batch_type ?? null,
           primary_product_id: assembled(method.primary_product_id ?? products[0], "primary product"),
+          ...(method.related_product_ids ? { related_product_ids: [...method.related_product_ids] } : {}),
           purpose: method.purpose ?? "STANDARD",
           ...(method.axis
             ? { axis: { ...method.axis, values: method.axis.values.map((entry) => ({ ...entry })) } }

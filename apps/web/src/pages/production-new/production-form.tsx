@@ -96,6 +96,8 @@ export function ProductionForm({
   jobType,
   all,
   prefill,
+  initialOverrides,
+  onParams,
   toFill,
   products,
   productId,
@@ -108,6 +110,8 @@ export function ProductionForm({
   readonly all: readonly JobType[];
   /** The parameters of a preset or a Job (以此参数再生产), when the URL names one. */
   readonly prefill: Record<string, unknown> | undefined;
+  readonly initialOverrides?: Record<string, unknown> | undefined;
+  readonly onParams?: (params: Record<string, unknown>, initial: Record<string, unknown>) => void;
   readonly toFill: readonly string[];
   /** The products a stock condition can watch, and the one being made (the condition's default). */
   readonly products: readonly Product[];
@@ -144,14 +148,17 @@ export function ProductionForm({
   const seedEnabled = preflightConfig !== undefined && schema.properties?.seed !== undefined;
   const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
   const [source, setSource] = useState(start.source);
-  const defaults = (values: Record<string, unknown>) => withDeclaredDefaults(schema, values);
+  const defaults = (values: Record<string, unknown>) =>
+    withDeclaredDefaults(schema, { ...values, ...initialOverrides });
   const [params, setParams] = useState(() => defaults(start.params));
+  const [initialParams] = useState(params);
+  useEffect(() => onParams?.(params, initialParams), [onParams, params, initialParams]);
   const usage = artworkUsage(jobType, params);
   const effective = (values: Record<string, unknown>) =>
     seedEnabled && values.seed === undefined ? { ...values, seed: previewSeed } : values;
-  const preflight = usePreflight(gameId, preflightConfig, effective(params), schema.required ?? []);
+  const preflight = usePreflight(gameId, preflightConfig, effective(params), schema);
   // A filled form is checked at once, not only after the first edit.
-  const [dirty, setDirty] = useState(start.source !== "blank");
+  const [dirty, setDirty] = useState(start.source !== "blank" || initialOverrides !== undefined);
   const [check, setCheck] = useState<Check>({ state: "idle" });
   // Until the user edits a field or submits, a prefilled form's check does not flag the fields it left empty.
   const [touched, setTouched] = useState(false);
@@ -307,7 +314,7 @@ export function ProductionForm({
               sequence.current += 1;
               setParams(defaults(start.last ?? {}));
               setSource(start.last === undefined ? "blank" : "last");
-              setDirty(start.last !== undefined);
+              setDirty(start.last !== undefined || initialOverrides !== undefined);
               setCheck({ state: "idle" });
             }}
           >

@@ -72,6 +72,38 @@ export const sheetCompose = defineJob({
   child_types: [assetSheetGenerate.type, assetSheetSlice.type, assetSheetSliceUi.type],
   errors: ["PIXEL_BUS_SHEET_UNMET", "PIXEL_BUS_SHEET_INTERRUPTED"],
   params,
+  examples: [
+    {
+      title: "美术图与按钮分开切分（需选择画风）",
+      params: {
+        image: {
+          label: "出发套件",
+          style: "示例画风件",
+          prompt: "浅蓝色软胶玩具，统一光源，透明底",
+          cells: [
+            { target_slot: "study.bus", prompt: "圆角小巴，正面" },
+            { target_product: "ui_image", target_slot: "ui.play", prompt: "圆角启动按钮，无文字" },
+          ],
+        },
+        ui: {
+          targets: [
+            {
+              target_slot: "ui.play",
+              frame_width: 96,
+              frame_height: 48,
+              slice: { top: 12, right: 12, bottom: 12, left: 12 },
+            },
+          ],
+        },
+      },
+      diagram: {
+        edges: [assetSheetSlice, assetSheetSliceUi].map((cut) => ({
+          source: `child:${assetSheetGenerate.type}`,
+          target: `child:${cut.type}`,
+        })),
+      },
+    },
+  ],
   result,
   async run(ctx, p) {
     await ctx.submitChild("generate", assetSheetGenerate.type, p.image, { required: true });

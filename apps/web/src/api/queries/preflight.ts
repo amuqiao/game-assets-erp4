@@ -7,8 +7,13 @@ export const Preflight = z.strictObject({
   input: z.string().min(1),
   bytes: z.string().min(1),
   fields: z.array(z.string()),
+  rows: z.string().min(1).optional(),
 });
-export const PreflightResult = z.object({ ok: z.boolean(), summary: z.string().min(1) });
+export const PreflightResult = z.object({
+  ok: z.boolean(),
+  summary: z.string().min(1),
+  resolved_seed: z.number().int().optional(),
+});
 export async function checkProduction(
   gameId: string,
   declaration: z.output<typeof Preflight>,

@@ -605,6 +605,20 @@ export const assetSheetGenerate = defineJob({
   paid: true,
   errors: ["PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_PROMPT_TOO_LONG", "PIXEL_BUS_REFERENCE_UNUSABLE"],
   params: AssetSheetGenerateParams,
+  examples: [
+    {
+      title: "两格组图（需选择画风）",
+      params: {
+        label: "海岸车队",
+        style: "示例画风件",
+        prompt: "同一视角的黏土小巴",
+        cells: [
+          { target_slot: "study.bus", prompt: "蓝色巴士" },
+          { target_slot: "study.van", prompt: "白色面包车" },
+        ],
+      },
+    },
+  ],
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);

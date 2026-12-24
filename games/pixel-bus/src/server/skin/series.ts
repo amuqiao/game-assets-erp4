@@ -90,6 +90,11 @@ export const SERIES_JOBS = recipes.flatMap(({ craft, title, product, builder, st
     visibility: "PUBLIC",
     execution: "ORCHESTRATED",
     child_types: [bake.type, compose],
+    examples: Object.entries(styles).map(([style, name]) => ({
+      title: name,
+      params: { style, name },
+      diagram: { edges: [{ source: `child:${bake.type}`, target: `child:${compose}` }] },
+    })),
     params,
     timeout_ms: 900000,
     errors: ["PIXEL_BUS_SKIN_SELECTION_INVALID"],

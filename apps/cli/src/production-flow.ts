@@ -79,6 +79,8 @@ export const productionPlan: Command = {
             const axis = m.production_method?.axis;
             const lines = [`${m.title}  ${m.type}${m.paid ? " · 涉及付费" : ""}`];
             if (axis) lines.push(`  ${axis.title}  ${axis.values.map((v) => v.title).join(" · ")}`);
+            if (m.production_method?.related_product_ids?.length)
+              lines.push(`  关联目录  ${m.production_method.related_product_ids.join(" · ")}`);
             if (type) {
               const names = new Map(m.steps.map((s) => [`step:${s.key}`, s.title]));
               for (const child of m.child_types)

@@ -57,6 +57,7 @@ export const JobType = z
         entry_type: z.string(),
         batch_type: z.string().nullable(),
         primary_product_id: z.string(),
+        related_product_ids: z.array(z.string()).optional(),
         purpose: z.enum(["STANDARD", "PREFERRED", "CALIBRATION"]),
         axis: ProductionAxisSchema.optional(),
       })

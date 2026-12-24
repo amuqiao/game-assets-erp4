@@ -355,6 +355,7 @@ export const referenceImageGenerate = defineJob({
   paid: true,
   errors: ["PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_REFERENCE_UNUSABLE"],
   params: ReferenceGenerateParams,
+  examples: [{ title: "独立角色参考图", params: { name: "车站小猫", prompt: "一只圆头橘猫，浅色背景，柔和黏土质感" } }],
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);

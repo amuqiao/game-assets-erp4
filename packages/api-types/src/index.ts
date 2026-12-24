@@ -2396,6 +2396,7 @@ export interface components {
                 entry_type: string;
                 batch_type: string | null;
                 primary_product_id: string;
+                related_product_ids?: string[];
                 /** @enum {string} */
                 purpose: "STANDARD" | "PREFERRED" | "CALIBRATION";
                 axis?: components["schemas"]["ProductionAxis"];

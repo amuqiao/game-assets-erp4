@@ -4,7 +4,7 @@ import { definePreference, itemRef, jsonSchemaOf, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { bindings, boundId, sourcesOf } from "../../domain/inputs.ts";
 import { rank } from "../../domain/ranking.ts";
-import { refsIn } from "../../domain/refs.ts";
+import { plannedRefs, refsIn } from "../../domain/refs.ts";
 import { select, splitAvailable } from "../../domain/selection.ts";
 
 describe("refsIn", () => {
@@ -17,6 +17,17 @@ describe("refsIn", () => {
     }),
     "input",
   );
+
+  test("planned item references keep their input roles and point to the actual source rows", () => {
+    const seed = { lead: "a", extra: [], name: "row" };
+    const batch = { entries: [seed, seed] };
+    const source = { "x-preflight": { rows: "entries" }, properties: { entries: { items: schema } } };
+    expect(plannedRefs(source, batch, schema, batch.entries).map((r) => [r.key, r.pointer])).toEqual([
+      ["lead", "/entries/0/lead"],
+      ["lead", "/entries/1/lead"],
+    ]);
+    expect(plannedRefs(source, batch, schema, [{ ...seed, lead: "derived" }])[0]?.pointer).toBe("");
+  });
 
   test("finds every x-ref value with its top-level key and pointer, skipping plain strings and absent values", () => {
     expect(refsIn(schema, { extra: ["c1", "c2"], nested: { art: "a1" }, name: "c9" })).toEqual([
