@@ -74,6 +74,7 @@ describe("game", () => {
       "pixel_bus.asset_sheet_generate",
       "pixel_bus.asset_sheet_slice",
       "pixel_bus.asset_sheet_slice_ui",
+      "pixel_bus.sheet_compose",
       "pixel_bus.fleet_bake",
       "pixel_bus.fleet_make",
       "pixel_bus.passengers_bake",
@@ -135,6 +136,7 @@ describe("game", () => {
       "PIXEL_BUS_AUDIO_UNUSABLE",
       "PIXEL_BUS_AUDIO_NOT_BOUGHT",
       "PIXEL_BUS_AUDIO_RANGE",
+      "PIXEL_BUS_SHEET_INTERRUPTED",
       "PIXEL_BUS_SHEET_UNMET",
       "PIXEL_BUS_PROMPT_TOO_LONG",
       "PIXEL_BUS_SPEC_INVALID",
@@ -144,7 +146,12 @@ describe("game", () => {
     ]);
     for (const error of pixelBusGame.errors ?? [])
       expect(error.retryable, error.code).toBe(
-        ["PIXEL_BUS_WRITE_FAILED", "PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_AUDIO_NOT_BOUGHT"].includes(error.code),
+        [
+          "PIXEL_BUS_WRITE_FAILED",
+          "PIXEL_BUS_NO_CANDIDATE",
+          "PIXEL_BUS_AUDIO_NOT_BOUGHT",
+          "PIXEL_BUS_SHEET_INTERRUPTED",
+        ].includes(error.code),
       );
     for (const error of pixelBusGame.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of pixelBusGame.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
@@ -431,6 +438,7 @@ describe("jobs", () => {
         false,
         pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`)?.timeout_ms ?? null,
       ]),
+      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "PUBLIC", "jobs.compute_orchestration", true, null],
       ...["fleet", "passengers"].flatMap((key) => [
         [`pixel_bus.${key}_bake`, "PRODUCTION", "LEAF", "INTERNAL", null, false, null],
         [

@@ -168,6 +168,26 @@ const selectionCase = (product: string) => {
   };
 };
 describeJobContract(pixelBusGame, [
+  {
+    name: "组图生成切分",
+    type: "pixel_bus.sheet_compose",
+    params: {
+      image: {
+        label: "组图",
+        style: "art",
+        prompt: "two",
+        cells: [
+          { target_slot: "pet.body", prompt: "pet" },
+          { target_slot: "pet.ears", prompt: "ears" },
+        ],
+      },
+    },
+    stubs: {
+      "pixel_bus.asset_sheet_generate": () => ({ result: { items: [{ item_id: "original" }] } }),
+      "pixel_bus.asset_sheet_slice": () => ({ result: { items: [{ item_id: "body" }, { item_id: "ears" }] } }),
+    },
+  },
+
   ...(
     [
       ["fleet", "tour", "vehicle_skin"],

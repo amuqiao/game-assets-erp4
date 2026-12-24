@@ -416,3 +416,32 @@ test("asset sheet: one 2 × 2 sheet, sliced into three skin images and one ui im
   const button = (await call("GET", `/items/${ui.result.items[0].item_id}`)).body;
   expect(button.attributes).toMatchObject({ target_slot: "ui.play", width: 96, height: 48 });
 });
+
+test("one sheet job persists its original and cuts both products from that id", async () => {
+  const done = await run("pixel_bus.sheet_compose", {
+    image: {
+      label: "图与按钮",
+      style,
+      prompt: "toys",
+      grid: { columns: 2, rows: 1 },
+      cells: [
+        { target_slot: "pet.hat", prompt: "hat" },
+        { target_product: "ui_image", target_slot: "ui.hat", prompt: "hat button" },
+      ],
+    },
+    skin: { frame: { width: 96, height: 96 }, mode: "grid" },
+    ui: {
+      mode: "grid",
+      targets: [
+        { target_slot: "ui.hat", frame_width: 64, frame_height: 64, slice: { top: 0, right: 0, bottom: 0, left: 0 } },
+      ],
+    },
+  });
+  expect(done.result.cuts.map((c: Json) => c.product)).toEqual(["skin_image", "ui_image"]);
+  for (const cut of done.result.cuts) {
+    expect(cut.item_ids).toHaveLength(1);
+    const item = (await call("GET", `/items/${cut.item_ids[0]}`)).body;
+    expect(item.product_id).toBe(cut.product);
+    expect(item.sources).toMatchObject([{ role: "sliced_from", item: { id: done.result.sheet.item_id } }]);
+  }
+});

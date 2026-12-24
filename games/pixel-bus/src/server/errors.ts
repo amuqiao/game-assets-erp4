@@ -89,6 +89,13 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "PIXEL_BUS_SHEET_INTERRUPTED",
+    status: null,
+    title: "组图切分中断",
+    hint: "重试当前任务可复用已完成的原图与切分结果，重新提交生成会再次购买。",
+    retryable: true,
+  },
+  {
     code: "PIXEL_BUS_SHEET_UNMET",
     status: null,
     title: "组图切不开",

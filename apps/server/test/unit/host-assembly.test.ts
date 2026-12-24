@@ -147,6 +147,7 @@ describe("assembleHost", () => {
       ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
       ...["fleet", "passengers"].flatMap((craft) => [
         [`pixel_bus.${craft}_bake`, "PRODUCTION", "LEAF", "production.render"],
         [`pixel_bus.${craft}_make`, "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],

@@ -35,6 +35,7 @@ import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/selections.ts";
 import { SERIES_JOBS } from "./src/server/skin/series.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
+import { sheetCompose } from "./src/server/skin/sheet-compose.ts";
 import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { homeTitleJob } from "./src/server/title-job.ts";
@@ -66,6 +67,7 @@ const jobs: readonly AnyJobDeclaration[] = [
   ...SKIN_JOBS,
   ...SKIN_SELECTION_JOBS,
   ...SHEET_JOBS,
+  sheetCompose,
   ...SERIES_JOBS,
   ...AUDIO_JOBS,
   audioBatch,
@@ -85,6 +87,7 @@ const productionMethods: ProductionMethod[] = jobs
     return {
       type,
       ...(batch ? { batch_type: batch.type } : {}),
+      ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
       ...(type === artSplitOpenai.type ? { primary_product_id: artwork.id } : {}),
       purpose: type === artProcedural.type ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
     };

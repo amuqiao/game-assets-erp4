@@ -202,6 +202,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `pixel_bus.skin_image_generate` | 游戏美术图生成（付费）：可只写画面，也可选画风、指定参考或两者同用。指定参考在前，画风参考经 `style.references` 追加；按帧宽高比在三档画布里挑网格（可指定 `grid`），一张图画 N 帧，再网格转横条（`@erp4/sdk/png` `gridToStrip`：透明底按内容框共同缩放、底边居中留白；不透明铺满裁切）；该有内容的格为空即 `PIXEL_BUS_GRID_UNMET`；可选 `key`（键色模式：提示词要求把指定部分画成纯键色，出图后拆成 shade / detail / highlight 按行叠放）、`anchors`（按内容框给）、`assembly`；报告：结论 → 生成 → 网格转横条 → 规整（→ 拆层 → 锚点）（ERP4 ADR-0042 §4、§12） |
 | `pixel_bus.home_image_generate` | 首页图生成（付费）。只填主题即可，按主题创作完整竖版插画。画风和参考图可选。与自由生图共用游戏美术图产品、来源和交付规则。 |
 | `pixel_bus.home_image_focus` | 首页插画取景（免费）。从一张首页插画派生带主体框的新件，原始 PNG 字节不变。 |
+| `pixel_bus.sheet_compose` | 一键生成并切分。原图独立产件，按实际内容编排游戏美术图和界面图切分。切分失败时在失败详情查看原件号，使用对应切分任务免费重切，重新提交生成会再次购买。 |
 | `pixel_bus.asset_sheet_generate` | 组图生成（付费）：带画风在一张透明底大图里按网格画 1–16 格（每格目标为游戏美术图或界面图），提示词按分节模板拼（参考的作用、格内容、统一视角与光照、背景、禁止项、键色），上限 2500 字；试切一遍写进报告（件数不符只记录） |
 | `pixel_bus.asset_sheet_slice` | 组图切分到游戏美术图（免费叶子）：按连通域归格（`sliceSheet`），件数不符即 `PIXEL_BUS_SHEET_UNMET`；`scale` 整张一个系数，或 `frame` 统一帧尺寸（`item_frames` 让个别件用自己的尺寸）；组图的格可跨多个位（`span`）；组图带键色时拆层；锚点换算成帧坐标；带套名 |
 | `pixel_bus.asset_sheet_slice_ui` | 组图切分到界面图（免费叶子）：`targets` 给每个界面图槽的交付尺寸与九宫格边距（缺一个或多给都失败） |
