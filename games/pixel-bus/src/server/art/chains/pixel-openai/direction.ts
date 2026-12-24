@@ -73,14 +73,14 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 11,
+    version: 12,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       design:
-        "Make the subject recognizable from its silhouette alone. Huge close-up, large face and shoulders for creatures; pure profile for vehicles or objects, keep their true anatomy. Never invent faces for natural objects. One decisive gesture and one oversized prop. Keep the signature markings, omit secondary characters unless required. Name two overlapping curved landscape elements of related hues and different values at the sides. Give the hero three warm steps from saturated pink shadow to glowing highlight against cool layers, or the reverse. Subject under 32 words, scenery under 16 words. Preserve explicit requirements.",
+        "Design a very large, iconic three-quarter portrait facing us. Show the entire identifying shape. Frame animals chest-up, heads 26 tiles wide with big paired eyes, natural facial markings and ONE readable gesture. For objects use an unmistakable broad profile, no invented face unless personified. Show only one dominant subject and one enlarged prop; separate them by color and value. No secondary characters unless explicitly required. Make the near foreground curl across the lower corners, with contrasting midground on both sides and one distant shape above. Use saturated hues with two shadow steps. Keep the story concise: 30 words subject, 18 scenery. Honor all required phrases.",
       render:
-        "A magnetic bead mosaic, only 38 big chunky squares wide. Make the hero huge, 34 blocks wide. Single continuous dark contour one whole bead thick around the hero only. Use rich colored midtone shading, NOT black shadows. Nested bands of hue, light rim, midtone and shadow. Eyes only on characters, large and bright. Inanimate objects retain true shapes. Background in overlapping cyan, blue and lilac shapes with no ink. No speckles or fine lines.",
+        "Retro game cartridge cover in BIG square tiles, only 38 across. Hero spans 34 tiles. Unbroken dark plum outer outline one full tile wide with a pale rim on the lit side. Three nested solid shapes per form: bright highlight, base hue, vivid colored shadow. Keep facial features only on characters. Offset foreground corners, layered curved landscape contrasting the hero, calm behind its face. No background ink, bands, confetti or tiny props.",
     },
     compact: false,
     direction:
