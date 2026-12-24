@@ -137,6 +137,7 @@ export interface AlbumsHarness {
 export async function openAlbumsHarness(
   options: {
     games?: readonly GameDeclaration[];
+    gameVersion?: (id: string) => string;
     blenderImage?: string;
     builderImages?: Record<string, string>;
     imageProviders?: HostOptions["images"]["providers"];
@@ -182,7 +183,7 @@ export async function openAlbumsHarness(
     },
     audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null },
-    gameVersion: testGameVersion,
+    gameVersion: options.gameVersion ?? testGameVersion,
     games: options.games ?? [shelfGame()],
   });
   if (options.worker === true) await host.engine.launchWorker();
@@ -288,6 +289,19 @@ export async function call(
   // A 204 has no body.
   const body = response.body === "" ? null : response.json();
   return { status: response.statusCode, etag: response.headers.etag as string | undefined, body };
+}
+
+/** 使用测试供应商，经正式配置接口启用音效和音乐。 */
+export async function enableFakeAudio(h: AlbumsHarness, game: string) {
+  const current = await call(h, "GET", "/audio-settings", { game });
+  if (current.status !== 200 || !current.etag) throw Error("Missing audio settings or ETag");
+  const pair = { provider: "FAKE", default_model: "fake-audio" };
+  const saved = await call(h, "PUT", "/audio-settings", {
+    game,
+    ifMatch: current.etag,
+    body: { sfx: pair, music: pair, voice: { provider: null, default_model: null } },
+  });
+  if (saved.status !== 200) throw Error("Failed to set fake audio provider: " + JSON.stringify(saved.body));
 }
 
 export interface CreatedAlbum {
