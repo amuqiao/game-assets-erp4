@@ -23,19 +23,19 @@ export function paidBatch<S extends z.core.$ZodLooseShape>(
   what: string,
 ) {
   const params = singleParams(shape, sizes).extend({
-    seed: Seed32.meta({ title: "批量种子", description: "推出每一张的种子，重新提交得到同样的卡" }),
+    seed: Seed32.meta({ title: "随机种子", description: "用于复现每张画面的随机内容，AI 图片仍可能不同" }),
     n: z
       .int()
       .min(1)
       .max(BATCH_IMAGES_MAX)
       .default(4)
-      .meta({ title: "张数", description: `出几张（1–${BATCH_IMAGES_MAX}），每张一个种子、一个单张 Job` }),
+      .meta({ title: "生成数量", description: `每批 1–${BATCH_IMAGES_MAX} 张，每张使用独立的随机种子。` }),
   });
   const own = Object.keys(params.shape).filter((key) => key !== "n" && key !== "seed");
   return defineJob({
     type: `${JOB_NAMESPACE}.${chain.key}_batch`,
     title: `${chain.title}（批量）`,
-    description: `每张一个种子、一个「${chain.title}」单张；全部结束后按偏好排名，前几张${what}打推荐，其余保留；有一张落成即成功。付费（每张约 0.006 USD）`,
+    description: `批量执行「${chain.title}」，按质量排序并推荐，保留所有成功的${what}。`,
     kind: "BATCH",
     entry_type: `${JOB_NAMESPACE}.${chain.key}`,
     select: "ALL",

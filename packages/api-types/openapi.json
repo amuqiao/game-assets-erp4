@@ -4310,6 +4310,45 @@
               "type": "string"
             }
           },
+          "production_method": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "entry_type": {
+                    "type": "string"
+                  },
+                  "batch_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "primary_product_id": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "STANDARD",
+                      "PREFERRED",
+                      "CALIBRATION"
+                    ]
+                  }
+                },
+                "required": [
+                  "entry_type",
+                  "batch_type",
+                  "primary_product_id",
+                  "purpose"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inputs": {
             "type": "array",
             "items": {
@@ -4476,6 +4515,7 @@
           "kind",
           "execution",
           "product_ids",
+          "production_method",
           "inputs",
           "params_schema",
           "result_schema",

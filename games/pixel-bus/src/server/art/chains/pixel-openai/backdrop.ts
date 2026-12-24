@@ -13,7 +13,7 @@ import { aspectCrop, trimBorders } from "./restore.ts";
 
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
-  title: "OpenAI 背景",
+  title: "AI 背景生成",
   version: 8,
   source_kind: "generated",
 };
@@ -46,8 +46,7 @@ const BACKDROP: AssetKind<BackdropKey> = {
 export const BACKDROP_LANDING = assetLanding("backdrop", BACKDROP);
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_BACKDROP,
-  description:
-    "背景（单张）：一个种子一张图。按卡写一个小故事、按故事的背景买一张无角色的整幅背景（色相多、明度近的拼色），提示词锁定 38×52 网格，按实测格距裁切或双密度合读并合并到颜色数；背景评估（硬边、区域、杂点、保真）合格即落成背景件。多张用批量。付费（一张 low 图约 0.006 USD）",
+  description: "生成不含角色的完整场景，用于与画作角色合成。",
   shape: BACKDROP_SHAPE,
   sizes: BACKDROP_SIZES,
   landing: BACKDROP_LANDING,

@@ -20,7 +20,7 @@ import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 
 export const COMPOSE: ChainInfo = {
   key: "art_compose",
-  title: "角色＋背景合成",
+  title: "已有素材合成",
   version: 2,
   source_kind: "composed",
 };
@@ -182,8 +182,7 @@ function readLayer(item: InputItem, what: string): Grid | string {
 export const artCompose = defineJob({
   type: `${JOB_NAMESPACE}.${COMPOSE.key}`,
   title: COMPOSE.title,
-  description:
-    "把一个角色件盖在一个背景件上：背景里贴着角色浅色边的一圈改成描边色，角色颜色原样保留、与角色色太近的背景色先复用角色色，共享色不重复占预算，其余背景色合并到剩下的颜色预算；过共用评估器的准入后落成来源为「合成」的画作。免费、同输入同结果",
+  description: "选择已有的画作角色和背景，直接合成，不重新生成图片。",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

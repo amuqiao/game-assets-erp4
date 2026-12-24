@@ -83,6 +83,7 @@ export const jobType = (type: string, title: string, extra: Partial<Schemas["Job
   kind: "PLAIN",
   execution: "LEAF",
   product_ids: [],
+  production_method: null,
   inputs: [],
   params_schema: {
     type: "object",

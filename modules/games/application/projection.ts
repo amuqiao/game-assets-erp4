@@ -114,6 +114,9 @@ export function jobTypeView(
   declaration: AnyJobDeclaration | undefined,
 ): JobTypeView {
   const production = declaration?.kind === "PRODUCTION" ? declaration : undefined;
+  const method = game?.production_methods?.find((m) => m.type === type.type || m.batch_type === type.type);
+  const products = game && declaration ? jobProductIds(game, declaration) : [];
+  const preferences = declaration?.kind === "BATCH" ? declaration.ranking?.preferences : production?.preferences;
   const product = production ? game?.products.find((p) => p.id === production.product) : undefined;
   return {
     type: type.type,
@@ -123,7 +126,15 @@ export function jobTypeView(
     visibility: type.visibility,
     kind: type.kind,
     execution: type.execution,
-    product_ids: game && declaration ? jobProductIds(game, declaration) : [],
+    product_ids: products,
+    production_method: method
+      ? {
+          entry_type: method.type,
+          batch_type: method.batch_type ?? null,
+          primary_product_id: assembled(method.primary_product_id ?? products[0], "primary product"),
+          purpose: method.purpose ?? "STANDARD",
+        }
+      : null,
     inputs: (production?.inputs ?? []).map((role) => ({
       role,
       product_id: assembled(
@@ -141,16 +152,16 @@ export function jobTypeView(
     timeout_ms: type.timeout_ms ?? null,
     queue: type.queue,
     child_types: type.execution === "ORCHESTRATED" ? [...type.childTypes] : [],
-    preferences: production?.preferences
+    preferences: preferences
       ? {
-          allowed: production.preferences.allowed.map((id) => {
+          allowed: preferences.allowed.map((id) => {
             const preference = assembled(
               game?.preferences?.find((p) => p.id === id),
               `preference ${id}`,
             );
             return { id, title: preference.title, description: preference.description };
           }),
-          default: production.preferences.default,
+          default: preferences.default,
         }
       : null,
     max_items: production?.max_items ?? null,

@@ -28,7 +28,7 @@ import {
   imagePrompt,
   NoWordsError,
   PROMPT_MAX,
-  StoryRecord,
+  storyRecord,
   storyRequest,
   subjectOf,
   type TextsGenerateRequest,
@@ -115,30 +115,28 @@ const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string()
 export const PAID_SHAPE = {
   ...cardShape(),
   colors: z.int().min(6).max(19).optional().meta({
-    title: "颜色数",
-    description:
-      "还原后合并到至多几色（6–19），受画幅上限约束，实际预算写进提示词；不填按种子从数据里该出图的颜色数分布抽（权重取竞品 38×52）",
+    title: "颜色上限",
+    description: "可填 6–19，实际色数受画作尺寸限制。留空时自动选择。",
   }),
   quality: choice({ low: "低（最便宜）", medium: "中", high: "高" })
     .default("low")
-    .meta({ title: "生图质量", description: "images.generate 的质量（默认 low，最便宜）" }),
+    .meta({ title: "生成质量", description: "选择图片生成质量，质量越高费用通常越高" }),
 };
 
 /** 只在单张上的重放参数：记下的故事与已买原图（批量不收）。 */
-export const REPLAY_SHAPE = {
-  story: StoryRecord.optional().meta({
-    title: "故事",
-    description: "写好的故事（字段名 → 文字）：给了就不调文本模型；重放或比较模板时照抄原 Job 报告里的故事",
-  }),
-  evidence: evidenceRef().optional().meta({
-    title: "已买原图",
-    description: "重放：给了就不买图，免费按当前链路重走还原、评估与落件（用原 Job 的种子即原来的卡）",
-  }),
-};
-
-/** 单张付费链路的参数：尺寸、种子 + 链路旋钮 + 重放参数。 */
-export function paidParams<S extends z.core.$ZodLooseShape>(shape: S, sizes?: readonly string[]) {
-  return singleParams({ ...shape, ...REPLAY_SHAPE }, sizes);
+function replayShape(image: ImageKey) {
+  return {
+    story: storyRecord(CARDS.images[image].story).optional().meta({
+      title: "画面描述",
+      description: "填写名称、主体、背景和小故事，直接按描述生成；复用原图时可填写当时的描述",
+      "x-parameter-role": "ART_STORY",
+    }),
+    evidence: evidenceRef().optional().meta({
+      title: "复用原图",
+      "x-parameter-role": "REPLAY_EVIDENCE",
+      description: "用已有原图重新还原和评估，不再生成图片。要复现原来的内容，请保留当时的种子和描述。",
+    }),
+  };
 }
 
 export interface PaidCommon extends SingleCommon {
@@ -394,7 +392,7 @@ export async function writeStory(
  * 子 Job 类型与失败码由落件方式推出：评审要提交的类型、不合格码。
  */
 export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
-  const params = paidParams(spec.shape, spec.sizes);
+  const params = singleParams({ ...spec.shape, ...replayShape(spec.image) }, spec.sizes);
   const job = defineJob({
     type: `${JOB_NAMESPACE}.${spec.chain.key}`,
     title: spec.chain.title,

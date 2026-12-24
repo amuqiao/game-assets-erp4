@@ -116,7 +116,7 @@ function assetReport<K extends string>(
     ]),
     ...(extra.after ?? []),
     configSection([
-      { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
+      { label: "生成工艺", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
       { label: `${kind.title}评估模型`, value: `${kind.model.key}@${kind.model.version}` },
       { label: "尺寸", value: size.title },
       { label: "种子", value: seed },

@@ -600,4 +600,4 @@ A3 返回 release_formats 与当前修订的 archives。A11 一致快照返回 r
 
 ### 正式产物口径
 
-G3 的 JobType.product_ids 列出该方式的正式产品，工具与对象操作为空数组。J1 支持中性 output_type 和 output_type_known，筛选受理时写在 basis.output_types 的输出类型范围。没有记录范围的任务不命中具体类型。计数、排序和分页使用相同条件。任务引擎不解释游戏产品。结果仍读实际提交的引用。
+G3 的 JobType.product_ids 列出该方式的正式产品，工具与对象操作为空数组。相同生产方式下的任务共享 `production_method`，包括入口、批量类型、主产品和用途。未分组的任务此字段为 null。J1 支持中性 output_type 和 output_type_known，筛选受理时写在 basis.output_types 的输出类型范围。没有记录范围的任务不命中具体类型。计数、排序和分页使用相同条件。任务引擎不解释游戏产品。结果仍读实际提交的引用。

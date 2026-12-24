@@ -51,6 +51,14 @@ export const JobType = z
     kind: JobKind,
     execution: JobExecution,
     product_ids: z.array(z.string()),
+    production_method: z
+      .strictObject({
+        entry_type: z.string(),
+        batch_type: z.string().nullable(),
+        primary_product_id: z.string(),
+        purpose: z.enum(["STANDARD", "PREFERRED", "CALIBRATION"]),
+      })
+      .nullable(),
     inputs: z.array(z.strictObject({ role: z.string(), product_id: z.string() })),
     params_schema: JsonSchema,
     result_schema: JsonSchema,

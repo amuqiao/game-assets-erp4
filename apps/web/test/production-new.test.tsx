@@ -3,7 +3,16 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, CARD_ROWS, COMBO_ITEM, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
-import { CARD_LAB_JOB_TYPES, COMBO_MAKE, DRAW_JOB, FAILED_JOB, jobId, PRESETS } from "./job-fixtures.ts";
+import {
+  CARD_LAB_JOB_TYPES,
+  COMBO_MAKE,
+  DRAW,
+  DRAW_BATCH,
+  DRAW_JOB,
+  FAILED_JOB,
+  jobId,
+  PRESETS,
+} from "./job-fixtures.ts";
 import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -380,4 +389,99 @@ test("a composite deep link requires a visible product choice instead of picking
       .getByRole("button", { name: "组合" })
       .getAttribute("aria-current"),
   ).toBe("page");
+});
+
+test("a declared method switches exact Jobs and distinguishes calibration from related production", async () => {
+  const method = {
+    purpose: "PREFERRED",
+    entry_type: DRAW.type,
+    batch_type: DRAW_BATCH.type,
+    primary_product_id: "card",
+  } as const;
+  const calibration = {
+    ...DRAW,
+    title: "试色",
+    type: "card_lab.palette",
+    production_method: { ...method, entry_type: "card_lab.palette", purpose: "CALIBRATION", batch_type: null },
+  };
+  const related = {
+    ...COMBO_MAKE,
+    product_ids: ["combo", "card"],
+    production_method: { ...method, entry_type: COMBO_MAKE.type, primary_product_id: "combo", batch_type: null },
+  };
+  server.use(
+    http.get("/api/games/card-lab/job-types", () =>
+      HttpResponse.json(
+        page([
+          { ...DRAW, production_method: method },
+          { ...DRAW_BATCH, production_method: method },
+          calibration,
+          related,
+        ]),
+      ),
+    ),
+  );
+  const router = renderApp("/games/card-lab/production/new?product=card");
+  const list = within(await screen.findByRole("region", { name: "生产方式" }));
+  expect(list.queryByText("批量抽卡")).toBeNull();
+  expect(list.getByText("实验与标定")).toBeDefined();
+  expect(list.getByText("关联生产")).toBeDefined();
+  expect(list.getByRole("button", { name: "试色" })).toBeDefined();
+  fireEvent.click(list.getByRole("button", { name: "抽卡" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "card", type: DRAW.type }));
+  fireEvent.click(await screen.findByText("批量"));
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "card", type: DRAW_BATCH.type }));
+  const rail = within(await screen.findByRole("navigation", { name: "生产方式目录" }));
+  expect(rail.getByRole("button", { name: "抽卡" }).getAttribute("aria-current")).toBe("step");
+  expect(rail.queryByRole("button", { name: "批量抽卡" })).toBeNull();
+  const seed = await screen.findByLabelText("起始种子");
+  expect((seed as HTMLInputElement).value).toMatch(/^\d+$/);
+  fireEvent.change(seed, { target: { value: "72" } });
+  await passCheckDelay();
+  await waitFor(() => expect(checks().at(-1)?.body).toMatchObject({ type: DRAW_BATCH.type, params: { seed: 72 } }));
+  const switchMethod = () => fireEvent.click(rail.getByRole("button", { name: "试色" }));
+  switchMethod();
+  fireEvent.click(await screen.findByRole("button", { name: "继续配置" }));
+  expect(await fieldValue("起始种子")).toBe("72");
+  // jsdom 不播放退出动画，显式派发结束事件再验证关闭。
+  const leaving = screen.getByRole("dialog");
+  await waitFor(() => expect(leaving.classList.contains("ant-zoom-leave-active")).toBe(true));
+  fireEvent.transitionEnd(leaving);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  switchMethod();
+  fireEvent.click(await screen.findByRole("button", { name: "确认离开" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "card", type: calibration.type }));
+  expect(stored(`erp4:job-draft:card-lab:${DRAW_BATCH.type}`)).toMatchObject({ seed: 72 });
+  fireEvent.click(await screen.findByRole("link", { name: /选择生产方式/ }));
+  expect(await screen.findByRole("region", { name: "生产方式" })).toBeDefined();
+  expect(router.state.location.search).toEqual({ product: "card" });
+  expect(submits()).toHaveLength(0);
+});
+
+test("discarding a description draft also resets local content controls to the actual defaults", async () => {
+  const entry = {
+    ...DRAW,
+    params_schema: {
+      type: "object",
+      properties: {
+        card: { type: "object", "x-parameter-role": "ART_SUBJECTS", properties: { subject: { type: "string" } } },
+        story: {
+          type: "object",
+          title: "画面描述",
+          "x-parameter-role": "ART_STORY",
+          properties: { title: { type: "string", title: "画名" } },
+          required: ["title"],
+        },
+      },
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([entry]))));
+  localStorage.setItem(DRAFT, JSON.stringify({ story: { title: "熊猫" } }));
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  expect(await screen.findByDisplayValue("熊猫")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
+  expect(await screen.findByText("随机创作")).toBeDefined();
+  expect(screen.queryByText("使用已有描述")).toBeNull();
+  expect(stored(DRAFT)).toBeNull();
+  expect(submits()).toHaveLength(0);
 });

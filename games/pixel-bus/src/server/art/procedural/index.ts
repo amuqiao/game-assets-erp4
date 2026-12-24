@@ -43,7 +43,7 @@ type Params = z.output<typeof ArtProceduralParams>;
 /** 链路身份（画作属性 `chain`、`chain_version`；B2-0016 §7 清单）。 */
 export const PROCEDURAL: ChainInfo = {
   key: "art_procedural",
-  title: "程序生图",
+  title: "程序绘制 · 抽象色块",
   version: 2,
   source_kind: "procedural",
 };
@@ -251,7 +251,7 @@ export function proceduralReport(
       ),
     ]),
     configSection([
-      { label: "链路", value: `${PROCEDURAL.title}（${PROCEDURAL.key}，版本 ${PROCEDURAL.version}）` },
+      { label: "生成工艺", value: `${PROCEDURAL.title}（${PROCEDURAL.key}，版本 ${PROCEDURAL.version}）` },
       { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
       { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
       { label: "尺寸", value: size.title },
@@ -264,8 +264,7 @@ export function proceduralReport(
 export const artProcedural = defineJob({
   type: `${JOB_NAMESPACE}.${PROCEDURAL.key}`,
   title: PROCEDURAL.title,
-  description:
-    "按种子与结构旋钮（颜色数、区域数、Potts 耦合强度、描边宽度、权重离散度、镜像对称）直接构造铺满的珠子网格：加权 Voronoi 区域生长分区、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
+  description: "免费生成抽象色块，用于测试画面结构和关卡难度。",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

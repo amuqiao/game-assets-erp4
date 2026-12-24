@@ -1,6 +1,7 @@
 import { Templates } from "@rjsf/antd";
 import { deepEquals, type ObjectFieldTemplateProps } from "@rjsf/utils";
 import { useState } from "react";
+import { ArtObjectTemplate, isArtForm } from "./params-form-art-layout.tsx";
 import { asSchema, isTuning } from "./schema-ui.ts";
 
 /** 只调整根字段分组，两组继续使用 antd 的对象模板。 */
@@ -17,6 +18,7 @@ export function TuningTemplate(props: ObjectFieldTemplateProps) {
   const hasErrors = tuning.some(({ name }) => Object.hasOwn(errorSchema ?? {}, name));
   const { ObjectFieldTemplate } = Templates;
   if (!ObjectFieldTemplate) throw new Error("RJSF antd object template is unavailable");
+  if (isArtForm(props)) return <ArtObjectTemplate {...props} />;
   if (schema["x-layout"] === "range")
     return (
       <fieldset style={{ border: 0, padding: 0, marginBlockEnd: 8, minWidth: 0 }}>

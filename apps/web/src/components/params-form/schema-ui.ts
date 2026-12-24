@@ -75,6 +75,7 @@ export function textExample(schema: RJSFSchema): string | undefined {
 
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
   const ui: UiSchema = {};
+  if (schema["x-parameter-role"] === "ART_SUBJECTS") ui["ui:field"] = "artSubjects";
   const example = textExample(schema);
   if (example !== undefined) ui["ui:placeholder"] = `例如：${example}`;
   if (schema["x-parameter-role"] === "PERCENT" && (schema.type === "integer" || schema.type === "number"))

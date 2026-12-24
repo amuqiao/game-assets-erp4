@@ -148,6 +148,27 @@ body,
   color: #586679;
   font-variant-numeric: tabular-nums;
 }
+.production-methods {
+  flex: 0 0 clamp(184px, 15vw, 230px);
+  border-right: 1px solid #e6eaf0;
+  padding: 14px 10px;
+}
+.production-methods h3 {
+  margin: 16px 10px 6px;
+  font-size: 12px;
+  color: #586679;
+  font-weight: 500;
+}
+.production-methods h3:first-child {
+  margin-top: 5px;
+}
+.production-methods.directory-list button {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.production-methods button .anticon {
+  font-size: 11px;
+}
 .directory-toggle.ant-btn {
   display: none;
 }
@@ -214,6 +235,9 @@ body,
   .directory-list {
     display: flex;
     flex-wrap: wrap;
+  }
+  .production-methods.directory-list {
+    display: none;
   }
   .directory-list button {
     width: auto;

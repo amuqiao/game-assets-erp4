@@ -37,6 +37,38 @@ export interface StudioDeclaration {
   readonly pages: readonly StudioPageDeclaration[];
 }
 
+/** 公开生产方式。批量与单张仍各自定义参数、执行与账单。复合工艺必须明确主要产物。 */
+export interface ProductionMethod {
+  readonly type: string;
+  readonly batch_type?: string;
+  readonly primary_product_id?: string;
+  readonly purpose?: "STANDARD" | "PREFERRED" | "CALIBRATION";
+}
+
+function checkProductionMethods(game: GameDeclaration): void {
+  const types = new Set<string>();
+  const preferred = new Set<string>();
+  for (const method of game.production_methods ?? []) {
+    const entry = game.jobs.find((j) => j.type === method.type);
+    if (!entry || (entry.kind !== "PRODUCTION" && entry.kind !== "COMPOSITE") || entry.visibility === "INTERNAL")
+      throw Error(`Invalid production entry: ${method.type}`);
+    if (types.has(entry.type)) throw Error(`duplicate production method: ${entry.type}`);
+    types.add(entry.type);
+    const products = jobProductIds(game, entry);
+    const primary = method.primary_product_id ?? (products.length === 1 ? products[0] : undefined);
+    if (!primary || !products.includes(primary)) throw Error(`Invalid primary product: ${entry.type}`);
+    if (method.purpose === "PREFERRED") {
+      if (preferred.has(primary)) throw Error(`duplicate preferred method: ${primary}`);
+      preferred.add(primary);
+    }
+    if (method.batch_type !== undefined) {
+      const batch = game.jobs.find((j) => j.type === method.batch_type);
+      if (batch?.kind !== "BATCH" || batch.entry_type !== entry.type || batch.visibility === "INTERNAL")
+        throw Error(`Invalid production batch: ${method.batch_type}`);
+    }
+  }
+}
+
 export interface GameDeclaration {
   /** kebab-case (`space-cats`). */
   readonly id: string;
@@ -45,6 +77,7 @@ export interface GameDeclaration {
   readonly asset_contracts?: readonly AssetContract[];
   readonly products: readonly ProductDeclaration[];
   readonly jobs: readonly AnyJobDeclaration[];
+  readonly production_methods?: readonly ProductionMethod[];
   readonly presets?: readonly PresetDeclaration[];
   readonly preferences?: readonly PreferenceDeclaration[];
   readonly allocators?: readonly AllocatorDeclaration[];
@@ -64,6 +97,7 @@ export interface GameDeclaration {
 
 /** The error code prefix (`gameErrorPrefix`) and the Job namespace (`jobNamespace`) are derived from `id`, never declared. */
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
+  checkProductionMethods(declaration);
   const keys = new Set<string>();
   for (const contract of declaration.asset_contracts ?? []) {
     const d = contract.definition;

@@ -12,7 +12,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
-  title: "OpenAI 像素画",
+  title: "AI 整图生成",
   version: 17,
   source_kind: "generated",
 };
@@ -34,8 +34,7 @@ export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { reado
 
 const spec: PaidChainSpec<P> = {
   chain: PIXEL_OPENAI,
-  description:
-    "整张出图（单张）：一个种子一张图。按种子抽卡、文本模型把卡上的词写成小故事，要 gpt-image 一张图画完主体与场景，提示词锁定预设网格；按实测格距裁切或双密度合读，合并到颜色上限；共用评估器评估，合格即落成画作。多张用批量。付费（一张 low 图约 0.006 USD）",
+  description: "一次生成完整的主体、道具和场景，转为指定尺寸的关卡画作。",
   shape: PAID_SHAPE,
   sizes: PIXEL_OPENAI_SIZES,
   landing: ARTWORK_LANDING,

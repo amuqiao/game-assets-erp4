@@ -36,21 +36,21 @@ function byLoss(loss: string) {
 
 export const PICTURE_LOSS = definePreference({
   id: "picture_loss",
-  title: "画面损失小优先",
+  title: "画面结构优先",
   description: "画作按画面损失从小到大排，同损失保真分高的在前，再同保持条目顺序。",
   rank: byLoss("picture_loss"),
 });
 
 export const SPRITE_LOSS = definePreference({
   id: "sprite_loss",
-  title: "角色损失小优先",
+  title: "角色质量优先",
   description: "角色件按角色损失从小到大排，同损失保真分高的在前，再同保持条目顺序。",
   rank: byLoss("sprite_loss"),
 });
 
 export const BACKDROP_LOSS = definePreference({
   id: "backdrop_loss",
-  title: "背景损失小优先",
+  title: "背景质量优先",
   description: "背景件按背景损失从小到大排，同损失保真分高的在前，再同保持条目顺序。",
   rank: byLoss("backdrop_loss"),
 });

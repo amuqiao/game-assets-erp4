@@ -11,10 +11,12 @@ import { levelAllocator, levelExporter } from "./src/server/export/declarations.
 import {
   ART_PREFERENCES,
   ASSET_CHAIN_JOBS,
+  artProcedural,
   artSplitOpenai,
   backdropProcedural,
   CHAIN_JOBS,
   PAID_BATCH_JOBS,
+  PAID_CHAINS,
   PICK_CRAFTS,
 } from "./src/server/index.ts";
 import { levelBuild, levelMake, levelMeasure, levelsMake } from "./src/server/make/jobs.ts";
@@ -64,6 +66,15 @@ export const pixelBusGame = defineGame({
     ...SKIN_SELECTION_PRODUCTS,
     ...AUDIO_PRODUCTS,
     proceduralMotion,
+  ],
+  production_methods: [
+    ...PAID_CHAINS.map(({ job, batch }) => ({ type: job.type, batch_type: batch.type, purpose: "PREFERRED" as const })),
+    { type: artSplitOpenai.type, primary_product_id: artwork.id },
+    { type: artProcedural.type, purpose: "CALIBRATION" },
+    { type: backdropProcedural.type },
+    ...CHAIN_JOBS.filter((j) => j.type !== artProcedural.type && !PAID_CHAINS.some((c) => c.job.type === j.type)).map(
+      (j) => ({ type: j.type }),
+    ),
   ],
   jobs: [
     ...CHAIN_JOBS,

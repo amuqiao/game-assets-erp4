@@ -16,7 +16,7 @@ import { aspectCrop } from "./restore.ts";
 
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
-  title: "OpenAI 角色",
+  title: "AI 角色生成",
   version: 8,
   source_kind: "generated",
 };
@@ -39,7 +39,7 @@ export const SPRITE_SHAPE = {
     .max(SPRITE_COLORS_MAX)
     .default(12)
     .meta({
-      title: "颜色数",
+      title: "颜色上限",
       description: `还原后合并到至多几色（4–${SPRITE_COLORS_MAX}，默认 12）；提示词的颜色数取数据（少几色，留给合成时的背景）`,
     }),
 };
@@ -64,8 +64,7 @@ const SPRITE: AssetKind<SpriteKey> = {
 
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_SPRITE_ASSET,
-  description:
-    "角色层（单张）：一个种子一张图。按卡写一个小故事、按故事的主体买一张透明底的角色层：角色按取景画在画面里，提示词锁定 38×52 网格；按实测格距裁切或双密度合读并合并到颜色数；角色评估（孤立像素、描边、保真）合格即落成角色件。多张用批量。付费（一张 low 图约 0.006 USD）",
+  description: "生成透明背景的画作角色，可搭配不同背景反复合成。",
   shape: SPRITE_SHAPE,
   sizes: SPRITE_SIZES,
   landing: assetLanding("sprite", SPRITE),

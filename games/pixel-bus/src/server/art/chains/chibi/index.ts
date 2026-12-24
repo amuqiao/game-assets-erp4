@@ -6,7 +6,12 @@ import { SplitMix64, splitMix64 } from "../../../../shared/core/random.ts";
 import { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain } from "../kit.ts";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, type ChibiKnobs, generateChibi } from "./generate.ts";
 
-export const CHIBI: ChainInfo = { key: "art_chibi", title: "程序 Q 版", version: 3, source_kind: "procedural" };
+export const CHIBI: ChainInfo = {
+  key: "art_chibi",
+  title: "程序绘制 · Q 版动物",
+  version: 3,
+  source_kind: "procedural",
+};
 
 /** 对外开放的旋钮：给定值就用，不填按候选在推荐区间里抽；其余旋钮总在推荐区间里抽。 */
 const knob = (key: "colors" | "subject_scale" | "sparkle", title: string, description: string) => {
@@ -62,8 +67,7 @@ function candidate(p: P, width: number, height: number, seed: bigint): ChainCand
 export const artChibi = defineLeafChain(
   {
     ...CHIBI,
-    description:
-      "六种 Q 版动物，按物种配色，抱着杯子、甜筒或信件，叠在色带背景上，深色描边和少量高光；出若干候选（默认 8），共用评估器评估、共用选择器挑选后落件。免费、同参数同种子同图",
+    description: "免费生成六种 Q 版动物与手持道具，适合简单题材。",
   },
   Params,
   (p, size, seed) => splitMix64(BigInt(seed), p.candidates).map((s) => candidate(p, size.width, size.height, s)),

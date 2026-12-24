@@ -341,6 +341,7 @@ export const OUTPUT_MARKS = {
  */
 export const RESERVED_PARAMS: Readonly<Record<string, string>> = {
   preference: "偏好",
+  recommend: "推荐数量",
   target_grade: "目标档位",
 };
 

@@ -34,6 +34,7 @@ import {
 } from "../../lib/audio-capabilities.ts";
 import { browserTimezone } from "../../lib/cron.ts";
 import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
+import { ArtUsage, artworkUsage } from "./art-usage.tsx";
 import { ProductionPreview } from "./draft-preview.tsx";
 import { usePreflight } from "./preflight.tsx";
 import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
@@ -118,13 +119,28 @@ export function ProductionForm({
     enableBeforeUnload: () => changed.current && !completed.current,
     withResolver: true,
   });
-  const schema = jobType.params_schema as RJSFSchema;
+  const [previewSeed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0]);
+  const schema = useMemo(() => {
+    const base = jobType.params_schema as RJSFSchema;
+    const seed = base.properties?.seed;
+    if (
+      jobType.kind !== "BATCH" ||
+      jobType.production_method?.batch_type !== jobType.type ||
+      !base.required?.includes("seed") ||
+      !seed ||
+      typeof seed !== "object" ||
+      seed.default !== undefined
+    )
+      return base;
+    return { ...base, properties: { ...base.properties, seed: { ...seed, default: previewSeed } } };
+  }, [jobType, previewSeed]);
   const preflightConfig = jobType.params_schema["x-preflight"];
   const seedEnabled = preflightConfig !== undefined && schema.properties?.seed !== undefined;
-  const [previewSeed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0]);
   const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
   const [source, setSource] = useState(start.source);
-  const [params, setParams] = useState(() => withDeclaredDefaults(schema, start.params));
+  const defaults = (values: Record<string, unknown>) => withDeclaredDefaults(schema, values);
+  const [params, setParams] = useState(() => defaults(start.params));
+  const usage = artworkUsage(jobType, params);
   const effective = (values: Record<string, unknown>) =>
     seedEnabled && values.seed === undefined ? { ...values, seed: previewSeed } : values;
   const preflight = usePreflight(gameId, preflightConfig, effective(params), schema.required ?? []);
@@ -283,7 +299,7 @@ export function ProductionForm({
               discardDraft(gameId, jobType.type);
               // An answer to a check of the draft must not land on the fields any more.
               sequence.current += 1;
-              setParams(withDeclaredDefaults(schema, start.last ?? {}));
+              setParams(defaults(start.last ?? {}));
               setSource(start.last === undefined ? "blank" : "last");
               setDirty(start.last !== undefined);
               setCheck({ state: "idle" });
@@ -330,6 +346,7 @@ export function ProductionForm({
       <Flex align="start" gap="large" wrap>
         <div style={{ flex: 1, minWidth: 250 }}>
           <ParamsForm
+            key={source}
             schema={shownSchema}
             formData={params}
             onChange={(next, edited) => {
@@ -386,6 +403,7 @@ export function ProductionForm({
                 />
               )}
               {preflight.view}
+              {usage ? <ArtUsage gameId={gameId} {...usage} quality={params.quality} /> : null}
               <Flex align="center" gap="middle">
                 <Button type="primary" htmlType="submit" disabled={preflight.blocked} loading={pending}>
                   {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}

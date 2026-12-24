@@ -7,8 +7,9 @@ import { Select } from "antd";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import { Base64FileWidget } from "./base64-file-widget.tsx";
 import { ExampleFieldTemplate } from "./params-form-example-field.tsx";
+import { ArtSubjectsField } from "./params-form-subjects.tsx";
 import { PercentWidget } from "./percent-widget.tsx";
-import { uiSchemaOf } from "./schema-ui.ts";
+import { asSchema, uiSchemaOf } from "./schema-ui.ts";
 import { TuningTemplate } from "./tuning-template.tsx";
 import { VariantField } from "./variant-field.tsx";
 
@@ -153,7 +154,13 @@ export function ParamsForm(props: ParamsFormProps) {
           base64File: Base64FileWidget,
           optionalBoolean: OptionalBoolean,
         }}
-        fields={{ variant: VariantField }}
+        fields={{ variant: VariantField, artSubjects: ArtSubjectsField }}
+        formContext={{
+          updateParams: (next: Record<string, unknown>) => {
+            setEdited(true);
+            props.onChange(next, true);
+          },
+        }}
         templates={{ ObjectFieldTemplate: TuningTemplate, FieldTemplate: ExampleFieldTemplate }}
         experimental_defaultFormStateBehavior={{
           constAsDefaults: "skipOneOf",
@@ -169,7 +176,18 @@ export function ParamsForm(props: ParamsFormProps) {
           // rjsf reports filling in defaults as a change without a field id; only a touched field is an edit.
           const touched = fieldId !== undefined;
           if (touched) setEdited(true);
-          props.onChange((event.formData ?? {}) as Record<string, unknown>, touched);
+          // 背景来源只能由来源选择器切换。清空子字段保留无效值，防止缺项变成购买 AI 背景。
+          const next: Record<string, unknown> = { ...event.formData };
+          for (const [key, node] of Object.entries(props.schema.properties ?? {})) {
+            const role = asSchema(node)?.["x-parameter-role"];
+            if (
+              (role === "SCENE_THEME" || role === "SCENE_EVIDENCE") &&
+              props.formData[key] !== undefined &&
+              next[key] === undefined
+            )
+              next[key] = "";
+          }
+          props.onChange(next, touched);
         }}
         onSubmit={(event) => props.onSubmit((event.formData ?? {}) as Record<string, unknown>)}
       >

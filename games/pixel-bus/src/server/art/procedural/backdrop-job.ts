@@ -9,7 +9,7 @@ import { BACKDROP_THEMES, generateBackdrop } from "./backdrop.ts";
 
 export const PROCEDURAL_BACKDROP: ChainInfo = {
   key: "backdrop_procedural",
-  title: "程序背景",
+  title: "程序绘制 · 主题场景",
   source_kind: "procedural",
   version: 2,
 };
@@ -21,7 +21,7 @@ type Params = z.output<typeof params>;
 export const backdropProcedural = defineJob({
   type: `${JOB_NAMESPACE}.${PROCEDURAL_BACKDROP.key}`,
   title: PROCEDURAL_BACKDROP.title,
-  description: "程序绘制铺满的分层场景，适配已有角色。免费，按主题和种子复现，产出背景件后用「角色＋背景合成」。",
+  description: "免费绘制云海、花园或糖果镇场景，用于与画作角色合成。",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: BACKDROP_LANDING.product,

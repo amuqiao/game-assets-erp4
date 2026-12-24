@@ -28,10 +28,10 @@ export const artwork = defineProduct({
       title: "来源",
       type: "ENUM",
       enum_values: [
-        { value: "generated", title: "通用生图" },
+        { value: "generated", title: "AI 生成" },
         { value: "imported", title: "外部导入" },
-        { value: "procedural", title: "程序生图" },
-        { value: "composed", title: "角色＋背景合成" },
+        { value: "procedural", title: "程序绘制" },
+        { value: "composed", title: "素材合成" },
       ],
       required: true,
       source: "GIVEN",
@@ -65,7 +65,7 @@ export const artwork = defineProduct({
     // 像素画链路（B2-0016 §7）：清单里的链路记下自己的名字与版本。
     {
       name: "chain",
-      title: "像素画链路",
+      title: "生成工艺",
       type: "ENUM",
       enum_values: CHAIN_INFOS.map((c) => ({ value: c.key, title: c.title })),
       required: false,
@@ -75,7 +75,7 @@ export const artwork = defineProduct({
     },
     {
       name: "chain_version",
-      title: "链路版本",
+      title: "工艺版本",
       type: "INTEGER",
       constraints: { min: 1, max: 1_000 },
       required: false,

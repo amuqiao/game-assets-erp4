@@ -6,7 +6,7 @@ import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion
 /** 角色（B2-0017 §3）：画面大小的透明层，角色画在它在画面里的位置；合成画作时直接盖在背景上。读数按角色评估判合格。 */
 export const sprite = defineProduct({
   id: "sprite",
-  title: "像素画角色层",
+  title: "画作角色",
   description: "画面大小的透明层（一像素一珠）：角色按取景画在画面里的位置，被画边裁掉的部分没有；合成时直接盖在背景上",
   attributes: [
     {
@@ -29,7 +29,7 @@ export const sprite = defineProduct({
     },
     {
       name: "chain",
-      title: "角色链路",
+      title: "生成工艺",
       type: "ENUM",
       enum_values: [{ value: OPENAI_SPRITE_ASSET.key, title: OPENAI_SPRITE_ASSET.title }],
       required: true,
@@ -39,7 +39,7 @@ export const sprite = defineProduct({
     },
     {
       name: "chain_version",
-      title: "链路版本",
+      title: "工艺版本",
       type: "INTEGER",
       constraints: { min: 1, max: 1_000 },
       required: true,

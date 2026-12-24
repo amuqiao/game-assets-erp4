@@ -22,7 +22,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 
 export const IMPORT: ChainInfo = {
   key: "art_import",
-  title: "外部导入",
+  title: "导入外部画作",
   version: 5,
   source_kind: "imported",
 };
@@ -145,9 +145,8 @@ export function importCandidate(image: RgbaImage, size: ArtSize, colors: number)
 
 export const artImport = defineJob({
   type: `${JOB_NAMESPACE}.${IMPORT.key}`,
-  title: "导入外部画作",
-  description:
-    "把一张外部原图还原成预设尺寸的格子、映射到调色板、合并到颜色上限，过共用评估器的准入后落成来源为「外部导入」的画作：像素画（一格一像素或放大过）按格还原，插画或照片按保轮廓的像素化缩成格子。免费、同图同结果",
+  title: IMPORT.title,
+  description: "上传像素画、插画或照片，转换为关卡画作，并记录来源与授权。",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

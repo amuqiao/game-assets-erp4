@@ -143,3 +143,43 @@ test("a product publishes its slot attribute, its slot spec as JSON Schema and i
   expect(view.slot_spec?.schema).toMatchObject({ type: "object", properties: { frames: { type: "integer" } } });
   expect(view.media.nine_slice).toEqual({ top: "a", right: "b", bottom: "c", left: "d" });
 });
+
+test("a declared method binds a public entry and its ranked batch to one product", async () => {
+  const { defineGame } = await import("@erp4/sdk");
+  const batch = {
+    type: "stickers.many",
+    title: "批量制作",
+    description: "批量制作",
+    kind: "BATCH",
+    entry_type: bindType.type,
+    params: z.strictObject({}),
+    plan: () => [{}],
+    select: "ALL",
+    ranking: { recommend: 1, preferences: { allowed: ["neat"], default: "neat" } },
+  } as const;
+  const declaration = {
+    ...stickers,
+    jobs: [...stickers.jobs, batch],
+    production_methods: [{ type: bindType.type, batch_type: batch.type }],
+  } as const;
+  const game = defineGame(declaration);
+  const expected = {
+    entry_type: bindType.type,
+    primary_product_id: "album",
+    batch_type: batch.type,
+    purpose: "STANDARD",
+  };
+  expect(jobTypeView(bindType, game, game.jobs[0]).production_method).toEqual(expected);
+  const view = jobTypeView({ ...bindType, type: batch.type, kind: "BATCH" }, game, batch);
+  expect(view.production_method).toEqual(expected);
+  expect(view.preferences?.allowed[0]?.title).toBe("整齐");
+  expect(() =>
+    defineGame({ ...declaration, jobs: [...stickers.jobs, { ...batch, entry_type: "stickers.other" }] }),
+  ).toThrow(/batch/);
+  expect(() =>
+    defineGame({ ...declaration, production_methods: [{ type: bindType.type, primary_product_id: "sticker" }] }),
+  ).toThrow(/product/);
+  expect(() =>
+    defineGame({ ...declaration, production_methods: [{ type: bindType.type }, { type: bindType.type }] }),
+  ).toThrow(/duplicate/);
+});

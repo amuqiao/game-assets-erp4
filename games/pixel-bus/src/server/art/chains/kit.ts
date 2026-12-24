@@ -81,14 +81,14 @@ const sizeParam = (sizes: readonly string[]) =>
   choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
     .default(DEFAULT_SIZE)
     .meta({
-      title: "预设尺寸",
-      description: sizes.map((key) => artSizeByKey(key).title).join("、") + "。颜色范围和默认构图见选项。",
+      title: "画作尺寸",
+      description: `${sizes.map((key) => artSizeByKey(key).title).join("、")}。颜色范围和默认构图见选项。`,
     });
 
 const seedParam = () =>
   Seed32.optional().meta({
-    title: "种子",
-    description: "同参数同种子同结果（生图链路的图由供应商决定）；不填取任务自带的种子",
+    title: "随机种子",
+    description: "用于复现随机内容。AI 图片仍可能不同；留空自动生成",
   });
 
 /** 单张链路的参数（B2-0017 §4）：尺寸、种子与链路自己的旋钮；一个种子一张图，没有候选数、产出数与挑选规则。 */
@@ -124,7 +124,7 @@ export function chainParams<S extends z.core.$ZodLooseShape>(
         .int()
         .min(1)
         .default(limits.count)
-        .meta({ title: "产出数", description: `从候选里挑出几张落成画作（不超过候选数，默认 ${limits.count}）` }),
+        .meta({ title: "保留数量", description: `从候选里挑出几张落成画作（不超过候选数，默认 ${limits.count}）` }),
       seed: seedParam(),
       pick_craft: PICK_CRAFTS.choice()
         .default("profile")
@@ -339,7 +339,7 @@ function chainReport(
     evaluation,
     ...(extra.after ?? []),
     configSection([
-      { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
+      { label: "生成工艺", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
       { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
       ...(single
         ? []

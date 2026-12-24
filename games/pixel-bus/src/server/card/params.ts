@@ -21,7 +21,17 @@ export function cardShape(data: CardData = CARDS) {
   return {
     card: z
       .strictObject(
-        Object.fromEntries(data.slots.map((s) => [s.key, WORD.nullable().optional().meta({ title: s.title })])),
+        Object.fromEntries(
+          data.slots.map((s) => [
+            s.key,
+            WORD.nullable()
+              .optional()
+              .meta({
+                title: s.title,
+                ...(s.names_item ? { "x-parameter-role": "REQUIRED_SUBJECT" } : {}),
+              }),
+          ]),
+        ),
       )
       .optional()
       .superRefine((card, issue) => {
@@ -33,8 +43,9 @@ export function cardShape(data: CardData = CARDS) {
         }
       })
       .meta({
-        title: "指定签",
-        description: "签 → 词（英文，null 即不要这一项），这些签不抽",
+        title: "指定画面内容",
+        description: "指定的内容用英文填写。留空随机选择，设为不使用则省略该项；主体必须保留",
+        "x-parameter-role": "ART_SUBJECTS",
       }),
     pools: z
       .strictObject(
@@ -50,9 +61,27 @@ export function cardShape(data: CardData = CARDS) {
         ),
       )
       .optional()
-      .meta({ title: "限定池", description: "签 → 池列表：这些签只在所选池里抽，且不抽「无」" }),
+      .meta({ title: "限定随机范围", description: "只从所选范围中随机选择内容，未设置的项目使用全部范围" }),
   };
 }
 
 /** 记下的故事：字段名 → 文字（重放、调优时给出，不再调文本模型）。 */
-export const StoryRecord = z.record(z.string(), z.string());
+export function storyRecord(key: string, data: CardData = CARDS) {
+  const pictureStory = data.stories.get(key);
+  if (!pictureStory) throw new Error("Missing picture story declaration");
+  return z.strictObject(
+    Object.fromEntries(
+      pictureStory.fields.map((field) => [
+        field.key,
+        z
+          .string()
+          .min(field.empty_ok ? 0 : 1)
+          .max(field.max)
+          .meta({
+            title: field.title,
+            description: field.ascii ? `用英文填写，最多 ${field.max} 个字符` : `用中文填写，最多 ${field.max} 个字符`,
+          }),
+      ]),
+    ),
+  );
+}

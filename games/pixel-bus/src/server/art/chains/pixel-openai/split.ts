@@ -5,7 +5,7 @@
 
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
-import { CARDS, cardOverride, cardSeed, drawCard, StoryRecord, storyRequest } from "../../../card/index.ts";
+import { CARDS, cardOverride, cardSeed, drawCard, storyRecord, storyRequest } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
 import { TEXTS_GENERATE } from "../../jobs.ts";
 import { BACKDROP_THEMES } from "../../procedural/backdrop.ts";
@@ -33,28 +33,32 @@ const Params = z
       ),
     )
       .default("s38x52")
-      .meta({ title: "预设尺寸", description: "只支持 38×52（唯一按竞品标定过的尺寸）" }),
+      .meta({ title: "画作尺寸", description: "当前支持 38×52" }),
     card,
     pools,
-    story: StoryRecord.optional().meta({
-      title: "故事",
-      description: "写好的故事（字段名 → 文字）：给了就不调文本模型；重放或比较模板时照抄原 Job 报告里的故事",
+    story: storyRecord(STORY).optional().meta({
+      title: "画面描述",
+      "x-parameter-role": "ART_STORY",
+      description: "填写名称、主体、背景和小故事，角色与背景共用这份描述",
     }),
     quality,
     sprite_evidence: evidenceRef().optional().meta({
-      title: "已买角色原图",
-      description: "重放：给了角色层就不买图（用原 Job 的种子即原来的卡，再给原来的故事）",
+      title: "复用角色原图",
+      "x-parameter-role": "REPLAY_EVIDENCE",
+      description: "复用原图可省去角色层的生图费用。要复现原来的内容，请保留当时的种子和描述。",
     }),
     backdrop_theme: choice(BACKDROP_THEMES).optional().meta({
       title: "程序背景主题",
+      "x-parameter-role": "SCENE_THEME",
       description: "选择后直接绘制该主题，不购买背景图。留空使用故事生图或已有背景原图。",
     }),
     backdrop_evidence: evidenceRef().optional().meta({
-      title: "已买背景原图",
-      description: "重放：给了背景就不买图（用原 Job 的种子即原来的卡，再给原来的故事）",
+      title: "复用背景原图",
+      "x-parameter-role": "SCENE_EVIDENCE",
+      description: "复用原图可省去背景的生图费用。要复现原来的内容，请保留当时的种子和描述。",
     }),
     seed: Seed32.optional().meta({
-      title: "种子",
+      title: "随机种子",
       description: "角色层与背景共用，同种子同卡；不填取任务自带的种子",
     }),
   })
@@ -97,9 +101,8 @@ function producedId(
 
 export const artSplitOpenai = defineJob({
   type: `${JOB_NAMESPACE}.${SPLIT_KEY}`,
-  title: "OpenAI 分开出图",
-  description:
-    "按种子抽一张卡、写一次故事，角色层与背景各出一张（同卡同故事，也可指定程序背景免买一张），两样都落件后合成画作；角色或背景没出来时失败并写明，已落的件留着可另配。付费（两张 low 图约 0.012 USD）",
+  title: "分层生成",
+  description: "分别制作角色与背景，自动合成画作。背景可选 AI 生成或程序绘制，中间素材可复用。",
   kind: "COMPOSITE",
   products: ["artwork", "sprite", "backdrop"],
   execution: "ORCHESTRATED",

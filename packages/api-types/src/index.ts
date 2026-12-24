@@ -2376,6 +2376,13 @@ export interface components {
             kind: components["schemas"]["JobKind"];
             execution: components["schemas"]["JobExecution"];
             product_ids: string[];
+            production_method: {
+                entry_type: string;
+                batch_type: string | null;
+                primary_product_id: string;
+                /** @enum {string} */
+                purpose: "STANDARD" | "PREFERRED" | "CALIBRATION";
+            } | null;
             inputs: {
                 role: string;
                 product_id: string;

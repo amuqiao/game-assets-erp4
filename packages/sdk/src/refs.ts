@@ -23,7 +23,10 @@ export function gradeRef(product: string) {
 
 /** A piece of image evidence (a generated image and its provider response, ADR-0019). */
 export function evidenceRef() {
-  return z.string().meta({ [X_REF]: { kind: "IMAGE_EVIDENCE" } satisfies RefMeta });
+  return z
+    .string()
+    .min(1)
+    .meta({ [X_REF]: { kind: "IMAGE_EVIDENCE" } satisfies RefMeta });
 }
 
 /** A piece of audio evidence (a bought clip as the provider returned it, ADR-0042 §7). */

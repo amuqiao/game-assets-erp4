@@ -13,7 +13,7 @@ import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion
 /** 背景（B2-0017 §3）：铺满的调色板像素画，不画角色；合成画作时垫在角色后面。读数按背景评估判合格，不合格不落件。 */
 export const backdrop = defineProduct({
   id: "backdrop",
-  title: "像素画背景层",
+  title: "画作背景",
   description: "铺满的调色板像素画：一像素一珠、不画角色，格数等于预设尺寸；合成画作时垫在角色后面",
   attributes: [
     {
@@ -36,7 +36,7 @@ export const backdrop = defineProduct({
     },
     {
       name: "chain",
-      title: "背景链路",
+      title: "生成工艺",
       type: "ENUM",
       enum_values: [OPENAI_BACKDROP, PROCEDURAL_BACKDROP].map(({ key, title }) => ({ value: key, title })),
       required: true,
@@ -46,7 +46,7 @@ export const backdrop = defineProduct({
     },
     {
       name: "chain_version",
-      title: "链路版本",
+      title: "工艺版本",
       type: "INTEGER",
       constraints: { min: 1, max: 1_000 },
       required: true,
