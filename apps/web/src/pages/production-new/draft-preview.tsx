@@ -10,6 +10,7 @@ import {
   draftUrl,
 } from "../../components/params-form/draft-preview.ts";
 import { PlayHost } from "../../components/play/play-host.tsx";
+import { ImageSetPreview } from "./image-set-preview.tsx";
 
 export const DRAFT_PREVIEW_DELAY_MS = 250;
 
@@ -25,7 +26,7 @@ export function ProductionPreview(props: {
   } catch (error) {
     return <Alert type="error" title={error instanceof Error ? error.message : String(error)} />;
   }
-  return declaration ? <DraftPreview {...props} declaration={declaration} /> : null;
+  return declaration ? <DraftPreview {...props} declaration={declaration} /> : <ImageSetPreview {...props} />;
 }
 
 function DraftPreview({

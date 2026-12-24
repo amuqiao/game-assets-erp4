@@ -35,7 +35,14 @@ function Stage({ pixels, frames, scale, label, anchors, pivot, angle, backdrop }
     anchors.map((a) => ({ id: `${a.name}@${frame}`, anchor: a, left: ((frame + a.x) / frames) * 100 })),
   ).flat();
   return (
-    <div style={{ ...backdropStyle(backdrop), padding: token.paddingSM, borderRadius: token.borderRadius }}>
+    <div
+      style={{
+        ...backdropStyle(backdrop),
+        maxWidth: "100%",
+        padding: token.paddingSM,
+        borderRadius: token.borderRadius,
+      }}
+    >
       <div style={{ position: "relative", transform: `rotate(${angle}deg)`, transformOrigin: origin }}>
         <PixelCanvas pixels={pixels} scale={scale} label={label} />
         {marks.map(({ id, anchor: a, left }) => (
@@ -155,7 +162,7 @@ export function LayerView({ src, frames, layers, anchors, alt }: LayerViewProps)
       <Flex gap="middle" wrap>
         {shown.map((s) =>
           s.pixels === null ? null : (
-            <Flex key={s.title} vertical align="center" gap={4}>
+            <Flex key={s.title} vertical align="center" gap={4} style={{ maxWidth: "100%" }}>
               <Stage
                 pixels={s.pixels}
                 frames={frames}

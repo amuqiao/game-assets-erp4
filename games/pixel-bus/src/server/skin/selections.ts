@@ -103,7 +103,12 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
     inputs: [...roles],
     params: z.strictObject({
       name,
-      ...Object.fromEntries(roles.map((role) => [role, itemRef("skin_image").meta({ title: labels[role] as string })])),
+      ...Object.fromEntries(
+        roles.map((role) => [
+          role,
+          itemRef("skin_image").meta({ title: labels[role] as string, "x-image-preview": true }),
+        ]),
+      ),
     }),
     async execute(ctx, p) {
       const candidates = definition.selections.filter((s) => s.product_id === id);

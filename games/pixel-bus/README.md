@@ -76,7 +76,7 @@ pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflig
 
 ### 成套制作
 
-新建生产选「建模并制作整套外观」。CLI 提交 `pixel_bus.fleet_make` 或 `pixel_bus.passengers_make`，参数如 `{"style":"tour","name":"旅行巴士"}` 或 `{"style":"kitten","name":"猫耳乘客"}`。用 `model_bake_plan` 查看款式对应的成图、尺寸与交付位。内部制作任务从同一个模型按角色出图，成功后调用外观组合任务。组合失败可在素材库用已有图重新组合。没有自动入册或替换。原生画框按下文签样。
+已有角色图时选「外观组合」，对照各角色、播放单件帧动画、检查分层或查看原图。组合预览不模拟游戏内多件叠加。新建生产选「建模并制作整套外观」。CLI 提交 `pixel_bus.fleet_make` 或 `pixel_bus.passengers_make`，参数如 `{"style":"tour","name":"旅行巴士"}` 或 `{"style":"kitten","name":"猫耳乘客"}`。用 `model_bake_plan` 查看款式对应的成图、尺寸与交付位。内部制作任务从同一个模型按角色出图，成功后调用外观组合任务。组合失败可在素材库用已有图重新组合。没有自动入册或替换。原生画框按下文签样。
 
 从仓库根目录部署本机执行器。先组装乘客快照，组装内容来自项目受审源码，忽略生成副本。修改任一源文件后重新组装和封存，核对 `src/server/skin/series.ts` 中声明的源码摘要与操作。用封存命令输出的 dir 分别构建镜像。
 

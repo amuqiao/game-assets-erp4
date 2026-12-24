@@ -49,7 +49,8 @@ export function PixelCanvas({ pixels, scale, label }: { pixels: Pixels; scale: n
       style={{
         display: "block",
         width: pixels.width * scale,
-        height: pixels.height * scale,
+        maxWidth: "100%",
+        height: "auto",
         imageRendering: "pixelated",
       }}
     />
