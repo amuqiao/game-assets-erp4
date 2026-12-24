@@ -11,9 +11,10 @@
 import { PALETTE } from "../../../../shared/core/palette.ts";
 import { SplitMix64, splitMix64 } from "../../../../shared/core/random.ts";
 import { PALETTE_LAB, paletteDistance } from "../../color.ts";
+import { generatePortrait } from "./portrait.ts";
 
 export interface ChibiKnobs {
-  /** 目标颜色数（含描边色），6–16。 */
+  /** 颜色预算（含描边色），17×18 为 2–6，其余为 6–16。 */
   readonly colors: number;
   /** 主体尺度，占画面的比例感，0.5–1.3。 */
   readonly subject_scale: number;
@@ -147,6 +148,7 @@ export function generateChibi(
   knobs: ChibiKnobs,
   seed: bigint,
 ): { grid: { width: number; height: number; rows: string[] }; colors: number; title: string } {
+  if (width === 17 && height === 18) return generatePortrait(knobs.colors, knobs.subject_scale, seed);
   const [s0, s1, s2, s3, s4] = splitMix64(seed, 5).map((s) => new SplitMix64(s)) as SplitMix64[];
   const rp = s0 as SplitMix64;
   const rs = s1 as SplitMix64;

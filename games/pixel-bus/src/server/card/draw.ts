@@ -68,29 +68,16 @@ function drawSlot(data: CardData, slot: Slot, seed: bigint, only: readonly strin
 export function drawCard(data: CardData, seed: bigint, overrides: CardOverrides = {}): Card {
   return data.slots.map((slot) => {
     const given = overrides.card?.[slot.key];
-    if (given !== undefined)
-      return { slot: slot.key, tier: slot.tier, value: given, pool: given === null ? null : HAND_POOL };
+    if (given !== undefined) return { slot: slot.key, tier: slot.tier, value: given, pool: HAND_POOL };
     return drawSlot(data, slot, seed, overrides.pools?.[slot.key]);
   });
 }
-
-/** 卡的完整覆盖（每个签都给）：组合 Job 把同一张卡转给子 Job 用。 */
-export const cardOverride = (card: Card): Record<string, string | null> =>
-  Object.fromEntries(card.map((e) => [e.slot, e.value]));
 
 /** 属性 `card`：非空的签按顺序写成 `签=词;`。 */
 export function cardString(card: Card): string {
   const s = card.map((e) => (e.value === null ? "" : `${e.slot}=${e.value};`)).join("");
   if (s.length > CARD_MAX) throw new Error(`card is ${s.length} characters, over ${CARD_MAX}`);
   return s;
-}
-
-/** 卡的题材：`names_item` 签的值。 */
-export function subjectOf(data: CardData, card: Card): string {
-  const slot = data.slots.find((s) => s.names_item) as Slot;
-  const value = card.find((e) => e.slot === slot.key)?.value;
-  if (value === undefined || value === null) throw new Error(`card has no ${slot.key}`);
-  return value;
 }
 
 /** 颜色数：参数优先；否则固定值，或按出图自己的流加权抽。 */

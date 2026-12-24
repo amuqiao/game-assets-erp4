@@ -2,11 +2,12 @@
 // 一组值），实际值进画作属性与报告。不填时在旋钮的全程里抽（`regions` 的下限是本候选的 `colors`）。
 import { choice, z } from "@erp4/sdk";
 import type { SplitMix64 } from "../../../shared/core/random.ts";
+import type { ArtSize } from "../sizes.ts";
 
-/** 用几种颜色（含墙色）：38×52 的颜色区间。 */
-export const COLOR_COUNT = { min: 6, max: 16 } as const;
+/** 可填写的颜色区间；默认值及准入仍取当前画幅。 */
+export const COLOR_COUNT = { min: 2, max: 19 } as const;
 /** 区域数：加权 Voronoi 的站点数，一个站点长成一个区域（`mirror` 时是左半的区域数）。 */
-export const REGIONS = { min: 6, max: 200 } as const;
+export const REGIONS = { min: 2, max: 200 } as const;
 /** Potts 耦合强度 β：正值（铁磁）相邻区域倾向同色，负值（反铁磁）倾向异色。 */
 export const COUPLING = { min: -3, max: 3 } as const;
 /** 描边宽度（像素）。 */
@@ -85,8 +86,8 @@ const lower = (v: NumberKnob, fallback: number) => (v === undefined ? fallback :
 const upper = (v: NumberKnob, fallback: number) => (v === undefined ? fallback : typeof v === "number" ? v : v[1]);
 
 /** 参数间的约束：区域数的下限不少于颜色数的上限（每色至少一个区域）。 */
-export function knobProblems(args: KnobArgs): string[] {
-  const k = upper(args.colors, COLOR_COUNT.max);
+export function knobProblems(args: KnobArgs, size: ArtSize): string[] {
+  const k = upper(args.colors, proceduralKnobDefaults(size).colors.max);
   const points = lower(args.regions, REGIONS.min);
   return args.regions !== undefined && points < k ? [`区域数下限 ${points} 少于颜色数上限 ${k}`] : [];
 }
@@ -96,16 +97,27 @@ export const unit = (rng: SplitMix64) => Number(rng.next() >> 11n) / 2 ** 53;
 const int = (rng: SplitMix64, lo: number, hi: number) => lo + rng.below(hi - lo + 1);
 const real = (rng: SplitMix64, lo: number, hi: number) => lo + (hi - lo) * unit(rng);
 
+/** 以每个区域的格数控制细节密度。38×52 保留原有候选分布。 */
+export function proceduralKnobDefaults(size: ArtSize) {
+  const area = size.width * size.height;
+  return {
+    colors: { min: size.colors.min, max: Math.min(size.colors.max, 16) },
+    regions: { max: Math.max(size.colors.max, Math.round((REGIONS.max * area) / (38 * 52))) },
+    outline_width: { max: Math.min(OUTLINE_WIDTH.max, Math.floor(Math.min(size.width, size.height) / 18)) },
+  };
+}
+
 /** 按旋钮子流抽一个候选的旋钮值（顺序固定：颜色数 → 区域数 → 耦合强度 → 描边宽度 → 权重离散度 → 对称）。 */
-export function resolveKnobs(args: KnobArgs, rng: SplitMix64): Knobs {
-  const colors = int(rng, lower(args.colors, COLOR_COUNT.min), upper(args.colors, COLOR_COUNT.max));
+export function resolveKnobs(args: KnobArgs, rng: SplitMix64, size: ArtSize): Knobs {
+  const defaults = proceduralKnobDefaults(size);
+  const colors = int(rng, lower(args.colors, defaults.colors.min), upper(args.colors, defaults.colors.max));
   const pointsLo = Math.max(lower(args.regions, colors), colors);
-  const regions = int(rng, pointsLo, Math.max(upper(args.regions, REGIONS.max), pointsLo));
+  const regions = int(rng, pointsLo, Math.max(upper(args.regions, defaults.regions.max), pointsLo));
   const coupling = real(rng, lower(args.coupling, COUPLING.min), upper(args.coupling, COUPLING.max));
   const outline_width = int(
     rng,
     lower(args.outline_width, OUTLINE_WIDTH.min),
-    upper(args.outline_width, OUTLINE_WIDTH.max),
+    upper(args.outline_width, defaults.outline_width.max),
   );
   const weight_sigma = real(
     rng,

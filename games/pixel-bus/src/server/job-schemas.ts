@@ -5,7 +5,7 @@ import { choice, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
 import { PICK_CRAFTS } from "./art/pick-craft.ts";
 import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
-import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
+import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle, resolveArtSize } from "./art/sizes.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
@@ -53,7 +53,7 @@ export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key,
 /** 程序生图的候选数与产出数（B2-0016 §5）。 */
 export const PROCEDURAL_CANDIDATES = { min: 1, max: 16, default: 4 } as const;
 export const PROCEDURAL_COUNT = { default: 2 } as const;
-/** 程序生图首版只开的尺寸。 */
+/** 抽象程序画登记的画幅。 */
 export const PROCEDURAL_SIZES = ART_CRAFT_SIZES.art_procedural;
 
 /**
@@ -62,9 +62,11 @@ export const PROCEDURAL_SIZES = ART_CRAFT_SIZES.art_procedural;
  */
 export const ArtProceduralParams = z
   .strictObject({
-    size: choice(Object.fromEntries(PROCEDURAL_SIZES.map((key) => [key, artSizeTitle(artSizeByKey(key))]))).meta({
+    size: choice(
+      Object.fromEntries(PROCEDURAL_SIZES.map((key) => [key, artSizeTitle(resolveArtSize(key, "SCENE"))])),
+    ).meta({
       title: "预设尺寸",
-      description: "首版只开 38×52（铺满）",
+      description: "按所选画幅原生绘制铺满色块，颜色范围取画幅，区域与描边默认随画幅调整",
     }),
     candidates: z
       .int()
@@ -95,7 +97,21 @@ export const ArtProceduralParams = z
   .superRefine((p, issue) => {
     if (p.count > p.candidates)
       issue.addIssue({ code: "custom", path: ["count"], message: `产出数 ${p.count} 超过候选数 ${p.candidates}` });
-    for (const message of knobProblems(p)) issue.addIssue({ code: "custom", path: ["regions"], message });
+    const size = artSizeByKey(p.size);
+    for (const message of knobProblems(p, size)) issue.addIssue({ code: "custom", path: ["regions"], message });
+    if (p.colors !== undefined) {
+      const [min, max] = typeof p.colors === "number" ? [p.colors, p.colors] : p.colors;
+      if (min < size.colors.min || max > size.colors.max)
+        issue.addIssue({
+          code: "custom",
+          path: ["colors"],
+          message: `${size.title} 的颜色须在 ${size.colors.min}–${size.colors.max} 之间`,
+        });
+    }
+    const cells = (p.symmetry === "none" ? size.width : Math.ceil(size.width / 2)) * size.height;
+    const maxRegions = typeof p.regions === "number" ? p.regions : p.regions?.[1];
+    if (maxRegions !== undefined && maxRegions > cells)
+      issue.addIssue({ code: "custom", path: ["regions"], message: `区域数 ${maxRegions} 超过可用网格 ${cells}` });
   });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------

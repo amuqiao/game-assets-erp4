@@ -1,6 +1,6 @@
 # Pixel Bus
 
-正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 低推理文本模型写小故事 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 读取测量证据 → 按册位条件及画作来源分配 → 导出 → 试玩。基础规则按 D2 与游戏内机制约定维护，车位压力只作读数或约束；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
+正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 文字模型按画幅做美术设计 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 读取测量证据 → 按册位条件及画作来源分配 → 导出 → 试玩。基础规则按 D2 与游戏内机制约定维护，车位压力只作读数或约束；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
 
 ## 选择生产方式
 
@@ -18,17 +18,31 @@
 
 新建生产先选「画作」。日常方式有「AI 整图生成」「分层生成」「已有素材合成」「程序绘制 · Q 版动物」「导入外部画作」。抽象色块单列在「实验与标定」。只需要一层时选「画作角色」或「画作背景」，可以单独生成、选片，再回画作合成。分层生成也可从两者的「关联生产」进入。
 
-AI 整图、角色、背景各有单张和批量两种执行方式，分开保存草稿。随机创作可限定词库，也可以只指定主体等部分内容。单张支持使用已有描述与原图。选择程序背景只省背景图，仍需检查角色和故事的用量。模拟供应商不产生外部调用费用，真实费用以任务账单为准。
+AI 整图、角色、背景都支持单张和批量。随机创作可限定词库，也可以只指定主体等部分内容。单张可直接使用已有美术设计或回放原图。分层生成共用一次设计，选择程序背景可省去背景图的购买。实际费用以任务账单为准。
 
 CLI 用 `pnpm --silent erp4 api listJobTypes --param game_id=pixel-bus --param page_size=100 --json` 读取名称和参数。按 `production_method.entry_type` 找单张任务，用 `batch_type` 找批量任务，按实际任务的 `params_schema` 提交。下表省略 `pixel_bus.` 前缀。
 
-首轮优先整图，用一个动作、一个明显道具和位置明确的场景。小画幅减少配饰。题材名用简短英文写在 `card.subject`，故事描述动作、轮廓和物种特征。手写故事可跳过文本模型。回放保留原种子、尺寸、原图证据和当时实际使用的卡与故事。
+「新建生产 → 生产能力」按画幅进入配置。画作、画作角色和画作背景的全部生产方式共用五档登记尺寸。38×52 仍是主力。17×18 优先用透明图标或动物头像，想做铺满场景时选分层生成。角色、背景、合成须选同一画幅。
+
+使用 `pixel_bus.art_pixel_openai` 对比五档时，固定 `seed`、`card` 和 `pools`，只改 `size`。先用工具 `art_card` 查看各档设计请求，确认后再生产。单个种子默认只生成一张图。随机主体允许改编，想让五张都画狐狸，就给 `card.subject` 填 `fox`。要求保留的短语请用简短英文，避免小画幅过载。
+
+在 ERP4 根目录免费预览同卡的五份设计请求。下例固定瓢虫，动作、服饰和环境交给模型取舍。真实批量实测 `art:bake` 的幂等键包含所选画幅的配方版本。
+
+```sh
+for size in s17x18 s24x28 s30x32 s38x42 s38x52; do
+  pnpm --silent erp4 api callTool --param game_id=pixel-bus --param tool_name=art_card \
+    --body '{"input":{"chain":"art_pixel_openai","seed":47,"params":{"size":"'"$size"'","card":{"subject":"ladybug"}}}}' --json
+done
+```
+
+在「画面内容」选择「使用已有美术设计」可跳过文字模型。填写名称、识别主体、主体与构图、背景与层次、配色方案和设计说明。透明画面可在背景填 `transparent`。回放时提供原图证据、原尺寸、种子和原有配色参数，若要按原题材评审，再附当时的 `design`。完整设计与回放均不接受另配创意卡。
 
 | 目的 | 工艺与输入 | 检查重点 |
 | --- | --- | --- |
 | 主体和场景一起设计 | `art_pixel_openai` | 看裁边、眼睛和道具有无缺损，核对题材 |
-| 一张角色配多景 | `sprite_openai` + `backdrop_openai` 或 `backdrop_procedural` → `art_compose` | 38×52，复用两件的 ID。先看轮廓，合成后看两侧与底边 |
+| 一张角色配多景 | `sprite_openai` + `backdrop_openai` 或 `backdrop_procedural` → `art_compose` | 复用两件的 ID。先看轮廓，合成后看两侧与底边 |
 | 一键分层 | `art_split_openai` | 默认两层各买一张。选 `backdrop_theme`（clouds、garden、candy）只购角色，另给 `sprite_evidence` 可免购图。换景要重新审题 |
+| 教学关的单个图案 | `art_icon`，例如 `{"size":"s17x18","motif":"ladybug","seed":8}` | 瓢虫、草莓、爱心或星星。透明空格不生成乘客。大画幅也按格绘制 |
 | 免费角色与标定 | `art_chibi`、`art_procedural` | Q 版默认 8 选 1，注意相邻关别重复姿势。抽象结构画只用于标定 |
 | 外部作品 | `art_import` | 五种尺寸。像素画优先原格或整数倍无损 PNG，检查透明留白 |
 
@@ -45,7 +59,7 @@ pnpm --filter @erp4/game-pixel-bus art:bake --out .var/art-review --seed 47 --se
 
 | 产品 | 整次重做的单节点 | 需要检查点、子任务或批次的流程 |
 | --- | --- | --- |
-| 画作、角色、背景 | 程序画、导入画作、已有素材合成 | AI 整图、角色、背景及其批量，分层生成后合成 |
+| 画作、角色、背景 | 像素图标、程序画、导入画作、已有素材合成 | AI 整图、角色、背景及其批量，分层生成后合成 |
 | 关卡 | 重测关卡难度 | 单次出关按需构造和精测候选，批量按画作展开 |
 | 画风、插画、组图 | 画风定版、首页取景、组图切分 | AI 参考图、游戏美术图、首页插画、界面图、组图，以及生成后分路切分 |
 | 模型、外观、动效 | 标题制作、渲染图转图、已有外观组合、程序动效 | 车辆和乘客整套制作先烘焙再组合 |
@@ -210,13 +224,14 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 
 | Job | 说明 |
 | --- | --- |
-| `pixel_bus.art_pixel_openai` | 整张出图（付费）：种子抽一张卡 → `texts.generate` 子 Job 写小故事 → 代码按模板拼提示词 → `images.generate` 子 Job 按预设网格出像素画，还原只裁不缩，经共用评估器准入、本机 CLIP 可读性评审（只记录）后落成画作（[B2-0017](docs/adr/0017-sprites-backdrops-and-composition.md)） |
+| `pixel_bus.art_pixel_openai` | 整张出图（付费）：种子抽一张卡 → `texts.generate` 子 Job 生成美术设计 → 代码按模板拼提示词 → `images.generate` 子 Job 按预设网格出像素画，还原只裁不缩，经共用评估器准入、本机 CLIP 可读性评审（只记录）后落成画作（[B2-0017](docs/adr/0017-sprites-backdrops-and-composition.md)） |
 | `pixel_bus.sprite_openai` / `backdrop_openai` | 分开出图（付费）：角色层、背景各一张，落成可复用的角色件 `sprite`、背景件 `backdrop`；可单独提交，也由一键分开出图调用 |
 | `pixel_bus.art_compose` | 合成（免费）：选一个角色件与一个背景件合成画作，来源记这两个件 |
 | `pixel_bus.art_split_openai` | 一键分开出图：角色 + 背景 + 合成，一次出画作 |
 | `pixel_bus.*_batch` | 上面三种付费单张的批量版：每条一个种子，按偏好排名，前 `recommend` 张打推荐（B2-0017 §4） |
 | `pixel_bus.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
-| `pixel_bus.art_chibi` | 程序 Q 版（免费、确定）：对称 Q 版角色叠色带背景，多候选挑选；不花钱的出画对照 |
+| `pixel_bus.art_icon` | 像素图标绘制（免费、确定），单张透明画作，按所选画幅直接绘制 |
+| `pixel_bus.art_chibi` | 程序 Q 版（免费、确定）：17×18 画透明头像，其余画幅叠色带背景，多候选挑选；不花钱的出画对照 |
 | `pixel_bus.art_import` | 导入外部原图（人工绘制、开放授权素材）：像素画按格还原，插画或照片（`kind = illustration`）按保轮廓的像素化缩成格子；五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
 | `pixel_bus.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受已登记的起步、普通难度和机制教学预设，或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `pixel_bus.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
@@ -336,7 +351,7 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 | `artwork_compose` 合成画作 | 把角色层盖在背景上，规则同合成链路 `art_compose`；输出的 `rows` 可直接交给 `artwork_evaluate` |
 | `layer_evaluate` 评估角色层与背景 | 角色件或背景件网格 → 读数、区间、越界量、损失与是否合格，与落件时的判定相同（B2-0017） |
 | `artwork_close_lines` 补线 | 补上网格里轮廓线的孤立断口（断口即锁失效），返回补好的 `rows` 与改了几格；对现行出图实测变差，出画链路不调它，留作对比与以后的游戏用（[画作可读性研究](docs/research/notes/picture-readability.md)） |
-| `art_card` 抽卡预览 | 付费单张出图链路 + 种子 → 抽到的卡、颜色数与写故事请求；给了 `story` 再返回拼好的生图提示词，与链路实际提交的逐字相同；不调模型、不花钱 |
+| `art_card` 创意与美术设计预览 | 输入单张链路键、种子和参数。自动模式返回原始卡、画幅配方、颜色预算与实际文字请求。给定 `design` 时直接返回生图提示词。预览不调用供应商 |
 | `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0006 §10） |
 
 调用：`pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=picture_readings --body '{"input":{"rows":[...],"seat_cap":45}}'`；agent 经 `erp4 mcp`，名为 `pixel-bus_picture_readings`。

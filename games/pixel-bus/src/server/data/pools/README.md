@@ -3,7 +3,7 @@
 抽卡用的词，一个池一个文件。规则的出处是 [B2-0005 §1](../../../../docs/adr/0005-artwork-data.md)，这里只写维护时要知道的事。
 
 - 每个签引用哪些词表、池权重和「无」的权重，写在 [`../card-pools.json`](../card-pools.json)。
-- 写故事的指令和生图模板，写在 [`../card-prompts.json`](../card-prompts.json)。
+- 美术设计的指令和生图模板，写在 [`../card-prompts.json`](../card-prompts.json)。
 - 禁用词写在 [`../content-rules.json`](../content-rules.json)，由用户裁定。
 
 ## 格式
@@ -21,7 +21,7 @@ amusement park
 - 文件头必须有 `# title:`（中文名，工作台选池时显示）、`# source:` 和 `# license:`，`# note:` 可选。自有词表写 `source: GAERP`、`license: 自有`。
 - 词用英文：可打印 ASCII，不超过 60 个字符，不含 `;` 和 `=`，同一文件内不重复（不分大小写）。
 - 没有单个词的权重，也没有任何语法。
-- 词只是素材，不必成句、不管语法，由文本模型串成故事。
+- 词只是素材，不必成句、不管语法，由文本模型按画幅取舍。
 - 加载时严格校验，不合格就启动失败，并报出文件名和行号。
 
 ## 常见操作

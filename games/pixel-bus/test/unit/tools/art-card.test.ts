@@ -1,4 +1,4 @@
-// 工具「抽卡预览」（B2-0017 §1、§4、§7）：给出的写故事请求与（给了故事时的）提示词与链路实际提交的逐字相同；参数按
+// 工具「抽卡预览」（B2-0017 §1、§4、§7）：给出的美术设计请求与（给了设计时的）提示词与链路实际提交的逐字相同；参数按
 // 链路的格式校验。
 
 import { invokeTool } from "@erp4/sdk";
@@ -8,14 +8,14 @@ import { artPixelOpenai } from "../../../src/server/art/chains/pixel-openai/pixe
 import { spriteOpenai } from "../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
 import { artCardTool } from "../../../src/server/tools/art-card.ts";
 import { failed, settleOrchestrated } from "../support/jobs.ts";
-import { PIXEL_STORY, storyOk } from "../support/plans.ts";
+import { designOk, PIXEL_DESIGN } from "../support/plans.ts";
 
 // 只比对提交的请求：图片子 Job 失败，Job 在还原之前结束（`submitted` 照常返回），不必跑图片还原与评估。
 const ask = (job: Parameters<typeof settleOrchestrated>[0], seed: number, params: Record<string, unknown>) =>
   settleOrchestrated(
     job,
     { ...params, seed },
-    { evidence: [], children: { story: storyOk(), image: failed("PROVIDER_ERROR") } },
+    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
   );
 
 const card = (input: Record<string, unknown>) => {
@@ -25,20 +25,22 @@ const card = (input: Record<string, unknown>) => {
     data_version: string;
     card: string;
     colors: number;
-    story_request: unknown;
+    design_request: unknown;
     prompt: string | null;
   };
 };
 
 describe("art_card", () => {
-  test("gives word for word the story request and, given the story, the prompt the chain submits", async () => {
-    const params = { card: { subject: "cat" } };
+  test("gives word for word the design request and, given the design, the prompt the chain submits", async () => {
+    const params = { card: { subject: "fox" } };
     const { submitted } = await ask(spriteOpenai, 7, params);
     const plain = card({ chain: "sprite_openai", seed: 7, params });
-    expect(plain.story_request).toEqual(submitted[0]?.params);
+    expect(plain.design_request).toEqual(submitted[0]?.params);
     expect(plain.prompt).toBeNull();
-    expect(plain.card).toMatch(/^subject=cat;/);
-    const told = card({ chain: "sprite_openai", seed: 7, params: { ...params, story: PIXEL_STORY } });
+    expect(plain.card).toMatch(/^subject=fox;/);
+    const told = card({ chain: "sprite_openai", seed: 7, params: { design: PIXEL_DESIGN } });
+    expect(told.design_request).toBeNull();
+    expect(told.card).toBeNull();
     expect(told.prompt).toBe(submitted[1]?.params.prompt);
   });
 
@@ -46,8 +48,8 @@ describe("art_card", () => {
     ["art_pixel_openai", artPixelOpenai],
     ["backdrop_openai", backdropOpenai],
   ] as const)("the prompt matches the submission of %s too", async (chain, job) => {
-    const { submitted } = await ask(job, 9, { story: PIXEL_STORY });
-    const told = card({ chain, seed: 9, params: { story: PIXEL_STORY } });
+    const { submitted } = await ask(job, 9, { design: PIXEL_DESIGN });
+    const told = card({ chain, seed: 9, params: { design: PIXEL_DESIGN } });
     expect(told.prompt).toBe(submitted[0]?.params.prompt);
   });
 
@@ -72,9 +74,18 @@ describe("art_card", () => {
     );
   });
 
-  test("an unusable given story fails loudly instead of previewing a prompt", () => {
+  test("complete designs cannot silently discard card constraints or pool selections", () => {
+    for (const overrides of [{ card: { subject: "fox" } }, { pools: { framing: ["framing-half"] } }]) {
+      expect(
+        invokeTool(artCardTool, { chain: "art_pixel_openai", seed: 7, params: { design: PIXEL_DESIGN, ...overrides } })
+          .kind,
+      ).toBe("INPUT_INVALID");
+    }
+  });
+
+  test("an unusable given design fails loudly instead of previewing a prompt", () => {
     expect(() =>
-      card({ chain: "art_pixel_openai", seed: 1, params: { story: { ...PIXEL_STORY, subject: "猫" } } }),
+      card({ chain: "art_pixel_openai", seed: 1, params: { design: { ...PIXEL_DESIGN, subject: "猫" } } }),
     ).toThrow();
   });
 });

@@ -35,11 +35,12 @@ import {
   step,
 } from "../report-parts.ts";
 import {
-  ART_CRAFT_SIZES,
   type ArtSize,
   artSizeByKey,
   artSizeTitle,
+  type Composition,
   type ImportComposition,
+  layerPalette,
   resolveArtSize,
 } from "../sizes.ts";
 
@@ -73,12 +74,18 @@ export interface ChainReport {
   readonly after?: readonly ReportBlock[];
 }
 
-/** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
-export const CHAIN_SIZES = ART_CRAFT_SIZES.art_pixel_openai;
+type SizeLabelMode = Composition | "sprite" | "backdrop";
+function sizeLabel(key: string, composition?: SizeLabelMode) {
+  const size = artSizeByKey(key);
+  const layer = layerPalette(size);
+  if (composition === "sprite") return `${size.title}，透明角色，${layer.spriteMin}–${layer.spriteMax} 色`;
+  if (composition === "backdrop") return `${size.title}，铺满背景，${layer.backgroundMin}–${size.colors.max} 色`;
+  return artSizeTitle(resolveArtSize(key, composition));
+}
 
 /** 预设尺寸参数（`sizes` 是链路支持的尺寸，默认 38×52）。 */
-const sizeParam = (sizes: readonly string[]) =>
-  choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
+export const sizeParam = (sizes: readonly string[], composition?: SizeLabelMode) =>
+  choice(Object.fromEntries(sizes.map((k) => [k, sizeLabel(k, composition)])))
     .default(DEFAULT_SIZE)
     .meta({
       title: "画作尺寸",
@@ -88,12 +95,16 @@ const sizeParam = (sizes: readonly string[]) =>
 const seedParam = () =>
   Seed32.optional().meta({
     title: "随机种子",
-    description: "用于复现随机内容。AI 图片仍可能不同；留空自动生成",
+    description: "留空自动生成。相同种子可复现随机选择。",
   });
 
 /** 单张链路的参数（B2-0017 §4）：尺寸、种子与链路自己的旋钮；一个种子一张图，没有候选数、产出数与挑选规则。 */
-export function singleParams<S extends z.core.$ZodLooseShape>(shape: S, sizes: readonly string[] = CHAIN_SIZES) {
-  return z.strictObject({ size: sizeParam(sizes), seed: seedParam(), ...shape });
+export function singleParams<S extends z.core.$ZodLooseShape>(
+  shape: S,
+  sizes: readonly string[],
+  composition?: SizeLabelMode,
+) {
+  return z.strictObject({ size: sizeParam(sizes, composition), seed: seedParam(), ...shape });
 }
 
 export interface SingleCommon {
@@ -106,7 +117,7 @@ export interface SingleCommon {
 export function chainParams<S extends z.core.$ZodLooseShape>(
   shape: S,
   limits: { readonly candidates: { min: number; max: number; default: number }; readonly count: number },
-  sizes: readonly string[] = CHAIN_SIZES,
+  sizes: readonly string[],
 ) {
   return z
     .strictObject({

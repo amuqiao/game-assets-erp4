@@ -12,7 +12,7 @@ import { cellPeriod, spriteLabels } from "../../src/server/art/chains/pixel-open
 import { artPixelOpenai, PIXEL_OPENAI } from "../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { edgeProfiles } from "../../src/server/art/chains/pixel-openai/restore.ts";
 import { OPENAI_SPRITE_ASSET, spriteOpenai } from "../../src/server/art/chains/pixel-openai/sprite-openai.ts";
-import { CARDS, cardOverride, cardSeed, drawCard } from "../../src/server/card/index.ts";
+import { CARDS } from "../../src/server/card/index.ts";
 import {
   calmBackdropGrid,
   outlinedSpriteGrid,
@@ -20,7 +20,7 @@ import {
   renderFakeAi,
 } from "../unit/chains/pixel-openai/render.ts";
 import { evidence, runOrchestrated, succeeded } from "../unit/support/jobs.ts";
-import { PIXEL_STORY, storyOk } from "../unit/support/plans.ts";
+import { designOk, PIXEL_DESIGN } from "../unit/support/plans.ts";
 
 type Job = Parameters<typeof runOrchestrated>[0];
 type Output = Awaited<ReturnType<typeof runOrchestrated>>["output"];
@@ -31,7 +31,10 @@ const run = (job: Job, png: Uint8Array, params: Record<string, unknown> = {}, bo
   runOrchestrated(
     job,
     { seed: 7, ...params },
-    { evidence: [evidence("ev-1", png)], children: { story: storyOk(), ...(bought ? { image: succeeded("1") } : {}) } },
+    {
+      evidence: [evidence("ev-1", png)],
+      children: { design: designOk(), ...(bought ? { image: succeeded("1") } : {}) },
+    },
   );
 
 describe("art_pixel_openai at the default 38×52", () => {
@@ -41,12 +44,12 @@ describe("art_pixel_openai at the default 38×52", () => {
   test("the restored grid lands as one artwork with its card, the readability review and the report", async () => {
     const { output, submitted, steps } = await run(artPixelOpenai, scene);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
-      ["story", "texts.generate", false],
+      ["design", "texts.generate", false],
       ["image", "images.generate", false],
       ["readability", "images.match", false],
     ]);
     const labels = (submitted[2]?.params as { labels: string[] } | undefined)?.labels ?? [];
-    expect(labels[0]).toBe(`pixel art of ${/subject=([^;]+);/.exec(String(output.items[0]?.attributes.card))?.[1]}`);
+    expect(labels[0]).toBe(`pixel art of ${PIXEL_DESIGN.focus}`);
     expect(output.items[0]?.attributes.readable).toBe("READABLE");
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     expect(output.items).toHaveLength(1);
@@ -57,7 +60,7 @@ describe("art_pixel_openai at the default 38×52", () => {
       source_kind: "generated",
       size: "s38x52",
       vocab_version: CARDS.version,
-      title: PIXEL_STORY.title,
+      title: PIXEL_DESIGN.title,
       card: expect.stringMatching(/^subject=.+;framing=.+;/),
     });
     expect(typeof item?.attributes.picture_loss).toBe("number");
@@ -67,7 +70,7 @@ describe("art_pixel_openai at the default 38×52", () => {
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);
     const blocks = reportOf(item?.report?.bytes).blocks;
     expect(blocks.flatMap((b) => (b.kind === "SECTION" && b.collapsed === true ? [b.title] : []))).toEqual([
-      "① 抽卡与写故事",
+      "① 创意与美术设计",
       "② 生图",
       "③ 还原",
       "④ 评估",
@@ -76,27 +79,27 @@ describe("art_pixel_openai at the default 38×52", () => {
     ]);
   });
 
-  test("replay: a bought image alone buys nothing, writes no story and lands the same artwork for free", async () => {
+  test("replay: a bought image alone buys nothing, writes no design and lands the same artwork for free", async () => {
     const bought = await run(artPixelOpenai, scene);
     const replay = await run(artPixelOpenai, scene, { evidence: "ev-1" }, false);
-    expect(replay.submitted.map((c) => c.type)).toEqual(["images.match"]);
+    expect(replay.submitted).toEqual([]);
     expect(replay.steps).toEqual(["draw", "prompt", "restore"]);
-    expect(replay.output.items[0]?.attributes.card).toBe(bought.output.items[0]?.attributes.card);
+    expect(replay.output.items[0]?.attributes).not.toHaveProperty("card");
+    expect(replay.output.items[0]?.attributes).not.toHaveProperty("readable");
+    expect(replay.output.items[0]?.attributes.title).toMatch(/^原图回放/);
+    expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
     expect(new TextDecoder().decode(replay.output.items[0]?.report?.bytes)).toContain("已买原图（重放）");
     expect(replay.output.items[0]?.attributes.fidelity).toBeGreaterThan(0.8);
   });
 
-  test("replay with the original story is byte for byte the bought artwork, still free", async () => {
+  test("replay with the original design is byte for byte the bought artwork, still free", async () => {
     const bought = await run(artPixelOpenai, scene);
-    const replay = await run(
-      artPixelOpenai,
-      scene,
-      { evidence: "ev-1", story: PIXEL_STORY, card: cardOverride(drawCard(CARDS, cardSeed(7))) },
-      false,
-    );
+    const replay = await run(artPixelOpenai, scene, { evidence: "ev-1", design: PIXEL_DESIGN }, false);
     expect(replay.submitted.map((c) => c.type)).toEqual(["images.match"]);
     expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
-    expect(replay.output.items[0]?.attributes).toEqual(bought.output.items[0]?.attributes);
+    const { card, ...rest } = bought.output.items[0]?.attributes ?? {};
+    expect(card).toBeTruthy();
+    expect(replay.output.items[0]?.attributes).toEqual(rest);
   });
 
   test("same evidence and seed, same artwork; the card follows the seed", async () => {
@@ -124,14 +127,14 @@ describe("sprite_openai at the default 38×52", () => {
     }
   });
 
-  test("the sprite lands with the story title and card", async () => {
-    const { output, steps } = await run(spriteOpenai, drawn(), { card: { subject: "cat" } });
+  test("the sprite lands with the design title and card", async () => {
+    const { output, steps } = await run(spriteOpenai, drawn(), { card: { subject: "fox" } });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
-      title: PIXEL_STORY.title,
+      title: PIXEL_DESIGN.title,
       size: "s38x52",
-      card: expect.stringMatching(/^subject=cat;/),
+      card: expect.stringMatching(/^subject=fox;/),
       chain: OPENAI_SPRITE_ASSET.key,
       chain_version: OPENAI_SPRITE_ASSET.version,
       sprite_hit: true,
@@ -144,14 +147,14 @@ describe("sprite_openai at the default 38×52", () => {
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);
   });
 
-  test("same evidence and seed, same sprite; a hand-written story's replay buys nothing and lands the same sprite", async () => {
+  test("same evidence and seed, same sprite; a hand-written design's replay buys nothing and lands the same sprite", async () => {
     const png = drawn();
     const [a, b] = [await run(spriteOpenai, png), await run(spriteOpenai, png)];
     expect(bytesOf(a.output)).toEqual(bytesOf(b.output));
-    const story = { ...PIXEL_STORY, title: "小猫" };
-    const bought = await run(spriteOpenai, png, { story });
+    const design = { ...PIXEL_DESIGN, title: "小猫" };
+    const bought = await run(spriteOpenai, png, { design });
     expect(bought.submitted.map((c) => c.callKey)).toEqual(["image"]);
-    const replay = await run(spriteOpenai, png, { story, evidence: "ev-1" }, false);
+    const replay = await run(spriteOpenai, png, { design, evidence: "ev-1" }, false);
     expect(replay.submitted).toEqual([]);
     expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
   });
@@ -171,7 +174,7 @@ describe("backdrop_openai at the default 38×52", () => {
       chain_version: OPENAI_BACKDROP.version,
       backdrop_hit: true,
       vocab_version: CARDS.version,
-      title: PIXEL_STORY.title,
+      title: PIXEL_DESIGN.title,
       card: expect.stringMatching(/^subject=.+;/),
     });
     expect(typeof item?.attributes.backdrop_loss).toBe("number");
@@ -182,10 +185,10 @@ describe("backdrop_openai at the default 38×52", () => {
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);
   });
 
-  test("a hand-written story skips the text model; replay buys nothing and lands the same backdrop", async () => {
-    const bought = await run(backdropOpenai, calm, { story: PIXEL_STORY });
+  test("a hand-written design skips the text model; replay buys nothing and lands the same backdrop", async () => {
+    const bought = await run(backdropOpenai, calm, { design: PIXEL_DESIGN });
     expect(bought.submitted.map((c) => c.callKey)).toEqual(["image"]);
-    const replay = await run(backdropOpenai, calm, { story: PIXEL_STORY, evidence: "ev-1" }, false);
+    const replay = await run(backdropOpenai, calm, { design: PIXEL_DESIGN, evidence: "ev-1" }, false);
     expect(replay.submitted).toEqual([]);
     expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
   });

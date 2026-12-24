@@ -1,5 +1,5 @@
-// 角色层链路「OpenAI 角色」（B2-0017 §4）：harness + 假供应商。一个种子一张：一个写故事子 Job 与一个可选的透明底
-// `images.generate` 子 Job（故事的主体进提示词，背景不进）、按画面网格还原成画面大小的透明层、合格的落成角色件（属性过产品校验、原件过 validate_content、
+// 角色层链路「OpenAI 角色」（B2-0017 §4）：harness + 假供应商。一个种子一张：一个美术设计子 Job 与一个可选的透明底
+// `images.generate` 子 Job（设计的主体进提示词，背景不进）、按画面网格还原成画面大小的透明层、合格的落成角色件（属性过产品校验、原件过 validate_content、
 // 报告合法）、没有描边的不合格、同输入同输出。格距量法另测。
 import { reportProblems } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
@@ -9,7 +9,7 @@ import { sprite } from "../../../../module.ts";
 import { cellPeriod } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import { OPENAI_SPRITE_ASSET, spriteOpenai } from "../../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
 import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
-import { PIXEL_STORY, storyOk } from "../../support/plans.ts";
+import { designOk, PIXEL_DESIGN } from "../../support/plans.ts";
 import { outlinedSpriteGrid, renderFakeAi } from "./render.ts";
 
 const AI_LIKE = { jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n } as const;
@@ -27,7 +27,7 @@ const run = (children: Children, evidences: ReturnType<typeof evidence>[], param
   runOrchestrated(
     spriteOpenai,
     { seed: 7, ...params },
-    { evidence: evidences, children: { story: storyOk(), ...children } },
+    { evidence: evidences, children: { design: designOk(), ...children } },
   );
 
 /** 边能量的合成剖面：每隔 `period`（取整数）一个尖峰，模拟格线处的颜色突变。 */
@@ -56,35 +56,35 @@ const askOnly = (params: Record<string, unknown> = {}) =>
   settleOrchestrated(
     spriteOpenai,
     { seed: 7, ...params },
-    { evidence: [], children: { story: storyOk(), image: failed("PROVIDER_ERROR") } },
+    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
   );
 
 describe("sprite_openai", () => {
-  test("a story child, then one optional transparent image child asked with the story's subject only", async () => {
-    const { submitted, error } = await askOnly({ card: { subject: "cat" } });
+  test("a design child, then one optional transparent image child asked with the design's subject only", async () => {
+    const { submitted, error } = await askOnly({ card: { subject: "fox" } });
     expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
-      ["story", "texts.generate", false],
+      ["design", "texts.generate", false],
       ["image", "images.generate", false],
     ]);
-    expect(JSON.stringify(submitted[0]?.params)).toContain("subject · subject: cat");
+    expect(JSON.stringify(submitted[0]?.params)).toContain("subject · subject: fox");
     expect(submitted[1]?.params).toMatchObject({
       background: "transparent",
       prompt: expect.stringMatching(/surfing on a slice of pizza[\s\S]*38 pixels wide and 57 pixels tall/),
     });
-    expect((submitted[1]?.params as { prompt: string } | undefined)?.prompt).not.toContain(PIXEL_STORY.background);
+    expect((submitted[1]?.params as { prompt: string } | undefined)?.prompt).not.toContain(PIXEL_DESIGN.background);
   });
 
-  test("the sprite lands with the story title and card", async () => {
+  test("the sprite lands with the design title and card", async () => {
     const { output, steps } = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], {
-      card: { subject: "cat" },
+      card: { subject: "fox" },
     });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
-      title: PIXEL_STORY.title,
+      title: PIXEL_DESIGN.title,
       size: "s38x52",
-      card: expect.stringMatching(/^subject=cat;/),
+      card: expect.stringMatching(/^subject=fox;/),
       chain: OPENAI_SPRITE_ASSET.key,
       chain_version: OPENAI_SPRITE_ASSET.version,
       sprite_hit: true,
@@ -115,11 +115,11 @@ describe("sprite_openai", () => {
     );
   });
 
-  test("a failed story is WRITE_FAILED and an unusable one WRITE_INVALID, before anything is bought", async () => {
-    await expect(run({ story: failed("TEXT_PROVIDER_UNAVAILABLE") }, [])).rejects.toMatchObject({
+  test("a failed design is WRITE_FAILED and an unusable one WRITE_INVALID, before anything is bought", async () => {
+    await expect(run({ design: failed("TEXT_PROVIDER_UNAVAILABLE") }, [])).rejects.toMatchObject({
       code: "PIXEL_BUS_WRITE_FAILED",
     });
-    await expect(run({ story: storyOk({ ...PIXEL_STORY, subject: "猫" }) }, [])).rejects.toMatchObject({
+    await expect(run({ design: designOk({ ...PIXEL_DESIGN, subject: "猫" }) }, [])).rejects.toMatchObject({
       code: "PIXEL_BUS_WRITE_INVALID",
       detail: expect.stringContaining("subject"),
     });
@@ -139,11 +139,11 @@ describe("sprite_openai", () => {
     });
   });
 
-  test("a hand-written story skips the text model; replay buys nothing and lands the same sprite", async () => {
-    const story = { ...PIXEL_STORY, title: "小猫" };
-    const bought = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], { story });
+  test("a hand-written design skips the text model; replay buys nothing and lands the same sprite", async () => {
+    const design = { ...PIXEL_DESIGN, title: "小猫" };
+    const bought = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], { design });
     expect(bought.submitted.map((c) => c.callKey)).toEqual(["image"]);
-    const replay = await run({}, [evidence("ev-1", drawn())], { story, evidence: "ev-1" });
+    const replay = await run({}, [evidence("ev-1", drawn())], { design, evidence: "ev-1" });
     expect(replay.submitted).toEqual([]);
     expect(Buffer.from(replay.output.items[0]?.content.bytes ?? [])).toEqual(
       Buffer.from(bought.output.items[0]?.content.bytes ?? []),

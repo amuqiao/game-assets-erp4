@@ -4,6 +4,7 @@
 import { artProcedural, PROCEDURAL } from "../procedural/index.ts";
 import { artChibi, CHIBI } from "./chibi/index.ts";
 import { artCompose, COMPOSE } from "./compose/index.ts";
+import { artIcon, ICON } from "./icon/index.ts";
 import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
@@ -15,6 +16,7 @@ const CHAINS = [
   { info: PIXEL_OPENAI, job: artPixelOpenai },
   // 免费对照：程序 Q 版，不花钱、同种子同图（B2-0016 §7）。
   { info: CHIBI, job: artChibi },
+  { info: ICON, job: artIcon },
   { info: IMPORT, job: artImport },
   { info: COMPOSE, job: artCompose },
 ] as const;

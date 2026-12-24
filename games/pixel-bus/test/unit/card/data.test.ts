@@ -1,4 +1,4 @@
-// 卡池数据（B2-0005 §1.1、§1.2）：词表文件、卡池结构、写故事配置与内容规则严格校验，不合即报出全部问题；只有 banned 的
+// 卡池数据（B2-0005 §1.1、§1.2）：词表文件、卡池结构、美术设计配置与内容规则严格校验，不合即报出全部问题；只有 banned 的
 // 词抽不到、只有 banned 的画面禁令进提示词；版本随任一文件变。
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -84,45 +84,52 @@ describe("structure", () => {
 });
 
 describe("prompts config", () => {
-  test("templates may only use story fields, fragments and the known variables", () => {
+  test("templates may only use design fields, fragments and the known variables", () => {
     const input = fixtureInput();
     (input.cardPrompts.images as Record<string, Record<string, unknown>>).sprite = {
-      story: "pixel",
+      design: "pixel",
       colors: { fixed: 9 },
       template: "{{subject}} {{scene}} {{colors}}",
+      compact_template: "{{subject}}",
     };
-    (input.cardPrompts.stories as Record<string, Record<string, unknown>>).pixel = {
-      ...((input.cardPrompts.stories as Record<string, Record<string, unknown>>).pixel as object),
+    (input.cardPrompts.designs as Record<string, Record<string, unknown>>).pixel = {
+      ...((input.cardPrompts.designs as Record<string, Record<string, unknown>>).pixel as object),
       user: "{{words}} {{brief}} {{colors}}",
     };
     const message = problemsOf(input);
     expect(message).toContain("image sprite: unknown {{scene}}");
-    expect(message).toContain("story pixel: unknown {{colors}}");
+    expect(message).toContain("design pixel: unknown {{colors}}");
   });
 
-  test("a field no template uses, a fragment no template uses and split stories that differ are rejected", () => {
+  test("a field no template uses, a fragment no template uses and split designs that differ are rejected", () => {
     const input = fixtureInput();
     const images = input.cardPrompts.images as Record<string, Record<string, unknown>>;
     images.whole = { ...images.whole, template: "{{subject}} {{grid}} {{colors}}" };
     images.sprite = { ...images.sprite, template: "{{subject}} {{grid}} {{colors}}" };
-    images.backdrop = { ...images.backdrop, story: "scene", template: "{{scene_en}}" };
+    images.backdrop = {
+      ...images.backdrop,
+      design: "scene",
+      template: "{{scene_en}}",
+      compact_template: "{{scene_en}}",
+    };
     const message = problemsOf(input);
-    expect(message).toContain("story pixel: field background is used by no image template");
+    expect(message).toContain("design pixel: field background is used by no image template");
     expect(message).toContain("fragment look is used by no image template");
-    expect(message).toContain("images sprite and backdrop must use the same story");
+    expect(message).toContain("images sprite and backdrop must use the same design");
   });
 
-  test("a story needs words, brief and a short title", () => {
+  test("a design needs words, brief and a short title", () => {
     const input = fixtureInput();
-    const stories = input.cardPrompts.stories as Record<string, Record<string, Record<string, unknown>>>;
-    stories.pixel = { ...stories.pixel, user: "{{width}}" } as never;
-    (stories.scene as { fields: Record<string, unknown> }).fields = {
+    const designs = input.cardPrompts.designs as Record<string, Record<string, Record<string, unknown>>>;
+    designs.pixel = { ...designs.pixel, system: "{{words}}", user: "{{width}}" } as never;
+    (designs.scene as { fields: Record<string, unknown> }).fields = {
       title: { title: "title", max: 30, ascii: false, description: "name" },
     };
     const message = problemsOf(input);
-    expect(message).toContain("story pixel: must use {{words}}");
-    expect(message).toContain("story pixel: must use {{brief}}");
-    expect(message).toContain("story scene: title max is over 20");
+    expect(message).toContain("design pixel: must use {{words}}");
+    expect(message).toContain("design pixel: must use {{brief}}");
+    expect(message).toContain("card words cannot appear in system");
+    expect(message).toContain("design scene: title max is over 20");
   });
 });
 
@@ -141,4 +148,12 @@ describe("rules and version", () => {
     input.pools.roles = `${input.pools.roles}pirate\n`;
     expect(parseFixture(input).version).not.toBe(a);
   });
+});
+
+test("compact image templates reject unknown placeholders at registration", () => {
+  const input = fixtureInput();
+  const images = input.cardPrompts.images as Record<string, Record<string, unknown>>;
+  if (!images.whole) throw Error("Missing whole template");
+  images.whole.compact_template = "A tiny {{unknown_secret}} {{grid}}";
+  expect(problemsOf(input)).toContain("image whole: unknown {{unknown_secret}}");
 });

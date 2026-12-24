@@ -1,4 +1,3 @@
-import { ART_CRAFT_SIZES } from "../../sizes.ts";
 // 合成链路「角色＋背景合成」（B2-0017 §5）：把一个角色件（画面大小的透明层）盖在一个背景件上，落成来源为「合成」的
 // 画作。三步：① 描边环——背景里与角色浅色格上下左右相邻的格改成描边色（角色最常见的深色剪影色，没有就用黑），让角色从
 // 背景里跳出来；② 颜色预算——角色的颜色（含描边色）原样保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；
@@ -8,25 +7,27 @@ import { defineJob, type GameContext, type InputItem, itemRef, z } from "@erp4/s
 import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../../shared/limits.ts";
+import { sizeOf } from "../../../../shared/sizes.ts";
 import { readArtworkPng } from "../../artwork-file.ts";
 import { paletteDistance } from "../../color.ts";
 import type { Grid } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { lightness } from "../../regions.ts";
 import { step } from "../../report-parts.ts";
-import { artSizeByKey } from "../../sizes.ts";
+import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, layerPalette } from "../../sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../sprite.ts";
 import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 
 export const COMPOSE: ChainInfo = {
   key: "art_compose",
   title: "已有素材合成",
-  version: 2,
+  version: 3,
   source_kind: "composed",
 };
 
-/** 背景至少要留这么多色，否则合成画面太单调，不合成。 */
-export const BACKDROP_COLORS_MIN = 4;
+/** 合成至少包含一个角色色及画幅要求的背景色，受理时再按所选尺寸收窄。 */
+export const MIN_COMPOSE_COLORS = Math.min(...ART_SIZES.map((size) => layerPalette(size).backgroundMin + 1));
+export const MAX_COMPOSE_COLORS = Math.max(...ART_SIZES.map((size) => size.colors.max));
 /** 没有深色剪影色时的描边色：黑。 */
 const DEFAULT_OUTLINE = "a";
 
@@ -36,13 +37,23 @@ const Params = singleParams(
     backdrop: itemRef("backdrop").meta({ title: "背景", description: "垫在下面的背景件；尺寸须与角色相同" }),
     colors: z
       .int()
-      .min(BACKDROP_COLORS_MIN + 1)
-      .max(19)
+      .min(MIN_COMPOSE_COLORS)
+      .max(MAX_COMPOSE_COLORS)
       .optional()
       .meta({ title: "颜色上限", description: "合成后至多几色；不填取预设尺寸的上限" }),
   },
   ART_CRAFT_SIZES.art_compose,
-);
+  "SCENE",
+).superRefine((p, ctx) => {
+  const size = artSizeByKey(p.size);
+  const min = Math.max(size.colors.min, layerPalette(size).backgroundMin + 1);
+  if (p.colors !== undefined && (p.colors < min || p.colors > size.colors.max))
+    ctx.addIssue({
+      code: "custom",
+      path: ["colors"],
+      message: `${size.title} 合成颜色上限须在 ${min}–${size.colors.max} 色之间`,
+    });
+});
 type P = z.output<typeof Params>;
 
 const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
@@ -114,10 +125,15 @@ export function composeLayers(sprite: Grid, backdrop: Grid, limit: number): Comp
   if (spriteColors.size === 0) return { ok: false, problem: "角色件里没有一颗珠子" };
   if (ring.size > 0) spriteColors.add(outline);
   const budget = limit - spriteColors.size;
-  if (budget < BACKDROP_COLORS_MIN)
+  const preset = sizeOf(width, height);
+  // 诊断工具也允许传入局部网格，只有登记画幅可使用对应的生产预算。
+  if (preset && limit > preset.colors.max)
+    return { ok: false, problem: `${width}×${height} 颜色上限不能超过 ${preset.colors.max}` };
+  const backgroundMin = preset ? layerPalette(artSizeByKey(preset.key)).backgroundMin : 4;
+  if (budget < backgroundMin)
     return {
       ok: false,
-      problem: `角色用了 ${spriteColors.size} 色（含描边），颜色上限 ${limit} 只给背景留 ${budget} 色（至少 ${BACKDROP_COLORS_MIN}）`,
+      problem: `角色用了 ${spriteColors.size} 色（含描边），颜色上限 ${limit} 只给背景留 ${budget} 色（至少 ${backgroundMin}）`,
     };
 
   // 背景只在看得见的格里合并到预算。
@@ -218,7 +234,7 @@ export const artCompose = defineJob({
     return finishSingle(
       ctx,
       COMPOSE,
-      p,
+      { ...p, composition: "SCENE" },
       seed,
       { grid: composed.grid, fidelity: null, title: spriteTitle, detail },
       {

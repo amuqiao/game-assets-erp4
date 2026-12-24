@@ -1,26 +1,24 @@
 // 角色＋背景合成（B2-0017 §5）：角色格原样保留；背景里贴着角色浅色边的一圈改成描边色（角色最常见的深色剪影色，没有
-// 用黑）；背景只在看得见的格里合并到「颜色上限 − 角色色数」，预算不足 4 色不合成；与角色色太近的背景色改成角色色；
+// 用黑）；背景只在看得见的格里合并到「颜色上限 − 角色色数」，预算不足本画幅下限不合成；与角色色太近的背景色改成角色色；
 // 共享角色色免费复用，仅新增背景色占预算。尺寸不同不合成。Job：读两件输入，落成来源为「合成」的画作（属性过产品校验、原件过 validate_content、取景不复制）。
 import { reportProblems } from "@erp4/sdk";
 import { attributeIssuesOf, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../module.ts";
 import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file.ts";
-import {
-  artCompose,
-  BACKDROP_COLORS_MIN,
-  COMPOSE,
-  composeLayers,
-} from "../../../src/server/art/chains/compose/index.ts";
+import { artCompose, COMPOSE, composeLayers } from "../../../src/server/art/chains/compose/index.ts";
 import { paletteDistance } from "../../../src/server/art/color.ts";
 import type { Grid } from "../../../src/server/art/image.ts";
+import { generateBackdrop } from "../../../src/server/art/procedural/backdrop.ts";
 import { lightness } from "../../../src/server/art/regions.ts";
+import { ART_SIZES, artSizeByKey, layerPalette } from "../../../src/server/art/sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../../src/server/art/sprite.ts";
 import { EMPTY_CELL, PALETTE } from "../../../src/shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
 import { runLeaf } from "../support/jobs.ts";
 import { calmBackdropGrid, outlinedSpriteGrid } from "./pixel-openai/render.ts";
 
+const BACKDROP_COLORS_MIN = layerPalette(artSizeByKey("s38x52")).backgroundMin;
 const [W, H] = [38, 52];
 const fill = (key: string): Grid => ({ width: W, height: H, rows: Array.from({ length: H }, () => key.repeat(W)) });
 const layer = () => outlinedSpriteGrid(W, H);
@@ -185,4 +183,25 @@ describe("art_compose", () => {
       detail: expect.stringContaining("背景的尺寸"),
     });
   });
+});
+
+test.each(ART_SIZES)("composes real theme layers as a filled scene at $key", async (size) => {
+  const { width, height, key } = size;
+  const palette = layerPalette(size);
+  const layer = outlinedSpriteGrid(width, height);
+  const sprite = { ...layer, rows: layer.rows.map((row) => row.replaceAll("f", "a")) };
+  const backdrop = generateBackdrop(width, height, 9n, "clouds", palette.backgroundDefault);
+  const attrs = { title: "分层", size: key };
+  const params = { size: key, seed: 9 };
+  const output = await runLeaf(artCompose, params, {
+    inputs: { sprite: [item("sp", "sprite", sprite, attrs)], backdrop: [item("bg", "backdrop", backdrop, attrs)] },
+  });
+  const landed = output.items[0];
+  if (!landed) throw Error("missing composition");
+  expect(landed.attributes).toMatchObject({ transparent: false, size: key });
+  expect(artwork.validate_content?.(landed.content.bytes, landed.attributes)).toEqual([]);
+  expect(composeLayers(sprite, backdrop, size.colors.max + 1)).toMatchObject({ ok: false });
+  expect(
+    artCompose.params.safeParse({ ...params, sprite: "sp", backdrop: "bg", colors: size.colors.max + 1 }).success,
+  ).toBe(false);
 });

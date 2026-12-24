@@ -2,7 +2,7 @@
 // 这里只补画作独有的两项：构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）与生图画布。颜色区间的上限进
 // 提示词（P = 上限）并作画作阶段的合并停止值；下限是「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在
 // 画作阶段只用于属性 `accent_colors` 与特征（按预设默认 Smax，S4）。
-import { DEFAULT_SIZE, SIZE_PRESETS, type SizeKey } from "../../shared/sizes.ts";
+import { SIZE_KEYS, SIZE_PRESETS, type SizeKey } from "../../shared/sizes.ts";
 
 /** 构图：`SUBJECT` 单主体留空（去背景、裁主体），`SCENE` 铺满场景（不去背景、取中心）。 */
 export type Composition = "SUBJECT" | "SCENE";
@@ -68,21 +68,32 @@ export function withTransparent(size: ArtSize, transparent: boolean | undefined)
 export const artSizeTitle = (s: ArtSize): string =>
   `${s.title}，默认${s.composition === "SUBJECT" ? "透明留空" : "铺满"}，${s.colors.min}–${s.colors.max} 色`;
 
-/** 工艺声明引用统一网格键，缺失的组合不进入参数选项。 */
-const sceneSizes = SIZE_PRESETS.filter((s) => s.fill === "full")
-  .map((s) => s.key)
-  .reverse();
-const standardSizes = [DEFAULT_SIZE] as const;
+/** 按画幅给角色分色，保留一档可能新增的描边色和可见背景色。 */
+export function layerPalette(size: ArtSize) {
+  const compact = size.colors.max <= 6;
+  const backgroundMin = compact ? 2 : 4;
+  const spriteMax = size.colors.max - backgroundMin - 1;
+  return {
+    spriteMin: compact ? 2 : 4,
+    spriteMax,
+    spriteDefault: Math.min(12, spriteMax),
+    backgroundMin,
+    backgroundDefault: Math.min(10, size.colors.max),
+  };
+}
+
+/** 所有工艺按登记的完整宽高组合生产，表单和能力矩阵共用。 */
 export const ART_CRAFT_SIZES = {
-  art_import: SIZE_PRESETS.map((s) => s.key),
-  art_pixel_openai: sceneSizes,
-  art_chibi: sceneSizes,
-  art_procedural: standardSizes,
-  sprite_openai: standardSizes,
-  backdrop_openai: standardSizes,
-  backdrop_procedural: standardSizes,
-  art_compose: standardSizes,
-  art_split_openai: standardSizes,
+  art_import: SIZE_KEYS,
+  art_pixel_openai: SIZE_KEYS,
+  art_chibi: SIZE_KEYS,
+  art_icon: SIZE_KEYS,
+  art_procedural: SIZE_KEYS,
+  sprite_openai: SIZE_KEYS,
+  backdrop_openai: SIZE_KEYS,
+  backdrop_procedural: SIZE_KEYS,
+  art_compose: SIZE_KEYS,
+  art_split_openai: SIZE_KEYS,
 } as const;
 
 /** 按原图像素导入可以选构图。分层工艺和合成成品的构图由工艺约束。 */

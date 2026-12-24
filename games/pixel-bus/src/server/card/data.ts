@@ -1,7 +1,7 @@
-// 卡池与写故事的数据（B2-0005 §1）：都在 `data/`，是唯一来源，直接改，运行时现算，不经生成脚本。
+// 卡池与美术设计的数据（B2-0005 §1）：都在 `data/`，是唯一来源，直接改，运行时现算，不经生成脚本。
 //   pools/*.txt         词表：一个池一个文件，一行一个词，文件头写来源与许可
 //   card-pools.json     卡池结构：级、签、每个签引用哪些词表、池权重、「无」的权重
-//   card-prompts.json   写故事的配置、生图模板与片段、各出图的颜色数
+//   card-prompts.json   美术设计的配置、生图模板与片段、各出图的颜色数
 //   content-rules.json  词表规则（banned 的规则下的词抽不到，按词在所有词表里匹配）与画面禁令
 // 代码不认识任何签、池与主题：只读取、严格校验、抽签与填空。加载时不合即启动失败，列出全部问题。
 import { createHash } from "node:crypto";
@@ -18,11 +18,11 @@ export const CARD_MAX = 1_000;
 /** 三种出图的模板（代码按这三个键取）。 */
 export const IMAGE_KEYS = ["whole", "sprite", "backdrop"] as const;
 export type ImageKey = (typeof IMAGE_KEYS)[number];
-/** 写故事模板可用的变量。 */
-export const STORY_VARIABLES = ["words", "width", "height", "composition", "brief", "bans"] as const;
+/** 美术设计模板可用的变量。 */
+export const DESIGN_VARIABLES = ["words", "width", "height", "composition", "brief", "bans"] as const;
 /** 生图模板可用的变量。 */
 export const IMAGE_VARIABLES = ["colors", "bans", "grid"] as const;
-/** 件的名称上限（故事字段 `title` 的 `max` 不得超过）。 */
+/** 件的名称上限（设计字段 `title` 的 `max` 不得超过）。 */
 const TITLE_MAX = 20;
 
 const NAME = /^[a-z][a-z0-9_]*$/;
@@ -61,15 +61,16 @@ const Field = z.strictObject({
   report_only: z.literal(true).optional(),
 });
 const Image = z.strictObject({
-  story: z.string(),
+  design: z.string(),
   colors: z.union([
     z.strictObject({ fixed: z.int().min(2).max(19) }),
     z.strictObject({ weights: z.record(z.string().regex(/^\d+$/), Weight) }),
   ]),
   template: z.string().min(1),
+  compact_template: z.string().min(1),
 });
 const PromptsFile = z.strictObject({
-  stories: z.record(
+  designs: z.record(
     z.string().regex(NAME),
     z.strictObject({
       reasoning: z.enum(["none", "low", "medium", "high"]),
@@ -105,7 +106,7 @@ const RulesFile = z.strictObject({ word_rules: z.array(WordRule), prompt_bans: z
 
 export type WordRule = z.output<typeof WordRule>;
 export type PromptBan = z.output<typeof PromptBan>;
-export type StoryField = z.output<typeof Field>;
+export type DesignField = z.output<typeof Field>;
 
 /** 一个词表：全部词与可抽的词（不在任何 banned 词表规则下）。 */
 export interface Pool {
@@ -130,7 +131,7 @@ export interface Slot {
   readonly stream: bigint;
 }
 
-export interface Story {
+export interface Design {
   readonly key: string;
   readonly reasoning: "none" | "low" | "medium" | "high";
   readonly max_output_tokens: number;
@@ -139,14 +140,15 @@ export interface Story {
   readonly system: string;
   readonly user: string;
   /** 输出字段，按文件顺序（即 schema 顺序）。 */
-  readonly fields: readonly (StoryField & { readonly key: string })[];
+  readonly fields: readonly (DesignField & { readonly key: string })[];
 }
 
 export interface ImageConfig {
   readonly key: ImageKey;
-  readonly story: string;
+  readonly design: string;
   readonly colors: { readonly fixed: number } | { readonly weights: readonly { colors: number; weight: number }[] };
   readonly template: string;
+  readonly compact_template: string;
   readonly stream: bigint;
 }
 
@@ -154,7 +156,7 @@ export interface CardData {
   readonly tiers: readonly { readonly key: string; readonly title: string }[];
   readonly slots: readonly Slot[];
   readonly pools: ReadonlyMap<string, Pool>;
-  readonly stories: ReadonlyMap<string, Story>;
+  readonly designs: ReadonlyMap<string, Design>;
   readonly images: Readonly<Record<ImageKey, ImageConfig>>;
   readonly fragments: Readonly<Record<string, string>>;
   readonly wordRules: readonly WordRule[];
@@ -270,37 +272,39 @@ export function parseCardData(input: CardInput): CardData {
         problems.push(`prompt ban ${ban.id} is banned but its word rule ${id} is ${rule.status}`);
     }
 
-  // 故事
+  // 设计
   const slotKeys = structure.slots.map((s) => s.key);
   const fragmentNames = Object.keys(prompts.fragments);
   for (const [name, text] of Object.entries(prompts.fragments))
     if (placeholders(text).length > 0) problems.push(`fragment ${name}: fragments cannot use {{...}}`);
-  const stories = new Map<string, Story>();
-  for (const [key, s] of Object.entries(prompts.stories)) {
+  const designs = new Map<string, Design>();
+  for (const [key, s] of Object.entries(prompts.designs)) {
     const fields = Object.entries(s.fields).map(([k, f]) => ({ key: k, ...f }));
     for (const name of [...placeholders(s.system), ...placeholders(s.user)])
-      if (!(STORY_VARIABLES as readonly string[]).includes(name)) problems.push(`story ${key}: unknown {{${name}}}`);
-    for (const need of ["words", "brief"])
-      if (!placeholders(`${s.system}${s.user}`).includes(need)) problems.push(`story ${key}: must use {{${need}}}`);
-    for (const slot of s.slots ?? []) if (!slotKeys.includes(slot)) problems.push(`story ${key}: unknown slot ${slot}`);
+      if (!(DESIGN_VARIABLES as readonly string[]).includes(name)) problems.push(`design ${key}: unknown {{${name}}}`);
+    if (!placeholders(s.user).includes("words")) problems.push(`design ${key}: must use {{words}} in user`);
+    if (placeholders(s.system).includes("words")) problems.push(`design ${key}: card words cannot appear in system`);
+    if (!placeholders(s.system).includes("brief")) problems.push(`design ${key}: must use {{brief}} in system`);
+    for (const slot of s.slots ?? [])
+      if (!slotKeys.includes(slot)) problems.push(`design ${key}: unknown slot ${slot}`);
     const title = s.fields.title;
-    if (title === undefined) problems.push(`story ${key}: needs a title field`);
-    else if (title.max > TITLE_MAX) problems.push(`story ${key}: title max is over ${TITLE_MAX}`);
+    if (title === undefined) problems.push(`design ${key}: needs a title field`);
+    else if (title.max > TITLE_MAX) problems.push(`design ${key}: title max is over ${TITLE_MAX}`);
     for (const f of fields) {
-      if ([...STORY_VARIABLES, ...IMAGE_VARIABLES, "colors"].includes(f.key as never) || f.key in prompts.fragments)
-        problems.push(`story ${key}: field ${f.key} clashes with a variable or fragment`);
+      if ([...DESIGN_VARIABLES, ...IMAGE_VARIABLES, "colors"].includes(f.key as never) || f.key in prompts.fragments)
+        problems.push(`design ${key}: field ${f.key} clashes with a variable or fragment`);
     }
-    stories.set(key, { key, ...s, fields });
+    designs.set(key, { key, ...s, fields });
   }
   // 生图模板
   const images = {} as Record<ImageKey, ImageConfig>;
   for (const key of IMAGE_KEYS) {
     const raw = prompts.images[key];
-    const story = stories.get(raw.story);
-    if (story === undefined) problems.push(`image ${key}: unknown story ${raw.story}`);
+    const design = designs.get(raw.design);
+    if (design === undefined) problems.push(`image ${key}: unknown design ${raw.design}`);
     else {
-      const names = [...story.fields.map((f) => f.key), ...fragmentNames, ...IMAGE_VARIABLES];
-      for (const name of placeholders(raw.template))
+      const names = [...design.fields.map((f) => f.key), ...fragmentNames, ...IMAGE_VARIABLES];
+      for (const name of placeholders([raw.template, raw.compact_template].join("\n")))
         if (!names.includes(name)) problems.push(`image ${key}: unknown {{${name}}}`);
     }
     const colors =
@@ -313,16 +317,25 @@ export function parseCardData(input: CardInput): CardData {
               return { colors: n, weight };
             }),
           };
-    images[key] = { key, story: raw.story, colors, template: raw.template, stream: streamOf(`colors:${key}`) };
+    images[key] = {
+      key,
+      design: raw.design,
+      colors,
+      template: raw.template,
+      compact_template: raw.compact_template,
+      stream: streamOf(`colors:${key}`),
+    };
   }
-  if (images.sprite.story !== images.backdrop.story)
-    problems.push("images sprite and backdrop must use the same story (the split chain writes one story)");
+  if (images.sprite.design !== images.backdrop.design)
+    problems.push("images sprite and backdrop must use the same design (the split chain writes one design)");
   // 死字段：既不是名称、不只进报告、又没有任何生图模板引用
-  const referenced = new Set(IMAGE_KEYS.flatMap((k) => placeholders(images[k].template)));
-  for (const story of stories.values())
-    for (const f of story.fields)
+  const referenced = new Set(
+    IMAGE_KEYS.flatMap((k) => placeholders([images[k].template, images[k].compact_template].join("\n"))),
+  );
+  for (const design of designs.values())
+    for (const f of design.fields)
       if (f.key !== "title" && f.report_only !== true && !referenced.has(f.key))
-        problems.push(`story ${story.key}: field ${f.key} is used by no image template`);
+        problems.push(`design ${design.key}: field ${f.key} is used by no image template`);
   for (const name of fragmentNames)
     if (!referenced.has(name)) problems.push(`fragment ${name} is used by no image template`);
 
@@ -339,7 +352,7 @@ export function parseCardData(input: CardInput): CardData {
       stream: streamOf(`slot:${s.key}`),
     })),
     pools,
-    stories,
+    designs,
     images,
     fragments: prompts.fragments,
     wordRules: rules.word_rules,
@@ -371,3 +384,13 @@ export function readCardInput(): CardInput {
 
 /** 当前的数据（模块加载时解析一次）。 */
 export const CARDS: CardData = parseCardData(readCardInput());
+
+// 生产用的三套模板共用一份设计合同。缺少关键字段在加载时失败，勿等到付费后才发现。
+for (const image of IMAGE_KEYS) {
+  const definition = CARDS.designs.get(CARDS.images[image].design);
+  if (!definition || definition.slots !== null) throw new Error(`${image} must use the complete creative card`);
+  for (const field of ["focus", "subject", "background", "palette", "design_zh"]) {
+    if (!definition.fields.some((f) => f.key === field && !f.empty_ok))
+      throw new Error(`${image} requires design field ${field}`);
+  }
+}

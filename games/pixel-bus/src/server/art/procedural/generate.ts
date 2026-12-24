@@ -206,8 +206,7 @@ export function generate(width: number, height: number, knobs: Knobs, seed: bigi
       : chosen.reduce((dark, i) => ((PALETTE_LAB[i]?.[0] ?? 0) < (PALETTE_LAB[dark]?.[0] ?? 0) ? i : dark));
   const fill = chosen.filter((i) => i !== wallIndex);
 
-  const half = knobs.symmetry === "mirror" ? width / 2 : width;
-  if (!Number.isInteger(half)) throw new RangeError(`mirror needs an even width, got ${width}`);
+  const half = knobs.symmetry === "mirror" ? Math.ceil(width / 2) : width;
   const cells = half * height;
   if (knobs.regions > cells) throw new RangeError(`${knobs.regions} seed points exceed ${cells} cells`);
   const points = shuffled(cells, rng.points).slice(0, knobs.regions);

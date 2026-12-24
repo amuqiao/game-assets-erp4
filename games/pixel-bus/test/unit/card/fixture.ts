@@ -30,26 +30,26 @@ export const fixtureInput = (): {
     ],
   },
   cardPrompts: {
-    stories: {
+    designs: {
       pixel: {
         reasoning: "low",
         max_output_tokens: 1000,
         slots: null,
-        system: "Weave all words. Never write about: {{bans}}.",
-        user: "{{width}}x{{height}} {{composition}}\n{{words}}\nRequest: {{brief}}",
+        system: "Plan the composition. Never write about: {{bans}}.{{brief}}",
+        user: "{{width}}x{{height}} {{composition}}\n{{words}}",
         fields: {
           title: { title: "title", max: 20, ascii: false, description: "name" },
           subject: { title: "subject", max: 50, ascii: true, description: "subject" },
           background: { title: "background", max: 50, ascii: true, description: "background" },
-          story_zh: { title: "story_zh", max: 40, ascii: false, report_only: true, description: "story" },
+          design_zh: { title: "design_zh", max: 40, ascii: false, report_only: true, description: "design" },
         },
       },
       scene: {
         reasoning: "low",
         max_output_tokens: 1000,
         slots: ["subject", "scene"],
-        system: "Plan. {{words}} {{brief}}",
-        user: "{{width}}x{{height}}",
+        system: "Plan. {{brief}}",
+        user: "{{width}}x{{height}}\n{{words}}",
         fields: {
           title: { title: "title", max: 20, ascii: false, description: "name" },
           scene_en: {
@@ -65,18 +65,21 @@ export const fixtureInput = (): {
     },
     images: {
       whole: {
-        story: "pixel",
+        design: "pixel",
         colors: { weights: { "12": 1, "13": 3 } },
+        compact_template: "Icon: {{subject}} {{grid}} {{colors}}.",
         template: "Whole: {{subject}} on {{background}}. {{grid}} {{look}} {{colors}} colors. Avoid: {{bans}}.",
       },
       sprite: {
-        story: "pixel",
+        design: "pixel",
         colors: { fixed: 9 },
+        compact_template: "Face: {{subject}} {{grid}} {{colors}}.",
         template: "Sprite: {{subject}}. {{grid}} {{look}} {{colors}} colors.",
       },
       backdrop: {
-        story: "pixel",
+        design: "pixel",
         colors: { fixed: 12 },
+        compact_template: "Sky: {{background}} {{grid}} {{colors}}.",
         template: "Backdrop: {{background}}. {{grid}} {{colors}} colors.",
       },
     },

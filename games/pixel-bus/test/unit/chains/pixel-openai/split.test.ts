@@ -1,11 +1,12 @@
-// 分开出图（B2-0017 §4）：先抽卡、写一次故事，再同一个种子、各一张地提交角色层与背景（非必需，带完整的卡与同一
-// 份故事），两样都落件后提交合成（参数带两件 id），结果列出三件 id；写故事失败或不合格以 WRITE_* 失败；角色或背景没出来、合成失败都以 PIXEL_BUS_NO_CANDIDATE 失败并写明已落的件。子任务用
+// 分开出图（B2-0017 §4）：先抽卡、写一次设计，再同一个种子、各一张地提交角色层与背景（非必需，只传同一
+// 份设计），两样都落件后提交合成（参数带两件 id），结果列出三件 id；美术设计失败或不合格以 WRITE_* 失败；角色或背景没出来、合成失败都以 PIXEL_BUS_NO_CANDIDATE 失败并写明已落的件。子任务用
 // 替身（各自的测试另有）。
 import { type ChildCall, runJob, type StubOutcome } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
 import { CARDS } from "../../../../src/server/card/index.ts";
-import { PIXEL_STORY, textsResult } from "../../support/plans.ts";
+import { SIZE_KEYS } from "../../../../src/shared/sizes.ts";
+import { PIXEL_DESIGN, textsResult } from "../../support/plans.ts";
 
 const SPRITE = "pixel_bus.sprite_openai";
 const BACKDROP = "pixel_bus.backdrop_openai";
@@ -13,10 +14,10 @@ const COMPOSE = "pixel_bus.art_compose";
 const produced = (id: string): StubOutcome => ({
   result: { items: [{ item_id: id, rank: 1, recommended: true, matched: null }] },
 });
-const stubs = (fail: Partial<Record<string, string>> = {}, story: unknown = PIXEL_STORY) => ({
+const stubs = (fail: Partial<Record<string, string>> = {}, design: unknown = PIXEL_DESIGN) => ({
   "texts.generate": (_call: ChildCall): StubOutcome =>
     fail["texts.generate"] === undefined
-      ? { result: textsResult(story) }
+      ? { result: textsResult(design) }
       : { failed: fail["texts.generate"] as string, retryable: true },
   ...Object.fromEntries(
     [
@@ -33,8 +34,8 @@ const stubs = (fail: Partial<Record<string, string>> = {}, story: unknown = PIXE
     ]),
   ),
 });
-const run = (params: Record<string, unknown> = {}, fail: Partial<Record<string, string>> = {}, story?: unknown) =>
-  runJob(pixelBusGame, "pixel_bus.art_split_openai", { seed: 11, ...params }, { stubs: stubs(fail, story) });
+const run = (params: Record<string, unknown> = {}, fail: Partial<Record<string, string>> = {}, design?: unknown) =>
+  runJob(pixelBusGame, "pixel_bus.art_split_openai", { seed: 11, ...params }, { stubs: stubs(fail, design) });
 
 describe("art_split_openai", () => {
   test("each diagram forks to the selected background and sprite, then joins at compose", async () => {
@@ -45,57 +46,67 @@ describe("art_split_openai", () => {
       const byKey = Object.fromEntries(submitted.map((c) => [c.callKey, `child:${c.type}`]));
       const edges = example.diagram?.edges;
       expect(edges).toHaveLength(5);
-      expect(edges).toContainEqual({ source: "step:draw", target: byKey.story });
+      expect(edges).toContainEqual({ source: "step:draw", target: byKey.design });
       for (const layer of [byKey.sprite, byKey.backdrop]) {
-        expect(edges).toContainEqual({ source: byKey.story, target: layer });
+        expect(edges).toContainEqual({ source: byKey.design, target: layer });
         expect(edges).toContainEqual({ source: layer, target: byKey.compose });
       }
     }
   });
-  test("one story, then both layers with the full card and that story, then the compose with both ids", async () => {
-    const { submitted, result } = await run({ card: { subject: "cat" } });
+  test("one design, then both layers sharing the design without resampling, then the compose with both ids", async () => {
+    const { submitted, result } = await run({ card: { subject: "fox" } });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
-      ["story", "texts.generate", false],
+      ["design", "texts.generate", false],
       ["sprite", SPRITE, false],
       ["backdrop", BACKDROP, false],
       ["compose", COMPOSE, false],
     ]);
     const [, sprite, backdrop, compose] = submitted.map((c) => c.params as Record<string, unknown>);
-    expect(sprite).toMatchObject({ seed: 11, story: PIXEL_STORY });
-    for (const gone of ["candidates", "count", "stories"]) expect(sprite).not.toHaveProperty(gone);
-    expect(Object.keys(sprite?.card as object).sort()).toEqual(CARDS.slots.map((s) => s.key).sort());
-    expect((sprite?.card as Record<string, unknown> | undefined)?.subject).toBe("cat");
-    expect(backdrop).toMatchObject({ seed: 11, story: PIXEL_STORY, card: sprite?.card });
-    for (const gone of ["candidates", "count", "stories"]) expect(backdrop).not.toHaveProperty(gone);
+    expect(sprite).toMatchObject({ seed: 11, design: PIXEL_DESIGN });
+    for (const gone of ["candidates", "count", "designs"]) expect(sprite).not.toHaveProperty(gone);
+    expect(sprite).not.toHaveProperty("card");
+    expect(backdrop).not.toHaveProperty("card");
+    expect(backdrop).toMatchObject({ seed: 11, design: PIXEL_DESIGN });
+    for (const gone of ["candidates", "count", "designs"]) expect(backdrop).not.toHaveProperty(gone);
     expect(compose).toMatchObject({ sprite: "sp-1", backdrop: "bd-1" });
-    expect(result).toEqual({ artwork: "aw-1", sprite: "sp-1", backdrop: "bd-1" });
+    expect(result).toMatchObject({
+      creative: {
+        card: expect.stringContaining("subject=fox;"),
+        design: PIXEL_DESIGN,
+        messages: submitted[0]?.params.messages,
+      },
+      artwork: "aw-1",
+      sprite: "sp-1",
+      backdrop: "bd-1",
+    });
   });
 
-  test("replay: bought images are handed to their layer; with both bought no story is written", async () => {
+  test("replay: bought images are handed to their layer; with both bought no design is written", async () => {
     const { submitted } = await run({ sprite_evidence: "ev-s", backdrop_evidence: "ev-b" });
     expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
     expect(submitted[0]?.params).toMatchObject({ evidence: "ev-s" });
     expect(submitted[1]?.params).toMatchObject({ evidence: "ev-b" });
-    // 只重放一层：另一层要买图，先写故事；不给的那层不带 evidence。
+    // 只重放一层：另一层要买图，先生成美术设计；不给的那层不带 evidence。
     const half = await run({ sprite_evidence: "ev-s" });
-    expect(half.submitted[0]?.callKey).toBe("story");
+    expect(half.submitted[0]?.callKey).toBe("design");
+    expect(half.submitted[1]?.params).not.toHaveProperty("design");
     expect(half.submitted[2]?.params).not.toHaveProperty("evidence");
   });
 
-  test("a given story is not written again and goes to both layers as it is", async () => {
-    const story = { ...PIXEL_STORY, title: "手写" };
-    const { submitted } = await run({ story });
+  test("a given design is not written again and goes to both layers as it is", async () => {
+    const design = { ...PIXEL_DESIGN, title: "手写" };
+    const { submitted } = await run({ design });
     expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
-    expect(submitted[0]?.params).toMatchObject({ story });
-    expect(submitted[1]?.params).toMatchObject({ story });
+    expect(submitted[0]?.params).toMatchObject({ design });
+    expect(submitted[1]?.params).toMatchObject({ design });
     for (const layer of submitted.slice(0, 2)) expect(layer.params).not.toHaveProperty("card");
   });
 
-  test("a failed story is PIXEL_BUS_WRITE_FAILED and an unusable one PIXEL_BUS_WRITE_INVALID, before any layer", async () => {
+  test("a failed design is PIXEL_BUS_WRITE_FAILED and an unusable one PIXEL_BUS_WRITE_INVALID, before any layer", async () => {
     await expect(run({}, { "texts.generate": "TEXT_PROVIDER_UNAVAILABLE" })).rejects.toMatchObject({
       code: "PIXEL_BUS_WRITE_FAILED",
     });
-    await expect(run({}, {}, { ...PIXEL_STORY, subject: "" })).rejects.toMatchObject({
+    await expect(run({}, {}, { ...PIXEL_DESIGN, subject: "" })).rejects.toMatchObject({
       code: "PIXEL_BUS_WRITE_INVALID",
       detail: expect.stringContaining("subject"),
     });
@@ -130,4 +141,13 @@ test("a procedural background with a replayed sprite needs no text or background
 
 test("two conflicting sources for a backdrop are rejected before purchase", async () => {
   await expect(run({ backdrop_evidence: "ev-1", backdrop_theme: "garden" })).rejects.toThrow(/背景/);
+});
+
+test.each(SIZE_KEYS)("both split paths preserve the selected size %s through composition", async (size) => {
+  for (const options of [{}, { backdrop_theme: "garden" }]) {
+    const { submitted } = await run({ size, ...options });
+    const layers = submitted.filter((c) => c.type !== "texts.generate");
+    expect(layers.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
+    for (const child of layers) expect(child.params).toMatchObject({ size });
+  }
 });

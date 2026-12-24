@@ -24,7 +24,7 @@ export function artworkUsage(job: JobType, params: Record<string, unknown>) {
   if ((theme && params[theme] === "") || (evidence && params[evidence] === "")) return null;
   const background = theme && !has("SCENE_THEME") && !has("SCENE_EVIDENCE") ? 1 : 0;
   const images = (has("REPLAY_EVIDENCE") ? 0 : 1) + background;
-  return { images, texts: images === 0 || has("ART_STORY") ? 0 : 1 };
+  return { images, texts: images === 0 || has("ART_DESIGN") ? 0 : 1 };
 }
 
 export function ArtUsage({
@@ -40,10 +40,10 @@ export function ArtUsage({
 }) {
   const image = useImageSettings(gameId);
   const text = useTextSettings(gameId);
-  if (!images) return <Alert type="success" showIcon title="复用已有原图，无需生成图像或撰写故事" />;
+  if (!images) return <Alert type="success" showIcon title="复用已有原图，无需生成图像或美术设计" />;
   const current = image.data?.settings;
   const writer = text.data?.settings;
-  const count = `每次执行预计生成 ${images} 张图片${texts ? `，撰写 ${texts} 个故事` : "，使用已有描述"}`;
+  const count = `每次执行预计生成 ${images} 张图片${texts ? `，完成 ${texts} 份美术设计` : "，使用已有美术设计"}`;
   if (image.error || (texts && text.error))
     return <Alert type="warning" title={count} description="无法读取供应商设置，请先核对费用。" />;
   if (image.isPending || (texts && text.isPending)) return <Alert type="info" title={count} />;

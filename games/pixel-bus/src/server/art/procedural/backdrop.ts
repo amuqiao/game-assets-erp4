@@ -43,6 +43,38 @@ export function generateBackdrop(
     ellipse(x + s * 0.3, y - s * 0.6, s, s * 0.9, color);
   };
   const shift = unit(rng) * 4 - 2;
+  // 小画幅只保留天空、地面与两侧的大物件，移除窗芯、星芒和果实等一格装饰。
+  if (width < 30) {
+    if (theme === "clouds") {
+      rect(0, 0, 38, 52, "G");
+      ellipse(29 + shift, 8, 5, 6, "w");
+      cloud(5 + shift, 16, 6, "f");
+      cloud(34 + shift, 27, 7, "f");
+      shape("L", (x, y) => y > 35 + 4 * Math.sin(x / 8));
+      shape("R", (x, y) => y > 44 + 3 * Math.sin(x / 10 + 2));
+    } else if (theme === "candy") {
+      rect(0, 0, 38, 52, "T");
+      cloud(8 + shift, 8, 6, "f");
+      shape("Y", (x, y) => y > 35 + 4 * Math.sin(x / 10));
+      rect(0, 23, 11, 18, "w");
+      shape("l", (x, y) => y >= 16 && y < 24 && Math.abs(x - 5) < y - 15);
+      rect(28, 14, 3, 24, "f");
+      ellipse(29, 14, 6, 7, "l");
+      ellipse(29, 14, 3, 4, "w");
+      shape("R", (x, y) => y > 46 + 2 * Math.sin(x / 8));
+    } else {
+      rect(0, 0, 38, 52, "E");
+      cloud(9 + shift, 8, 6, "f");
+      ellipse(31 + shift, 9, 5, 6, "w");
+      shape("y", (x, y) => y > 27 + 4 * Math.sin(x / 10));
+      rect(3, 23, 3, 23, "u");
+      ellipse(4, 23, 8, 11, "B");
+      rect(33, 30, 3, 20, "u");
+      ellipse(35, 29, 8, 11, "B");
+      shape("B", (x, y) => y > 43 + 3 * Math.sin(x / 8));
+    }
+    return mergeToN({ width, height, rows: rows.map((row) => row.join("")) }, colors).grid;
+  }
   if (theme === "clouds") {
     rect(0, 0, 38, 52, "G");
     rect(0, 0, 38, 9, "J");

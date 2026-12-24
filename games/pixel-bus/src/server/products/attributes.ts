@@ -30,7 +30,7 @@ export const vocabVersion = (description: string) =>
     description,
   }) as const;
 
-/** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手写故事、导入、合成时为空。 */
+/** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手填设计、原图回放、导入、合成时为空。 */
 export const cardAttribute = {
   name: "card",
   title: "抽卡记录",
@@ -39,7 +39,7 @@ export const cardAttribute = {
   required: false,
   source: "GIVEN",
   description:
-    "抽到的卡：非空的签按顺序写成「签=词;」，按「签=词;」查一项；手写故事、导入、合成、程序构造时为空（合成的经来源 sprite.card 查）",
+    "抽到的卡：非空的签按顺序写成「签=词;」，按「签=词;」查一项；手填设计、原图回放、导入、合成、程序构造时为空（分层生成的创意卡保留在父任务）",
 } as const;
 
 export const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));

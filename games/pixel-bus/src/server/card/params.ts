@@ -1,6 +1,6 @@
 // 抽卡参数（B2-0005 §1.3）：`card` 直接给某些签的词，`pools` 限定某些签只在这些池里抽。每个签一个可选字段、池用
 // choice()，标题取自数据（签名、词表的 # title:），工作台表单显示中文名。
-// `stories` 给出记下的故事（重放、调优比较模板时不再调文本模型）。
+// `design` 给出记下的设计（重放、调优比较模板时不再调文本模型）。
 import { choice, z } from "@erp4/sdk";
 import { CARDS, type CardData, type Pool, WORD_MAX } from "./data.ts";
 
@@ -44,7 +44,7 @@ export function cardShape(data: CardData = CARDS) {
       })
       .meta({
         title: "指定画面内容",
-        description: "指定的内容用英文填写。留空随机选择，设为不使用则省略该项；主体必须保留",
+        description: "指定的英文内容必须保留。未指定的词随机抽取，模型可以改编。设为不使用则排除该项。",
         "x-parameter-role": "ART_SUBJECTS",
       }),
     pools: z
@@ -61,17 +61,21 @@ export function cardShape(data: CardData = CARDS) {
         ),
       )
       .optional()
-      .meta({ title: "限定随机范围", description: "只从所选范围中随机选择内容，未设置的项目使用全部范围" }),
+      .meta({
+        title: "限定随机范围",
+        "x-parameter-role": "ART_POOLS",
+        description: "只从所选范围中随机选择内容，未设置的项目使用全部范围",
+      }),
   };
 }
 
-/** 记下的故事：字段名 → 文字（重放、调优时给出，不再调文本模型）。 */
-export function storyRecord(key: string, data: CardData = CARDS) {
-  const pictureStory = data.stories.get(key);
-  if (!pictureStory) throw new Error("Missing picture story declaration");
+/** 记下的设计：字段名 → 文字（重放、调优时给出，不再调文本模型）。 */
+export function designRecord(key: string, data: CardData = CARDS) {
+  const pictureDesign = data.designs.get(key);
+  if (!pictureDesign) throw new Error("Missing picture design declaration");
   return z.strictObject(
     Object.fromEntries(
-      pictureStory.fields.map((field) => [
+      pictureDesign.fields.map((field) => [
         field.key,
         z
           .string()

@@ -1,24 +1,24 @@
-// 整张出图「OpenAI 像素画」（B2-0017 §4）：一个种子一张图。按卡写的故事（主体与背景）要 gpt-image 一张图画完主体与
+// 整张出图「OpenAI 像素画」（B2-0017 §4）：一个种子一张图。按卡写的设计（主体与背景）要 gpt-image 一张图画完主体与
 // 场景，提示词（模板 `images.whole`）锁定预设网格；按实测格距裁切或双密度合读（`grid.ts`），合并到颜色上限；共用评估器评估，合格即落成
 // 画作。多张用批量（`batch.ts`）。导入链路也用这里的按已知格数还原（`restorePixelArt`）。付费。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { PICTURE_LOSS } from "../../preferences.ts";
-import type { ArtSize } from "../../sizes.ts";
-import { CHAIN_SIZES, type ChainInfo } from "../kit.ts";
+import { ART_CRAFT_SIZES, type ArtSize } from "../../sizes.ts";
+import type { ChainInfo } from "../kit.ts";
 import { GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
 import { ARTWORK_LANDING, definePaidChain, PAID_SHAPE, type PaidChainSpec, type PaidCommon } from "./orchestrate.ts";
-import { sceneLabels, tidy } from "./pixel.ts";
+import { sceneLabels, spriteLabels, tidy } from "./pixel.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
 
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "AI 整图生成",
-  version: 17,
+  version: 19,
   source_kind: "generated",
 };
 
-/** 整张出图支持的尺寸（链路共用的四档）。 */
-export const PIXEL_OPENAI_SIZES = CHAIN_SIZES;
+/** 整张出图支持所有登记画幅，小画幅按主体留空生产。 */
+export const PIXEL_OPENAI_SIZES = ART_CRAFT_SIZES.art_pixel_openai;
 
 type P = PaidCommon;
 
@@ -34,18 +34,29 @@ export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { reado
 
 const spec: PaidChainSpec<P> = {
   chain: PIXEL_OPENAI,
-  description: "一次生成完整的主体、道具和场景，转为指定尺寸的关卡画作。",
+  description: "17×18 生成透明单主体，其余画幅一次生成主体和场景，按所选尺寸还原为关卡画作。",
   shape: PAID_SHAPE,
   sizes: PIXEL_OPENAI_SIZES,
   landing: ARTWORK_LANDING,
   preference: PICTURE_LOSS.id,
   what: "画作",
   image: "whole",
-  background: "opaque",
-  promptColors: (params) => params.colors,
   restore(image, size, _params, drafted) {
-    const frame = aspectCrop(trimBorders(image), size.width, size.height);
-    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, drafted.colors);
+    const subject = size.composition === "SUBJECT" ? spriteLabels(image) : null;
+    if (subject && !subject.ok) return subject;
+    const frame = aspectCrop(
+      subject ? { x: 0, y: 0, w: image.width, h: image.height } : trimBorders(image),
+      size.width,
+      size.height,
+    );
+    const r = restoreOnGrid(
+      image,
+      subject ? subject.labels : sceneLabels(image),
+      frame,
+      subject ? subject.box : frame,
+      size,
+      drafted.colors,
+    );
     if (!r.ok) return r;
     return {
       ok: true,

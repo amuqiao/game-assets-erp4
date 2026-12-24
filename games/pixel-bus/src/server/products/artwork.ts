@@ -43,7 +43,7 @@ export const artwork = defineProduct({
       constraints: { min_length: 1, max_length: ART_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "写故事时起的中文名（导入时由人给）；尺寸是属性，不进名称",
+      description: "美术设计给出的中文名（导入时由人给）；尺寸是属性，不进名称",
     },
     {
       name: "size",
@@ -84,7 +84,7 @@ export const artwork = defineProduct({
     },
     cardAttribute,
     vocabVersion(
-      "出图时用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）；合成的沿用角色件，导入、程序构造的为空",
+      "出图时用的数据版本（卡池、词表、美术设计配置与内容规则的短哈希）；合成的沿用角色件，导入、程序构造的为空",
     ),
     // 挑选（B2-0006 §10）：走共用选择器的链路记下用的挑选规则。
     {

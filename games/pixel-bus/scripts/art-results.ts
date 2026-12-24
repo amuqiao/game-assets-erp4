@@ -14,6 +14,7 @@ export interface ArtResult {
 }
 
 import { COMPOSE } from "../src/server/art/chains/compose/index.ts";
+import { recipeId } from "../src/server/art/chains/pixel-openai/direction.ts";
 import { SPLIT_KEY } from "../src/server/art/chains/pixel-openai/split.ts";
 import {
   CHAIN_INFOS,
@@ -22,11 +23,14 @@ import {
   PAID_CHAINS,
   PROCEDURAL_BACKDROP,
 } from "../src/server/art/index.ts";
+import { artSizeByKey } from "../src/server/art/sizes.ts";
 import { CARDS } from "../src/server/card/index.ts";
+import { DEFAULT_SIZE } from "../src/shared/sizes.ts";
 
 export function bakeVersion(type: string, params: Record<string, unknown>): string {
   const paid = PAID_CHAINS.find((c) => c.info.key === type);
-  if (paid) return JSON.stringify([paid.info.version, CARDS.version]);
+  const recipe = () => recipeId(artSizeByKey(params.size === undefined ? DEFAULT_SIZE : String(params.size)));
+  if (paid) return JSON.stringify([paid.info.version, CARDS.version, recipe()]);
   if (type === SPLIT_KEY) {
     const background = params.backdrop_theme === undefined ? OPENAI_BACKDROP : PROCEDURAL_BACKDROP;
     return JSON.stringify([
@@ -35,6 +39,7 @@ export function bakeVersion(type: string, params: Record<string, unknown>): stri
       background.version,
       COMPOSE.version,
       CARDS.version,
+      recipe(),
     ]);
   }
   const craft = [...CHAIN_INFOS, PROCEDURAL_BACKDROP].find((c) => c.key === type);

@@ -31,7 +31,7 @@ import {
   pictureRow,
   step,
 } from "../report-parts.ts";
-import { type ArtSize, artSizeByKey } from "../sizes.ts";
+import { type ArtSize, resolveArtSize } from "../sizes.ts";
 import { type Generated, generate } from "./generate.ts";
 import { type Knobs, resolveKnobs, SYMMETRY_TITLES, type Symmetry } from "./knobs.ts";
 
@@ -44,7 +44,7 @@ type Params = z.output<typeof ArtProceduralParams>;
 export const PROCEDURAL: ChainInfo = {
   key: "art_procedural",
   title: "程序绘制 · 抽象色块",
-  version: 2,
+  version: 3,
   source_kind: "procedural",
 };
 
@@ -60,7 +60,7 @@ export interface ProceduralCandidate {
 /** 第 i 个候选（与候选总数无关）。 */
 export function proceduralCandidate(params: Params, size: ArtSize, seed: bigint): ProceduralCandidate {
   const [knobStream, drawStream] = splitMix64(seed, 2) as [bigint, bigint];
-  const knobs = resolveKnobs(params, new SplitMix64(knobStream));
+  const knobs = resolveKnobs(params, new SplitMix64(knobStream), size);
   const generated = generate(size.width, size.height, knobs, drawStream);
   const evaluation = evaluate(generated.grid, size, null);
   const problems = [
@@ -74,7 +74,7 @@ export function proceduralCandidate(params: Params, size: ArtSize, seed: bigint)
 
 /** 全部候选。 */
 export function proceduralCandidates(params: Params, seed: number): ProceduralCandidate[] {
-  const size = artSizeByKey(params.size);
+  const size = resolveArtSize(params.size, "SCENE");
   return splitMix64(BigInt(seed), params.candidates).map((s) => proceduralCandidate(params, size, s));
 }
 
@@ -95,7 +95,7 @@ export async function executeArtProcedural(
   ctx: Pick<GameContext<Params>, "seed" | "fail">,
   params: Params,
 ): Promise<ProductionOutput> {
-  const size = artSizeByKey(params.size);
+  const size = resolveArtSize(params.size, "SCENE");
   const seed = params.seed ?? ctx.seed();
   const candidates = proceduralCandidates(params, seed);
   const result = pickArtworks(
@@ -167,7 +167,7 @@ export function proceduralReport(
   candidates: readonly ProceduralCandidate[],
   result: PickResult,
 ): ReportBlock[] {
-  const size = artSizeByKey(params.size);
+  const size = resolveArtSize(params.size, "SCENE");
   const first = candidates[result.picked[0] ?? 0] as ProceduralCandidate;
   const resolved = first.evaluation.picture.resolved;
   const given = (v: unknown) => (v === undefined ? "按候选抽" : Array.isArray(v) ? `${v.join("–")}` : String(v));

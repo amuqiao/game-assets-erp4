@@ -54,7 +54,7 @@ export const backdrop = defineProduct({
       description: "该链路生成算法的版本",
     },
     cardAttribute,
-    vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
+    vocabVersion("抽卡用的数据版本（卡池、词表、美术设计配置与内容规则的短哈希）"),
     integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     decimal("hard_edges", "硬边占比", 0, 1, {
       unit: "%",

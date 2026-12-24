@@ -4,7 +4,7 @@
 // 入参只到正式尺寸（边长 ≤ 52），规则是逐格的线性扫描加一次颜色合并，一次调用远在 1 秒内。
 import { defineTool, z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../shared/core/palette.ts";
-import { BACKDROP_COLORS_MIN, composeLayers } from "../art/chains/compose/index.ts";
+import { composeLayers, MAX_COMPOSE_COLORS, MIN_COMPOSE_COLORS } from "../art/chains/compose/index.ts";
 import { Rows } from "./picture-readings.ts";
 
 export const artworkComposeTool = defineTool({
@@ -12,7 +12,7 @@ export const artworkComposeTool = defineTool({
   title: "合成画作",
   description: [
     "把角色层盖在背景上，规则同合成链路 art_compose：角色格原样保留；背景里与角色浅色格上下左右相邻的格改成描边色（角色剪影上最常见的深色，没有用黑）；角色颜色（含描边色）全部保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；与角色色色差低于同图下限的背景色改成那个角色色。",
-    `背景预算不足 ${BACKDROP_COLORS_MIN} 色、两层尺寸不同时不合成，problem 写原因，其余字段为空。`,
+    `背景预算不足（17×18 至少 2 色，其余至少 4 色）、两层尺寸不同时不合成，problem 写原因，其余字段为空。`,
     "输出的 rows 可以直接交给 artwork_evaluate 判准入与画面。",
   ].join("\n"),
   input: z
@@ -21,8 +21,8 @@ export const artworkComposeTool = defineTool({
       backdrop_rows: Rows.meta({ description: "背景：与角色层同尺寸，铺满（不能有空格）" }),
       colors: z
         .int()
-        .min(BACKDROP_COLORS_MIN + 1)
-        .max(19)
+        .min(MIN_COMPOSE_COLORS)
+        .max(MAX_COMPOSE_COLORS)
         .meta({ description: "合成后的颜色上限（38×52 是 19）" }),
     })
     .superRefine((input, issue) => {

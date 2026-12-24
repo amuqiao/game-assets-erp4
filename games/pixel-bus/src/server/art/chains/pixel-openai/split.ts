@@ -1,19 +1,18 @@
-// 分开出图（B2-0017 §4）：一键跑「角色层 + 背景 → 合成」。先按种子抽一张卡、写一次故事（step draw、子 Job story），再把
-// 完整的卡与这份故事转给角色层与背景（两个单张、同一个种子），两层是同一张卡、同一个故事；两样都落件后提交合成，产出画作。子任务都是非必需：哪样没出来由这里判定并写明，已落的
-// 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。给了已买原图
-// （`sprite_evidence`、`backdrop_evidence`，重放）就转给对应子任务，那一层不买图。
-
+// 分层生成只在父任务抽卡、做一次美术设计。子任务接收已确定的设计，不重新解释创意卡。
+// 已购原图可按层回放。一层失败时，另一层已落件的素材可独立复用。
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
-import { CARDS, cardOverride, cardSeed, drawCard, storyRecord, storyRequest } from "../../../card/index.ts";
+import { CARDS, cardSeed, cardString, designRecord, drawCard } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
 import { TEXTS_GENERATE } from "../../jobs.ts";
 import { BACKDROP_THEMES } from "../../procedural/backdrop.ts";
 import { backdropProcedural } from "../../procedural/backdrop-job.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "../../sizes.ts";
+import { ART_CRAFT_SIZES, artSizeByKey, layerPalette } from "../../sizes.ts";
 import { COMPOSE } from "../compose/index.ts";
+import { sizeParam } from "../kit.ts";
 import { OPENAI_BACKDROP } from "./backdrop.ts";
-import { drawStep, PAID_ERRORS, PAID_SHAPE, writeStory } from "./orchestrate.ts";
+import { artDirection, promptBudget, recipeId } from "./direction.ts";
+import { drawStep, PAID_ERRORS, PAID_SHAPE, writeDesign } from "./orchestrate.ts";
 import { OPENAI_SPRITE_ASSET } from "./sprite-openai.ts";
 
 export const SPLIT_KEY = "art_split_openai";
@@ -23,23 +22,17 @@ const BACKDROP_TYPE = `${JOB_NAMESPACE}.${OPENAI_BACKDROP.key}`;
 const COMPOSE_TYPE = `${JOB_NAMESPACE}.${COMPOSE.key}`;
 
 const { card, pools, quality } = PAID_SHAPE;
-/** 角色层与背景共用的故事配置（加载时已校验两者相同）。 */
-const STORY = CARDS.images.sprite.story;
+/** 角色层与背景共用的设计配置（加载时已校验两者相同）。 */
+const DESIGN = CARDS.images.sprite.design;
 const Params = z
   .strictObject({
-    size: choice(
-      Object.fromEntries(
-        ART_CRAFT_SIZES.art_split_openai.map((key) => [key, `${artSizeByKey(key).width}×${artSizeByKey(key).height}`]),
-      ),
-    )
-      .default("s38x52")
-      .meta({ title: "画作尺寸", description: "当前支持 38×52" }),
+    size: sizeParam(ART_CRAFT_SIZES.art_split_openai, "SCENE"),
     card,
     pools,
-    story: storyRecord(STORY).optional().meta({
-      title: "画面描述",
-      "x-parameter-role": "ART_STORY",
-      description: "填写名称、主体、背景和小故事，角色与背景共用这份描述",
+    design: designRecord(DESIGN).optional().meta({
+      title: "美术设计",
+      "x-parameter-role": "ART_DESIGN",
+      description: "填写名称、识别主体、主体、背景、配色和设计说明，角色与背景共用这份设计",
     }),
     quality,
     sprite_evidence: evidenceRef().optional().meta({
@@ -50,7 +43,7 @@ const Params = z
     backdrop_theme: choice(BACKDROP_THEMES).optional().meta({
       title: "程序背景主题",
       "x-parameter-role": "SCENE_THEME",
-      description: "选择后直接绘制该主题，不购买背景图。留空使用故事生图或已有背景原图。",
+      description: "选择后直接绘制该主题，不购买背景图。留空使用设计生图或已有背景原图。",
     }),
     backdrop_evidence: evidenceRef().optional().meta({
       title: "复用背景原图",
@@ -62,12 +55,30 @@ const Params = z
       description: "角色层与背景共用，同种子同卡；不填取任务自带的种子",
     }),
   })
+  .refine(
+    (p) => !((p.design || (p.sprite_evidence && (p.backdrop_evidence || p.backdrop_theme))) && (p.card || p.pools)),
+    {
+      path: ["card"],
+      message: "使用完整设计或全部回放时，请勿同时指定抽卡内容或范围",
+    },
+  )
   .refine((p) => p.backdrop_theme === undefined || p.backdrop_evidence === undefined, {
     path: ["backdrop_theme"],
     message: "程序背景与已有背景原图只能选一种",
   });
 
-const Result = z.strictObject({ artwork: z.string(), sprite: z.string(), backdrop: z.string() });
+const Result = z.strictObject({
+  artwork: z.string(),
+  sprite: z.string(),
+  backdrop: z.string(),
+  creative: z.strictObject({
+    recipe: z.string(),
+    card: z.string().nullable(),
+    messages: z.array(z.strictObject({ role: z.string(), content: z.string() })),
+    model: z.string().nullable(),
+    design: z.record(z.string(), z.string()).nullable(),
+  }),
+});
 
 /** 子任务的这些失败码原样转出（重试结果不变或不该重试）；其余（买图失败、被取消）记 `PIXEL_BUS_NO_CANDIDATE`。 */
 const PASSED_ON = ["PIXEL_BUS_ASSET_NOT_ADMITTED", "PIXEL_BUS_ARTWORK_NOT_ADMITTED", "IMAGE_PURCHASE_HALTED"] as const;
@@ -112,7 +123,7 @@ export const artSplitOpenai = defineJob({
   params: Params,
   result: Result,
   timeout_ms: 1_200_000,
-  steps: [{ key: "draw", title: "抽卡" }],
+  steps: [{ key: "draw", title: "准备创意输入" }],
   examples: [
     { title: "AI 角色与 AI 背景", background: BACKDROP_TYPE, params: { size: "s38x52", seed: 11 } },
     {
@@ -136,33 +147,25 @@ export const artSplitOpenai = defineJob({
   async run(ctx, params) {
     const seed = params.seed ?? ctx.seed();
     const size = artSizeByKey(params.size);
-    const drawn = await drawStep(ctx, () =>
-      drawCard(CARDS, cardSeed(seed), { card: params.card, pools: params.pools }),
-    );
-    // 两层都重放就不用故事；否则用给的故事，没给就写一份。
-    const written = await writeStory(
-      ctx,
-      STORY,
-      params.story,
-      params.sprite_evidence !== undefined &&
-        (params.backdrop_evidence !== undefined || params.backdrop_theme !== undefined),
-      () =>
-        storyRequest(CARDS, STORY, drawn, {
-          width: size.width,
-          height: size.height,
-          composition: size.composition === "SUBJECT" ? "transparent" : "filled",
-          brief: null,
-        }),
-    );
-    const story = written?.fields;
-    const common = {
-      size: params.size,
-      seed,
-      quality: params.quality,
-      ...(params.story !== undefined && params.card === undefined ? {} : { card: cardOverride(drawn) }),
-      ...(story === undefined ? {} : { story }),
-    };
-    const replay = (id: string | undefined) => (id === undefined ? {} : { evidence: id });
+    const skip = params.sprite_evidence && (params.backdrop_evidence || params.backdrop_theme);
+    const drawn = await drawStep(ctx, () => (skip || params.design ? [] : drawCard(CARDS, cardSeed(seed), params)));
+    const craft = params.sprite_evidence
+      ? "backdrop"
+      : params.backdrop_theme || params.backdrop_evidence
+        ? "sprite"
+        : "split";
+    const request = drawn.length
+      ? artDirection(size, craft, drawn, size.colors.max, {
+          sprite: promptBudget("sprite", size, seed),
+          backdrop: params.backdrop_theme ? layerPalette(size).backgroundDefault : promptBudget("backdrop", size, seed),
+          ...(params.backdrop_theme ? { theme: params.backdrop_theme } : {}),
+        })
+      : null;
+    const written = await writeDesign(ctx, params.design, request, size, craft, drawn);
+    const design = written?.fields;
+    const common = { size: params.size, seed, quality: params.quality };
+    const replay = (id: string | undefined) =>
+      id === undefined ? { design } : { evidence: id, ...(params.design ? { design: params.design } : {}) };
     await ctx.submitChild("sprite", SPRITE_TYPE, { ...common, ...replay(params.sprite_evidence) }, { required: false });
     if (params.backdrop_theme !== undefined) {
       await ctx.submitChild(
@@ -196,6 +199,17 @@ export const artSplitOpenai = defineJob({
     const artwork = producedId(composed.children.compose, "合成", missing);
     if (artwork === null)
       return ctx.fail(failCode(missing), `${missing.why.join("；")}；已落的件：角色 ${sprite}、背景 ${backdrop}`);
-    return { artwork, sprite, backdrop };
+    return {
+      artwork,
+      sprite,
+      backdrop,
+      creative: {
+        recipe: recipeId(size),
+        card: drawn.length ? cardString(drawn) : null,
+        messages: request?.messages.map(({ role, content }) => ({ role, content })) ?? [],
+        model: written?.model ?? null,
+        design: design ?? null,
+      },
+    };
   },
 });

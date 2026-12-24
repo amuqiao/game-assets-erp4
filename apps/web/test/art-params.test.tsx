@@ -19,10 +19,10 @@ const schema = {
         action: { anyOf: [{ type: "string" }, { type: "null" }], title: "动作" },
       },
     },
-    story: {
+    design: {
       type: "object",
-      title: "画面描述",
-      "x-parameter-role": "ART_STORY",
+      title: "美术设计",
+      "x-parameter-role": "ART_DESIGN",
       additionalProperties: false,
       properties: {
         subject: { type: "string", title: "主体描述", minLength: 1 },
@@ -45,6 +45,13 @@ const schema = {
       title: "背景原图",
       "x-parameter-role": "SCENE_EVIDENCE",
       "x-ref": { kind: "IMAGE_EVIDENCE" },
+    },
+    pools: {
+      type: "object",
+      title: "限定随机范围",
+      "x-parameter-role": "ART_POOLS",
+      additionalProperties: false,
+      properties: { subject: { type: "string", title: "主体范围" } },
     },
     seed: { type: "integer", title: "随机种子" },
     colors: { type: "integer", title: "颜色上限" },
@@ -132,30 +139,30 @@ test("selecting an original backdrop requires an evidence rather than falling th
   await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ size: "large" }));
 });
 
-test("descriptions and advanced values remain visible on prefilled productions", async () => {
-  const initial = { story: { subject: "a panda", background: "garden" }, seed: 7 };
+test("designs and advanced values remain visible on prefilled productions", async () => {
+  const initial = { design: { subject: "a panda", background: "garden" }, seed: 7 };
   const submit = vi.fn();
   render(<Form initial={initial} submit={submit} />);
   expect(screen.getByRole("textbox", { name: /主体描述/ })).toHaveProperty("value", "a panda");
   expect(screen.getByRole("spinbutton", { name: "随机种子" }).closest("details")?.open).toBe(true);
   await choose("画面内容来源", "随机创作");
-  await choose("画面内容来源", "使用已有描述");
+  await choose("画面内容来源", "使用已有美术设计");
   expect(screen.getByRole("textbox", { name: /主体描述/ })).toHaveProperty("value", "a panda");
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ ...initial, size: "large" }));
 });
 
-test("an empty manual description cannot submit as random production", async () => {
+test("an empty manual design cannot submit as random production", async () => {
   const submit = vi.fn();
   render(<Form submit={submit} />);
-  await choose("画面内容来源", "使用已有描述");
+  await choose("画面内容来源", "使用已有美术设计");
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   expect(submit).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole("textbox", { name: /主体描述/ }), { target: { value: "a panda" } });
   fireEvent.change(screen.getByRole("textbox", { name: /场景描述/ }), { target: { value: "garden" } });
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() =>
-    expect(submit).toHaveBeenLastCalledWith({ size: "large", story: { subject: "a panda", background: "garden" } }),
+    expect(submit).toHaveBeenLastCalledWith({ size: "large", design: { subject: "a panda", background: "garden" } }),
   );
 });
 
@@ -166,4 +173,32 @@ test("clearing a selected scene does not silently select a paid background", asy
   expect(screen.getByRole("textbox", { name: "背景原图" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   expect(submit).not.toHaveBeenCalled();
+});
+
+test("manual design clears creative overrides and pool restrictions while preserving the seed", async () => {
+  const submit = vi.fn();
+  render(<Form initial={{ card: { subject: "panda" }, pools: { subject: "animals" }, seed: 7 }} submit={submit} />);
+  await choose("画面内容来源", "使用已有美术设计");
+  fireEvent.change(screen.getByRole("textbox", { name: /主体描述/ }), { target: { value: "a panda" } });
+  fireEvent.change(screen.getByRole("textbox", { name: /场景描述/ }), { target: { value: "garden" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() =>
+    expect(submit).toHaveBeenLastCalledWith({
+      size: "large",
+      seed: 7,
+      design: { subject: "a panda", background: "garden" },
+    }),
+  );
+  expect(screen.queryByRole("textbox", { name: "主体范围" })).toBeNull();
+  await choose("画面内容来源", "指定部分内容");
+  expect(screen.getByRole("textbox", { name: "主体内容" })).toHaveProperty("value", "panda");
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() =>
+    expect(submit).toHaveBeenLastCalledWith({
+      size: "large",
+      seed: 7,
+      card: { subject: "panda" },
+      pools: { subject: "animals" },
+    }),
+  );
 });

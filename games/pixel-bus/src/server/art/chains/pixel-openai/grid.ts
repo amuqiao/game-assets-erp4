@@ -8,6 +8,7 @@ import type { Grid, Labels, Rect } from "../../image.ts";
 import { lightness } from "../../regions.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../sprite.ts";
+import { RECIPES } from "./direction.ts";
 import { cellPeriod, tidy } from "./pixel.ts";
 import { cellAgreement, edgeProfiles, fitAxis, type Restored, restoreGrid } from "./restore.ts";
 
@@ -45,12 +46,8 @@ export function gridSentence(size: ArtSize, image: ImageKey): string {
       : cols > size.width
         ? ` The left and right ${Math.ceil((cols - size.width) / 2)} columns will be cut off, so keep everything important inside the middle ${size.width} columns.`
         : "";
-  const detail =
-    image === "backdrop"
-      ? "Group landscape details along the outer edges. Keep the center quiet and the horizon continuous."
-      : size.width < 38
-        ? "At this tiny scale show one defining gesture. Use one plain silhouette per prop, two flat tones per material and one broad background landmark. No trim or tiny patterns."
-        : "Keep the face and signature prop well inside the central three quarters. Use compact clusters for small details, never pixel dust.";
+  const recipe = RECIPES[size.key];
+  const detail = image === "backdrop" ? recipe.landscape : recipe.foreground;
   return `The whole picture is only ${cols} pixels wide and ${rows} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut} ${detail}`;
 }
 

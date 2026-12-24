@@ -4,18 +4,19 @@ import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { type ChainInfo, singleParams } from "../chains/kit.ts";
 import { BACKDROP_LANDING } from "../chains/pixel-openai/backdrop.ts";
 import { step } from "../report-parts.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "../sizes.ts";
+import { ART_CRAFT_SIZES, artSizeByKey, layerPalette } from "../sizes.ts";
 import { BACKDROP_THEMES, generateBackdrop } from "./backdrop.ts";
 
 export const PROCEDURAL_BACKDROP: ChainInfo = {
   key: "backdrop_procedural",
   title: "程序绘制 · 主题场景",
   source_kind: "procedural",
-  version: 2,
+  version: 3,
 };
 const params = singleParams(
   { theme: choice(BACKDROP_THEMES).meta({ title: "背景主题" }) },
   ART_CRAFT_SIZES.backdrop_procedural,
+  "SCENE",
 );
 type Params = z.output<typeof params>;
 export const backdropProcedural = defineJob({
@@ -37,7 +38,7 @@ export const backdropProcedural = defineJob({
     const size = artSizeByKey(p.size);
     const seed = p.seed ?? ctx.seed();
     const theme = p.theme as keyof typeof BACKDROP_THEMES;
-    const grid = generateBackdrop(size.width, size.height, BigInt(seed), theme, 10);
+    const grid = generateBackdrop(size.width, size.height, BigInt(seed), theme, layerPalette(size).backgroundDefault);
     const title = `${BACKDROP_THEMES[theme]} #${seed}`;
     return BACKDROP_LANDING.finish(
       ctx,

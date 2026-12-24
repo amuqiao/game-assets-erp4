@@ -2,6 +2,7 @@ import { jsonSchemaOf } from "@erp4/sdk";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../module.ts";
 import { ART_CRAFT_SIZES, artSizeByKey } from "../../src/server/art/sizes.ts";
+import { SIZE_KEYS } from "../../src/shared/sizes.ts";
 
 test("artwork capabilities use the same supported sizes as production parameters", () => {
   for (const [craft, sizes] of Object.entries(ART_CRAFT_SIZES)) {
@@ -15,6 +16,12 @@ test("artwork capabilities use the same supported sizes as production parameters
     expect(job).toBeDefined();
     if (!job) throw Error("missing artwork Job");
     const schema = jsonSchemaOf(job.params, "input");
-    expect(JSON.stringify(schema)).toContain('"size"');
+    const options = (schema as { properties: { size: { oneOf: { const: string }[] } } }).properties.size.oneOf;
+    expect(options.map((o) => o.const).sort(), craft).toEqual([...sizes].sort());
   }
+});
+
+test("every registered artwork method covers the exact receiver sizes", () => {
+  for (const [key, sizes] of Object.entries(ART_CRAFT_SIZES))
+    expect([...sizes].sort(), key).toEqual([...SIZE_KEYS].sort());
 });

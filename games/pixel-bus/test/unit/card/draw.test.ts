@@ -2,13 +2,11 @@
 import { describe, expect, test } from "vitest";
 import {
   candidateSeeds,
-  cardOverride,
   cardString,
   drawCard,
   HAND_POOL,
   imageColors,
   NoWordsError,
-  subjectOf,
 } from "../../../src/server/card/index.ts";
 import { fixtureInput, parseFixture } from "./fixture.ts";
 
@@ -49,18 +47,11 @@ describe("drawCard", () => {
     for (const seed of seeds) {
       const card = drawCard(data, seed, { card: { role: "pirate", prop: null }, pools: { subject: ["foods"] } });
       expect(card.find((e) => e.slot === "role")).toMatchObject({ value: "pirate", pool: HAND_POOL });
-      expect(card.find((e) => e.slot === "prop")).toMatchObject({ value: null, pool: null });
+      expect(card.find((e) => e.slot === "prop")).toMatchObject({ value: null, pool: HAND_POOL });
       expect(card.find((e) => e.slot === "subject")?.pool).toBe("foods");
       const limited = drawCard(data, seed, { pools: { role: ["roles"] } });
       expect(limited.find((e) => e.slot === "role")?.value).not.toBeNull();
     }
-  });
-
-  test("a full override draws nothing and gives back the same card", () => {
-    const data = parseFixture();
-    const card = drawCard(data, seeds[3] as bigint);
-    const again = drawCard(data, seeds[9] as bigint, { card: cardOverride(card) });
-    expect(again.map((e) => e.value)).toEqual(card.map((e) => e.value));
   });
 
   test("a slot with no drawable word and no none fails with its key", () => {
@@ -81,7 +72,6 @@ describe("card string, subject and colors", () => {
     const data = parseFixture();
     const card = drawCard(data, seeds[0] as bigint, { card: { subject: "fox", prop: null, role: "king" } });
     expect(cardString(card)).toBe("subject=fox;role=king;scene=a beach;");
-    expect(subjectOf(data, card)).toBe("fox");
   });
 
   test("colors: the parameter wins, else the fixed value, else a draw from the weights", () => {

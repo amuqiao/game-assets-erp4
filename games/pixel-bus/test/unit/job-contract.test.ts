@@ -17,7 +17,7 @@ import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from
 import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
-import { PIXEL_STORY, textsResult } from "./support/plans.ts";
+import { PIXEL_DESIGN, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 /** 组图：3 格（两格皮肤图、一格界面图），按 Job 自己挑的网格画，余下的格留空。 */
@@ -105,8 +105,8 @@ const BACKDROP_PNG = encodePng(
   renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
 );
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
-// 平台子 Job `texts.generate` 的替身：给一份合格的故事（像素链路）。
-const texts = async () => ({ result: textsResult(PIXEL_STORY) });
+// 平台子 Job `texts.generate` 的替身：给一份合格的设计（像素链路）。
+const texts = async () => ({ result: textsResult(PIXEL_DESIGN) });
 // 平台子 Job `images.match` 的替身：真题材排第 1（认得出）。
 const match = async (call: { params: unknown }) => {
   const { labels } = call.params as { labels: string[] };
@@ -285,6 +285,7 @@ describeJobContract(pixelBusGame, [
     type: "pixel_bus.art_procedural",
     params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
+  { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {

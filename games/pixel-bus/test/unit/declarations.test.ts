@@ -236,7 +236,7 @@ describe("products", () => {
       "fidelity",
       "picture_hit",
     ]);
-    // 卡可空：手写故事、导入、合成的没有卡。
+    // 卡可空：手填美术设计、导入、合成的没有卡。
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
     // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
@@ -597,7 +597,7 @@ describe("jobs", () => {
       expect(batch.ranking?.recommend).toBeGreaterThanOrEqual(1);
       const keys = Object.keys(batch.params.shape);
       // 重放参数只在单张上，批量没有；批量种子必填。
-      for (const gone of ["story", "evidence", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
+      for (const gone of ["design", "evidence", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
       expect(keys).toEqual(expect.arrayContaining(["seed", "n", "size"]));
       expect(batch.params.safeParse({}).success).toBe(false);
       expect(batch.params.safeParse({ seed: 1 }).success).toBe(true);
@@ -605,14 +605,14 @@ describe("jobs", () => {
     }
   });
 
-  test("single paid chains take one story, one evidence and make one item", () => {
+  test("single paid chains take one design, one evidence and make one item", () => {
     for (const key of ["art_pixel_openai", "sprite_openai", "backdrop_openai"]) {
       const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
       if (job?.kind !== "PRODUCTION") throw new Error(`${key} is a production`);
       expect(job.max_items).toBe(1);
       const keys = Object.keys(job.params.shape);
-      expect(keys).toEqual(expect.arrayContaining(["story", "evidence", "seed"]));
-      for (const gone of ["stories", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
+      expect(keys).toEqual(expect.arrayContaining(["design", "evidence", "seed"]));
+      for (const gone of ["designs", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
     }
   });
 

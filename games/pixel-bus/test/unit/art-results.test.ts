@@ -74,3 +74,13 @@ test("bake identity follows the selected craft and layer versions", () => {
   expect(bakeVersion("backdrop_procedural", {})).toMatch(/^\d+$/);
   expect(bakeIdentity(type, 4, {}, "v1")).not.toEqual(bakeIdentity(type, 4, {}, "v2"));
 });
+
+test.each(["art_pixel_openai", "sprite_openai", "backdrop_openai", "art_split_openai"])(
+  "bake %s tracks the selected size recipe",
+  (type) => {
+    const small = bakeVersion(type, { size: "s17x18" });
+    expect(small).toMatch(/s17x18@\d+/);
+    expect(small).not.toEqual(bakeVersion(type, {}));
+    expect(bakeVersion(type, {})).toEqual(bakeVersion(type, { size: "s38x52" }));
+  },
+);

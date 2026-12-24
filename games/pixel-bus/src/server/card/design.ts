@@ -1,8 +1,8 @@
-// 写故事与拼提示词（B2-0005 §1.4、§1.5）：卡上的词交给低推理文本模型串成一个小故事、按配置的字段写出；代码校验长度与
+// 美术设计与拼提示词（B2-0005 §1.4、§1.5）：卡上的词交给低推理文本模型串成一个设计说明、按配置的字段写出；代码校验长度与
 // 字符，再按模板单遍填空拼出生图提示词。模板只有 `{{名字}}` 一种语法，替换进去的值不再扫描。
 import { z } from "@erp4/sdk";
-import { type CardData, type ImageKey, placeholders, type Story } from "./data.ts";
-import type { Card } from "./draw.ts";
+import { type CardData, type Design, type ImageKey, placeholders } from "./data.ts";
+import { type Card, HAND_POOL } from "./draw.ts";
 
 /** `texts.generate` 的参数（ADR-0019 §9）里本游戏用到的部分（游戏只按类型名提交子 Job，自己写一份形状）。 */
 export interface TextsGenerateRequest {
@@ -29,25 +29,30 @@ export function fill(template: string, values: Readonly<Record<string, string>>)
 /** 画面禁令写进模板的样子：逗号连接，没有时是 `none`。 */
 export const bansText = (bans: readonly string[]) => (bans.length === 0 ? "none" : bans.join(", "));
 
-const storyOf = (data: CardData, key: string): Story => {
-  const story = data.stories.get(key);
-  if (story === undefined) throw new Error(`unknown story ${key}`);
-  return story;
+const designOf = (data: CardData, key: string): Design => {
+  const design = data.designs.get(key);
+  if (design === undefined) throw new Error(`unknown design ${key}`);
+  return design;
 };
 
-/** 交给模型的词：一行一个「级 · 签: 词」，按卡的顺序；值为空的签与故事没要的签不列。 */
-export function wordsText(story: Story, card: Card): string {
+/** 交给模型的词：一行一个「级 · 签: 词」，按卡的顺序；显式排除保留来源，随机落空的签不列。 */
+export function wordsText(design: Design, card: Card): string {
   return card
-    .filter((e) => e.value !== null && (story.slots === null || story.slots.includes(e.slot)))
-    .map((e) => `${e.tier} · ${e.slot}: ${e.value}`)
+    .filter(
+      (e) => (e.value !== null || e.pool === HAND_POOL) && (design.slots === null || design.slots.includes(e.slot)),
+    )
+    .map(
+      (e) =>
+        `[${e.pool === HAND_POOL ? (e.value === null ? "EXCLUDE" : "REQUIRED") : "RANDOM"}] ${e.tier} · ${e.slot}: ${e.value ?? "omit"}`,
+    )
     .join("\n");
 }
 
-const outputSchema = (story: Story) =>
-  z.strictObject(Object.fromEntries(story.fields.map((f) => [f.key, z.string().describe(f.description)])));
+const outputSchema = (design: Design) =>
+  z.strictObject(Object.fromEntries(design.fields.map((f) => [f.key, z.string().describe(f.description)])));
 
-/** 写故事变量：画面宽高、构图、补充要求（没给是空串）。 */
-export interface StoryVariables {
+/** 美术设计变量：画面宽高、构图、补充要求（没给是空串）。 */
+export interface DesignVariables {
   readonly width: number;
   readonly height: number;
   readonly composition: "transparent" | "filled";
@@ -55,38 +60,38 @@ export interface StoryVariables {
 }
 
 /** `texts.generate` 的参数：JSON 输出，schema 只有必填字符串（strict 不支持 maxLength，长度事后校验）。 */
-export function storyRequest(data: CardData, key: string, card: Card, vars: StoryVariables): TextsGenerateRequest {
-  const story = storyOf(data, key);
+export function designRequest(data: CardData, key: string, card: Card, vars: DesignVariables): TextsGenerateRequest {
+  const design = designOf(data, key);
   const values: Record<string, string> = {
-    words: wordsText(story, card),
+    words: wordsText(design, card),
     width: String(vars.width),
     height: String(vars.height),
     composition: vars.composition,
     brief: vars.brief ?? "",
     bans: bansText(data.bans),
   };
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(outputSchema(story)) as Record<string, unknown>;
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(outputSchema(design)) as Record<string, unknown>;
   return {
     messages: [
-      { role: "system", content: fill(story.system, values) },
-      { role: "user", content: fill(story.user, values) },
+      { role: "system", content: fill(design.system, values) },
+      { role: "user", content: fill(design.user, values) },
     ],
-    output: { kind: "JSON", name: `bead_story_${key}`, schema },
-    max_output_tokens: story.max_output_tokens,
-    reasoning_effort: story.reasoning,
+    output: { kind: "JSON", name: `bead_design_${key}`, schema },
+    max_output_tokens: design.max_output_tokens,
+    reasoning_effort: design.reasoning,
   };
 }
 
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
-/** 校验模型写的故事：结构、去首尾空白后非空（`empty_ok` 除外）且不超过 `max`、`ascii` 的只用可打印 ASCII。不修正重写。 */
-export function checkStory(
+/** 校验模型写的设计：结构、去首尾空白后非空（`empty_ok` 除外）且不超过 `max`、`ascii` 的只用可打印 ASCII。不修正重写。 */
+export function checkDesign(
   data: CardData,
   key: string,
   output: unknown,
 ): { readonly ok: true; readonly fields: Record<string, string> } | { readonly ok: false; readonly reasons: string[] } {
-  const story = storyOf(data, key);
-  const parsed = outputSchema(story).safeParse(output);
+  const design = designOf(data, key);
+  const parsed = outputSchema(design).safeParse(output);
   if (!parsed.success)
     return {
       ok: false,
@@ -94,7 +99,7 @@ export function checkStory(
     };
   const fields: Record<string, string> = {};
   const reasons: string[] = [];
-  for (const f of story.fields) {
+  for (const f of design.fields) {
     const value = String(parsed.data[f.key]).trim();
     if (value.length === 0 && f.empty_ok !== true) reasons.push(`${f.key} 是空的`);
     if (value.length > f.max) reasons.push(`${f.key} ${value.length} 个字符，须 ≤ ${f.max} 个`);
@@ -104,15 +109,16 @@ export function checkStory(
   return reasons.length > 0 ? { ok: false, reasons } : { ok: true, fields };
 }
 
-/** 生图提示词：模板填故事字段、片段与代码给的变量（颜色数、禁令、网格句）。 */
+/** 生图提示词：模板填设计字段、片段与代码给的变量（颜色数、禁令、网格句）。 */
 export function imagePrompt(
   data: CardData,
   image: ImageKey,
-  story: Readonly<Record<string, string>>,
-  vars: { readonly colors: number; readonly grid: string },
+  design: Readonly<Record<string, string>>,
+  vars: { readonly colors: number; readonly grid: string; readonly compact?: boolean },
 ): string {
-  const prompt = fill(data.images[image].template, {
-    ...story,
+  const config = data.images[image];
+  const prompt = fill(vars.compact ? config.compact_template : config.template, {
+    ...design,
     ...data.fragments,
     colors: String(vars.colors),
     bans: bansText(data.bans),
@@ -122,22 +128,26 @@ export function imagePrompt(
   return prompt;
 }
 
-/** 模板的最长可能长度：静态文字 + 每个名字的最长值（故事字段按 `max`）。 */
+/** 模板的最长可能长度：静态文字 + 每个名字的最长值（设计字段按 `max`）。 */
 export function templateMaxLength(
   data: CardData,
   image: ImageKey,
   variableMax: Readonly<Record<"colors" | "grid", number>>,
 ): number {
   const config = data.images[image];
-  const story = storyOf(data, config.story);
+  const design = designOf(data, config.design);
   const maxOf = (name: string): number => {
-    const field = story.fields.find((f) => f.key === name);
+    const field = design.fields.find((f) => f.key === name);
     if (field !== undefined) return field.max;
     if (name in data.fragments) return (data.fragments[name] as string).length;
     if (name === "bans") return bansText(data.promptBans.map((b) => b.en)).length;
     return variableMax[name as "colors" | "grid"];
   };
-  const names = placeholders(config.template);
-  const fixed = config.template.replace(/\{\{[^{}]*\}\}/g, "").length;
-  return fixed + names.reduce((sum, n) => sum + maxOf(n), 0);
+  return Math.max(
+    ...[config.template, config.compact_template].map((template) => {
+      const names = placeholders(template);
+      const fixed = template.replace(/\{\{[^{}]*\}\}/g, "").length;
+      return fixed + names.reduce((sum, n) => sum + maxOf(n), 0);
+    }),
+  );
 }

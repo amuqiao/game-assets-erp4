@@ -42,7 +42,7 @@ describe.each(CHAINS)("%s_batch", (key) => {
     expect(entries.map((e) => e.seed)).toEqual(entrySeeds(31, 5));
     expect(new Set(entries.map((e) => e.seed)).size).toBe(5);
     for (const entry of entries) {
-      for (const field of ["n", "preference", "recommend", "story", "evidence"])
+      for (const field of ["n", "preference", "recommend", "design", "evidence"])
         expect(entry).not.toHaveProperty(field);
     }
     // 排名批量的偏好与推荐数只给批量自己，不并进条目。
@@ -75,6 +75,6 @@ describe.each(CHAINS)("%s_batch", (key) => {
     expect(parse({ seed: 1, n: BATCH_IMAGES_MAX })).toBe(true);
     expect(parse({ seed: 1, n: BATCH_IMAGES_MAX + 1 })).toBe(false);
     // 重放参数只属于单张任务。
-    for (const field of ["story", "evidence"]) expect(parse({ seed: 1, [field]: "x" })).toBe(false);
+    for (const field of ["design", "evidence"]) expect(parse({ seed: 1, [field]: "x" })).toBe(false);
   });
 });

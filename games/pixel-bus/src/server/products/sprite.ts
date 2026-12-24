@@ -47,7 +47,7 @@ export const sprite = defineProduct({
       description: "该链路生成算法的版本",
     },
     cardAttribute,
-    vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
+    vocabVersion("抽卡用的数据版本（卡池、词表、美术设计配置与内容规则的短哈希）"),
     integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
     decimal("coverage", "覆盖率", 0, 1, { unit: "%", description: "角色珠子占画面格数的比例（取景越近越大）" }),
     decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色（空格与画外算不同）的珠子占比" }),

@@ -82,7 +82,8 @@ describe("restoreOnGrid", () => {
 test("a small scene never commissions more colours than can land", async () => {
   const { PIXEL_OPENAI_CHAIN } = await import("../../../../src/server/art/chains/pixel-openai/pixel-art.ts");
   const small = artSizeByKey("s24x28");
-  const { drafted } = PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key, colors: S38.colors.max }, 5);
+  expect(() => PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key, colors: S38.colors.max }, 5)).toThrow(/颜色上限/);
+  const { drafted } = PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key }, 5);
   expect(drafted.colors).toBeLessThanOrEqual(small.colors.max);
 });
 

@@ -1,10 +1,14 @@
 // 程序 Q 版（B2-0016 §7）：同参数同种子同网格；铺满、调色板键合法、颜色数等于给定值；
-// 给定的旋钮原样使用，不填的在推荐区间里。
+// 给定的旋钮原样使用，不填的按画幅预算在推荐区间里；17×18 以原格头像保留透明边界与五官。
 import { describe, expect, test } from "vitest";
+import { admissionChecks } from "../../../src/server/art/admission.ts";
+import { readArtworkPng } from "../../../src/server/art/artwork-file.ts";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, generateChibi } from "../../../src/server/art/chains/chibi/generate.ts";
-import { chibiKnobs } from "../../../src/server/art/chains/chibi/index.ts";
+import { artChibi, chibiColorRange, chibiKnobs } from "../../../src/server/art/chains/chibi/index.ts";
+import { ART_SIZES, artSizeByKey } from "../../../src/server/art/sizes.ts";
 import { PALETTE } from "../../../src/shared/core/palette.ts";
 import { SplitMix64 } from "../../../src/shared/core/random.ts";
+import { runLeaf } from "../support/jobs.ts";
 
 const KEYS = new Set(PALETTE.map((c) => c.key));
 
@@ -71,6 +75,76 @@ describe("chibi knobs", () => {
       if (key === "colors" || key === "sparkle") continue;
       expect(k[key]).toBeGreaterThanOrEqual(lo);
       expect(k[key]).toBeLessThanOrEqual(hi);
+    }
+  });
+});
+
+describe("compact chibi portraits", () => {
+  test("native tutorial portraits retain transparent margins and readable symmetric features", () => {
+    const variants = new Set<string>();
+    for (let seed = 0n; seed < 24n; seed++) {
+      for (const colors of [2, 3, 4, 5, 6]) {
+        const out = generateChibi(17, 18, { ...CHIBI_DEFAULT, colors }, seed);
+        const cells = out.grid.rows.join("");
+        const present = new Set(cells.replaceAll(".", ""));
+        expect(admissionChecks(out.grid, artSizeByKey("s17x18")).filter((check) => !check.ok)).toEqual([]);
+        expect(present.size).toBeGreaterThanOrEqual(2);
+        expect(present.size).toBeLessThanOrEqual(colors);
+        expect(out.grid.rows).toHaveLength(18);
+        expect(out.grid.rows[0]).toBe(".".repeat(17));
+        expect(out.grid.rows[17]).toBe(".".repeat(17));
+        for (const row of out.grid.rows) {
+          expect(row).toHaveLength(17);
+          expect(row[0]).toBe(".");
+          expect(row[16]).toBe(".");
+          expect(row).toBe([...row].reverse().join(""));
+          for (const cell of row) expect(cell === "." || KEYS.has(cell)).toBe(true);
+        }
+        expect(generateChibi(17, 18, { ...CHIBI_DEFAULT, colors }, seed)).toEqual(out);
+        if (colors === 6) variants.add(cells);
+      }
+    }
+    expect(variants.size).toBeGreaterThanOrEqual(6);
+  });
+
+  test("tutorial portrait budgets reject non-integral and oversized values", () => {
+    for (const colors of [1, 2.5, 7])
+      expect(() => generateChibi(17, 18, { ...CHIBI_DEFAULT, colors }, 1n)).toThrow(RangeError);
+  });
+});
+
+describe("chibi production by size", () => {
+  test("a portrait cannot consume a scene-only sparkle setting", () => {
+    for (const size of ART_SIZES)
+      expect(artChibi.params.safeParse({ size: size.key, sparkle: 0.01 }).success).toBe(size.composition === "SCENE");
+  });
+  test("all registered frames produce a valid deliverable with size-native colour budgets", async () => {
+    for (const size of ART_SIZES) {
+      const out = await runLeaf(artChibi, { size: size.key, seed: 7, candidates: 3, count: 1 });
+      const item = out.items[0];
+      expect(item, size.key).toBeDefined();
+      if (!item) throw new Error("Missing chibi output");
+      expect(item.attributes.size).toBe(size.key);
+      const parsed = readArtworkPng(item.content.bytes);
+      if ("problems" in parsed) throw new Error(parsed.problems.join(";"));
+      expect(parsed.grid.width).toBe(size.width);
+      expect(parsed.grid.height).toBe(size.height);
+      expect(admissionChecks(parsed.grid, size).filter((check) => !check.ok)).toEqual([]);
+      expect(parsed.grid.rows.join("").includes(".")).toBe(size.composition === "SUBJECT");
+      expect(item.attributes.colors).toBeLessThanOrEqual(chibiColorRange(size).max);
+    }
+  });
+
+  test("explicit colour limits must fit the requested frame before production", () => {
+    for (const size of ART_SIZES) {
+      const range = chibiColorRange(size);
+      for (const colors of [range.min, range.max])
+        expect(artChibi.params.safeParse({ size: size.key, colors }).success).toBe(true);
+      for (const colors of [range.min - 1, range.max + 1]) {
+        const rejected = artChibi.params.safeParse({ size: size.key, colors });
+        expect(rejected.success).toBe(false);
+        if (!rejected.success) expect(rejected.error.issues.some((issue) => issue.path.includes("colors"))).toBe(true);
+      }
     }
   });
 });
