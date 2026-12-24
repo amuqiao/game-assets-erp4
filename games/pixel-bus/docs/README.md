@@ -6,7 +6,17 @@
 
 ## 游戏研究
 
-- [构图、局部反差与小画幅可读性](research/notes/picture-readability.md)
+出画时先看[制作入口与选片](../README.md#出画与选片)。遇到质量问题时，按最早出现差异的环节查证。
+
+| 问题 | 研究与证据 |
+| --- | --- |
+| 新题材该整图生成、分层合成还是直接画格子 | [选择生产方式与设计题材](research/notes/pixel-art-generation.md) |
+| 原图清楚，切格后眼睛或轮廓断了 | [格距判定与 36 张合成图配对实验](research/notes/pixel-grid-restoration.md) |
+| 格子还原准确，缩到手机上还是看不清 | [构图、局部反差与小画幅可读性](research/notes/picture-readability.md) |
+| 挑中的几张很好，整批是否值得继续生产 | [候选命中、人工采用、出关与费用](research/notes/artwork-quality-control.md) |
+
+其他游戏研究
+
 - [胜率、发车选择与校准样本](research/notes/level-calibration.md)
 - [同一位乘客的商店与关卡视角](research/notes/passenger-silhouette.md)
 
