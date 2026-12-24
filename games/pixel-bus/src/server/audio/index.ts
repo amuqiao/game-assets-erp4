@@ -7,10 +7,14 @@
 import {
   type AttributeDeclaration,
   choice,
+  defineComputeTask,
   defineJob,
   defineProduct,
+  type Evidence,
+  type GameContext,
   type InputItem,
   itemRef,
+  type ProductionOutput,
   REPORT_MEDIA_TYPE,
   type ReportBlock,
   z,
@@ -39,6 +43,7 @@ import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { audioDelivery } from "../export/asset-delivery.ts";
 import { SLOT_NAME } from "../skin/content.ts";
+import { workContext } from "../work.ts";
 import { AUDIO_CATEGORIES } from "./categories.ts";
 import {
   AUDIO_CONTENT_MEDIA_TYPES,
@@ -562,6 +567,59 @@ function synthesizedIdentity(params: AudioSynthesizeParams, preset: SfxPreset | 
   return { name, description, category };
 }
 
+export const audioSynthesizeTask = defineComputeTask<AudioSynthesizeParams, ProductionOutput>({
+  id: JOB_NAMESPACE + ".audio_synthesize",
+  file: import.meta.url,
+  export: "synthesizeWork",
+});
+/** 纯合成、规整及报告工序在线程内执行，业务错误沿用 GameFailure。 */
+export async function synthesizeWork(params: AudioSynthesizeParams): Promise<ProductionOutput> {
+  const ctx = workContext;
+
+  const preset = params.preset === undefined ? undefined : SFX_PRESETS.find((p) => p.name === params.preset);
+  if (params.preset !== undefined && preset === undefined) throw new Error(`unknown preset ${params.preset}`);
+  const recipe =
+    preset === undefined
+      ? (params.recipe as NonNullable<typeof params.recipe>)
+      : presetRecipe(preset, { duration_seconds: params.duration_seconds, seed: params.seed });
+  const options = await failing(ctx, () => targetConformOptions("SFX", params.target_slot));
+  const { source, pcm, readings } = await failing(ctx, () => {
+    const source = synthesize(recipe as Parameters<typeof synthesize>[0]);
+    return { source, ...conformAudio(source, options) };
+  });
+  const bytes = encodeWav(pcm);
+  const measuredReadings = measureAudio(bytes);
+  const layers = (recipe.layers as readonly unknown[]).length;
+  return {
+    items: [
+      {
+        attributes: {
+          ...synthesizedIdentity(params, preset),
+          type: "SFX",
+          loopable: false,
+          ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
+        },
+        content: { bytes, media_type: SOUND_MEDIA_TYPE },
+        report: report([
+          conclusionTable(conclusionRows(options, measuredReadings, false)),
+          levelRuler(levelSpec(options), readings, measuredReadings),
+          step("合成", preset === undefined ? `配方，${layers} 层` : `预设「${preset.title}」（${preset.name}）`, [
+            table("工序", [
+              ["工序", processText(AUDIO_SYNTH_PROCESS)],
+              ["来源", preset === undefined ? "配方" : `预设 ${preset.name}`],
+              ["总时长（秒）", recipe.duration_seconds],
+              ["层数", layers],
+              ["随机种子", recipe.seed ?? 0],
+            ]),
+          ]),
+          conformStep(options, readings, "合成（48 kHz 双声道）", conformWaveform(source, pcm, readings)),
+          spectrogramStep(pcm),
+        ]),
+      },
+    ],
+  };
+}
+
 export const audioSynthesize = defineJob({
   type: `${JOB_NAMESPACE}.audio_synthesize`,
   title: "本地合成音效",
@@ -572,49 +630,9 @@ export const audioSynthesize = defineJob({
   execution: "LEAF",
   errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioSynthesizeParams,
+  queue: "jobs.compute",
   async execute(ctx, params: AudioSynthesizeParams) {
-    const preset = params.preset === undefined ? undefined : SFX_PRESETS.find((p) => p.name === params.preset);
-    if (params.preset !== undefined && preset === undefined) throw new Error(`unknown preset ${params.preset}`);
-    const recipe =
-      preset === undefined
-        ? (params.recipe as NonNullable<typeof params.recipe>)
-        : presetRecipe(preset, { duration_seconds: params.duration_seconds, seed: params.seed });
-    const options = await failing(ctx, () => targetConformOptions("SFX", params.target_slot));
-    const { source, pcm, readings } = await failing(ctx, () => {
-      const source = synthesize(recipe as Parameters<typeof synthesize>[0]);
-      return { source, ...conformAudio(source, options) };
-    });
-    const bytes = encodeWav(pcm);
-    const measuredReadings = measureAudio(bytes);
-    const layers = (recipe.layers as readonly unknown[]).length;
-    return {
-      items: [
-        {
-          attributes: {
-            ...synthesizedIdentity(params, preset),
-            type: "SFX",
-            loopable: false,
-            ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
-          },
-          content: { bytes, media_type: SOUND_MEDIA_TYPE },
-          report: report([
-            conclusionTable(conclusionRows(options, measuredReadings, false)),
-            levelRuler(levelSpec(options), readings, measuredReadings),
-            step("合成", preset === undefined ? `配方，${layers} 层` : `预设「${preset.title}」（${preset.name}）`, [
-              table("工序", [
-                ["工序", processText(AUDIO_SYNTH_PROCESS)],
-                ["来源", preset === undefined ? "配方" : `预设 ${preset.name}`],
-                ["总时长（秒）", recipe.duration_seconds],
-                ["层数", layers],
-                ["随机种子", recipe.seed ?? 0],
-              ]),
-            ]),
-            conformStep(options, readings, "合成（48 kHz 双声道）", conformWaveform(source, pcm, readings)),
-            spectrogramStep(pcm),
-          ]),
-        },
-      ],
-    };
+    return await ctx.compute(audioSynthesizeTask, params);
   },
 });
 
@@ -800,6 +818,68 @@ type AudioConformParams = z.output<typeof AudioConformParams>;
 
 const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
+export const audioConformTask = defineComputeTask<{ source: InputItem; params: AudioConformParams }, ProductionOutput>({
+  id: JOB_NAMESPACE + ".audio_conform",
+  file: import.meta.url,
+  export: "conformWork",
+  transfer: ({ source }) => [source.content.buffer as ArrayBuffer],
+});
+/** 来源已由 Job 读取并验摘要；解码、规整、响度分析与报告都不再占主线程。 */
+export async function conformWork({
+  source,
+  params,
+}: {
+  source: InputItem;
+  params: AudioConformParams;
+}): Promise<ProductionOutput> {
+  const ctx = workContext;
+
+  const type = params.type ?? stringOf(source.attributes.type);
+  if (type === undefined || !(type in AUDIO_TARGET_OF)) throw new Error(`source ${source.item_id} has no valid type`);
+  const sourceFormat = sniffAudio(source.content) ?? "?";
+  const done = await failing(ctx, () =>
+    conformReference({
+      type: type as AudioType,
+      target_slot: params.target_slot ?? stringOf(source.attributes.target_slot),
+      bytes: source.content,
+      trim: params.trim,
+      loop: params.loop,
+      origin: step("来源", `音频「${String(source.attributes.name)}」`, [
+        table("来源音频", [
+          ["名称", String(source.attributes.name)],
+          ["件", source.item_id],
+          ["格式", sourceFormat],
+          ["摘要", source.sha256.slice(0, 12)],
+        ]),
+      ]),
+    }),
+  );
+  const model = stringOf(source.attributes.model);
+  const category = params.category ?? stringOf(source.attributes.category);
+  const slot = params.target_slot ?? stringOf(source.attributes.target_slot);
+  const loopable = params.loop !== undefined;
+  return {
+    items: [
+      {
+        attributes: {
+          name: params.name ?? String(source.attributes.name),
+          description: params.description ?? String(source.attributes.description),
+          type,
+          ...(category === undefined ? {} : { category }),
+          ...(slot === undefined ? {} : { target_slot: slot }),
+          loopable,
+          ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
+          ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
+          // 来源的生成模型只在恰好一件来源有值时继承（现在来源只有一件）。
+          ...(model === undefined ? {} : { model }),
+        },
+        content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
+        report: report(done.blocks),
+      },
+    ],
+  };
+}
+
 export const audioConform = defineJob({
   type: `${JOB_NAMESPACE}.audio_conform`,
   title: "规整已有音频",
@@ -811,52 +891,13 @@ export const audioConform = defineJob({
   inputs: ["derived_from"],
   errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioConformParams,
+  queue: "jobs.compute",
   async execute(ctx, params: AudioConformParams) {
     const source = await ctx.readInput("derived_from", 0);
-    const type = params.type ?? stringOf(source.attributes.type);
-    if (type === undefined || !(type in AUDIO_TARGET_OF)) throw new Error(`source ${source.item_id} has no valid type`);
-    const sourceFormat = sniffAudio(source.content) ?? "?";
-    const done = await failing(ctx, () =>
-      conformReference({
-        type: type as AudioType,
-        target_slot: params.target_slot ?? stringOf(source.attributes.target_slot),
-        bytes: source.content,
-        trim: params.trim,
-        loop: params.loop,
-        origin: step("来源", `音频「${String(source.attributes.name)}」`, [
-          table("来源音频", [
-            ["名称", String(source.attributes.name)],
-            ["件", source.item_id],
-            ["格式", sourceFormat],
-            ["摘要", source.sha256.slice(0, 12)],
-          ]),
-        ]),
-      }),
-    );
-    const model = stringOf(source.attributes.model);
-    const category = params.category ?? stringOf(source.attributes.category);
-    const slot = params.target_slot ?? stringOf(source.attributes.target_slot);
-    const loopable = params.loop !== undefined;
-    return {
-      items: [
-        {
-          attributes: {
-            name: params.name ?? String(source.attributes.name),
-            description: params.description ?? String(source.attributes.description),
-            type,
-            ...(category === undefined ? {} : { category }),
-            ...(slot === undefined ? {} : { target_slot: slot }),
-            loopable,
-            ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
-            ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
-            // 来源的生成模型只在恰好一件来源有值时继承（现在来源只有一件）。
-            ...(model === undefined ? {} : { model }),
-          },
-          content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
-          report: report(done.blocks),
-        },
-      ],
-    };
+    return await ctx.compute(audioConformTask, {
+      params,
+      source: { ...source, content: Uint8Array.from(source.content) },
+    });
   },
 });
 
@@ -961,6 +1002,86 @@ const CHILD_KEY = "audio";
 const PASSED_ON = ["AUDIO_MODEL_UNSUPPORTED", "AUDIO_PROMPT_TOO_LONG", "AUDIO_PROVIDER_NOT_SET"] as const;
 const PURCHASE_STOPPERS = ["COST_UNKNOWN", "AUDIO_PURCHASE_HALTED"] as const;
 
+type AudioGenerateInput = {
+  params: AudioGenerateParams;
+  bought: z.output<typeof GenerateResult>;
+  clip: Evidence;
+  references: InputItem[];
+};
+export const audioGenerateTask = defineComputeTask<AudioGenerateInput, ProductionOutput>({
+  id: JOB_NAMESPACE + ".audio_generated_process",
+  file: import.meta.url,
+  export: "generatedAudioWork",
+  transfer: ({ clip }) => [clip.content.buffer as ArrayBuffer],
+});
+/** 已购买的证据原样保留，规整工序从保存步骤交给线程池，重放不重新购买。 */
+export async function generatedAudioWork({
+  params,
+  bought,
+  clip,
+  references,
+}: AudioGenerateInput): Promise<ProductionOutput> {
+  const ctx = workContext;
+  const type = params.type;
+  const done = await failing(ctx, () =>
+    conformReference({
+      type,
+      target_slot: params.target_slot,
+      bytes: clip.content,
+      trim: params.trim,
+      loop: params.loop,
+      origin: step("生成", `${TYPE_TITLES[type]}，模型 ${bought.model}`, [
+        {
+          kind: "AUDIO",
+          title: "生成的原始音频",
+          clips: [{ label: "模型返回", source: { kind: "AUDIO_EVIDENCE", evidence_id: bought.evidence_id } }],
+        },
+        requestTable(params, references),
+        table("结果", [
+          ["模型", bought.model],
+          ["格式", clip.media_type],
+        ]),
+        ...(bought.text === undefined
+          ? []
+          : [
+              {
+                kind: "LIST",
+                title: "模型返回的歌词与结构",
+                entries: bought.text.split("\n").filter((line) => line.trim() !== ""),
+              } as const,
+            ]),
+      ]),
+    }),
+  );
+  const speaker = params.speakers?.[0];
+  return {
+    items: [
+      {
+        attributes: {
+          name: params.name,
+          description: params.description,
+          type,
+          ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
+          ...(params.category === undefined ? {} : { category: params.category }),
+          loopable: params.loop !== undefined,
+          ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
+          ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
+          ...(type === "VOICE"
+            ? {
+                transcript: params.prompt.slice(0, TRANSCRIPT_MAX),
+                ...(speaker === undefined ? {} : { speaker: speaker.name, voice: speaker.voice }),
+                ...(params.language === undefined ? {} : { language: params.language }),
+              }
+            : {}),
+          model: bought.model,
+        },
+        content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
+        report: report(done.blocks),
+      },
+    ],
+  };
+}
+
 export const audioGenerate = defineJob({
   type: `${JOB_NAMESPACE}.audio_generate`,
   title: "AI 生成音频",
@@ -1021,64 +1142,13 @@ export const audioGenerate = defineJob({
     }
     const bought = GenerateResult.parse(child.result);
     const clip = await ctx.readAudioEvidence(bought.evidence_id);
-    const type = params.type;
-    const done = await failing(ctx, () =>
-      conformReference({
-        type,
-        target_slot: params.target_slot,
-        bytes: clip.content,
-        trim: params.trim,
-        loop: params.loop,
-        origin: step("生成", `${TYPE_TITLES[type]}，模型 ${bought.model}`, [
-          {
-            kind: "AUDIO",
-            title: "生成的原始音频",
-            clips: [{ label: "模型返回", source: { kind: "AUDIO_EVIDENCE", evidence_id: bought.evidence_id } }],
-          },
-          requestTable(params, references),
-          table("结果", [
-            ["模型", bought.model],
-            ["格式", clip.media_type],
-          ]),
-          ...(bought.text === undefined
-            ? []
-            : [
-                {
-                  kind: "LIST",
-                  title: "模型返回的歌词与结构",
-                  entries: bought.text.split("\n").filter((line) => line.trim() !== ""),
-                } as const,
-              ]),
-        ]),
-      }),
-    );
-    const speaker = params.speakers?.[0];
-    return {
-      items: [
-        {
-          attributes: {
-            name: params.name,
-            description: params.description,
-            type,
-            ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
-            ...(params.category === undefined ? {} : { category: params.category }),
-            loopable: params.loop !== undefined,
-            ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
-            ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
-            ...(type === "VOICE"
-              ? {
-                  transcript: params.prompt.slice(0, TRANSCRIPT_MAX),
-                  ...(speaker === undefined ? {} : { speaker: speaker.name, voice: speaker.voice }),
-                  ...(params.language === undefined ? {} : { language: params.language }),
-                }
-              : {}),
-            model: bought.model,
-          },
-          content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
-          report: report(done.blocks),
-        },
-      ],
-    };
+    return async (compute: GameContext<unknown>["compute"]) =>
+      compute(audioGenerateTask, {
+        params,
+        bought,
+        clip: { ...clip, content: Uint8Array.from(clip.content) },
+        references: references.map((r) => ({ ...r, content: new Uint8Array() })),
+      });
   },
 });
 

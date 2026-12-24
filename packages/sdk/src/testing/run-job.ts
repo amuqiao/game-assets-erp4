@@ -348,6 +348,8 @@ async function execute(
       },
     };
     value = await job.run(ctx as never, params as never);
+    if (job.kind === "PRODUCTION" && typeof value === "function")
+      value = await value(computeIn(state, job, path, false));
   }
   if (job.kind === "PRODUCTION") return { value, params, steps, progress: base.progressCalls, submitted };
   const parsed = job.result.safeParse(value);

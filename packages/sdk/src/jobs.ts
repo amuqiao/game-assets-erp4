@@ -103,7 +103,10 @@ export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobB
   readonly preferences?: { readonly allowed: readonly string[]; readonly default: string };
   /** How many of the ranked items are recommended. */
   readonly recommend?: number;
-} & (Leaf<P, ProductionOutput> | Orchestrated<P, ProductionOutput>);
+} & (Leaf<P, ProductionOutput> | Orchestrated<P, ProductionOutput | FinishOutput>);
+
+/** 最后一步的纯加工。只在产件存储步骤内计算，检查点仅保存存储引用。 */
+type FinishOutput = (compute: GameContext<unknown>["compute"]) => Promise<ProductionOutput>;
 
 /**
  * A ranking batch (ADR-0015 §7, ADR-0025 §2): once every entry ended, the batch ranks the items of all its succeeded

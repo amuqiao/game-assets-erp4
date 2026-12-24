@@ -157,8 +157,8 @@ describe("assembleHost", () => {
       ["pixel_bus.passenger_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
       // 组图（ADR-0042 §4、§6）：生成编排一个生图子 Job；两个切分是免费的叶子。
       ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.compute"],
+      ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.compute"],
       ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "production.batch"],
       ...["fleet", "passengers"].flatMap((craft) => [
         [`pixel_bus.${craft}_bake`, "PRODUCTION", "LEAF", "production.render"],
@@ -166,8 +166,8 @@ describe("assembleHost", () => {
       ]),
       // 音频（ADR-0042 §7）：生成编排一个音频子 Job；本地合成与规整是叶子。
       ["pixel_bus.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
+      ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.compute"],
+      ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.compute"],
       ["pixel_bus.audio_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.audio_generate_batch", "COMPOSITE", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.audio_conform_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],

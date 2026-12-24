@@ -7,10 +7,13 @@ import {
   type AttributeDeclaration,
   type AttributeValues,
   choice,
+  defineComputeTask,
   defineJob,
   defineProduct,
+  type GameContext,
   type InputItem,
   itemRef,
+  type ProductionOutput,
   parseAnchor,
   REPORT_MEDIA_TYPE,
   type ReportBlock,
@@ -54,6 +57,7 @@ import {
   specifiedParams,
   specifiedProblems,
 } from "../style/specified.ts";
+import { workContext } from "../work.ts";
 import { skinClassificationOf, skinClassificationParams } from "./classification.ts";
 import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
 import {
@@ -61,13 +65,17 @@ import {
   CANVASES,
   FitAnchorChoice,
   FitAnchorParam,
+  type GridPurchase,
   generateStep,
   layeredRow,
   nineSliceJudgement,
   nineSliceRow,
+  prepareBought,
   processText,
+  type ReportStyle,
   readStyle,
   report,
+  reportStyle,
   residualMax,
 } from "./index.ts";
 import {
@@ -609,56 +617,82 @@ export const assetSheetGenerate = defineJob({
     if (prompt.length > SHEET_PROMPT_MAX)
       return ctx.fail("PIXEL_BUS_PROMPT_TOO_LONG", `组图提示词 ${prompt.length} 字，上限 ${SHEET_PROMPT_MAX}`);
     const bought = await buyGrid(ctx, prompt, layout, { alpha: params.alpha, quality: params.quality }, plan);
-    const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
-    const cellSpans = spansOfCells(params.cells);
-    const layoutPlaced = placeAll(cells, cellSpans, layout);
-    const trial = sliceSheet(bought.image, {
-      mode: params.alpha ? "components" : "grid",
-      columns: layout.columns,
-      rows: layout.rows,
-      expected: expectedSlots(layoutPlaced.slots, layout.columns * layout.rows),
-      spans: layoutPlaced.spans,
-    });
-    const anchors = params.cells.flatMap((c) => (c.anchors ?? []).map((a) => `${c.target_slot}:${a}`));
-    const crossing = trial.pieces.filter((p) => p.crosses).length;
-    const blocks: ReportBlock[] = [
-      conclusionTable([
-        {
-          item: "格",
-          requirement: `${cells.length} 格（${layout.columns} × ${layout.rows}）`,
-          measured: trial.problems.length === 0 ? `${trial.pieces.length} 块` : trial.problems.join("；"),
-          verdict: trial.problems.length === 0 ? "通过" : "请检查原图，分离部件可选择按格切分",
-        },
-        {
-          item: "越格",
-          requirement: "不越格",
-          measured: `${crossing} 块`,
-          verdict: crossing === 0 ? "通过" : "注意（按重心归格，仍可切）",
-        },
-      ]),
-      generateStep(prompt, bought, styled, layout, params.quality),
-      sliceStep(params.alpha ? "试切" : "按格试切", trial, layoutPlaced.placed),
-    ];
-    return {
-      items: [
-        {
-          attributes: {
-            label: params.label,
-            columns: layout.columns,
-            rows: layout.rows,
-            cells: cells.map(formatCell),
-            ...(layoutPlaced.spans.length === 0 ? {} : { spans: cellSpans.map(formatSpan) }),
-            ...(anchors.length === 0 ? {} : { anchors }),
-            ...(params.key === undefined ? {} : { key_color: params.key.color }),
-            ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
-          },
-          content: { bytes: encodePng(bought.image), media_type: "image/png" },
-          report: report(blocks),
-        },
-      ],
+    return async (compute: GameContext<unknown>["compute"]) => {
+      return compute(sheetGenerateTask, {
+        params,
+        prompt,
+        layout,
+        purchase: { ...bought, bytes: Uint8Array.from(bought.bytes) },
+        styled: reportStyle(styled),
+      });
     };
   },
 });
+
+type SheetGenerateInput = {
+  params: z.output<typeof AssetSheetGenerateParams>;
+  prompt: string;
+  layout: GridLayout;
+  purchase: GridPurchase;
+  styled: ReportStyle | null;
+};
+export const sheetGenerateTask = defineComputeTask<SheetGenerateInput, ProductionOutput>({
+  id: JOB_NAMESPACE + ".sheet_process",
+  file: import.meta.url,
+  export: "sheetGenerateWork",
+  transfer: ({ purchase }) => [purchase.bytes.buffer as ArrayBuffer],
+});
+export function sheetGenerateWork({ params, prompt, layout, purchase, styled }: SheetGenerateInput): ProductionOutput {
+  const bought = prepareBought(purchase, layout, params.alpha);
+  const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
+  const cellSpans = spansOfCells(params.cells);
+  const layoutPlaced = placeAll(cells, cellSpans, layout);
+  const trial = sliceSheet(bought.image, {
+    mode: params.alpha ? "components" : "grid",
+    columns: layout.columns,
+    rows: layout.rows,
+    expected: expectedSlots(layoutPlaced.slots, layout.columns * layout.rows),
+    spans: layoutPlaced.spans,
+  });
+  const anchors = params.cells.flatMap((c) => (c.anchors ?? []).map((a) => `${c.target_slot}:${a}`));
+  const crossing = trial.pieces.filter((p) => p.crosses).length;
+  const blocks: ReportBlock[] = [
+    conclusionTable([
+      {
+        item: "格",
+        requirement: `${cells.length} 格（${layout.columns} × ${layout.rows}）`,
+        measured: trial.problems.length === 0 ? `${trial.pieces.length} 块` : trial.problems.join("；"),
+        verdict: trial.problems.length === 0 ? "通过" : "请检查原图，分离部件可选择按格切分",
+      },
+      {
+        item: "越格",
+        requirement: "不越格",
+        measured: `${crossing} 块`,
+        verdict: crossing === 0 ? "通过" : "注意（按重心归格，仍可切）",
+      },
+    ]),
+    generateStep(prompt, bought, styled, layout, params.quality),
+    sliceStep(params.alpha ? "试切" : "按格试切", trial, layoutPlaced.placed),
+  ];
+  return {
+    items: [
+      {
+        attributes: {
+          label: params.label,
+          columns: layout.columns,
+          rows: layout.rows,
+          cells: cells.map(formatCell),
+          ...(layoutPlaced.spans.length === 0 ? {} : { spans: cellSpans.map(formatSpan) }),
+          ...(anchors.length === 0 ? {} : { anchors }),
+          ...(params.key === undefined ? {} : { key_color: params.key.color }),
+          ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
+        },
+        content: { bytes: encodePng(bought.image), media_type: "image/png" },
+        report: report(blocks),
+      },
+    ],
+  };
+}
 
 // ---- 组图切分 ----------------------------------------------------------------------------------------------------
 
@@ -874,6 +908,119 @@ function uniformFrames(
   return { factors: images.map((_, i) => factors.get(key(i)) as number), images };
 }
 
+export const sliceSkinTask = defineComputeTask<
+  { source: InputItem; params: z.output<typeof AssetSheetSliceParams> },
+  ProductionOutput
+>({
+  id: JOB_NAMESPACE + ".assetSheetSlice",
+  file: import.meta.url,
+  export: "sliceSkinWork",
+  transfer: ({ source }) => [source.content.buffer as ArrayBuffer],
+});
+export function sliceSkinWork({
+  source,
+  params,
+}: {
+  source: InputItem;
+  params: z.output<typeof AssetSheetSliceParams>;
+}): ProductionOutput {
+  const ctx = workContext;
+
+  const sheet = readSheet(ctx, source, params.padding, params.frame === undefined ? params.scale : 1, params.mode);
+  const mine = piecesFor(sheet, "skin_image");
+  if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为游戏美术图的格");
+  const unknownClassifications = (params.item_classifications ?? []).filter(
+    (c) => !mine.some((m) => m.cell.slot === c.target_slot),
+  );
+  if (unknownClassifications.length > 0)
+    return ctx.fail(
+      "PIXEL_BUS_SHEET_UNMET",
+      `逐件分类里有组图里没有的游戏美术图槽：${unknownClassifications.map((c) => c.target_slot).join("、")}`,
+    );
+  const unknownFrames = (params.item_frames ?? []).filter((f) => !mine.some((m) => m.cell.slot === f.target_slot));
+  if (unknownFrames.length > 0)
+    return ctx.fail(
+      "PIXEL_BUS_SHEET_UNMET",
+      `逐件帧尺寸里有组图里没有的游戏美术图槽：${unknownFrames.map((f) => f.target_slot).join("、")}`,
+    );
+  const framed =
+    params.frame === undefined
+      ? null
+      : uniformFrames(
+          mine.map((m) => m.piece),
+          mine.map((m) => {
+            const own = params.item_frames?.find((f) => f.target_slot === m.cell.slot);
+            return own ?? (params.frame as { width: number; height: number });
+          }),
+          mine.map(
+            (m) => params.item_frames?.find((f) => f.target_slot === m.cell.slot)?.fit_anchor ?? params.fit_anchor,
+          ),
+          sheet.item.attributes.alpha === false,
+        );
+  const key =
+    params.layers && sheet.keyColor !== null
+      ? ({ color: sheet.keyColor, regions: "组图里画成键色的部分" } as KeyParams)
+      : null;
+  const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed, [
+    {
+      kind: "LIST",
+      title: "尺寸",
+      entries: [
+        framed === null || params.frame === undefined
+          ? `整张缩放 ${params.scale}，每块按自己的包围盒（含留边 ${sheet.result.options.padding} px）`
+          : sheet.item.attributes.alpha === false
+            ? "不透明底按每件帧比例居中裁满"
+            : `统一帧 ${params.frame.width} × ${params.frame.height}${
+                params.item_frames === undefined
+                  ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
+                  : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
+              }，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
+      ],
+    },
+  ]);
+  const items = mine.map(({ cell, piece }, i) => {
+    const image = framed?.images[i] ?? piece.image;
+    const layered = key === null ? null : layerStrip(image, key);
+    const given = params.item_frames?.find((f) => f.target_slot === cell.slot)?.anchors ?? anchorsOf(sheet, cell.slot);
+    const anchors = given.length === 0 ? null : frameAnchors(image, image.width, image.height, given);
+    const rows: ConclusionRow[] = [
+      {
+        item: "块",
+        requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
+        measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
+        verdict: piece.crosses ? "注意（越格）" : "通过",
+      },
+      {
+        item: "帧",
+        requirement: params.item_frames?.some((f) => f.target_slot === cell.slot) ? "逐件帧尺寸" : "—",
+        measured: `${image.width} × ${image.height}`,
+        verdict: "—",
+      },
+      ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
+    ];
+    const blocks: ReportBlock[] = [
+      conclusionTable(rows),
+      sliced,
+      ...(layered === null || key === null ? [] : [splitStep(key, layered.readings)]),
+      ...(anchors === null ? [] : [anchorsStep(given, anchors)]),
+    ];
+    return {
+      attributes: {
+        target_slot: cell.slot,
+        ...skinClassificationOf(params.item_classifications?.find((c) => c.target_slot === cell.slot) ?? {}),
+        frames: 1,
+        frame_width: image.width,
+        ...(layered === null ? {} : { layers: [...layered.layers] }),
+        ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
+        ...(sheet.assembly === null ? {} : { assembly: sheet.assembly }),
+      },
+      content: { bytes: encodePng(layered?.image ?? image), media_type: "image/png" },
+      report: report(blocks),
+    };
+  });
+  return { items };
+}
+
 export const assetSheetSlice = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_slice`,
   title: "组图切分（游戏美术图）",
@@ -886,107 +1033,13 @@ export const assetSheetSlice = defineJob({
   errors: ["PIXEL_BUS_SHEET_UNMET"],
   params: AssetSheetSliceParams,
   timeout_ms: 120_000,
+  queue: "jobs.compute",
   async execute(ctx, params) {
-    const sheet = readSheet(
-      ctx,
-      await ctx.readInput("sliced_from"),
-      params.padding,
-      params.frame === undefined ? params.scale : 1,
-      params.mode,
-    );
-    const mine = piecesFor(sheet, "skin_image");
-    if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为游戏美术图的格");
-    const unknownClassifications = (params.item_classifications ?? []).filter(
-      (c) => !mine.some((m) => m.cell.slot === c.target_slot),
-    );
-    if (unknownClassifications.length > 0)
-      return ctx.fail(
-        "PIXEL_BUS_SHEET_UNMET",
-        `逐件分类里有组图里没有的游戏美术图槽：${unknownClassifications.map((c) => c.target_slot).join("、")}`,
-      );
-    const unknownFrames = (params.item_frames ?? []).filter((f) => !mine.some((m) => m.cell.slot === f.target_slot));
-    if (unknownFrames.length > 0)
-      return ctx.fail(
-        "PIXEL_BUS_SHEET_UNMET",
-        `逐件帧尺寸里有组图里没有的游戏美术图槽：${unknownFrames.map((f) => f.target_slot).join("、")}`,
-      );
-    const framed =
-      params.frame === undefined
-        ? null
-        : uniformFrames(
-            mine.map((m) => m.piece),
-            mine.map((m) => {
-              const own = params.item_frames?.find((f) => f.target_slot === m.cell.slot);
-              return own ?? (params.frame as { width: number; height: number });
-            }),
-            mine.map(
-              (m) => params.item_frames?.find((f) => f.target_slot === m.cell.slot)?.fit_anchor ?? params.fit_anchor,
-            ),
-            sheet.item.attributes.alpha === false,
-          );
-    const key =
-      params.layers && sheet.keyColor !== null
-        ? ({ color: sheet.keyColor, regions: "组图里画成键色的部分" } as KeyParams)
-        : null;
-    const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed, [
-      {
-        kind: "LIST",
-        title: "尺寸",
-        entries: [
-          framed === null || params.frame === undefined
-            ? `整张缩放 ${params.scale}，每块按自己的包围盒（含留边 ${sheet.result.options.padding} px）`
-            : sheet.item.attributes.alpha === false
-              ? "不透明底按每件帧比例居中裁满"
-              : `统一帧 ${params.frame.width} × ${params.frame.height}${
-                  params.item_frames === undefined
-                    ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
-                    : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
-                }，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
-        ],
-      },
-    ]);
-    const items = mine.map(({ cell, piece }, i) => {
-      const image = framed?.images[i] ?? piece.image;
-      const layered = key === null ? null : layerStrip(image, key);
-      const given =
-        params.item_frames?.find((f) => f.target_slot === cell.slot)?.anchors ?? anchorsOf(sheet, cell.slot);
-      const anchors = given.length === 0 ? null : frameAnchors(image, image.width, image.height, given);
-      const rows: ConclusionRow[] = [
-        {
-          item: "块",
-          requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
-          measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
-          verdict: piece.crosses ? "注意（越格）" : "通过",
-        },
-        {
-          item: "帧",
-          requirement: params.item_frames?.some((f) => f.target_slot === cell.slot) ? "逐件帧尺寸" : "—",
-          measured: `${image.width} × ${image.height}`,
-          verdict: "—",
-        },
-        ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
-      ];
-      const blocks: ReportBlock[] = [
-        conclusionTable(rows),
-        sliced,
-        ...(layered === null || key === null ? [] : [splitStep(key, layered.readings)]),
-        ...(anchors === null ? [] : [anchorsStep(given, anchors)]),
-      ];
-      return {
-        attributes: {
-          target_slot: cell.slot,
-          ...skinClassificationOf(params.item_classifications?.find((c) => c.target_slot === cell.slot) ?? {}),
-          frames: 1,
-          frame_width: image.width,
-          ...(layered === null ? {} : { layers: [...layered.layers] }),
-          ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
-          ...(sheet.assembly === null ? {} : { assembly: sheet.assembly }),
-        },
-        content: { bytes: encodePng(layered?.image ?? image), media_type: "image/png" },
-        report: report(blocks),
-      };
+    const source = await ctx.readInput("sliced_from");
+    return ctx.compute(sliceSkinTask, {
+      params,
+      source: { ...source, content: Uint8Array.from(source.content) },
     });
-    return { items };
   },
 });
 
@@ -1029,6 +1082,119 @@ export const AssetSheetSliceUiParams = z
       issue.addIssue({ code: "custom", path: ["targets"], message: "目标槽有重复" });
   });
 
+export const sliceUiTask = defineComputeTask<
+  { source: InputItem; params: z.output<typeof AssetSheetSliceUiParams> },
+  ProductionOutput
+>({
+  id: JOB_NAMESPACE + ".assetSheetSliceUi",
+  file: import.meta.url,
+  export: "sliceUiWork",
+  transfer: ({ source }) => [source.content.buffer as ArrayBuffer],
+});
+export function sliceUiWork({
+  source,
+  params,
+}: {
+  source: InputItem;
+  params: z.output<typeof AssetSheetSliceUiParams>;
+}): ProductionOutput {
+  const ctx = workContext;
+
+  const sheet = readSheet(ctx, source, params.padding, 1, params.mode);
+  const mine = piecesFor(sheet, "ui_image");
+  if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为界面图的格");
+  const slots = mine.map((m) => m.cell.slot);
+  const given = params.targets.map((t) => t.target_slot);
+  const missing = slots.filter((s) => !given.includes(s));
+  const unknown = given.filter((s) => !slots.includes(s));
+  if (missing.length > 0 || unknown.length > 0)
+    return ctx.fail(
+      "PIXEL_BUS_SHEET_UNMET",
+      [
+        ...(missing.length === 0 ? [] : [`缺交付规格：${missing.join("、")}`]),
+        ...(unknown.length === 0 ? [] : [`组图里没有这些界面图槽：${unknown.join("、")}`]),
+      ].join("；"),
+    );
+  const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed);
+  const items = mine.map(({ cell, piece }) => {
+    const target = params.targets.find((t) => t.target_slot === cell.slot) as z.output<typeof UiTarget>;
+    const { top, right, bottom, left } = target.slice;
+    // 块带切分留的透明边：先裁到内容框再量边距与规整，边距才是相对可见的面板。
+    const content = contentBox(piece.image);
+    if (content === null) return ctx.fail("PIXEL_BUS_SHEET_UNMET", `${cell.slot} 的块没有内容`);
+    const trimmed = cropImage(piece.image, content);
+    const icon = top + right + bottom + left === 0;
+    if (icon) {
+      const image = fitContain(trimmed, target.frame_width, target.frame_height, target.fit_anchor);
+      return {
+        attributes: {
+          target_slot: cell.slot,
+          frames: 1,
+          frame_width: target.frame_width,
+          slice_top: 0,
+          slice_right: 0,
+          slice_bottom: 0,
+          slice_left: 0,
+        },
+        content: { bytes: encodePng(image), media_type: "image/png" },
+        report: report([
+          conclusionTable([
+            {
+              item: "块",
+              requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
+              measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
+              verdict: piece.crosses ? "注意（越格）" : "通过",
+            },
+          ]),
+          sliced,
+          step(
+            "放进帧",
+            `裁到内容框后等比放进 ${target.frame_width} × ${target.frame_height}，${target.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
+            [],
+          ),
+        ]),
+      };
+    }
+    const fitted = nineSliceFit(trimmed, target.frame_width, target.frame_height, target.slice);
+    const blocks: ReportBlock[] = [
+      conclusionTable([
+        {
+          item: "块",
+          requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
+          measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
+          verdict: piece.crosses ? "注意（越格）" : "通过",
+        },
+        nineSliceRow(target.slice, [
+          {
+            ...nineSliceJudgement(trimmed, fitted, target.slice, target.residual_max),
+            residual: `${fitted.residual.top} / ${fitted.residual.right} / ${fitted.residual.bottom} / ${fitted.residual.left}`,
+          },
+        ]),
+      ]),
+      sliced,
+      step(
+        "九宫格规整",
+        `按 ${target.frame_width} × ${target.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}），比例 ${fitted.scale.toFixed(4)}`,
+        [],
+      ),
+    ];
+    return {
+      attributes: {
+        target_slot: cell.slot,
+        frames: 1,
+        frame_width: target.frame_width,
+        slice_top: top,
+        slice_right: right,
+        slice_bottom: bottom,
+        slice_left: left,
+      },
+      content: { bytes: encodePng(fitted.image), media_type: "image/png" },
+      report: report(blocks),
+    };
+  });
+  return { items };
+}
+
 export const assetSheetSliceUi = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_slice_ui`,
   title: "组图切分（界面图）",
@@ -1041,100 +1207,13 @@ export const assetSheetSliceUi = defineJob({
   errors: ["PIXEL_BUS_SHEET_UNMET"],
   params: AssetSheetSliceUiParams,
   timeout_ms: 120_000,
+  queue: "jobs.compute",
   async execute(ctx, params) {
-    const sheet = readSheet(ctx, await ctx.readInput("sliced_from"), params.padding, 1, params.mode);
-    const mine = piecesFor(sheet, "ui_image");
-    if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为界面图的格");
-    const slots = mine.map((m) => m.cell.slot);
-    const given = params.targets.map((t) => t.target_slot);
-    const missing = slots.filter((s) => !given.includes(s));
-    const unknown = given.filter((s) => !slots.includes(s));
-    if (missing.length > 0 || unknown.length > 0)
-      return ctx.fail(
-        "PIXEL_BUS_SHEET_UNMET",
-        [
-          ...(missing.length === 0 ? [] : [`缺交付规格：${missing.join("、")}`]),
-          ...(unknown.length === 0 ? [] : [`组图里没有这些界面图槽：${unknown.join("、")}`]),
-        ].join("；"),
-      );
-    const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed);
-    const items = mine.map(({ cell, piece }) => {
-      const target = params.targets.find((t) => t.target_slot === cell.slot) as z.output<typeof UiTarget>;
-      const { top, right, bottom, left } = target.slice;
-      // 块带切分留的透明边：先裁到内容框再量边距与规整，边距才是相对可见的面板。
-      const content = contentBox(piece.image);
-      if (content === null) return ctx.fail("PIXEL_BUS_SHEET_UNMET", `${cell.slot} 的块没有内容`);
-      const trimmed = cropImage(piece.image, content);
-      const icon = top + right + bottom + left === 0;
-      if (icon) {
-        const image = fitContain(trimmed, target.frame_width, target.frame_height, target.fit_anchor);
-        return {
-          attributes: {
-            target_slot: cell.slot,
-            frames: 1,
-            frame_width: target.frame_width,
-            slice_top: 0,
-            slice_right: 0,
-            slice_bottom: 0,
-            slice_left: 0,
-          },
-          content: { bytes: encodePng(image), media_type: "image/png" },
-          report: report([
-            conclusionTable([
-              {
-                item: "块",
-                requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
-                measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
-                verdict: piece.crosses ? "注意（越格）" : "通过",
-              },
-            ]),
-            sliced,
-            step(
-              "放进帧",
-              `裁到内容框后等比放进 ${target.frame_width} × ${target.frame_height}，${target.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
-              [],
-            ),
-          ]),
-        };
-      }
-      const fitted = nineSliceFit(trimmed, target.frame_width, target.frame_height, target.slice);
-      const blocks: ReportBlock[] = [
-        conclusionTable([
-          {
-            item: "块",
-            requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
-            measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
-            verdict: piece.crosses ? "注意（越格）" : "通过",
-          },
-          nineSliceRow(target.slice, [
-            {
-              ...nineSliceJudgement(trimmed, fitted, target.slice, target.residual_max),
-              residual: `${fitted.residual.top} / ${fitted.residual.right} / ${fitted.residual.bottom} / ${fitted.residual.left}`,
-            },
-          ]),
-        ]),
-        sliced,
-        step(
-          "九宫格规整",
-          `按 ${target.frame_width} × ${target.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}），比例 ${fitted.scale.toFixed(4)}`,
-          [],
-        ),
-      ];
-      return {
-        attributes: {
-          target_slot: cell.slot,
-          frames: 1,
-          frame_width: target.frame_width,
-          slice_top: top,
-          slice_right: right,
-          slice_bottom: bottom,
-          slice_left: left,
-        },
-        content: { bytes: encodePng(fitted.image), media_type: "image/png" },
-        report: report(blocks),
-      };
+    const source = await ctx.readInput("sliced_from");
+    return ctx.compute(sliceUiTask, {
+      params,
+      source: { ...source, content: Uint8Array.from(source.content) },
     });
-    return { items };
   },
 });
 

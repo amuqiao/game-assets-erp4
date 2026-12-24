@@ -2,7 +2,7 @@
 // (detached on the caller's side, not copied) and the task file moves its result back with `Piscina.move`.
 
 import { AppError } from "@erp4/platform";
-import { defineComputeTask } from "@erp4/sdk";
+import { defineComputeTask, GameFailure } from "@erp4/sdk";
 import { afterAll, describe, expect, test } from "vitest";
 import { InfrastructureError, TaskCodeError } from "../../src/domain/classify.ts";
 import { createComputePool } from "../../src/infrastructure/compute.ts";
@@ -54,6 +54,12 @@ describe("ComputePool failures (ADR-0014 §5)", () => {
     const error = await run("boom").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TaskCodeError);
     expect(error).toMatchObject({ name: "Error", message: "solver diverged" });
+  });
+
+  test("a game failure retains its identity and details for the production adapter", async () => {
+    const error = await run("unusable").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GameFailure);
+    expect(error).toMatchObject({ code: "DEMO_UNUSABLE", detail: "invalid source" });
   });
 
   test("an AppError keeps its code and detail across the thread boundary", async () => {

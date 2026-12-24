@@ -50,7 +50,7 @@ M7 调查（2026-12-03，开发库 pixel-bus 1089 个 Job）：链路层失败�
   - `LeafContext.deadline_ms`：本尝试冻结的截止时刻（毫秒时间戳，ADR-0015 §6），供步骤在做不可中止的动作前判断剩余时间；
   - `LeafContext.guard(tx)`：在调用方的事务里按引擎锁序锁本 Job 路径，确认本尝试仍存活（未取消、未结束、仍是当前尝试），否则抛出引擎给出的结局；调用方在同一事务里先 `guard` 再锁本模块的行（先 jobs 后模块，与成功写入事务一致）；
   - 按尝试记费：`recordCost(tx, { job_id, attempt, key, cost })`，在调用方的事务里把费用记到指定尝试，按 `key` 去重（重放同键不重复记）；生图的键为 `images:<job_id>:<seq>`，记给台账的 `sent_by_attempt`。
-- 线程池（agent 裁决，M4 审查）：线程数取 `jobs` 模块设置 `compute_threads`，同一个值也是 CPU 队列 `jobs.compute` 的并发（ADR-0015 §3，agent 裁决，B2）；`ComputePool` / `ComputeTask` 支持转移列表，任务输入里的 `ArrayBuffer` 经 `transferList` 交给线程，回程用 `Piscina.move` 转回，不复制（ADR-0026 §5）。
+- 线程池（agent 裁决，M4 审查）：线程数取 `jobs` 模块设置 `compute_threads`，同一个值也是 CPU 队列 `jobs.compute` 的并发（ADR-0015 §3，agent 裁决，B2）；`ComputePool` / `ComputeTask` 支持转移列表，任务输入里的 `ArrayBuffer` 经 `transferList` 交给线程，回程用 `Piscina.move` 转回，不复制（ADR-0026 §5）。编排中需要产出二进制时，在已有的产件存储步骤内共享同一取消信号及线程池计算，步骤只记录存储引用。单独的编排计算步骤仍要求纯 JSON，避免把媒体数据带进检查点。
 - 成功写入事务只做写入：内容校验、解码等耗时检查在步骤内、事务开启前完成。
 - 成功写入钩子 `commit(tx, { job_id, game_id, attempt, params, basis, result })`：拿到参数与冻结依据（如阶梯快照、`target_grade`），返回 `{ result, outputs }`；引擎按类型的 `result` schema 校验后写入 Job，并登记 `outputs`。产件类在这里建件，件 id 由建件生成，最终结果 `items[]` 由钩子返回（步骤只返回对象引用）。
 

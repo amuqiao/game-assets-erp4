@@ -49,7 +49,8 @@ export async function runOrchestrated(
   // Step results go through JSON like a stored checkpoint would.
   const step = ctx.step.bind(ctx);
   ctx.step = async (name, work) => step(name, async () => JSON.parse(JSON.stringify(await work())));
-  return { output: await job.run(ctx, params), steps: ctx.steps };
+  const result = await job.run(ctx, params);
+  return { output: typeof result === "function" ? await result(ctx.compute) : result, steps: ctx.steps };
 }
 
 /** Each single-item input's id as its role's parameter, unless the test gave one. */

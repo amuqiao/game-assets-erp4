@@ -222,7 +222,7 @@ export type { ChildOutcome, ChildrenOutcome };
 
 export interface OrchestrationContext<P> extends JobContext<P> {
   /** A checkpointed step: done once, replayed from its stored result (a small JSON value). */
-  step<T>(name: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>;
+  step<T>(name: string, work: (signal: AbortSignal, compute: LeafContext<P>["compute"]) => Promise<T>): Promise<T>;
   /** A CPU task as its own step. */
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
   /** Submits (or finds again) the child under `callKey`, stable and unique within this parent. */

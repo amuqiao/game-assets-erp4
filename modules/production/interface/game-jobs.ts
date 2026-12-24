@@ -560,7 +560,11 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     run: async (ctx, p: Params): Promise<StoredOutput> => {
       const output = await asGameRun(() => run(orchestrationContext(ctx, readerOf(p), evidence, paid), p as never));
       // Bytes never enter a checkpoint: the files are written in one step that records only their references.
-      return ctx.step("production.store", () => store(output));
+      return ctx.step("production.store", async (signal, compute) => {
+        const produced = typeof output === "function" ? await asGameRun(() => output(compute)) : output;
+        signal.throwIfAborted();
+        return store(produced);
+      });
     },
   });
 }

@@ -1,3 +1,4 @@
+import { GameFailure } from "@erp4/sdk";
 // A thread-pool task for the compute tests: reverses the bytes it received and moves the new buffer back (`move`
 // takes a transferable value itself: an ArrayBuffer or a typed array, not an object holding one).
 import { move } from "piscina";
@@ -19,4 +20,8 @@ export function coded(): never {
 /** A task whose thread dies. */
 export function crash(): never {
   process.exit(1);
+}
+
+export function unusable(): never {
+  throw new GameFailure("DEMO_UNUSABLE", "invalid source");
 }

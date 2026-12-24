@@ -7,11 +7,14 @@
 import {
   type AttributeDeclaration,
   choice,
+  defineComputeTask,
   defineJob,
   defineProduct,
+  type GameContext,
   type InputItem,
   itemRef,
   type OrchestrationContext,
+  type ProductionOutput,
   REPORT_MEDIA_TYPE,
   type ReportBlock,
   type SourceDeclaration,
@@ -64,6 +67,7 @@ import {
   specifiedPrompt,
   UI_ROLE,
 } from "../style/specified.ts";
+import { workContext } from "../work.ts";
 import { skinClassificationAttributes, skinClassificationOf, skinClassificationParams } from "./classification.ts";
 import {
   deriveAnchorNames,
@@ -671,7 +675,7 @@ export async function buyGrid(
   layout: GridLayout,
   p: { readonly alpha: boolean; readonly quality: string },
   plan: ReferencePlan,
-): Promise<Bought> {
+): Promise<GridPurchase> {
   if (prompt.length > PROMPT_MAX)
     return ctx.fail("PIXEL_BUS_PROMPT_TOO_LONG", `提示词 ${prompt.length} 字，上限 ${PROMPT_MAX}`);
   const { images: references } = plan;
@@ -697,22 +701,32 @@ export async function buyGrid(
       `生图失败（${child.code}）`,
     );
   const bought = ImagesResult.parse(child.result);
-  const image = decodePng((await ctx.readEvidence(bought.evidence_id)).content);
-  if (image.width !== layout.canvas.width || image.height !== layout.canvas.height)
-    throw new Error(`images.generate returned ${image.width}×${image.height} for ${sizeOf(layout.canvas)}`);
-  // 模型给的透明底 alpha 最高常只到 254、边缘有雾：和组图切分同一个 `cleanAlpha`（SDK 单一出处）清掉，再往下用。
-  const cleaned = p.alpha ? cleanAlpha(image) : null;
-  return {
-    ...bought,
-    references: plan,
-    image: cleaned === null ? image : cleaned.image,
-    clean: cleaned === null ? null : cleaned.readings,
-  };
+  const bytes = (await ctx.readEvidence(bought.evidence_id)).content;
+  return { ...bought, references: plan, bytes };
 }
 
+export interface GridPurchase {
+  readonly bytes: Uint8Array;
+  readonly references: ReferencePlan;
+  readonly evidence_id: string;
+  readonly model: string;
+}
+/** 解码、检查画布和清理透明度都在最后的计算任务内执行。 */
+export function prepareBought(raw: GridPurchase, layout: GridLayout, alpha: boolean): Bought {
+  const image = decodePng(raw.bytes);
+  if (image.width !== layout.canvas.width || image.height !== layout.canvas.height)
+    throw Error(`images.generate returned ${image.width}×${image.height} for ${sizeOf(layout.canvas)}`);
+  const cleaned = alpha ? cleanAlpha(image) : null;
+  const { bytes: _bytes, ...metadata } = raw;
+  return { ...metadata, image: cleaned?.image ?? image, clean: cleaned?.readings ?? null };
+}
+export type ReportStyle = { readonly item: Pick<InputItem, "item_id" | "attributes"> };
+export function reportStyle(styled: Styled | null): ReportStyle | null {
+  return styled === null ? null : { item: { item_id: styled.item.item_id, attributes: styled.item.attributes } };
+}
 /** 该有内容的格是空的：不落件（重买由用户决定）。 */
 export function failOnEmpty(
-  ctx: GenerateContext,
+  ctx: Pick<GenerateContext, "fail">,
   cells: readonly CellReading[],
   frames: number,
   layout: GridLayout,
@@ -768,7 +782,7 @@ export function conclusionRows(
 export function generateStep(
   prompt: string,
   bought: Bought,
-  styled: Styled | null,
+  styled: ReportStyle | null,
   layout: GridLayout,
   quality: string,
 ): ReportBlock {
@@ -909,6 +923,32 @@ async function generateSkinImage(
     ),
   );
   const bought = await buyGrid(ctx, prompt, layout, params, plan);
+  return async (compute: GameContext<unknown>["compute"]) =>
+    await compute(skinImageTask, {
+      params,
+      prompt,
+      layout,
+      purchase: { ...bought, bytes: Uint8Array.from(bought.bytes) },
+      styled: reportStyle(styled),
+    });
+}
+
+type SkinWorkInput = {
+  params: z.output<typeof SkinImageGenerateParams>;
+  prompt: string;
+  layout: GridLayout;
+  purchase: GridPurchase;
+  styled: ReportStyle | null;
+};
+export const skinImageTask = defineComputeTask<SkinWorkInput, ProductionOutput>({
+  id: JOB_NAMESPACE + ".skin_image_process",
+  file: import.meta.url,
+  export: "skinImageWork",
+  transfer: ({ purchase }) => [purchase.bytes.buffer as ArrayBuffer],
+});
+export function skinImageWork({ params, prompt, layout, purchase, styled }: SkinWorkInput): ProductionOutput {
+  const ctx = workContext;
+  const bought = prepareBought(purchase, layout, params.alpha);
   const result = gridToStrip(bought.image, layout, {
     frames: params.frames,
     frame_width: params.frame_width,
@@ -1053,91 +1093,117 @@ export const uiImageGenerate = defineJob({
       ),
     );
     const bought = await buyGrid(ctx, prompt, layout, params, plan);
-    const cells = readGrid(bought.image, layout);
-    failOnEmpty(ctx, cells, params.frames, layout);
-    const sources = cells.slice(0, params.frames).map((c) => {
-      const box = cellBox(layout, c.index);
-      return params.alpha && c.content !== null
-        ? cropImage(bought.image, { ...c.content, x: box.x + c.content.x, y: box.y + c.content.y })
-        : cropImage(bought.image, box);
-    });
-    const fitted: NineSliceResult[] = sources.map((source) =>
-      nineSliceFit(source, params.frame_width, params.frame_height, params.slice),
-    );
-    const judged = fitted.map((f, i) => ({
-      ...nineSliceJudgement(sources[i] as RgbaImage, f, params.slice, params.residual_max),
-      residual: `${f.residual.top} / ${f.residual.right} / ${f.residual.bottom} / ${f.residual.left}`,
-    }));
-    const strip = joinStrip(fitted.map((f) => f.image));
-    const { top, right, bottom, left } = params.slice;
-    const blocks: ReportBlock[] = [
-      conclusionTable([
-        ...conclusionRows(params, strip, layout, cells),
-        nineSliceRow(params.slice, judged),
-        ...(params.states === undefined
-          ? []
-          : [
-              {
-                item: "状态帧",
-                requirement: params.states.join("、"),
-                measured: `${params.frames} 帧`,
-                verdict: "通过",
-              },
-            ]),
-      ]),
-      generateStep(prompt, bought, styled, layout, params.quality),
-      step(
-        "九宫格规整",
-        `${params.frames} 帧各按 ${params.frame_width} × ${params.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}）`,
-        [
-          cellsTable(cells, params.frames, params.states),
-          {
-            kind: "TABLE",
-            title: "各帧规整",
-            columns: [
-              { key: "frame", label: "帧" },
-              { key: "scale", label: "比例" },
-              { key: "residual", label: "规整前边带残差（上 / 右 / 下 / 左）" },
-              { key: "suggested", label: "建议边距（上 / 右 / 下 / 左）" },
-            ],
-            rows: fitted.map((f, i) => ({
-              frame: frameName(params.states, i),
-              scale: f.scale.toFixed(4),
-              residual: judged[i]?.residual,
-              suggested: `${judged[i]?.measure.suggested.top} / ${judged[i]?.measure.suggested.right} / ${judged[i]?.measure.suggested.bottom} / ${judged[i]?.measure.suggested.left}`,
-            })),
-          },
-        ],
-      ),
-      ...(params.frames === 1
-        ? []
-        : [
-            step("横条", `${params.frames} 帧自左向右拼成 ${strip.width} × ${strip.height}`, [
-              {
-                kind: "LIST",
-                title: "帧顺序",
-                entries: Array.from({ length: params.frames }, (_, i) => frameName(params.states, i)),
-              },
-            ]),
-          ]),
-    ];
-    return {
-      items: [
-        {
-          attributes: {
-            ...givenAttributes(params),
-            slice_top: top,
-            slice_right: right,
-            slice_bottom: bottom,
-            slice_left: left,
-          },
-          content: { bytes: encodePng(strip), media_type: "image/png" },
-          report: report(blocks),
-        },
-      ],
-    };
+    return async (compute: GameContext<unknown>["compute"]) =>
+      compute(uiImageTask, {
+        params,
+        prompt,
+        layout,
+        purchase: { ...bought, bytes: Uint8Array.from(bought.bytes) },
+        styled: reportStyle(styled),
+      });
   },
 });
+
+type UiWorkInput = {
+  params: z.output<typeof UiImageGenerateParams>;
+  prompt: string;
+  layout: GridLayout;
+  purchase: GridPurchase;
+  styled: ReportStyle | null;
+};
+export const uiImageTask = defineComputeTask<UiWorkInput, ProductionOutput>({
+  id: JOB_NAMESPACE + ".ui_image_process",
+  file: import.meta.url,
+  export: "uiImageWork",
+  transfer: ({ purchase }) => [purchase.bytes.buffer as ArrayBuffer],
+});
+export function uiImageWork({ params, prompt, layout, purchase, styled }: UiWorkInput): ProductionOutput {
+  const ctx = workContext;
+  const bought = prepareBought(purchase, layout, params.alpha);
+  const cells = readGrid(bought.image, layout);
+  failOnEmpty(ctx, cells, params.frames, layout);
+  const sources = cells.slice(0, params.frames).map((c) => {
+    const box = cellBox(layout, c.index);
+    return params.alpha && c.content !== null
+      ? cropImage(bought.image, { ...c.content, x: box.x + c.content.x, y: box.y + c.content.y })
+      : cropImage(bought.image, box);
+  });
+  const fitted: NineSliceResult[] = sources.map((source) =>
+    nineSliceFit(source, params.frame_width, params.frame_height, params.slice),
+  );
+  const judged = fitted.map((f, i) => ({
+    ...nineSliceJudgement(sources[i] as RgbaImage, f, params.slice, params.residual_max),
+    residual: `${f.residual.top} / ${f.residual.right} / ${f.residual.bottom} / ${f.residual.left}`,
+  }));
+  const strip = joinStrip(fitted.map((f) => f.image));
+  const { top, right, bottom, left } = params.slice;
+  const blocks: ReportBlock[] = [
+    conclusionTable([
+      ...conclusionRows(params, strip, layout, cells),
+      nineSliceRow(params.slice, judged),
+      ...(params.states === undefined
+        ? []
+        : [
+            {
+              item: "状态帧",
+              requirement: params.states.join("、"),
+              measured: `${params.frames} 帧`,
+              verdict: "通过",
+            },
+          ]),
+    ]),
+    generateStep(prompt, bought, styled, layout, params.quality),
+    step(
+      "九宫格规整",
+      `${params.frames} 帧各按 ${params.frame_width} × ${params.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}）`,
+      [
+        cellsTable(cells, params.frames, params.states),
+        {
+          kind: "TABLE",
+          title: "各帧规整",
+          columns: [
+            { key: "frame", label: "帧" },
+            { key: "scale", label: "比例" },
+            { key: "residual", label: "规整前边带残差（上 / 右 / 下 / 左）" },
+            { key: "suggested", label: "建议边距（上 / 右 / 下 / 左）" },
+          ],
+          rows: fitted.map((f, i) => ({
+            frame: frameName(params.states, i),
+            scale: f.scale.toFixed(4),
+            residual: judged[i]?.residual,
+            suggested: `${judged[i]?.measure.suggested.top} / ${judged[i]?.measure.suggested.right} / ${judged[i]?.measure.suggested.bottom} / ${judged[i]?.measure.suggested.left}`,
+          })),
+        },
+      ],
+    ),
+    ...(params.frames === 1
+      ? []
+      : [
+          step("横条", `${params.frames} 帧自左向右拼成 ${strip.width} × ${strip.height}`, [
+            {
+              kind: "LIST",
+              title: "帧顺序",
+              entries: Array.from({ length: params.frames }, (_, i) => frameName(params.states, i)),
+            },
+          ]),
+        ]),
+  ];
+  return {
+    items: [
+      {
+        attributes: {
+          ...givenAttributes(params),
+          slice_top: top,
+          slice_right: right,
+          slice_bottom: bottom,
+          slice_left: left,
+        },
+        content: { bytes: encodePng(strip), media_type: "image/png" },
+        report: report(blocks),
+      },
+    ],
+  };
+}
 
 export const SKIN_PRODUCTS = [skinImage, uiImage] as const;
 export const SKIN_JOBS = [skinImageGenerate, homeImageGenerate, uiImageGenerate] as const;

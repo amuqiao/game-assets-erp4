@@ -491,7 +491,10 @@ export function createRuntime(deps: RuntimeDeps) {
     }
 
     /** A step of orchestration code, raced against the deadline; its own errors come back as AppError. */
-    const step = <T>(name: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> =>
+    const step = <T>(
+      name: string,
+      work: (signal: AbortSignal, compute: LeafContext<Params>["compute"]) => Promise<T>,
+    ): Promise<T> =>
       capability(async () => {
         const record = await DBOS.reserveStep().run(
           async (): Promise<StepRecord<T>> => {
@@ -499,8 +502,9 @@ export function createRuntime(deps: RuntimeDeps) {
             if (pastDeadline(core, run)) return { kind: "timeout" };
             const deadline = deadlineSignal(core, run.deadline_ms);
             try {
+              const signal = AbortSignal.any([cancel, deadline.signal]);
               const value = await Promise.race([
-                work(AbortSignal.any([cancel, deadline.signal])),
+                work(signal, (task, input) => deps.compute.run(task, input, signal)),
                 rejectOnAbort(deadline.signal),
               ]);
               return { kind: "ok", value };
@@ -538,7 +542,7 @@ export function createRuntime(deps: RuntimeDeps) {
         ),
       step,
       compute: <I, O>(task: ComputeTask<I, O>, input: I) =>
-        step(`compute:${task.id}`, (signal) => deps.compute.run(task, input, signal)),
+        step(`compute:${task.id}`, (_, compute) => compute(task, input)),
       submitChild: (callKey, childType, childParams, options) =>
         capability(async () => {
           const inputs: readonly InputRef[] = options.inputs ?? [];

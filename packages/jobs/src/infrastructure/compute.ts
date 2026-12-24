@@ -5,7 +5,7 @@
 // the engine's runner (`compute-runner.ts`) moves its result.
 
 import { AppError } from "@erp4/platform";
-import type { ComputeTask } from "@erp4/sdk";
+import { type ComputeTask, GameFailure } from "@erp4/sdk";
 import { Piscina } from "piscina";
 import { InfrastructureError, TaskCodeError } from "../domain/classify.ts";
 import type { RunnerInput, SerializedTaskError, TaskFailed, TaskReturned } from "./compute-runner.ts";
@@ -39,12 +39,13 @@ function isReturned(value: unknown): value is TaskReturned {
 }
 
 /**
- * The error a task threw, rebuilt from its serialized form (ADR-0014 §5): an AppError keeps its code and detail (the
+ * The error a task threw, rebuilt from its serialized form (ADR-0014 §5): a GameFailure or AppError keeps its code and detail (the
  * structured clone of an Error loses them), anything else becomes a `TaskCodeError` that keeps the name.
  */
 function rebuild(failed: SerializedTaskError): Error {
   if (failed.name === "AppError" && failed.code !== undefined)
     return new AppError(failed.code, failed.detail === undefined ? {} : { detail: failed.detail });
+  if (failed.name === "GameFailure" && failed.code !== undefined) return new GameFailure(failed.code, failed.detail);
   return new TaskCodeError(failed.name, failed.message, failed.code);
 }
 
