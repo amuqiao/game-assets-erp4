@@ -3,7 +3,7 @@
 // 设计见 `docs/`。
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
-import { audioBatch, audioDesign } from "./src/server/audio/batch.ts";
+import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
 import { deliveryContract } from "./src/server/export/contract.ts";
@@ -71,6 +71,8 @@ const jobs: readonly AnyJobDeclaration[] = [
   ...SERIES_JOBS,
   ...AUDIO_JOBS,
   audioBatch,
+  audioGenerateBatch,
+  audioConformBatch,
   modelSkinJob,
   modelUiJob,
   homeTitleJob,

@@ -940,7 +940,7 @@ function requestTable(params: AudioGenerateParams, references: readonly InputIte
 }
 
 /** 平台受理核对用：提示词只报长度，图片参考只报张数（SDK `AudioModelNeeds`）。 */
-const needsOf = (params: AudioGenerateParams, references: number) => ({
+export const needsOf = (params: AudioGenerateParams, references: number) => ({
   type: params.type,
   prompt_length: params.prompt.length,
   duration_ms: params.duration_ms,

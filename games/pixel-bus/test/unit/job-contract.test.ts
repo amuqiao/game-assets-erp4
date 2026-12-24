@@ -421,6 +421,18 @@ describeJobContract(pixelBusGame, [
     params: { name: "暖色", label: "v1", references: [REFERENCE.item_id], prompt_prefix: "flat" },
     inputs: { references: [REFERENCE] },
   },
+  ...(["generate", "conform"] as const).map((kind) => ({
+    name: kind + " group",
+    type: "pixel_bus.audio_" + kind + "_batch",
+    params: {
+      activation,
+      direction_id: "toy",
+      style: "清脆",
+      rounds: 1,
+      entries: [{ key: "sfx.board", brief: "落座", ...(kind === "conform" ? { source: "audio-1" } : {}) }],
+    },
+    stubs: { ["pixel_bus.audio_" + kind]: () => ({ result: { items: [{ item_id: "candidate" }] } }) },
+  })),
   // 音频（ADR-0042 §7）：合成不要输入；规整读一件音频；生成买一段再规整。
   {
     name: "audio batch with two rounds",

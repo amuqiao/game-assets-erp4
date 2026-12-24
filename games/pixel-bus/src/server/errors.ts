@@ -82,6 +82,13 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     retryable: true,
   },
   {
+    code: "PIXEL_BUS_AUDIO_INTERRUPTED",
+    status: null,
+    title: "成组音频处理暂时中断",
+    hint: "检查失败的子任务后重试当前批次。",
+    retryable: true,
+  },
+  {
     code: "PIXEL_BUS_AUDIO_RANGE",
     status: null,
     title: "音频用途或处理参数不符",

@@ -101,10 +101,30 @@ pnpm --silent erp4 audio batch pixel-bus toy --style '轻快木质玩具' \
 pnpm --silent erp4 audio batch pixel-bus toy --style '轻快木质玩具' \
   --entry sfx.car.start=car_roll --entry sfx.board=board --rounds 2 --request-id toy-first --json
 
+# 本地合成可指定听感，省略 --tone 时使用本地任务的默认配置
+pnpm --silent erp4 audio batch pixel-bus toy --mode local \
+  --entry sfx.board=board --tone soft --request-id toy-soft --json
+
+# 模型批量生成沿用方向风格和每个用途的设计说明，可用于音效或背景音乐
+pnpm --silent erp4 audio batch pixel-bus toy --mode generate \
+  --entry sfx.car.start --entry sfx.board --rounds 2 --dry-run --json
+# 核对模型、计费与当前授权预算后显式确认，幂等键用于恢复同一批次
+pnpm --silent erp4 audio batch pixel-bus toy --mode generate \
+  --entry sfx.car.start --entry sfx.board --rounds 2 \
+  --confirm generate --request-id toy-generated --json
+# --model 和 --duration-ms 仅用于模型批次。时长须符合所选用途和模型能力
+
+# 批量规整已有音频件，不购买新声音，每个用途只处理一轮
+pnpm --silent erp4 audio batch pixel-bus external --mode conform \
+  --style '短促玩具反馈' --entry 'sfx.car.start=<原件ID>' \
+  --entry 'sfx.board=<原件ID>' --dry-run --json
+
 # 外部 WAV、MP3、OGG 保留原件和来源，规整生成候选
 pnpm --silent erp4 audio import pixel-bus external sfx.car.brake ./brake.wav \
   --style '短促玩具反馈' --origin '自制录音，拥有游戏使用权' --json
 ```
+
+三种模式都返回同一份用途、轮次、子任务和候选清单，并把成功结果关联到原设计方向。`generate` 正式提交须给 `--confirm generate`，它确认可能产生费用，实际金额受当前模型和平台计费控制。`--dry-run` 只校验，不启动生产或更新矩阵。部分候选失败时仍关联成功项，退出码为 1，便于自动化发现不完整批次。
 
 同一外部文件及相同描述、用途、规整参数重复执行会复用原件和规整任务。失败信息保留原件或任务 ID，先用 `erp4 job wait <游戏> <任务ID> --json` 核对结果。若任务已经失败且需要明确重做，可给导入命令一个新的 `--request-id`。批次断线时沿用原来的幂等键与参数，成功结果通过 `audio collect` 按用途关联。禁止把重试当作新一轮生产。
 

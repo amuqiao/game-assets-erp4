@@ -350,6 +350,14 @@ pnpm --silent erp4 api setAlbumCells --param game_id=pixel-bus --param album_id=
 
 车辆组合的 `submitJob` 类型为 `pixel_bus.vehicle_skin_compose`，参数为 `name`、`drive`、`portrait`。乘客使用 `pixel_bus.passenger_skin_compose` 并增加 `shine`。图片参数均传对应原件 ID。组合使用现有图片，不触发重新烘焙。
 
+### 按设计方向成组生产
+
+三种任务都冻结合同激活值、方向标识、共同风格和逐项设计。结果按用途、轮次和子任务追溯。新建生产和 CLI 可提交，工作台可从生产记录恢复并关联候选。关联不改变选型和已发布的册。
+
+- `audio_batch` 本地合成短音。共同风格和设计是制作备注，音色、预设、轮次和时长决定实际配方。
+- `audio_generate_batch` 按设计和轮次展开实际提示词，先核对整组模型能力，再逐项购买，失败即停止。供应商时长是请求长度，成品仍按用途截取。真实生成可能计费。中途失败时，从生产记录打开成功子任务，按音频件 ID 手动关联已有候选，避免重复购买。
+- `audio_conform_batch` 接收已入库的音频件 ID。每项从指定起点或开头截取一次，配乐交叉淡化，保留来源。外部文件先通过音频导入登记授权和原件。
+
 ### 更换一个声音
 
 正式位置由 [合同](src/server/export/contract.json) 声明。换件先复制当前合同的素材册，保留其他位置。三种来源都进入同一个音频产品。

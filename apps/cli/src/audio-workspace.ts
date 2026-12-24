@@ -123,39 +123,99 @@ const collect: Command = {
 const batch: Command = {
   name: "audio batch",
   usage:
-    "audio batch <游戏> <方向> --entry <用途=预设>… [--rounds <轮数>] [--style <新方向风格>] [--name <方向名>] [--brief <设计说明>] [--dry-run] [--request-id <幂等键>] [--timeout <秒>] [--json]",
-  summary: "按设计和用途分轮本地合成，成功件进入对应单元格",
-  options: { ...edit, entry: many, rounds: string, "dry-run": json, "request-id": string, timeout: string },
+    "audio batch <游戏> <方向> --entry <用途[=预设或原件ID]>… [--mode local|generate|conform] [--rounds <轮数>] [--tone natural|soft|bright] [--model <模型>] [--duration-ms <毫秒>] [--confirm generate] [--style <新方向风格>] [--name <方向名>] [--brief <设计说明>] [--dry-run] [--request-id <幂等键>] [--timeout <秒>] [--json]",
+  summary: "按设计成组制作候选：本地合成、模型生成或规整已有音频，成功件进入对应单元格",
+  details: [
+    "默认 local：--entry 用途=预设，可用 --tone 调整音色。generate：--entry 用途，可选 --model、--duration-ms。conform：--entry 用途=音频件ID，只制作一轮。",
+    "generate 会使用已配置的音频模型，实际提交必须给 --confirm generate 确认可能产生费用；--dry-run 只校验参数，不购买或保存。",
+  ],
+  options: {
+    ...edit,
+    entry: many,
+    mode: string,
+    tone: string,
+    model: string,
+    "duration-ms": string,
+    confirm: string,
+    rounds: string,
+    "dry-run": json,
+    "request-id": string,
+    timeout: string,
+  },
   async run(c) {
-    const s = await read(c, 2);
+    parseTimeout(text(c, "timeout"));
+    const mode = text(c, "mode") ?? "local";
+    if (!["local", "generate", "conform"].includes(mode))
+      throw new UsageError("--mode 只支持 local、generate 或 conform");
+    const kind =
+      mode === "generate" ? "audio_generate_batch" : mode === "conform" ? "audio_conform_batch" : "audio_batch";
+    const tone = text(c, "tone");
+    const model = text(c, "model");
+    const milliseconds = text(c, "duration-ms");
+    const duration = milliseconds === undefined ? undefined : Number(milliseconds);
+    if (tone !== undefined && (mode !== "local" || !["natural", "soft", "bright"].includes(tone)))
+      throw new UsageError("--tone 仅用于 local，支持 natural、soft 或 bright");
+    if ((model !== undefined || duration !== undefined) && mode !== "generate")
+      throw new UsageError("--model 与 --duration-ms 仅用于 generate");
+    if (model !== undefined && !model.trim()) throw new UsageError("--model 不能为空");
+    if (duration !== undefined && (!Number.isSafeInteger(duration) || duration < 1 || duration > 600_000))
+      throw new UsageError("--duration-ms 需要 1 至 600000 的整数");
+    if (mode === "generate" && !flag(c, "dry-run") && text(c, "confirm") !== "generate")
+      throw new UsageError("模型生成可能产生费用，请用 --confirm generate 明确确认，或先用 --dry-run 预检");
     const rounds = Number(text(c, "rounds") ?? 1);
-    const entries = list(c, "entry").map((e) => {
-      const [key, preset, ...rest] = e.split("=");
-      if (!key || !preset || rest.length) throw new UsageError("需要 用途=预设");
-      const { target } = cell(c, s, key);
-      return { key, brief: target.brief, preset };
+    if (mode === "conform" && rounds !== 1) throw new UsageError("conform 只支持 --rounds 1");
+    const selections = list(c, "entry").map((entry) => {
+      const [key, value, ...rest] = entry.split("=");
+      if (!key?.trim() || rest.length || (mode === "generate" ? value !== undefined : !value?.trim()))
+        throw new UsageError(
+          mode === "generate" ? "generate 需要 --entry 用途" : `需要 用途=${mode === "local" ? "预设" : "音频件ID"}`,
+        );
+      return { key, value };
     });
-    const d = s.view.workspace.directions.find((d) => d.id === c.positionals[1]);
     if (
-      !d ||
-      !entries.length ||
-      new Set(entries.map((e) => e.key)).size !== entries.length ||
+      !selections.length ||
+      new Set(selections.map((e) => e.key)).size !== selections.length ||
       !Number.isInteger(rounds) ||
       rounds < 1 ||
       rounds > 5 ||
-      rounds * entries.length > 50
+      rounds * selections.length > 50
     )
       throw new UsageError("用途不能为空或重复，需要 1 至 5 轮且最多 50 件");
-    const params = { activation: s.view.activation, direction_id: d.id, style: d.style, rounds, entries };
+    const s = await read(c, 2);
+    const entries = selections.map(({ key, value }) => {
+      const { target } = cell(c, s, key);
+      return {
+        key,
+        brief: target.brief,
+        ...(mode === "local"
+          ? { preset: value }
+          : mode === "conform"
+            ? { source: value }
+            : {
+                ...(model === undefined ? {} : { model }),
+                ...(duration === undefined ? {} : { duration_ms: duration }),
+              }),
+      };
+    });
+    const d = s.view.workspace.directions.find((d) => d.id === c.positionals[1]);
+    if (!d) throw new UsageError("未找到设计方向");
+    const params = {
+      activation: s.view.activation,
+      direction_id: d.id,
+      style: d.style,
+      rounds,
+      entries,
+      ...(tone === undefined ? {} : { tone }),
+    };
     if (flag(c, "dry-run")) {
       const check = await request("POST", `${s.base}/jobs?validate_only=true`, {
-        body: jobInput(s, "audio_batch", params),
+        body: jobInput(s, kind, params),
       });
       if (!check || typeof check !== "object" || !("ok" in check) || check.ok !== true)
         throw new Failure("生产预检没有返回确认结果");
       return print(c, params);
     }
-    const job = await runJob(c, s, "audio_batch", params);
+    const job = await runJob(c, s, kind, params);
     const result = job.result as { entries: { key: string; item_id: string | null }[] };
     for (const row of result.entries) if (row.item_id) attach(cell(c, s, row.key).target, [row.item_id]);
     await persistProduction(c, s, { job_id: job.id, ...result });

@@ -6,6 +6,8 @@ import { errorTitle } from "../../api/client.ts";
 import type { AudioHead } from "../../api/queries/audio-workspace.ts";
 import { useJobTypes } from "../../api/queries/games.ts";
 import { isUnfinished, useJob, useJobs, useSubmitJob } from "../../api/queries/jobs.ts";
+import { JOB_STATE } from "../../dicts/index.ts";
+import { matchesBatchDesign } from "./model.ts";
 
 const output = z.object({
   entries: z.array(
@@ -17,6 +19,13 @@ const output = z.object({
       code: z.string().nullable(),
     }),
   ),
+});
+
+const basisSchema = z.object({
+  direction_id: z.string(),
+  activation: z.string(),
+  style: z.string(),
+  entries: z.array(z.object({ key: z.string(), brief: z.string() })),
 });
 
 export function BatchDialog({
@@ -38,17 +47,25 @@ export function BatchDialog({
   const namespace = gameId.replaceAll("-", "_");
   const batchJobType = `${namespace}.audio_batch`;
   const synthJobType = `${namespace}.audio_synthesize`;
+  const batchKinds = [
+    { type: batchJobType, title: "本地合成" },
+    { type: `${namespace}.audio_generate_batch`, title: "AI 生成 · 付费" },
+    { type: `${namespace}.audio_conform_batch`, title: "已有音频规整" },
+  ];
   const [directionId, setDirectionId] = useState(head.data.workspace.directions[0]?.id);
+  const [tone, setTone] = useState("natural");
   const [rounds, setRounds] = useState(2);
   const [keys, setKeys] = useState<string[]>([]);
   const [presets, setPresets] = useState<Record<string, string>>({});
   const [jobId, setJobId] = useState<string>();
   const [submitKey] = useState(() => crypto.randomUUID());
   const [localError, setLocalError] = useState<unknown>();
-  const [associated, setAssociated] = useState(false);
+  const [associatedIds, setAssociatedIds] = useState<string[]>([]);
+  const [associatingId, setAssociatingId] = useState<string>();
+  const [associationError, setAssociationError] = useState<{ id: string; error: unknown }>();
   const submit = useSubmitJob(gameId);
   const job = useJob(gameId, jobId);
-  const recent = useJobs(gameId, { page: 1, page_size: 20, type: [batchJobType] });
+  const recent = useJobs(gameId, { page: 1, page_size: 20, type: batchKinds.map((kind) => kind.type) });
   const direction = head.data.workspace.directions.find((d) => d.id === directionId);
   const batchType = types.data?.items.find((t) => t.type === batchJobType);
   const synthType = types.data?.items.find((t) => t.type === synthJobType);
@@ -60,10 +77,27 @@ export function BatchDialog({
       .safeParse(schema.data.properties.preset);
     return p.success ? p.data.oneOf.map((v) => ({ value: v.const, label: v.title ?? v.const })) : [];
   }, [synthType]);
-  const result = job.data?.result ? output.safeParse(job.data.result) : null;
+  const selectedJob =
+    job.data?.id === jobId && batchKinds.some((kind) => kind.type === job.data?.type) ? job.data : undefined;
+  const result = selectedJob?.result ? output.safeParse(selectedJob.result) : null;
+  const basis = basisSchema.safeParse(selectedJob?.params);
+  const originalDirection = basis.success
+    ? head.data.workspace.directions.find((d) => d.id === basis.data.direction_id)
+    : undefined;
+  const matchesDesign =
+    basis.success &&
+    originalDirection !== undefined &&
+    matchesBatchDesign(originalDirection, head.data.activation, head.data.design.cues, basis.data);
+  const associated = selectedJob !== undefined && associatedIds.includes(selectedJob.id);
   const entries = result?.success ? result.data.entries : [];
   const candidates = entries.flatMap((e) => (e.item_id ? [{ key: e.key, item_id: e.item_id }] : []));
-  const error = localError ?? submit.error ?? job.error ?? types.error;
+  const error =
+    localError ??
+    (associationError && associationError.id === jobId ? associationError.error : undefined) ??
+    submit.error ??
+    job.error ??
+    types.error ??
+    recent.error;
   return (
     <Modal open title="按设计方向成组试制" width={780} footer={null} onCancel={onClose}>
       <Flex vertical gap="middle">
@@ -71,8 +105,23 @@ export function BatchDialog({
           type="info"
           showIcon
           title="本地合成，不调用付费模型"
-          description="共同风格和单项设计会随任务保存。实际音色由合成预设决定，每轮有细微变化。"
+          description="共同风格和单项设计会随任务保存。预设与音色共同控制本地声音，每轮有细微变化。AI 生成和已有音频批量规整从新建生产发起，可在下方恢复结果。"
         />
+        <Flex gap="middle" wrap>
+          {batchKinds
+            .slice(1)
+            .filter((kind) => types.data?.items.some((type) => type.type === kind.type))
+            .map((kind) => (
+              <Link
+                key={kind.type}
+                to="/games/$gameId/production/new"
+                params={{ gameId }}
+                search={{ product: "audio", type: kind.type }}
+              >
+                {kind.title}
+              </Link>
+            ))}
+        </Flex>
         {error !== undefined && error !== null && <Alert type="error" showIcon title={errorTitle(error)} />}
         <Flex gap="small" wrap>
           <Select
@@ -82,8 +131,20 @@ export function BatchDialog({
             options={head.data.workspace.directions.map((d) => ({ value: d.id, label: d.name }))}
             style={{ width: 210 }}
           />
+          <Select
+            aria-label="本地合成音色"
+            value={tone}
+            onChange={setTone}
+            options={[
+              { value: "natural", label: "自然" },
+              { value: "soft", label: "柔和" },
+              { value: "bright", label: "明亮" },
+            ]}
+            style={{ width: 110 }}
+          />
           <Typography.Text>整组轮数</Typography.Text>
           <InputNumber
+            aria-label="整组轮数"
             min={1}
             max={5}
             value={rounds}
@@ -145,6 +206,7 @@ export function BatchDialog({
                     direction_id: direction.id,
                     style: direction.style,
                     rounds,
+                    tone,
                     entries: keys.map((key) => ({
                       key,
                       brief:
@@ -163,24 +225,31 @@ export function BatchDialog({
           制作 {keys.length * rounds} 个候选
         </Button>
         <Select
+          loading={recent.isFetching}
           aria-label="恢复最近的成组任务"
           allowClear
           placeholder="恢复最近的成组任务"
           value={jobId}
           onChange={(id) => {
             setJobId(id);
-            setAssociated(false);
+            setLocalError(undefined);
+            setAssociationError(undefined);
           }}
           options={
-            recent.data?.items.map((j) => ({ value: j.id, label: `${j.type} · ${j.id.slice(-8)} · ${j.state}` })) ?? []
+            recent.data?.items.map((j) => ({
+              value: j.id,
+              label: `${batchKinds.find((kind) => kind.type === j.type)?.title ?? j.type} · ${j.id.slice(-8)} · ${JOB_STATE[j.state].title}`,
+            })) ?? []
           }
         />
-        {job.data && (
+        {selectedJob && (
           <>
             <Typography.Text>
-              {isUnfinished(job.data) ? "正在制作，可关闭页面稍后从生产记录恢复。" : `任务状态 ${job.data.state}`}
+              {isUnfinished(selectedJob)
+                ? "正在制作，可关闭页面稍后从生产记录恢复。"
+                : `任务状态 ${JOB_STATE[selectedJob.state].title}`}
             </Typography.Text>
-            <Link to="/games/$gameId/jobs/$jobId" params={{ gameId, jobId: job.data.id }}>
+            <Link to="/games/$gameId/jobs/$jobId" params={{ gameId, jobId: selectedJob.id }}>
               查看实际参数、子任务和失败原因
             </Link>
             {entries.length > 0 && (
@@ -196,24 +265,30 @@ export function BatchDialog({
                 ]}
               />
             )}
+            <Typography.Text type="secondary">
+              生产方式 {batchKinds.find((kind) => kind.type === selectedJob.type)?.title}，原设计方向{" "}
+              {originalDirection?.name ?? (basis.success ? basis.data.direction_id : "未记录")}
+            </Typography.Text>
+            {candidates.length > 0 && !matchesDesign && (
+              <Alert
+                type="warning"
+                title="原设计方向、合同或设计说明已变化"
+                description="请核对原生产记录，按当前设计重新制作或在对应声音中手动关联。"
+              />
+            )}
+            {result && !result.success && <Alert type="error" title="任务结果格式不符，请查看生产记录" />}
             <Button
-              disabled={!candidates.length || associated}
+              disabled={!candidates.length || !matchesDesign || associated || associatingId !== undefined}
+              loading={associatingId === selectedJob.id}
               onClick={() => {
-                const params = z
-                  .object({
-                    direction_id: z.string(),
-                    activation: z.string(),
-                    style: z.string(),
-                    entries: z.array(z.object({ key: z.string(), brief: z.string() })),
-                  })
-                  .safeParse(job.data?.params);
-                if (!params.success) {
-                  setLocalError(new Error("该任务缺少设计方向，请从生产记录核对"));
-                  return;
-                }
-                void onAssociate(params.data.direction_id, candidates, params.data)
-                  .then(() => setAssociated(true))
-                  .catch(setLocalError);
+                if (!basis.success || !matchesDesign || associatingId !== undefined) return;
+                const id = selectedJob.id;
+                setAssociationError(undefined);
+                setAssociatingId(id);
+                void onAssociate(basis.data.direction_id, candidates, basis.data)
+                  .then(() => setAssociatedIds((ids) => [...new Set([...ids, id])]))
+                  .catch((error: unknown) => setAssociationError({ id, error }))
+                  .finally(() => setAssociatingId(undefined));
               }}
             >
               {associated ? "已加入矩阵" : `将 ${candidates.length} 个成功结果加入原设计方向`}

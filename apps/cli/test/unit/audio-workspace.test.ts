@@ -297,3 +297,196 @@ test("an unsupported preset is rejected during dry-run, with no submission or wo
   expect(t.code).toBe(1);
   expect(t.out).toEqual([]);
 });
+
+test("model batch preview forwards its frozen design without spending or saving", async () => {
+  let validated: unknown;
+  server.use(
+    http.post(`${base}/jobs`, async ({ request }) => {
+      expect(new URL(request.url).searchParams.get("validate_only")).toBe("true");
+      validated = await request.json();
+      return HttpResponse.json({ ok: true });
+    }),
+  );
+  const t = await execute(
+    "batch",
+    "demo",
+    "toy",
+    "--mode",
+    "generate",
+    "--entry",
+    "click",
+    "--rounds",
+    "2",
+    "--model",
+    "fake-audio",
+    "--duration-ms",
+    "100",
+    "--dry-run",
+  );
+  expect(t.code, t.err.join("")).toBe(0);
+  expect(validated).toEqual({
+    type: "demo.audio_generate_batch",
+    params: {
+      activation: "active",
+      direction_id: "toy",
+      style: "bright",
+      rounds: 2,
+      entries: [{ key: "click", brief: "short", model: "fake-audio", duration_ms: 100 }],
+    },
+  });
+});
+
+test.each([
+  ["--mode", "generate", "--entry", "click"],
+  ["--mode", "generate", "--entry", "click", "--confirm", "wrong"],
+  ["--mode", "generate", "--entry", "click=tap", "--dry-run"],
+  ["--mode", "generate", "--entry", "click", "--duration-ms", "NaN", "--dry-run"],
+  ["--mode", "conform", "--entry", "click=source", "--rounds", "2"],
+  ["--mode", "conform", "--entry", "click", "--dry-run"],
+  ["--mode", "unknown", "--entry", "click=tap"],
+  ["--entry", "click=tap", "--model", "fake-audio"],
+  ["--entry", "click=tap", "--tone", "unknown"],
+])("invalid batch options fail without starting production %#", async (...options) => {
+  let requests = 0;
+  server.use(
+    http.post(`${base}/jobs`, () => {
+      requests++;
+      return HttpResponse.json({ id: "unexpected" });
+    }),
+  );
+  const t = await execute("batch", "demo", "toy", ...options);
+  expect(t.code, t.err.join("")).toBe(2);
+  expect(requests).toBe(0);
+  expect(t.out).toEqual([]);
+});
+
+for (const [mode, entry, jobType, extra] of [
+  ["local", "click=tap", "audio_batch", ["--tone", "soft"]],
+  ["generate", "click", "audio_generate_batch", ["--confirm", "generate"]],
+  ["conform", "click=raw", "audio_conform_batch", []],
+] as const)
+  test(`${mode} batch links successful candidates with its original purpose`, async () => {
+    let submitted: unknown;
+    let saved: unknown;
+    let requestId: string | null = null;
+    server.use(
+      http.post(`${base}/jobs`, async ({ request }) => {
+        submitted = await request.json();
+        requestId = request.headers.get("Idempotency-Key");
+        return HttpResponse.json({ id: "job" });
+      }),
+      http.get(`${base}/jobs/job`, () =>
+        HttpResponse.json({
+          id: "job",
+          state: "SUCCEEDED",
+          result: { entries: [{ key: "click", round: 1, item_id: "candidate", job_id: "child", code: null }] },
+        }),
+      ),
+      http.put(`${base}/audio-workspace`, async ({ request }) => {
+        saved = await request.json();
+        return HttpResponse.json(view);
+      }),
+    );
+    const t = await execute(
+      "batch",
+      "demo",
+      "toy",
+      "--mode",
+      mode,
+      "--entry",
+      entry,
+      "--request-id",
+      "stable-batch",
+      ...extra,
+    );
+    expect(t.code, t.err.join("")).toBe(0);
+    expect(submitted).toMatchObject({
+      type: `demo.${jobType}`,
+      params: {
+        activation: "active",
+        direction_id: "toy",
+        style: "bright",
+        rounds: 1,
+        entries: [
+          {
+            key: "click",
+            brief: "short",
+            ...(mode === "local" ? { preset: "tap" } : mode === "conform" ? { source: "raw" } : {}),
+          },
+        ],
+        ...(mode === "local" ? { tone: "soft" } : {}),
+      },
+    });
+    expect(requestId).toBe("stable-batch");
+    expect(saved).toMatchObject({
+      workspace: { directions: [{ cells: [{ key: "click", items: ["a", "b", "candidate"] }] }] },
+    });
+  });
+
+test("a partly successful batch saves its candidates and exits nonzero", async () => {
+  let saved: unknown;
+  server.use(
+    http.post(`${base}/jobs`, () => HttpResponse.json({ id: "partial" })),
+    http.get(`${base}/jobs/partial`, () =>
+      HttpResponse.json({
+        id: "partial",
+        state: "SUCCEEDED",
+        result: {
+          entries: [
+            { key: "click", round: 1, item_id: "candidate", job_id: "first", code: null },
+            { key: "click", round: 2, item_id: null, job_id: "second", code: "NO_RESULT" },
+          ],
+        },
+      }),
+    ),
+    http.put(`${base}/audio-workspace`, async ({ request }) => {
+      saved = await request.json();
+      return HttpResponse.json(view);
+    }),
+  );
+  const t = await execute(
+    "batch",
+    "demo",
+    "toy",
+    "--mode",
+    "generate",
+    "--entry",
+    "click",
+    "--rounds",
+    "2",
+    "--confirm",
+    "generate",
+  );
+  expect(t.code, t.err.join("")).toBe(1);
+  expect(saved).toMatchObject({ workspace: { directions: [{ cells: [{ items: ["a", "b", "candidate"] }] }] } });
+  expect(JSON.parse(t.out[0] ?? "")).toMatchObject({
+    job_id: "partial",
+    entries: [{ item_id: "candidate" }, { item_id: null, code: "NO_RESULT" }],
+  });
+});
+
+test("batch workspace conflicts preserve the completed job and do not retry production", async () => {
+  let submissions = 0;
+  server.use(
+    http.post(`${base}/jobs`, () => {
+      submissions++;
+      return HttpResponse.json({ id: "retained-job" });
+    }),
+    http.get(`${base}/jobs/retained-job`, () =>
+      HttpResponse.json({
+        id: "retained-job",
+        state: "SUCCEEDED",
+        result: { entries: [{ key: "click", round: 1, item_id: "retained-candidate", job_id: "child", code: null }] },
+      }),
+    ),
+    http.put(`${base}/audio-workspace`, () =>
+      HttpResponse.json({ title: "Conflict", status: 412, code: "STALE" }, { status: 412 }),
+    ),
+  );
+  const t = await execute("batch", "demo", "toy", "--mode", "conform", "--entry", "click=raw");
+  expect(t.code).toBe(1);
+  expect(submissions).toBe(1);
+  expect(t.err.join("")).toContain("retained-job");
+  expect(t.err.join("")).toContain("retained-candidate");
+  expect(t.err.join("")).toContain("audio collect");
+});

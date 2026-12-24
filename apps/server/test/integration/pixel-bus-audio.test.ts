@@ -1,6 +1,7 @@
 // pixel-bus 的音频产品在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程，假音频供应商 `fake-audio`，ADR-0042 §1、§7、§8）：
 // 导入非规范音频（MP3）只读文件头、客户端不能传量出或产件写入的属性；本地合成、规整、模型生成三个 Job 产出规范件。
 import { pixelBusGame } from "@erp4/game-pixel-bus/module";
+import { audioActivation } from "@erp4/sdk";
 import { CANONICAL_SAMPLE_RATE, conformAudio, encodeWav, measureAudio } from "@erp4/sdk/audio";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -299,4 +300,30 @@ test("formal audio slots reject wrong targets, loops and imported channels befor
   expect((await write("music.bgm", spoofed.body.id)).status).toBe(409);
   const after = (await call("GET", `${path}/cells`)).body.cells as Json[];
   expect(after.find((c) => c.id === key("sfx.board.3"))?.item).toBeNull();
+});
+
+test("audio groups route a generated cue into a separately traceable free conform job", async () => {
+  const design = pixelBusGame.audio_design;
+  const contract = pixelBusGame.asset_contracts?.[0];
+  if (!design || !contract) throw Error("missing asset contract");
+  const common = { activation: audioActivation(design, contract), direction_id: "toy", style: "清脆", rounds: 1 };
+  const done = await run("pixel_bus.audio_generate_batch", {
+    ...common,
+    entries: [
+      { key: "sfx.board", brief: "落座", duration_ms: 500 },
+      { key: "music.bgm", brief: "循环配乐", duration_ms: 3000 },
+    ],
+  });
+  const music = await itemOf(done.result.entries[1].item_id);
+  expect(music.attributes).toMatchObject({ target_slot: "music.bgm", loopable: true, channels: 2 });
+  const source = done.result.entries[0].item_id;
+  const generated = await itemOf(source);
+  expect(generated.attributes).toMatchObject({ model: "fake-audio", canonical: true, target_slot: "sfx.board" });
+  const made = await run("pixel_bus.audio_conform_batch", {
+    ...common,
+    entries: [{ key: "sfx.board.2", brief: "再次落座", source }],
+  });
+  const conformed = await itemOf(made.result.entries[0].item_id);
+  expect(conformed.attributes).toMatchObject({ canonical: true, target_slot: "sfx.board.2" });
+  expect(conformed.sources).toMatchObject([{ role: "derived_from", item: { id: source } }]);
 });

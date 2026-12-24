@@ -146,3 +146,104 @@ test("the saved recipe recreates actual WAV bytes while the next round remains a
   const replay = await runProduction(pixelBusGame, synth, recipe);
   expect(replay.output.items[0]?.content.bytes).toEqual(bytes[0]);
 });
+
+const paidType = "pixel_bus.audio_generate_batch";
+const paid = "pixel_bus.audio_generate";
+const plan = () => ({
+  ...input(),
+  entries: [
+    { key: "sfx.board", brief: "落座像木琴" },
+    { key: "music.bgm", brief: "舒缓纯器乐" },
+  ],
+});
+test("a later unsupported cue prevents the first purchase and overflowing prompts never start", async () => {
+  const calls: ChildCall[] = [];
+  await expect(
+    runJob(pixelBusGame, paidType, plan(), {
+      audio_model_problems: (needs) => (needs.type === "MUSIC" ? ["unsupported"] : []),
+      observe: { submitted: (c) => calls.push(c) },
+    }),
+  ).rejects.toMatchObject({ code: "AUDIO_MODEL_UNSUPPORTED" });
+  await expect(
+    runJob(
+      pixelBusGame,
+      paidType,
+      { ...plan(), style: "x".repeat(4000) },
+      { observe: { submitted: (c) => calls.push(c) } },
+    ),
+  ).rejects.toThrow();
+  expect(calls).toEqual([]);
+});
+test("loop requests leave room for phrase trimming before any purchase", async () => {
+  const calls: ChildCall[] = [];
+  const make = (duration_ms: number) =>
+    runJob(
+      pixelBusGame,
+      paidType,
+      {
+        ...plan(),
+        rounds: 1,
+        entries: [plan().entries[0], { ...plan().entries[1], duration_ms }],
+      },
+      {
+        stubs: { [paid]: ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
+        observe: { submitted: (c) => calls.push(c) },
+      },
+    );
+  for (const ms of [500, 714]) await expect(make(ms)).rejects.toThrow();
+  expect(calls).toEqual([]);
+  expect((await make(715)).submitted).toHaveLength(2);
+});
+
+test("paid candidates expand their design and stop the batch on an uncertain purchase", async () => {
+  const calls: ChildCall[] = [];
+  await expect(
+    runJob(pixelBusGame, paidType, plan(), {
+      stubs: {
+        [paid]: (c) => {
+          calls.push(c);
+          return { failed: "AUDIO_PURCHASE_HALTED", retryable: false };
+        },
+      },
+    }),
+  ).rejects.toMatchObject({ code: "JOB_CHILD_FAILED" });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.required).toBe(true);
+  expect(calls[0]?.params.prompt).toContain(plan().style);
+  expect(calls[0]?.params.prompt).toContain("落座像木琴");
+  const ok = await runJob(pixelBusGame, paidType, plan(), {
+    stubs: { [paid]: ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
+  });
+  expect(ok.submitted[1]?.params).toMatchObject({ type: "MUSIC", target_slot: "music.bgm", loop: expect.any(Object) });
+  expect(ok.submitted[2]?.params.prompt).not.toEqual(ok.submitted[0]?.params.prompt);
+});
+test("a shared timbre changes actual sound at equal seed and target length", async () => {
+  const sounds: string[] = [];
+  for (const tone of ["natural", "soft", "bright"]) {
+    await runJob(
+      pixelBusGame,
+      audioBatch.type,
+      { ...input(), tone, rounds: 1, entries: [input().entries[0]] },
+      {
+        seed: 32,
+        stubs: {
+          [synth]: async (call) => {
+            const production = await runProduction(pixelBusGame, synth, call.params);
+            const bytes = production.output.items[0]?.content.bytes;
+            if (!bytes) throw Error("missing sound");
+            sounds.push(Buffer.from(bytes).toString("base64"));
+            return { result: { items: [{ item_id: "a" }] } };
+          },
+        },
+      },
+    );
+  }
+  expect(new Set(sounds).size).toBe(3);
+});
+test("an interrupted free batch exposes a retryable result instead of blaming the input", async () => {
+  await expect(
+    runJob(pixelBusGame, audioBatch.type, input(), {
+      stubs: { [synth]: () => ({ failed: "JOB_CANCELED", retryable: true }) },
+    }),
+  ).rejects.toMatchObject({ code: "PIXEL_BUS_AUDIO_INTERRUPTED" });
+});

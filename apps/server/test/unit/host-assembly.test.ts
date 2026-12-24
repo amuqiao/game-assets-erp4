@@ -157,6 +157,8 @@ describe("assembleHost", () => {
       ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.audio_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.audio_generate_batch", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.audio_conform_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
 
       ["pixel_bus.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.model_ui", "PRODUCTION", "LEAF", "jobs.default"],
