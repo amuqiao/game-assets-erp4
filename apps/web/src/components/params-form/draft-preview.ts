@@ -5,6 +5,7 @@ import { asSchema } from "./schema-ui.ts";
 
 export interface DraftPreviewDeclaration {
   readonly player: string;
+  readonly delivery?: RJSFSchema;
   readonly fields: readonly string[];
 }
 
@@ -31,7 +32,9 @@ export function draftPreviewOf(schema: RJSFSchema): DraftPreviewDeclaration | nu
     new Set(marker.fields).size !== marker.fields.length
   )
     throw new Error("生产预览声明无效，请检查任务参数合同");
-  return { player: marker.player, fields: marker.fields as string[] };
+  const delivery = asSchema(marker.delivery);
+  if (marker.delivery !== undefined && !delivery) throw Error("生产预览交付条件无效");
+  return { player: marker.player, fields: marker.fields as string[], ...(delivery ? { delivery } : {}) };
 }
 
 const validator = customizeValidator({ AjvClass: Ajv2020 });
@@ -58,6 +61,11 @@ export function draftPayload(
   const check: RJSFSchema = { type: "object", properties, required: [...fields], additionalProperties: false };
   if (validator.validateFormData(selected, check).errors.length > 0) return null;
   return JSON.stringify(selected);
+}
+
+/** 仅对已经校验并投影的参数做提示。正式资格由服务端交付检查决定。 */
+export function matchesDelivery(schema: RJSFSchema, payload: string) {
+  return validator.validateFormData(JSON.parse(payload), schema).errors.length === 0;
 }
 
 export function draftUrl(gameId: string, entry: string, payload: string): string {

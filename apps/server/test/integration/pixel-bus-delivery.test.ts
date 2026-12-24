@@ -150,20 +150,21 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   const style = finalized.result.items[0].item_id as string;
 
   // ── A20: the skin pack. `validate_only` and the real run give the same diff, compared by slot name.
-  const first = await apply("asset-pack", manifest("toy.art", [slotOf("car.body", skinSpec(64))]));
+  const first = await apply("asset-pack", manifest("toy.art", [slotOf("toy.body", skinSpec(64))]));
   expect(first.status, JSON.stringify(first.body)).toBe(201);
   const albumId = first.body.album.id as string;
-  const second = manifest("toy.art", [slotOf("car.body", skinSpec(64)), slotOf("car.wheel", skinSpec(64))]);
+  const second = manifest("toy.art", [slotOf("toy.body", skinSpec(64)), slotOf("toy.wheel", skinSpec(64))]);
   const checked = await apply("asset-pack", second, true);
   expect(checked.status, JSON.stringify(checked.body)).toBe(200);
   const real = await apply("asset-pack", second, false, first.body.digest);
   expect(real.status, JSON.stringify(real.body)).toBe(200);
-  expect(names(checked.body.diff.added)).toEqual(["car.wheel"]);
+  expect(names(checked.body.diff.added)).toEqual(["toy.wheel"]);
   expect(names(checked.body.diff.added)).toEqual(names(real.body.diff.added));
   expect(checked.body.digest).toBe(real.body.digest);
 
+  // 通用清单的单帧用途使用独立名称，避免套用游戏已登记的九帧车身规格。
   // ── Produce with the fake provider: the wheel's item first, then the body's, so recommended order alone would
-  // hand the slots the wrong way round; a 32 px item for car.body fails the conditions (frame width 64).
+  // hand the slots the wrong way round; a 32 px item for toy.body fails the conditions (frame width 64).
   const produce = async (target_slot: string, frame: number) =>
     (
       await run("pixel_bus.skin_image_generate", {
@@ -175,9 +176,9 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
         frame_height: frame,
       })
     ).result.items[0].item_id as string;
-  const wheel = await produce("car.wheel", 64);
-  const body = await produce("car.body", 64);
-  const small = await produce("car.body", 32);
+  const wheel = await produce("toy.wheel", 64);
+  const body = await produce("toy.body", 64);
+  const small = await produce("toy.body", 32);
 
   // An item failing the conditions cannot be placed.
   const cells = (await api("GET", `/albums/${albumId}/cells`)).body.cells as { id: string; slot_id: string }[];
@@ -200,10 +201,10 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   expect(
     skin.pack.entries.map((e) => [e.key, e.kind, (e as { grid?: { frames: number } }).grid?.frames]).sort(),
   ).toEqual([
-    ["car.body", "image", 1],
-    ["car.wheel", "image", 1],
+    ["toy.body", "image", 1],
+    ["toy.wheel", "image", 1],
   ]);
-  expect(Object.keys(skin.entries).sort()).toEqual(["asset-pack.json", "car.body.png", "car.wheel.png"]);
+  expect(Object.keys(skin.entries).sort()).toEqual(["asset-pack.json", "toy.body.png", "toy.wheel.png"]);
 
   // ── Audio: a pack of one canonical sound effect synthesized locally (free).
   await put("/audio-settings", {

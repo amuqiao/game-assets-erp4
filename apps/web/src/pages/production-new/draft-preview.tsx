@@ -1,5 +1,5 @@
 import type { RJSFSchema } from "@rjsf/utils";
-import { Alert, Card, Flex, Spin, Typography } from "antd";
+import { Alert, Card, Flex, Spin, Tag, Typography } from "antd";
 import { type ReactNode, useEffect, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { usePlayers } from "../../api/queries/play.ts";
@@ -8,6 +8,7 @@ import {
   draftPayload,
   draftPreviewOf,
   draftUrl,
+  matchesDelivery,
 } from "../../components/params-form/draft-preview.ts";
 import { PlayHost } from "../../components/play/play-host.tsx";
 import { ImageSetPreview } from "./image-set-preview.tsx";
@@ -52,6 +53,11 @@ function DraftPreview({
   const player = players.data?.items.find(
     (p) => p.id === declaration.player && p.product_ids.includes(productId) && p.uses.includes("PLAY"),
   );
+  let delivery: ReactNode;
+  if (payload && declaration.delivery) {
+    const matches = matchesDelivery(declaration.delivery, payload);
+    delivery = <Tag color={matches ? "green" : "gold"}>{matches ? "符合当前交付合同" : "仅储备"}</Tag>;
+  }
   let content: ReactNode;
   if (players.isPending) content = <Spin aria-label="正在读取预览器" />;
   else if (players.isError) content = <Alert type="error" title={errorTitle(players.error)} />;
@@ -67,7 +73,12 @@ function DraftPreview({
     }
   }
   return (
-    <Card size="small" title="实时预览" style={{ width: 340, maxWidth: "100%", position: "sticky", top: 12 }}>
+    <Card
+      size="small"
+      title="实时预览"
+      extra={delivery}
+      style={{ width: 340, maxWidth: "100%", position: "sticky", top: 12 }}
+    >
       <Flex vertical gap="small">
         {content}
         <Typography.Text type="secondary">调整参数查看效果，提交后生成素材。</Typography.Text>

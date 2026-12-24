@@ -59,6 +59,7 @@ test("production schema declares a safe draft projection and independent percent
   const properties = schema.properties as Record<string, Record<string, unknown>>;
   expect(properties.template?.["x-draft-preview"]).toEqual({
     player: "motion_view",
+    delivery: expect.any(Object),
     fields: ["template", "ink", "stroke", "speed", "amplitude"],
   });
   for (const key of ["stroke", "speed", "amplitude"]) {

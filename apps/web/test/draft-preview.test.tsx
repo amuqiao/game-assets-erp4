@@ -90,3 +90,23 @@ test("a player for another product cannot receive draft parameters", () => {
   expect(screen.queryByTitle("草稿预览")).toBeNull();
   expect(screen.getByText("没有匹配当前产品的生产预览器")).toBeDefined();
 });
+
+test("draft delivery follows the declared constraints without sending them to the player", () => {
+  const tagged = structuredClone(schema);
+  const template = tagged.properties?.template as RJSFSchema;
+  template["x-draft-preview"] = {
+    player: "sample_view",
+    fields,
+    delivery: {
+      type: "object",
+      properties: { template: { const: "simple" }, speed: { const: 100 } },
+    },
+  };
+  const view = render(<ProductionPreview gameId="g" productId="sample" schema={tagged} params={params} />);
+  expect(screen.getByText("符合当前交付合同")).toBeDefined();
+  expect(screen.getByTitle("草稿预览").getAttribute("src")).not.toContain("delivery");
+  view.rerender(<ProductionPreview gameId="g" productId="sample" schema={tagged} params={{ ...params, speed: 115 }} />);
+  expect(screen.getByText("仅储备")).toBeDefined();
+  view.rerender(<ProductionPreview gameId="g" productId="sample" schema={tagged} params={{ ...params, ink: "bad" }} />);
+  expect(screen.queryByText("仅储备")).toBeNull();
+});

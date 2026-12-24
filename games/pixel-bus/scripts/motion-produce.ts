@@ -54,6 +54,6 @@ const input = {
   speed: numberArg(speed),
   amplitude: numberArg(amplitude),
 };
-const { job } = api("callTool", "tool_name=motion_plan", { input }).output;
+const { job, delivery } = api("callTool", "tool_name=motion_plan", { input }).output;
 const result = api("submitJob", submit === undefined ? "validate_only=true" : `Idempotency-Key=${submit}`, job);
-console.log(JSON.stringify(submit === undefined ? { job, validation: result } : result));
+console.log(JSON.stringify(submit === undefined ? { job, delivery, validation: result } : { delivery, result }));

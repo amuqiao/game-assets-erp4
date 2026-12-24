@@ -47,6 +47,8 @@ test("creates every module schema and table", async () => {
     "images.evidence",
     "images.evidence_pins",
     "images.settings",
+    "items.audio_workspace_items",
+    "items.audio_workspaces",
     "items.blobs",
     "items.grade_ladders",
     "items.grade_tombstones",

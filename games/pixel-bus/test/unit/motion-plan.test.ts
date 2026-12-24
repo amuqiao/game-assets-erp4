@@ -8,7 +8,10 @@ const request = { title: "像素心小巴", template: "heart_bus", ink: "#FFE180
 
 test("the read-only plan produces an accepted job body without changing parameters", async () => {
   const planned = invokeTool(motionPlanTool, request);
-  expect(planned).toEqual({ kind: "OK", output: { job: { type: "pixel_bus.motion_generate", params: request } } });
+  expect(planned).toEqual({
+    kind: "OK",
+    output: { job: { type: "pixel_bus.motion_generate", params: request }, delivery: { slots: [], version: 2 } },
+  });
   expect(invokeTool(motionPlanTool, request)).toEqual(planned);
   const result = await runJob(pixelBusGame, "pixel_bus.motion_generate", request);
   expect(result.output?.items).toHaveLength(1);
@@ -31,4 +34,17 @@ test("a source reference is kept as data until production admission", () => {
     kind: "OK",
     output: { job: { params: { derived_from_motion: source } } },
   });
+});
+
+test("motion delivery checks exact template and tuning while allowing ink changes", () => {
+  for (const [template, speed, version, slots] of [
+    ["cat_pixel", 100, 1, ["departure"]],
+    ["cat_pixel", 105, 2, []],
+    ["line_bus", 100, 1, []],
+  ] as const) {
+    expect(invokeTool(motionPlanTool, { title: "测试", template, ink: "#123456", speed })).toMatchObject({
+      kind: "OK",
+      output: { delivery: { version, slots } },
+    });
+  }
 });

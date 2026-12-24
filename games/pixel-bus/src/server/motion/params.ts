@@ -1,7 +1,7 @@
 // 生产与 Agent 计划共用同一组字段。画法参数由 shared 的范围约束维护。
 import { choice, itemRef, z } from "@erp4/sdk";
-import { tuningLimits } from "../../shared/motion/config.ts";
-import { motionTemplates } from "../../shared/motion/manifest.ts";
+import { draftMotion, tuningLimits } from "../../shared/motion/config.ts";
+import { draftDelivery, previewFields, templateChoices } from "./eligibility.ts";
 
 const percent = (key: keyof typeof tuningLimits, title: string, description: string) =>
   z.int().min(tuningLimits[key].min).max(tuningLimits[key].max).multipleOf(5).default(100).meta({
@@ -17,11 +17,16 @@ export const MotionParams = z.strictObject({
     .min(1)
     .max(80)
     .meta({ title: "动效名称", examples: ["小猫扑像素 · 暖黄"] }),
-  template: choice(Object.fromEntries(Object.entries(motionTemplates).map(([key, value]) => [key, value.title])))
+  template: choice(templateChoices)
     .default("cat_pixel")
     .meta({
       title: "动效模板",
-      "x-draft-preview": { player: "motion_view", fields: ["template", "ink", "stroke", "speed", "amplitude"] },
+      description: "三个百分比均为 100% 时使用原稿，修改任一项即使用调参版。颜色不影响交付资格。",
+      "x-draft-preview": {
+        player: "motion_view",
+        delivery: draftDelivery,
+        fields: previewFields,
+      },
     }),
   ink: z
     .string()
@@ -40,3 +45,7 @@ export const MotionParams = z.strictObject({
     description: "确实基于已有件调整时选填。新件独立保存全部参数，不读取来源继续播放。",
   }),
 });
+
+export function motionFromParams({ template, ink, stroke, speed, amplitude }: z.output<typeof MotionParams>) {
+  return draftMotion({ template, ink, stroke, speed, amplitude });
+}
