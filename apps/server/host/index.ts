@@ -44,6 +44,7 @@ import type { GameDeclaration } from "@erp4/sdk";
 import { type Assembled, assemble, type HostModule } from "./assembly/assemble.ts";
 import { hostModule } from "./assembly/host-module.ts";
 import { AssemblyError } from "./assembly/problems.ts";
+import { versionedGameJobs } from "./game-code.ts";
 import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
 import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from "./system-schedules.ts";
@@ -118,6 +119,8 @@ export interface HostOptions {
   readonly texts: TextsModuleOptions;
   readonly modules?: readonly HostModule[];
   readonly games?: readonly GameDeclaration[];
+  /** 独立测试宿主允许显式注入内存游戏的版本。 */
+  readonly gameVersion?: (id: string) => string;
   /** The player addresses play shares carry (ADR-0029 §3); only processes that serve play URLs bind them. */
   readonly play?: PlayAddresses;
 }
@@ -223,7 +226,10 @@ export function assembleHost(options: HostOptions): Host {
   const production = assembled.services.get("production") as ProductionService | undefined;
   if (production === undefined && assembled.registry.games.some((g) => g.jobs.length > 0))
     throw new Error("Games declare Job types but the production module, which runs them, is not assembled");
-  const types = [...assembled.jobs.map((j) => engineType(j.value)), ...(production?.gameJobTypes() ?? [])];
+  const types = [
+    ...assembled.jobs.map((j) => engineType(j.value)),
+    ...versionedGameJobs(assembled.registry.games, production?.gameJobTypes() ?? [], options.gameVersion),
+  ];
   const queues = assembled.queues.map((q) => q.value);
   // The schedules scan runs in the engine's minute task (ADR-0014 §7, ADR-0017 §1).
   engine.register({ types, queues, scanners: maintenanceScanners(assembled) });

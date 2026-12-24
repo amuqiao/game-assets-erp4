@@ -13,6 +13,7 @@ import {
 import { GAME_QUEUES } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import type { HostModule } from "../../host/assembly/assemble.ts";
+import { versionedGameJobs } from "../../host/game-code.ts";
 import { servedRoutes } from "../../host/http/api-app.ts";
 import {
   assembleHost,
@@ -56,6 +57,17 @@ describe("assembleHost", () => {
       audio,
       texts,
     });
+    for (const game of GAMES) {
+      const versions = new Set(game.jobs.map((j) => host.types.find((t) => t.type === j.type)?.codeVersion));
+      expect(versions.has(undefined)).toBe(false);
+    }
+    expect(host.types.find((t) => t.type === "jobs.purge_files")?.codeVersion).toBeUndefined();
+    const bake = host.types.find((t) => t.type === "pixel_bus.fleet_bake");
+    if (!bake) throw Error("Missing bake job");
+    const version = (game: string, image: string) =>
+      versionedGameJobs(GAMES, [{ ...bake, codeVersion: image }], () => game)[0]?.codeVersion;
+    expect(version("A", "first")).not.toEqual(version("B", "first"));
+    expect(version("A", "first")).not.toEqual(version("A", "second"));
     expect([...host.assembled.services.keys()]).toEqual([
       "jobs",
       "audio",

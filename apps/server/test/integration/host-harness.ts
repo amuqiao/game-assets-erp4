@@ -29,6 +29,7 @@ import {
 } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
+import { testGameVersion } from "./game-version.ts";
 
 export const HOST = { host: "127.0.0.1:5401" };
 
@@ -82,6 +83,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
     images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher(), ...options.images },
     audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null, ...options.texts },
+    gameVersion: testGameVersion,
     games: options.games ?? GAMES,
   });
   const engine = host.engine;

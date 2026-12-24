@@ -7,7 +7,6 @@
 // scope's `onRequest`, so the scope's own not-found and error handlers keep them).
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { PLAYER_BUILD } from "@erp4/mod-play";
 import { AppError, changedSources, sourceDigests } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
@@ -15,9 +14,7 @@ import helmet from "@fastify/helmet";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-
-/** The repository's `games/` directory: a game's package lives at `games/<game id>/` (ADR-0003). */
-export const GAMES_DIR = fileURLToPath(new URL("../../../../games/", import.meta.url));
+import { GAMES_DIR } from "../game-code.ts";
 
 /** The prefix of every player page; no other route starts with it. */
 export const PLAYERS_PREFIX = "/players/";

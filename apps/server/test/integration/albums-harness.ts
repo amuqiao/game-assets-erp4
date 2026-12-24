@@ -45,6 +45,7 @@ import {
 } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
+import { testGameVersion } from "./game-version.ts";
 
 export const GAME = "shelf";
 export const HOST = { host: "127.0.0.1:5401" };
@@ -181,6 +182,7 @@ export async function openAlbumsHarness(
     },
     audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null },
+    gameVersion: testGameVersion,
     games: options.games ?? [shelfGame()],
   });
   if (options.worker === true) await host.engine.launchWorker();

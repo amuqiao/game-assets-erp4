@@ -34,7 +34,7 @@ M7 调查（2026-12-03，开发库 pixel-bus 1089 个 Job）：链路层失败�
 2. 一个事务内：
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
-   - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）；
+   - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）。宿主装配时按游戏独立计算入口 `module.ts` 与 `src/server`、`src/shared` 的路径和文件内容（含执行数据，不含文档、测试和编译缓存）。建模器额外保留原配方与镜像版本。修改生产代码后需同步重启 API 与 worker，首次启用或版本变化会拒绝沿用旧检查点及原任务重试，需核对已购记录后再决定是否按原参数新建；
    - 受理钩子：Job 类型可声明 `admit(tx, request)`（由登记该类型的业务模块提供，如产件由 `production` 实现 `lockAlive` 原料、校验产品仍在用，并把单件风格来源的直接来源一并并入 `job_inputs` 加锁，ADR-0042 §6），引擎在防重之后、建行之前调用；`/jobs` 接口只「找类型 → 调钩子 → 受理」，不认识业务；
    - 子 Job 同样经受理钩子：`submitChild` 在锁路径之后、建行之前调用业务模块登记的 `admitChild(tx, request)`（产件由 `production` 实现：`lockAlive` 原料、校验产品仍在用）；批量根受理时用 `plan(params)` 算出全部计划原料，一并锁住并登记到根的 `job_inputs`，批量期间这些件不能删除；
    - 写 Job（含受理来源 `source: RequestSource` 与 `request_id`，ADR-0021）、第 1 次尝试、原料绑定 `job_inputs`（从 `x-ref` 提取件与证据，锁定原料、支撑按件反查）；
