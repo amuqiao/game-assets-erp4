@@ -23,7 +23,7 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 
 游戏的 `model_render_source` 生产叶子通过 `ctx.readModelRender()` 读取受理时绑定的正式记录。平台核对模型归属、用途、摘要与原始字节，游戏沿用目标皮肤槽校验。转皮肤不启动 Blender。
 
-建模镜像带有 `erp4.source_sha256` 标签（[构建命令](../../tooling/blender/build-image.mjs)写入）。[配置检查](interface/config-checker.ts)按镜像分组核对游戏声明的建模源码摘要，错误码 `PRODUCTION_BUILDER_IMAGE_INVALID`；受理建模任务时同样比对并以 `PRODUCTION_RENDER_FAILED` 拒绝，不吞 Docker 故障。启动不探测镜像，检查执行器见 [infrastructure/blender.ts](infrastructure/blender.ts) 的 `inspectImage`。镜像与故障处理见[操作手册](../../tooling/blender/README.md)。
+建模镜像带有 `erp4.source_sha256` 标签（[构建命令](../../tooling/blender/build-image.mjs)写入）。[配置检查](interface/config-checker.ts)按镜像分组核对游戏声明的建模源码摘要，错误码 `PRODUCTION_BUILDER_IMAGE_INVALID`。受理事务只冻结参数、建模源码和已配置的完整镜像 ID，未配置时以 `VALIDATION_FAILED` 拒绝；表单预检与受理通过不表示 Docker 可用。每次执行在调用 Blender 之前核对冻结依据，再读取镜像标签。镜像不存在、缺标签或摘要不符以 `PRODUCTION_BUILDER_IMAGE_INVALID` 失败，修复部署后以原参数重新生产；Docker 不可用以可重试的 `PRODUCTION_BUILDER_UNAVAILABLE` 失败，恢复 Docker 后重试会再次检查原镜像。根、子、定时与重试共用这条路径，成功事务只核对冻结依据。启动不探测镜像，检查执行器见 [infrastructure/blender.ts](infrastructure/blender.ts) 的 `inspectImage`。镜像与故障处理见[操作手册](../../tooling/blender/README.md)。
 
 ## 参数约定
 

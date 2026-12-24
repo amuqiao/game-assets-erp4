@@ -65,7 +65,13 @@ import {
   storePreview,
   storeSeries,
 } from "../application/model-bake.ts";
-import { admitBuild, buildModel, checkBuildEnvironment, validateBuilder } from "../application/model-build.ts";
+import {
+  buildModel,
+  checkBuildEnvironment,
+  freezeBuild,
+  inspectBuildImage,
+  validateBuilder,
+} from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
 import {
@@ -396,7 +402,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const target = request.params.target_grade as string | undefined;
     const basis =
       builder !== undefined
-        ? { ...granted, model_build: await admitBuild(executor, game.id, builder, request.params) }
+        ? { ...granted, model_build: freezeBuild(executor, game.id, builder, request.params) }
         : fromRender
           ? {
               ...granted,
@@ -472,9 +478,11 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const execute = declaration.execute;
     return defineJob({
       ...base,
-      errors: errorsWith(
-        fromRender || builder !== undefined ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES,
-      ),
+      errors: errorsWith([
+        ...GAME_CODES,
+        ...(fromRender || builder !== undefined ? ["PRODUCTION_RENDER_FAILED"] : []),
+        ...(builder !== undefined ? ["PRODUCTION_BUILDER_IMAGE_INVALID", "PRODUCTION_BUILDER_UNAVAILABLE"] : []),
+      ]),
       execution: "LEAF",
       queue: builder === undefined ? (declaration.queue ?? DEFAULT_QUEUE.name) : MODEL_RENDER_QUEUE.name,
       ...(builder === undefined
@@ -499,6 +507,8 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
         const context = gameContext(ctx, readerOf(p), evidence);
         if (builder !== undefined) {
           checkBuildEnvironment(executor, game.id, builder, p, ctx.basis.model_build);
+          if (!executor) throw Error("Missing configured Blender executor");
+          await inspectBuildImage(executor, builder, ctx.signal);
           const build = () => buildModel(executor, game.id, builder, p, ctx.basis.model_build, ctx.signal);
           if (series && model && executor) {
             const bytes = await build();

@@ -4,11 +4,12 @@ import { defineGame, defineJob, type GameDeclaration, modelAsset, z } from "@erp
 import { encodePng } from "@erp4/sdk/png";
 import { expect, test, vi } from "vitest";
 import type { ProductionDeps } from "../../application/ports.ts";
+import type { ImageInspector } from "../../domain/image-labels.ts";
 import { gameJobTypes, MODEL_RENDER_QUEUE } from "../../interface/game-jobs.ts";
 
 const imageId = `sha256:${"a".repeat(64)}`;
 const labelled = (source = "b".repeat(64)) =>
-  vi.fn(async () => ({ state: "found" as const, labels: { "erp4.source_sha256": source } }));
+  vi.fn<ImageInspector>(async () => ({ state: "found", labels: { "erp4.source_sha256": source } }));
 const params = { name: "小巴", paint: "CORAL", luggage: true };
 const job = defineJob({
   type: "lab.build",
@@ -194,6 +195,7 @@ test("missing deployment and a mismatched game cannot admit builds", async () =>
     /admitted under/,
   );
   expect(f.items.createItems).not.toHaveBeenCalled();
+  expect(f.blender.inspect).not.toHaveBeenCalled();
 });
 
 test("ordinary tasks never receive the builder capability and invalid builder shapes cannot assemble", async () => {
@@ -344,13 +346,17 @@ test("a builder cannot succeed with an invalid preview", async () => {
   expect(f.items.saveRender).not.toHaveBeenCalled();
 });
 
-test("a job whose image label disagrees with the declared source is refused at admission", async () => {
+test("a changed image label is refused at execution without inspecting during admission", async () => {
   const f = setup();
   f.blender.inspect = labelled("9".repeat(64));
-  await expect(f.admit()).rejects.toMatchObject({
+  const basis = (await f.admit())?.basis ?? {};
+  expect(f.blender.inspect).not.toHaveBeenCalled();
+  await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({
     code: "PRODUCTION_BUILDER_IMAGE_INVALID",
     detail: expect.stringContaining(imageId),
   });
+  expect(f.blender.run).not.toHaveBeenCalled();
+  expect(f.items.putBlob).not.toHaveBeenCalled();
 });
 
 test("series binds distinct operations to the same model and refuses reordered bytes before commit", async () => {
@@ -439,4 +445,48 @@ test("series binds distinct operations to the same model and refuses reordered b
     ["model", "DRIVE", "a"],
     ["model", "PORTRAIT", "b"],
   ]);
+});
+
+test("root and child admission freeze a configured image without runtime calls", async () => {
+  const f = setup();
+  const parent = { job_id: "parent", basis: {} };
+  for (const root of [true, false]) {
+    const decision = await f.type.admit?.(f.tx, {
+      game_id: "lab",
+      type: f.type.type,
+      params,
+      parent: root ? null : parent,
+    });
+    expect(decision?.basis).toMatchObject({ model_build: { image_id: imageId } });
+  }
+  expect(f.blender.inspect).not.toHaveBeenCalled();
+  expect(f.blender.run).not.toHaveBeenCalled();
+});
+
+test("each new execution checks Docker again and recovery does not require readmission", async () => {
+  const f = setup();
+  const basis = (await f.admit())?.basis ?? {};
+  f.blender.inspect.mockResolvedValueOnce({ state: "unavailable" });
+  await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({
+    code: "PRODUCTION_BUILDER_UNAVAILABLE",
+  });
+  expect(f.blender.run).not.toHaveBeenCalled();
+  expect(f.items.putBlob).not.toHaveBeenCalled();
+  await expect(f.type.execute(f.context(basis), params)).resolves.toHaveProperty("items");
+  expect(f.blender.inspect).toHaveBeenCalledTimes(2);
+});
+
+test("cancellation during image inspection never starts Blender or stores output", async () => {
+  const f = setup();
+  const basis = (await f.admit())?.basis ?? {};
+  const controller = new AbortController();
+  f.blender.inspect.mockImplementationOnce(async () => {
+    controller.abort();
+    return { state: "found", labels: { "erp4.source_sha256": "b".repeat(64) } };
+  });
+  const context = { ...f.context(basis), signal: controller.signal };
+  await expect(f.type.execute(context, params)).rejects.toThrow();
+  expect(f.blender.run).not.toHaveBeenCalled();
+  expect(f.items.putBlob).not.toHaveBeenCalled();
+  expect(f.items.createItems).not.toHaveBeenCalled();
 });

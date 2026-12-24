@@ -3,6 +3,13 @@ import { defineErrors } from "@erp4/platform";
 
 export const PRODUCTION_ERRORS = defineErrors([
   {
+    code: "PRODUCTION_BUILDER_UNAVAILABLE",
+    status: null,
+    title: "建模环境暂不可用",
+    hint: "恢复 Docker 后重试，任务会重新检查冻结的镜像，不会改用其他镜像",
+    retryable: true,
+  },
+  {
     code: "PRODUCTION_RENDER_FAILED",
     status: null,
     title: "三维出图失败",
@@ -20,7 +27,7 @@ export const PRODUCTION_ERRORS = defineErrors([
     code: "PRODUCTION_BUILDER_IMAGE_INVALID",
     status: 422,
     title: "建模镜像与游戏声明不一致",
-    hint: "用 tooling/blender/build-image.mjs 重新构建镜像，更新部署配置并重启 API 与 worker；Docker 不可用时先恢复 Docker",
+    hint: "用 tooling/blender/build-image.mjs 重新构建镜像，更新部署配置并重启 API 与 worker；镜像修复后以原参数重新生产",
     retryable: false,
   },
 ]);

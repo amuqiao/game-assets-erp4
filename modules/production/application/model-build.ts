@@ -63,19 +63,21 @@ export function freezeBuild(
   });
 }
 
-/** 受理时冻结建模依据，并核对镜像标签与声明的源码摘要一致。检查失败（含 Docker 不可用）如实拒绝受理。 */
-export async function admitBuild(
-  executor: BlenderExecutor | undefined,
-  game: string,
+/** Worker 每次执行时核对镜像。受理事务只冻结配置，不调用 Docker。 */
+export async function inspectBuildImage(
+  executor: BlenderExecutor,
   builder: ModelBuilderDeclaration,
-  params: Record<string, unknown>,
-) {
-  const basis = freezeBuild(executor, game, builder, params);
-  if (!executor) throw new Error("Blender executor is not bound");
-  const problem = imageProblem(executor.imageId, builder.source_sha256, await executor.inspect(executor.imageId));
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  const inspection = await executor.inspect(executor.imageId);
+  signal.throwIfAborted();
+  const problem = imageProblem(executor.imageId, builder.source_sha256, inspection);
   if (problem)
-    throw new AppError("PRODUCTION_BUILDER_IMAGE_INVALID", { detail: `${problem.title}：${problem.detail}` });
-  return basis;
+    throw new AppError(
+      inspection.state === "unavailable" ? "PRODUCTION_BUILDER_UNAVAILABLE" : "PRODUCTION_BUILDER_IMAGE_INVALID",
+      { detail: `${problem.title}：${problem.detail}` },
+    );
 }
 
 /** 执行前与成功事务共用同一核验，不从最新环境替换历史依据。 */

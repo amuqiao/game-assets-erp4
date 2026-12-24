@@ -1,8 +1,8 @@
-// 建模镜像标签核对：配置检查按镜像分组报告，受理时同样比对并如实拒绝。
+// 建模镜像标签核对：配置检查按镜像分组报告，执行时同样比对并如实拒绝。
 import type { Tx } from "@erp4/platform";
 import type { GameDeclaration, ModelBuilderDeclaration } from "@erp4/sdk";
 import { expect, test, vi } from "vitest";
-import { admitBuild } from "../../application/model-build.ts";
+import { freezeBuild, inspectBuildImage } from "../../application/model-build.ts";
 import type { BlenderExecutor } from "../../application/ports.ts";
 import type { ImageInspection } from "../../domain/image-labels.ts";
 import { builderImageChecker } from "../../interface/config-checker.ts";
@@ -97,21 +97,25 @@ test("an unconfigured image, or a game without builders, is not inspected or rep
   expect(bake.inspect).not.toHaveBeenCalled();
 });
 
-test("admission refuses every mismatch and reports Docker failure as is", async () => {
+test("execution refuses every mismatch and reports Docker failure as retryable", async () => {
   const b = builder("coach", sha("c"));
   const ok = executor(imageId, found(sha("c")));
-  expect(await admitBuild(ok, "lab", b, {})).toMatchObject({ image_id: imageId, source_sha256: sha("c") });
+  expect(freezeBuild(ok, "lab", b, {})).toMatchObject({ image_id: imageId, source_sha256: sha("c") });
+  expect(ok.inspect).not.toHaveBeenCalled();
+  await inspectBuildImage(ok, b, new AbortController().signal);
   for (const [inspection, detail] of [
     [found(sha("d")), new RegExp(`${imageId}.*${sha("d")}.*${sha("c")}`)],
     [found(), /缺少源码摘要标签/],
     [{ state: "missing" }, /不存在/],
     [{ state: "unavailable" }, /Docker 不可用/],
   ] as [ImageInspection, RegExp][])
-    await expect(admitBuild(executor(imageId, inspection), "lab", b, {})).rejects.toMatchObject({
-      code: "PRODUCTION_BUILDER_IMAGE_INVALID",
+    await expect(
+      inspectBuildImage(executor(imageId, inspection), b, new AbortController().signal),
+    ).rejects.toMatchObject({
+      code: inspection.state === "unavailable" ? "PRODUCTION_BUILDER_UNAVAILABLE" : "PRODUCTION_BUILDER_IMAGE_INVALID",
       detail: expect.stringMatching(detail),
     });
-  await expect(admitBuild(undefined, "lab", b, {})).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  expect(() => freezeBuild(undefined, "lab", b, {})).toThrow(expect.objectContaining({ code: "VALIDATION_FAILED" }));
 });
 
 test("series builders select each source independently of ordinary and title images", async () => {
