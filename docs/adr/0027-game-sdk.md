@@ -85,7 +85,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 ### 6. 新游戏
 
-脚手架命令 `erp4 dev new-game <id>`（ADR-0038 §3）复制 `example` 模板并改名（Job 类型改到以游戏 id 推出的命名空间，agent 裁决，B2）；接入清单写在 `docs/guides/new-game.md`。
+脚手架命令 `erp4 dev new-game <id>`（ADR-0038 §3）从 Git 索引取 `example` 模板的普通文件并改名（Job 类型改到以游戏 id 推出的命名空间，agent 裁决，B2）；接入清单写在 `docs/guides/new-game.md`。
 
 一个游戏交付时具备（指南逐项写出做法）：
 
@@ -104,7 +104,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 **工具与脚本的划分**：同步、纯值入参、上限内约 1 秒算完、要给 CLI 或 agent 调用的算法（尺子、读数、校验）做成工具（§8）；性能对比、批量实验这类耗时长或要读写文件的留作游戏专属脚本；一次性调研脚本只放本地 `docs/research`，不进项目。
 
-**接入演练**（M6-4）：`pnpm drill:game` 证明「复制模板就能接入」这件事一直成立：在临时 git worktree 里用脚手架建一个演练游戏 → 按脚手架打印的步骤接入 host（`apps/server/package.json` 依赖、`host/index.ts` 的 `GAMES`）→ `pnpm install` → 合同导出 → 类型检查、依赖规则、新游戏的单元测试（含 Job 接入测试与工具接入测试）、全部游戏的工具经 G10 / G11 调用（http 层，真实装配）与合同测试 → 清理 worktree 与分支（无论成败）。接入步骤只在脚手架的 `nextSteps` 一处定义，演练按它执行（演练与打印的步骤由同一份数据生成，不各写一份）。不进 `verify:full`（要装依赖、约一两分钟）；改脚手架、SDK 公开面、host 装配、example 模板时跑，里程碑收口时跑。
+**接入演练**（M6-4）：`pnpm drill:game` 证明「复制模板就能接入」这件事一直成立：在临时 git worktree 里先按锁文件安装依赖，再用脚手架建一个演练游戏 → 按脚手架打印的步骤接入 host（`apps/server/package.json` 依赖、`host/index.ts` 的 `GAMES`）→ `pnpm install` → 合同导出 → 类型检查、依赖规则、新游戏的单元测试（含 Job 接入测试与工具接入测试）、全部游戏的工具经 G10 / G11 调用（http 层，真实装配）与合同测试 → 清理 worktree 与分支（无论成败）。接入步骤只在脚手架的 `nextSteps` 一处定义，演练按它执行（演练与打印的步骤由同一份数据生成，不各写一份）。不进 `verify:full`（要装依赖、约一两分钟）；改脚手架、SDK 公开面、host 装配、example 模板时跑，里程碑收口时跑。
 
 ### 7. Job schema 严格性、引擎同形的 Job 夹具与 Job 接入测试
 

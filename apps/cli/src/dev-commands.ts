@@ -65,7 +65,7 @@ export const devClearItemsCommand: Command = {
 export const devNewGameCommand: Command = {
   name: "dev new-game",
   usage: "dev new-game <id>",
-  summary: "复制 games/example 为新游戏并改名（只改仓库文件，不调 api，打印接入步骤）",
+  summary: "从 Git 暂存区复制 games/example 为新游戏并改名（只改仓库文件，不调 api，打印接入步骤）",
   options: {},
   async run(call: Call) {
     const [id, ...extra] = call.positionals;

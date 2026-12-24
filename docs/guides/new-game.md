@@ -4,6 +4,8 @@
 
 ## 步骤
 
+在 ERP4 的 Git 工作树中执行。脚手架使用 Git 索引中的 `games/example/` 快照。工作树干净时就是当前提交。改模板要先按文件 `git add`，未暂存的修改、未跟踪文件和本地研究原稿不会带入。模板只接受无冲突的普通文件，源码、配置和说明按 `TEMPLATE_TEXT` 列出的扩展名改名，其他文件按原始字节复制。
+
 1. **建包**：`pnpm erp4 dev new-game <游戏>` 复制 `games/example` 并改名（包名、id、错误前缀，Job 类型改到游戏 id 的命名空间，如 `space_cats.notes_write`，ADR-0038 §3），再按打印的步骤接入 host（`pnpm install`、`apps/server/package.json` 加 `"@erp4/game-<游戏>": "workspace:*"`、`host/index.ts` 加入 `GAMES`）。Job 类型名全 host 唯一，自己新加的类型也写在 `<游戏 id 的 snake>.*` 下（如 `pixel_bus.level_make`）。骨架带着 example 的说明 `README.md`、便签、合集、画作、示例工具 `tally` 及其测试，写真实声明时整体换掉，`README.md` 按实际内容改写；手建时 `games/<游戏>/`，包名 `@erp4/game-<游戏>`，只依赖 `@erp4/sdk`，`exports` 只开 `./module`（参照 `games/example/package.json`）。
 2. **目录**：
 
@@ -32,7 +34,7 @@
 
 ## 接入演练
 
-改脚手架（`erp4 dev new-game`）、SDK 公开面、host 装配或 `games/example` 模板后，以及里程碑收口时，跑 `pnpm drill:game`（[命令索引](commands.md)）：它在临时 git worktree 里用脚手架建 `drill-demo`，按脚手架打印的接入步骤（`apps/cli/src/new-game.ts` 的 `integrationSteps`，打印与演练同一份数据）接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、全部游戏工具的 G10/G11 http 测试（`apps/server/test/http/game-tools.test.ts`，真实装配）与合同测试，无论成败清理 worktree 与分支，日志在 `var/drill-<时间>.log`（ADR-0027 §6）。失败说明「复制模板就能接入」被破坏：先修模板或脚手架，不改演练。
+改脚手架（`erp4 dev new-game`）、SDK 公开面、host 装配或 `games/example` 模板后，以及里程碑收口时，跑 `pnpm drill:game`（[命令索引](commands.md)）：它在临时 git worktree 里先按锁文件安装依赖，再用脚手架建 `drill-demo`，按脚手架打印的接入步骤（`apps/cli/src/new-game.ts` 的 `integrationSteps`，打印与演练同一份数据）接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、全部游戏工具的 G10/G11 http 测试（`apps/server/test/http/game-tools.test.ts`，真实装配）与合同测试，无论成败清理 worktree 与分支，日志在 `var/drill-<时间>.log`（ADR-0027 §6）。失败说明「复制模板就能接入」被破坏：先修模板或脚手架，不改演练。
 
 ## 检查
 

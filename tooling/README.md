@@ -8,7 +8,7 @@
 | `verify-full.ts`、`perf.ts` | `pnpm verify:full`：校验暂存树，逐步跑 lint、类型、依赖规则、contract/unit/http/web、`players:build`、integration/e2e、工作台布局检查（不跑 perf），输出写入 `var/verify-full-<时间>.log`，写证明 `var/verify/full-<树哈希>-<时间>.json`；`pnpm perf`：只跑 perf 层，同一证明写法（ADR-0037 §3、§5） |
 | `test-layers.ts` | 测试层清单（快层、重层、perf）与软预算的唯一出处；`package.json` 脚本里的 `--project` 与它一致由命令索引测试比对 |
 | `verify/` | 验收会话与证明：`session.ts`（逐步执行、日志、SIGINT）、`proof.ts`（合成证明、摘要、保留最近 20 次）、`layer-report.ts` 与 `vitest-reporter.ts`（官方 Reporter API 的最小 reporter，写分层汇总） |
-| `game-drill.ts`、`drill/edits.ts` | `pnpm drill:game`：在临时 git worktree 里用脚手架建演练游戏，按 `integrationSteps` 接入 host 并验证，无论成败都清理（ADR-0027 §6、ADR-0038）；`drill/edits.ts` 是对 host 的两处文本修改，模式对不上就抛错 |
+| `game-drill.ts`、`drill/edits.ts` | `pnpm drill:game`：在临时 git worktree 里先按锁文件安装依赖，再用脚手架建演练游戏，按 `integrationSteps` 接入 host 并验证，无论成败都清理（ADR-0027 §6、ADR-0038）；`drill/edits.ts` 是对 host 的两处文本修改，模式对不上就抛错 |
 | `idle.ts` | 开跑前等机器负载降下来（`pnpm perf` 与 `pnpm verify:full` 共用）；等满仍忙就失败退出（ADR-0037 §3、§4） |
 | `test-workers.ts` | 一次 vitest 运行的 worker 数：默认半数核心，`TEST_WORKERS` 可设整数或百分比调低（并行 worktree 共用机器时） |
 | `players-build.ts` | `pnpm players:build [--watch]`：用各游戏自己的 Vite 构建有 `player/vite.config.ts` 的游戏到 `games/<游戏>/dist/player/`（`base: ./`），产物里有符号链接即失败，写源码哈希清单 `.erp4-sources.json`（`src/shared` + `player`，ADR-0029 §1）；`--watch` 每次构建完重写清单（PM2 `erp4-players`）；没有试玩器时报告后退出 0 |

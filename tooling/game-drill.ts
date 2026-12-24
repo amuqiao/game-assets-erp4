@@ -89,12 +89,23 @@ async function main(): Promise<number> {
         },
       ];
     if (action.kind === "run")
-      return [{ name: step.text.split("（")[0] as string, command: [action.command, ...action.args] }];
+      return [
+        {
+          name: step.text.split("（")[0] as string,
+          command: [
+            action.command,
+            ...action.args,
+            ...(action.command === "pnpm" && action.args[0] === "install" ? ["--ignore-scripts"] : []),
+          ],
+        },
+      ];
     return []; // manual：开发者自己的活，演练不做
   };
   const wiring = integrationSteps(GAME_ID).flatMap(wiringOf);
   const game = `games/${GAME_ID}`;
   const steps: Step[] = [
+    // 新工作树没有 node_modules，CLI 启动时就会加载 SDK。接入新包后再按清单重建链接。
+    { name: "安装工作树依赖", command: ["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"] },
     {
       name: `erp4 dev new-game ${GAME_ID}`,
       command: ["node", "apps/cli/src/main.ts", "dev", "new-game", GAME_ID],

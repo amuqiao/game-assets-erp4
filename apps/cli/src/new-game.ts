@@ -1,23 +1,19 @@
-// `erp4 dev new-game <id>` (ADR-0038 §3, ADR-0027 §6; C-games-03): copies the template `games/example` to
-// `games/<id>` and renames it — the only CLI command that works on repository files instead of the api (no database).
-// Names follow the template's spelling: `EXAMPLE` → the error prefix (`SPACE_CATS`), `Example` → PascalCase, `example`
-// before an upper-case letter → camelCase (`exampleGame` → `spaceCatsGame`), any other `example` (but not the SDK
-// field `examples`) → the id (package name, game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
-// game in the host is left to the developer: the command prints the next steps.
+// 游戏脚手架从 Git 索引读取示例模板（ADR-0038 §3、ADR-0027 §6），不接触工作区的草稿和本地资料。
+// 名称按模板的拼写转换，保留 SDK 字段 examples。接入 host 的步骤由命令打印，开发者自行登记。
 // 游戏的 Job 命名空间固定为游戏 id 的 snake 写法（装配强制），所以模板 `module.ts` 声明的每个 Job 类型
 // （`example.notes_write`、`example.art_draw`……）在所有文件里按整词只换命名空间（`space_cats.notes_write`）。
 // 错误前缀与命名空间都从 `@erp4/sdk/naming` 推出，与平台同一份实现（ADR-0038 §3）。
-import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
+import { dirname, extname, join, relative } from "node:path";
 import { gameErrorPrefix, jobNamespace } from "@erp4/sdk/naming";
 
 /** A game id (kebab-case, as assembly checks it). */
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const TEMPLATE = "example";
-const SKIPPED = new Set(["node_modules", "dist"]);
-/** 不复制的路径段：依赖、构建产物与类型检查的增量缓存（`*.tsbuildinfo`）。 */
-const skipped = (segment: string) => SKIPPED.has(segment) || segment.endsWith(".tsbuildinfo");
+const TEMPLATE_PREFIX = `games/${TEMPLATE}/`;
+const TEMPLATE_TEXT = new Set([".ts", ".tsx", ".js", ".mjs", ".md", ".json", ".html", ".css"]);
 
 export class NewGameError extends Error {}
 
@@ -63,7 +59,7 @@ export function renamed(text: string, id: string): string {
 }
 
 async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
+  return lstat(path).then(
     () => true,
     (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return false;
@@ -72,32 +68,52 @@ async function exists(path: string): Promise<boolean> {
   );
 }
 
-async function filesOf(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-  return entries
-    .filter((e) => e.isFile() && !relative(dir, join(e.parentPath, e.name)).split("/").some(skipped))
-    .map((e) => join(e.parentPath, e.name))
-    .sort();
+// 文件名、文件类型和正文都取自同一份索引快照。只读普通文件，避免通过链接带入模板外资料。
+function templateFiles(root: string) {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      maxBuffer: 32 * 1024 * 1024,
+    });
+  const entries = git("ls-files", "--stage", "-z", "--", TEMPLATE_PREFIX).toString().split("\0").filter(Boolean);
+  return entries.map((entry) => {
+    const tab = entry.indexOf("\t");
+    const path = entry.slice(tab + 1);
+    const [mode, oid, stage] = entry.slice(0, tab).split(" ");
+    if ((mode !== "100644" && mode !== "100755") || stage !== "0" || !oid)
+      throw new NewGameError(`模板只支持无冲突的普通文件，请检查 ${path}`);
+    return {
+      name: path.slice(TEMPLATE_PREFIX.length),
+      mode: mode === "100755" ? 0o755 : 0o644,
+      bytes: git("cat-file", "blob", oid),
+    };
+  });
 }
 
-/** Copies and renames the template; returns the new directory and the files written. */
+/** 从模板生成新游戏，返回新目录及写入的文件清单。 */
 export async function newGame(root: string, id: string): Promise<{ readonly dir: string; readonly files: string[] }> {
   if (!KEBAB.test(id)) throw new NewGameError(`游戏 id「${id}」须为 kebab-case（如 space-cats）`);
   if (id === TEMPLATE) throw new NewGameError("游戏 id 不能是模板自己的 example");
-  const template = join(root, "games", TEMPLATE);
   const dir = join(root, "games", id);
-  if (!(await exists(template))) throw new NewGameError(`找不到模板 ${relative(root, template)}`);
   if (await exists(dir)) throw new NewGameError(`${relative(root, dir)} 已存在`);
-  await cp(template, dir, {
-    recursive: true,
-    errorOnExist: true,
-    filter: (source) => !relative(template, source).split("/").some(skipped),
-  });
-  const files = await filesOf(dir);
-  const types = templateJobTypes(await readFile(join(template, "module.ts"), "utf8"));
-  for (const file of files)
-    await writeFile(file, renamed(renamedJobTypes(await readFile(file, "utf8"), types, id), id));
-  return { dir, files: files.map((f) => relative(root, f)) };
+  const source = templateFiles(root);
+  const module = source.find((file) => file.name === "module.ts");
+  if (!module || !source.some((file) => file.name === "package.json"))
+    throw new NewGameError("请先将 games/example 的 module.ts 和 package.json 登记到 Git");
+  const types = templateJobTypes(module.bytes.toString("utf8"));
+  const files: string[] = [];
+  await mkdir(dir);
+  for (const { name, mode, bytes } of source) {
+    const file = join(dir, name);
+    const content = TEMPLATE_TEXT.has(extname(name))
+      ? renamed(renamedJobTypes(bytes.toString("utf8"), types, id), id)
+      : bytes;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content, { flag: "wx", mode });
+    files.push(relative(root, file));
+  }
+  return { dir, files };
 }
 
 /**
