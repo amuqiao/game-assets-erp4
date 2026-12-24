@@ -73,14 +73,14 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 9,
+    version: 10,
     keepSceneInk: true,
-    extraIdeas: 2,
+    extraIdeas: 1,
     poster: {
       design:
-        "Compose a bright, playful close-up poster. In under 30 words name two unmistakable shapes, an expressive pose and ONE clear action. Show one large story prop. Give characters a large readable face. For natural objects use a distinctive side view without an added face. Background in 20 words: three overlapping color zones, with one real foreground object at the edge, contrasting middle and light distance. Name their different hues. Keep a quiet patch behind the face. State short color names with a light, a midtone and a contrasting shade for the subject. Retain explicit requirements.",
+        "Describe one enormous close-up mascot. For animals use a face at least 25 tiles wide, both eyes, a distinctive expression, shoulders and one front paw or wing with a LARGE story object. For vehicles and objects use the iconic side silhouette filling the picture, no face unless explicitly personified. Reduce the story to one gesture. In the background put two overlapping scenic shapes behind the bust, different colors on either side. Use saturated jewel colors, a contrasting light rim, deep purple shadow and a bright highlight. Subject under 35 words, background under 18 words. Keep explicit requirements.",
       render:
-        "Bright arcade poster in very coarse pixels. Hero fills four fifths of the width. Keep its main features in the middle. Chunky, expressive shapes. On characters make each eye at least two whole blocks. One-block ink contours. Use colored shadows, never black masses. Give each major form a broad highlight and a wide shadow in a neighboring hue. Curved overlapping scenery, no plain bands. Draw with large equal square tiles only, no speckles, fine textures or tiny details.",
+        "Portrait fills nearly edge to edge. Think chunky 8-bit fuse bead pattern: 38 HUGE squares across. Bold uninterrupted midnight-purple contour around the entire hero, as wide as a tile. White outer rim on the shadow side. Three interlocking steps of flat color inside each form: deep shadow, saturated local color, highlight. Solid eyes 3 blocks wide with single square glints. Colorful overlapping scenery. No tiny motifs.",
     },
     compact: false,
     direction:
