@@ -73,15 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 19,
+    version: 20,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       colors: 16,
       design:
-        "Art-direct ONE unmistakable pose for a chunky pixel puzzle. Describe only what is visible. Subject: exact noun plus one signature shape, one bold marking and one readable interaction with a large prop. At most 26 words. Animals: close-up head, expressive eyes, show the anatomy natural to this species in action. Objects and vehicles: broad iconic profile, make personification explicit only when intended. Keep REQUIRED terms. Background: 14 words maximum, a bright distant opening, overlapping side scenery, a near corner curling inward. Palette: contrast the hero against its setting, light and shadow in different hues.",
+        "Art-direct ONE unmistakable pose for a chunky pixel puzzle. Describe only what is visible. Subject: exact noun plus one signature shape, one bold marking and one readable interaction with a large prop. At most 26 words. Animals: close-up round head, both eyes, shoulders and paws where anatomically appropriate, preserve the species silhouette. Objects and vehicles: broad iconic profile, make personification explicit only when intended. Keep REQUIRED terms. Background: 14 words maximum, a bright distant opening, overlapping side scenery, a near corner curling inward. Palette: contrast the hero against its setting, light and shadow in different hues.",
       render:
-        "Colorful 16-bit puzzle cover. Clean big stepped shapes. One tile of clear space around the subject. Make the hero MASSIVE, two thirds of the picture area. Natural objects have no face. Keep signature markings and required details. One-bead midnight-purple outer contour, light edge on the shaded side. Within each shape, nest a large highlight, warm midtone and cool colored shadow like layers of cut paper. Contrasting scenery fills the gaps in asymmetric curves at three depths. Keep ink out of scenery. No texture, confetti or empty strips.",
+        "Colorful bead puzzle cover, only 38 chunky squares across. Clean big stepped shapes. One tile of clear space around the subject. Make the hero MASSIVE, two thirds of the picture area. Do not add faces to ordinary objects unless explicitly personified. Keep signature markings and required details. One-bead midnight-purple outer contour, light edge on the shaded side. Within each shape, nest a large highlight, warm midtone and cool colored shadow like layers of cut paper. Contrasting scenery fills the gaps in asymmetric curves at three depths. Keep ink out of scenery. No texture, confetti or empty strips.",
     },
     compact: false,
     direction:
