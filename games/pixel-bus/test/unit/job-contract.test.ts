@@ -273,6 +273,11 @@ describeJobContract(pixelBusGame, [
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
+    name: "backdrop_procedural",
+    type: "pixel_bus.backdrop_procedural",
+    params: { seed: 7, theme: "clouds" },
+  },
+  {
     name: "backdrop_openai",
     type: "pixel_bus.backdrop_openai",
     params: { seed: 7 },

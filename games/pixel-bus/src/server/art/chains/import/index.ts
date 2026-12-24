@@ -23,7 +23,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "外部导入",
-  version: 4,
+  version: 5,
   source_kind: "imported",
 };
 
@@ -103,11 +103,37 @@ export function illustrationCandidate(image: RgbaImage, size: ArtSize, colors: n
   };
 }
 
+/** 整数倍最近邻导出有确定的格界。逐块核验，避免裁掉透明留白或纯色天际线。 */
+function exactCells(image: RgbaImage, size: ArtSize): RgbaImage | null {
+  const { width, height } = size;
+  const sx = image.width / width,
+    sy = image.height / height;
+  if (!Number.isInteger(sx) || !Number.isInteger(sy)) return null;
+  if (sx === 1 && sy === 1) return image;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < image.height; y++)
+    for (let x = 0; x < image.width; x++) {
+      const cell = (Math.floor(y / sy) * width + Math.floor(x / sx)) * 4;
+      const pixel = (y * image.width + x) * 4;
+      if (y % sy === 0 && x % sx === 0) data.set(image.data.subarray(pixel, pixel + 4), cell);
+      else for (let c = 0; c < 4; c++) if (data[cell + c] !== image.data[pixel + c]) return null;
+    }
+  return { width, height, data };
+}
+
 /** 像素画原图 → 候选：宽高正好是预设尺寸按一格一像素读，否则按放大过的像素画还原。 */
 export function importCandidate(image: RgbaImage, size: ArtSize, colors: number): ChainCandidate {
-  if (image.width === size.width && image.height === size.height) {
-    const { grid, fidelity } = fromCells(image, colors);
-    return { grid, fidelity: Math.round(fidelity * 1000) / 1000, detail: "一格一像素，逐像素映射调色板" };
+  const cells = exactCells(image, size);
+  if (cells) {
+    const { grid, fidelity } = fromCells(cells, colors);
+    return {
+      grid,
+      fidelity: Math.round(fidelity * 1000) / 1000,
+      detail:
+        cells === image
+          ? "一格一像素，逐像素映射调色板"
+          : `整数倍像素画，按 ${image.width / cells.width}×${image.height / cells.height} 像素原块取色，保留画幅`,
+    };
   }
   const { tidied, fidelity, box } = restorePixelArt(image, size, { colors });
   return {

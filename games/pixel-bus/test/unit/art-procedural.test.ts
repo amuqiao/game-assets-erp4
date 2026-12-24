@@ -2,6 +2,8 @@
 // 描边后异色不相接；对称；分区的块连通；Job 落件数等于 count，属性与报告完整，都不准入即失败。不断言旋钮默认值与读数数值。
 import { REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
+import { assessBackdrop } from "../../src/server/art/backdrop.ts";
+import { BACKDROP_THEMES, generateBackdrop } from "../../src/server/art/procedural/backdrop.ts";
 import { generate, type Knobs, partition, proceduralCandidates } from "../../src/server/art/procedural/index.ts";
 import { ArtProceduralParams, artProcedural, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
 import { PALETTE } from "../../src/shared/core/palette.ts";
@@ -120,6 +122,14 @@ describe("pixel_bus.art_procedural", () => {
     expect(artProcedural.paid).toBeUndefined();
   });
 
+  test("missing colors are placed in surviving region cores before thick outlines", () => {
+    const p = params({ candidates: 2, count: 1, colors: 16, regions: 16, outline_width: 2, coupling: 3 });
+    for (const candidate of proceduralCandidates(p, 1)) {
+      expect(candidate.generated.colors).toBe(candidate.knobs.colors);
+      expect(candidate.problems).toEqual([]);
+    }
+  });
+
   test("count above candidates and seed points below the colour count are rejected", () => {
     expect(ArtProceduralParams.safeParse({ size: "s38x52", candidates: 2, count: 3 }).success).toBe(false);
     expect(ArtProceduralParams.safeParse({ size: "s38x52", colors: 10, regions: 8 }).success).toBe(false);
@@ -132,12 +142,34 @@ describe("pixel_bus.art_procedural", () => {
         size: "s38x52",
         candidates: 2,
         count: 1,
-        seed: 1,
+        seed: 0,
         colors: 16,
         regions: 16,
         outline_width: 2,
         coupling: 3,
       });
     await expect(run()).rejects.toMatchObject({ code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED" });
+  });
+});
+
+describe("procedural backdrops", () => {
+  test("themes give repeatable full grids inside the color budget with a calm backdrop", () => {
+    for (const theme of Object.keys(BACKDROP_THEMES) as (keyof typeof BACKDROP_THEMES)[]) {
+      for (const seed of [1n, 7n, 13n]) {
+        const g = generateBackdrop(W, H, seed, theme, 10);
+        expect(generateBackdrop(W, H, seed, theme, 10)).toEqual(g);
+        expect(g.rows).toHaveLength(H);
+        expect(g.rows.every((r) => r.length === W)).toBe(true);
+        const colors = new Set(g.rows.join(""));
+        expect(colors.size).toBeLessThanOrEqual(10);
+        expect([...colors].every((c) => PALETTE.some((p) => p.key === c))).toBe(true);
+        expect(assessBackdrop(g, 1).hit).toBe(true);
+      }
+    }
+  });
+
+  test("invalid geometry and budgets are refused", () => {
+    expect(() => generateBackdrop(0, H, 1n, "clouds", 10)).toThrow(RangeError);
+    expect(() => generateBackdrop(W, H, 1n, "clouds", 1)).toThrow(RangeError);
   });
 });

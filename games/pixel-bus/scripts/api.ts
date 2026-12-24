@@ -30,7 +30,9 @@ export const Job = z.looseObject({
   state: z.string(),
   result: z.unknown().nullable(),
   failure: z.looseObject({ code: z.string(), detail: z.string().nullable().optional() }).nullable(),
-  cost: z.looseObject({ micros: z.record(z.string(), z.number()) }).nullable(),
+  cost: z
+    .looseObject({ status: z.enum(["CONFIRMED", "PENDING"]), micros: z.record(z.string(), z.number()) })
+    .nullable(),
 });
 export type Job = z.output<typeof Job>;
 

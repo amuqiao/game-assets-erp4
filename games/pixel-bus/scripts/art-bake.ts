@@ -5,13 +5,12 @@
 //   pnpm --filter @erp4/game-pixel-bus art:bake --out <目录> --seed 101 --seed 102 \
 //     --chain art_split_openai --chain 'art_pixel_openai={"quality":"low"}' [--params '{"quality":"low"}']
 // --chain 可重复，`=` 后是这条链路自己的参数；--params 是所有链路共用的参数；种子由 --seed 注入。
-// 产出：<目录>/<链路>-<种子>.<件>.png、summary.json、sheet.png（每行一个链路×种子，列是它落成的件）。
-import { createHash } from "node:crypto";
+// 产出：<目录>/<链路>-<种子>-<参数摘要>.<件>.png、summary.json、metrics.json、sheet.png（每行一个链路×种子，列是它落成的件）。
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { CARDS } from "../src/server/card/index.ts";
-import { getItem, itemContent, type Job, producedItems, submitJob, waitJob } from "./api.ts";
+import { getItem, itemContent, producedItems, submitJob, waitJob } from "./api.ts";
+import { type ArtResult, artResults, bakeIdentity, bakeVersion, billedUsd } from "./art-results.ts";
 import { contactSheet } from "./sheet.ts";
 
 const { values } = parseArgs({
@@ -46,44 +45,46 @@ const seeds = values.seed.map((s) => {
 });
 const out = resolve(values.out);
 const timeoutMs = Number(values["timeout-s"]) * 1000;
+if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout-s must be a positive number");
 mkdirSync(out, { recursive: true });
 
-interface Baked {
-  readonly name: string;
-  readonly job: Job;
-  readonly items: Record<string, { id: string; title: unknown; file: string }>;
-}
-
-async function bake(type: string, seed: number, params: Record<string, unknown>): Promise<Baked> {
+async function bake(type: string, seed: number, params: Record<string, unknown>): Promise<ArtResult> {
   const full = { ...shared, ...params, seed };
-  // 数据版本进幂等键：改了卡池或提示词配置，同参数同种子要重新提交，不复用旧 Job。
-  const digest = createHash("sha256")
-    .update(JSON.stringify([full, CARDS.version]))
-    .digest("hex")
-    .slice(0, 10);
-  const name = `${type}-${seed}`;
-  const submitted = await submitJob(type, full, `bake-${type}-${seed}-${digest}`);
+  // 只把本次使用的工艺与词表版本计入幂等键，避免串用历史算法或因无关改动重复购买。
+  const { name, key } = bakeIdentity(type, seed, full, bakeVersion(type, full));
+  const submitted = await submitJob(type, full, key);
   const job = await waitJob(submitted.id, timeoutMs);
-  const items: Baked["items"] = {};
+  const items: ArtResult["items"] = {};
   for (const [role, id] of Object.entries(producedItems(job))) {
     const file = join(out, `${name}.${role}.png`);
     writeFileSync(file, await itemContent(id));
-    const attributes = (await getItem(id)).attributes as Record<string, unknown> | undefined;
-    items[role] = { id, title: attributes?.title, file };
+    const item = await getItem(id);
+    const attributes = item.attributes as Record<string, unknown>;
+    items[role] = { id, title: attributes.title, file, product_id: item.product_id, attributes };
   }
-  return { name, job, items };
+  return { chain: type, configuration: { ...shared, ...params }, name, job, items };
 }
 
 // 同一种子的各链路并行跑（互不依赖），种子之间串行，免得一次压太多付费请求。
-const baked: Baked[] = [];
-for (const seed of seeds) baked.push(...(await Promise.all(chains.map((c) => bake(c.type, seed, c.params)))));
+const attempts: ArtResult[] = [];
+for (const seed of seeds) {
+  const rows = await Promise.all(chains.map((c) => bake(c.type, seed, c.params)));
+  attempts.push(...rows);
+  if (rows.some(({ job }) => job.cost?.status === "PENDING")) {
+    console.error("Pending image billing stops the remaining seeds. See summary.json for affected jobs.");
+    break;
+  }
+}
 
-const usd = (job: Job) => (job.cost?.micros.USD ?? 0) / 1e6;
+const baked = [...new Map(attempts.map((row) => [row.job.id, row])).values()];
+const metrics = artResults(baked);
+writeFileSync(join(out, "metrics.json"), `${JSON.stringify(metrics, null, 2)}\n`);
 const summary = baked.map(({ name, job, items }) => ({
   name,
   job_id: job.id,
   state: job.state,
-  cost_usd: usd(job),
+  cost_usd: billedUsd(job),
+  cost_status: job.cost?.status ?? "UNBILLED",
   failure: job.failure === null ? null : { code: job.failure.code, detail: job.failure.detail ?? null },
   items,
 }));
@@ -100,10 +101,22 @@ if (roles.length > 0) {
 
 for (const s of summary)
   console.log(
-    [s.name, s.state, `${s.cost_usd.toFixed(4)} USD`, s.failure?.code ?? "", (s.failure?.detail ?? "").slice(0, 200)]
+    [
+      s.name,
+      s.state,
+      s.cost_usd === null ? s.cost_status : `${s.cost_usd.toFixed(4)} USD`,
+      s.failure?.code ?? "",
+      (s.failure?.detail ?? "").slice(0, 200),
+    ]
       .filter((x) => x !== "")
       .join("  "),
   );
 console.log(
-  `total ${summary.reduce((sum, s) => sum + s.cost_usd, 0).toFixed(4)} USD; sheet columns: ${roles.join(", ")}; out: ${out}`,
+  `confirmed ${metrics.reduce((sum, s) => sum + s.confirmed_usd, 0).toFixed(4)} USD; pending ${metrics.reduce((sum, s) => sum + s.pending_costs, 0)}; without billing ${metrics.reduce((sum, s) => sum + s.unbilled_jobs, 0)}; sheet columns: ${roles.join(", ")}; out: ${out}`,
 );
+
+for (const m of metrics)
+  console.log(
+    `${m.chain} ${JSON.stringify(m.configuration)}: jobs ${m.jobs}, failed ${m.failed}, artworks ${m.artworks}, structure ${m.structural_hit}/${m.structural_measured}, readable ${m.readable}/${m.readability_measured}`,
+  );
+if (metrics.some((m) => m.pending_costs > 0)) process.exitCode = 1;

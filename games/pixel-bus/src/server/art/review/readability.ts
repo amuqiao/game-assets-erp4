@@ -134,8 +134,10 @@ export async function measureReadability(
   subject: string,
   grid: Grid,
 ): Promise<ReadabilityReading> {
+  if (subject.length > 160) return { status: "UNMEASURED", reason: "主体描述过长，请用题材签指定简短的英文名称" };
   const labels = readabilityLabels(subject);
   if (labels === null) return { status: "UNMEASURED", reason: `题材「${subject}」不是英文，没有标签` };
+  if (labels.length < 2) return { status: "UNMEASURED", reason: "没有可对照的干扰题材" };
   const image = Buffer.from(artworkPng(grid)).toString("base64");
   await ctx.submitChild(READABILITY_KEY, IMAGES_MATCH, { image, labels }, { required: false });
   const child = (await ctx.awaitChildren([READABILITY_KEY])).children[READABILITY_KEY];

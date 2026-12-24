@@ -1,6 +1,6 @@
 // 角色＋背景合成（B2-0017 §5）：角色格原样保留；背景里贴着角色浅色边的一圈改成描边色（角色最常见的深色剪影色，没有
 // 用黑）；背景只在看得见的格里合并到「颜色上限 − 角色色数」，预算不足 4 色不合成；与角色色太近的背景色改成角色色；
-// 尺寸不同不合成。Job：读两件输入，落成来源为「合成」的画作（属性过产品校验、原件过 validate_content、取景不复制）。
+// 共享角色色免费复用，仅新增背景色占预算。尺寸不同不合成。Job：读两件输入，落成来源为「合成」的画作（属性过产品校验、原件过 validate_content、取景不复制）。
 import { reportProblems } from "@erp4/sdk";
 import { attributeIssuesOf, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
@@ -79,6 +79,47 @@ describe("composeLayers", () => {
     expect(colorsOf(r.grid).size).toBeLessThanOrEqual(8);
     const tight = composeLayers(layer(), backdrop, r.spriteColors.length + BACKDROP_COLORS_MIN - 1);
     expect(tight).toMatchObject({ ok: false, problem: expect.stringContaining("背景留") });
+  });
+
+  test("shared sprite colors do not consume the backdrop's additional color budget", () => {
+    const sprite = layer();
+    const shared = [...colorsOf(sprite)];
+    const distinct = [...shared];
+    for (const color of PALETTE) {
+      if (
+        distinct.every(
+          (key) =>
+            paletteDistance(
+              PALETTE.findIndex((c) => c.key === key),
+              PALETTE.indexOf(color),
+            ) >= PICTURE_MIN_DELTA_E,
+        )
+      )
+        distinct.push(color.key);
+      if (distinct.length === shared.length + BACKDROP_COLORS_MIN) break;
+    }
+    expect(distinct).toHaveLength(shared.length + BACKDROP_COLORS_MIN);
+    const backdrop: Grid = {
+      width: W,
+      height: H,
+      rows: Array.from({ length: H }, (_, y) =>
+        Array.from({ length: W }, (_, x) => distinct[(x + y) % distinct.length]).join(""),
+      ),
+    };
+    const result = ok(composeLayers(sprite, backdrop, distinct.length));
+    expect(colorsOf(result.grid)).toEqual(new Set(distinct));
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (at(sprite, x, y) === EMPTY_CELL) expect(at(result.grid, x, y)).toBe(at(backdrop, x, y));
+  });
+
+  test("a gap in the visible backdrop is refused", () => {
+    const backdrop = fill("t");
+    const broken = { ...backdrop, rows: [EMPTY_CELL + backdrop.rows[0]?.slice(1), ...backdrop.rows.slice(1)] };
+    expect(composeLayers(layer(), broken, 19)).toMatchObject({
+      ok: false,
+      problem: expect.stringContaining("背景有空格"),
+    });
   });
 
   test("a backdrop color too close to a sprite color becomes that sprite color", () => {

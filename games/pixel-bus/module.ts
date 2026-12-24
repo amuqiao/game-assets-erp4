@@ -12,6 +12,7 @@ import {
   ART_PREFERENCES,
   ASSET_CHAIN_JOBS,
   artSplitOpenai,
+  backdropProcedural,
   CHAIN_JOBS,
   PAID_BATCH_JOBS,
   PICK_CRAFTS,
@@ -67,6 +68,7 @@ export const pixelBusGame = defineGame({
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,
+    backdropProcedural,
     artSplitOpenai,
     ...PAID_BATCH_JOBS,
     levelMake,

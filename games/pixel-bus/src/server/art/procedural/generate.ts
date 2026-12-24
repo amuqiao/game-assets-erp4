@@ -6,7 +6,7 @@
 //          块必连通。
 //   镜像   `mirror` 时把左半镜像到右半（38 宽无中线，跨轴的两格属同一块的左右两半，同色）。
 //   着色   块的邻接图上做 Potts 模型的 Gibbs 采样（`GIBBS_ROUNDS` 轮，每块按 exp(β × 同色邻块数) 抽色，β = `coupling`）；
-//          之后有未用的颜色，就按序号把它指派给「块数最多的颜色里最小的一块」（平局取色序号小、块序号小），直到每色一块。
+//          之后有未用的颜色，就按序号把它指派给「块数最多的颜色里可保留内核最大的一块」（不描边时仍选最小块）（平局取色序号小、块序号小），直到每色一块。
 //   描边   1：每对四邻异色格里改一格为墙色——竖向改上格，横向改离中轴远的那格（左右对称不被破坏）；2：两格都改。
 // 描边吃空某块、某色因此消失时不补，交出时如实报颜色数（链路据此拒收）。
 import { EMPTY_CELL, PALETTE } from "../../../shared/core/palette.ts";
@@ -157,7 +157,7 @@ function adjacency(owner: Int32Array, width: number, height: number, blocks: num
 /** Potts Gibbs 着色，再把未用的颜色指派出去。 */
 function colorBlocks(
   neighbors: readonly number[][],
-  sizes: readonly number[],
+  priorities: readonly number[],
   colors: number,
   beta: number,
   rng: SplitMix64,
@@ -188,11 +188,11 @@ function colorBlocks(
     const unused = count.indexOf(0);
     if (unused < 0) return color;
     const most = count.indexOf(Math.max(...count));
-    let smallest = -1;
+    let largest = -1;
     color.forEach((c, b) => {
-      if (c === most && (smallest < 0 || (sizes[b] as number) < (sizes[smallest] as number))) smallest = b;
+      if (c === most && (largest < 0 || (priorities[b] as number) > (priorities[largest] as number))) largest = b;
     });
-    color[smallest] = unused;
+    color[largest] = unused;
   }
 }
 
@@ -213,11 +213,25 @@ export function generate(width: number, height: number, knobs: Knobs, seed: bigi
   const points = shuffled(cells, rng.points).slice(0, knobs.regions);
   const speeds = points.map(() => Math.exp(knobs.weight_sigma * normal(rng.speeds)));
   const owner = partition(half, height, points, speeds);
+  // 描边前量每块至少距异块一格的内核。缺色时优先分配给可保留的块，避免把唯一用色放在会被墙吃掉的单格岛上。
   const sizes = new Array<number>(points.length).fill(0);
-  for (const p of owner) sizes[p] = (sizes[p] as number) + 1;
+  const cores = new Array<number>(points.length).fill(0);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < half; x++) {
+      const at = y * half + x;
+      const p = owner[at] as number;
+      sizes[p] = (sizes[p] as number) + 1;
+      const neighbors = [
+        x > 0 ? at - 1 : at,
+        x + 1 < half ? at + 1 : at,
+        y > 0 ? at - half : at,
+        y + 1 < height ? at + half : at,
+      ];
+      if (neighbors.every((n) => owner[n] === p)) cores[p] = (cores[p] as number) + 1;
+    }
   const blockColor = colorBlocks(
     adjacency(owner, half, height, points.length),
-    sizes,
+    knobs.outline_width === 0 ? sizes.map((n) => -n) : cores,
     fill.length,
     knobs.coupling,
     rng.coloring,

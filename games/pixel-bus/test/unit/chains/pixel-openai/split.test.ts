@@ -22,6 +22,7 @@ const stubs = (fail: Partial<Record<string, string>> = {}, story: unknown = PIXE
     [
       [SPRITE, "sp-1"],
       [BACKDROP, "bd-1"],
+      ["pixel_bus.backdrop_procedural", "local-bg"],
       [COMPOSE, "aw-1"],
     ].map(([type, id]) => [
       type,
@@ -72,6 +73,7 @@ describe("art_split_openai", () => {
     expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
     expect(submitted[0]?.params).toMatchObject({ story });
     expect(submitted[1]?.params).toMatchObject({ story });
+    for (const layer of submitted.slice(0, 2)) expect(layer.params).not.toHaveProperty("card");
   });
 
   test("a failed story is PIXEL_BUS_WRITE_FAILED and an unusable one PIXEL_BUS_WRITE_INVALID, before any layer", async () => {
@@ -102,4 +104,15 @@ describe("art_split_openai", () => {
       detail: expect.stringContaining("角色 sp-1、背景 bd-1"),
     });
   });
+});
+
+test("a procedural background with a replayed sprite needs no text or background purchase", async () => {
+  const { submitted, result } = await run({ sprite_evidence: "ev-1", backdrop_theme: "garden" });
+  expect(submitted.map((c) => c.type)).toEqual([SPRITE, "pixel_bus.backdrop_procedural", COMPOSE]);
+  expect(submitted[1]?.params).toMatchObject({ theme: "garden", seed: 11 });
+  expect(result).toMatchObject({ backdrop: "local-bg" });
+});
+
+test("two conflicting sources for a backdrop are rejected before purchase", async () => {
+  await expect(run({ backdrop_evidence: "ev-1", backdrop_theme: "garden" })).rejects.toThrow(/背景/);
 });

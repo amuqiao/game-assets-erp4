@@ -80,6 +80,7 @@ export const ART_CRAFT_SIZES = {
   art_procedural: standardSizes,
   sprite_openai: standardSizes,
   backdrop_openai: standardSizes,
+  backdrop_procedural: standardSizes,
   art_compose: standardSizes,
   art_split_openai: standardSizes,
 } as const;

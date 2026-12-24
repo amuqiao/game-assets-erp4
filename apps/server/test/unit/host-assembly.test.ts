@@ -122,6 +122,7 @@ describe("assembleHost", () => {
       ]),
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
       // 付费出图的批量（B2-0017 §4）：每条一个单张，平台批量按偏好推荐。
       ["pixel_bus.art_pixel_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],

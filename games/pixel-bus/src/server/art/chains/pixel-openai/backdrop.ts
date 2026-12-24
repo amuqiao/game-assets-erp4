@@ -1,5 +1,5 @@
 // 背景链路「OpenAI 背景」（B2-0017 §4）：一个种子一张图。按卡写的故事（模板 `images.backdrop` 只用背景）买一张无角色的
-// 整幅背景，提示词锁定预设网格，还原只裁不缩（`grid.ts`），合并到颜色数；背景评估（`backdrop.ts`）合格即落成背景件。与角色层
+// 整幅背景，提示词锁定预设网格，按实测格距裁切或双密度合读（`grid.ts`），合并到颜色数；背景评估（`backdrop.ts`）合格即落成背景件。与角色层
 // 同种子即同卡，配成一对。多张用批量（`batch.ts`）。首版只出 38×52。付费。
 import { assessBackdrop, BACKDROP_MODEL, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
 import { BACKDROP_LOSS } from "../../preferences.ts";
@@ -14,7 +14,7 @@ import { aspectCrop, trimBorders } from "./restore.ts";
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "OpenAI 背景",
-  version: 6,
+  version: 8,
   source_kind: "generated",
 };
 
@@ -43,13 +43,14 @@ const BACKDROP: AssetKind<BackdropKey> = {
   attributes: backdropAttributes,
 };
 
+export const BACKDROP_LANDING = assetLanding("backdrop", BACKDROP);
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_BACKDROP,
   description:
-    "背景（单张）：一个种子一张图。按卡写一个小故事、按故事的背景买一张无角色的整幅背景（色相多、明度近的拼色），提示词锁定 38×52 网格，还原只裁不缩并合并到颜色数；背景评估（硬边、区域、杂点、保真）合格即落成背景件。多张用批量。付费（一张 low 图约 0.006 USD）",
+    "背景（单张）：一个种子一张图。按卡写一个小故事、按故事的背景买一张无角色的整幅背景（色相多、明度近的拼色），提示词锁定 38×52 网格，按实测格距裁切或双密度合读并合并到颜色数；背景评估（硬边、区域、杂点、保真）合格即落成背景件。多张用批量。付费（一张 low 图约 0.006 USD）",
   shape: BACKDROP_SHAPE,
   sizes: BACKDROP_SIZES,
-  landing: assetLanding("backdrop", BACKDROP),
+  landing: BACKDROP_LANDING,
   preference: BACKDROP_LOSS.id,
   what: "背景件",
   image: "backdrop",

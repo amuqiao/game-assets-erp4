@@ -12,7 +12,7 @@ import { cellPeriod, spriteLabels } from "../../src/server/art/chains/pixel-open
 import { artPixelOpenai, PIXEL_OPENAI } from "../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { edgeProfiles } from "../../src/server/art/chains/pixel-openai/restore.ts";
 import { OPENAI_SPRITE_ASSET, spriteOpenai } from "../../src/server/art/chains/pixel-openai/sprite-openai.ts";
-import { CARDS } from "../../src/server/card/index.ts";
+import { CARDS, cardOverride, cardSeed, drawCard } from "../../src/server/card/index.ts";
 import {
   calmBackdropGrid,
   outlinedSpriteGrid,
@@ -88,7 +88,12 @@ describe("art_pixel_openai at the default 38×52", () => {
 
   test("replay with the original story is byte for byte the bought artwork, still free", async () => {
     const bought = await run(artPixelOpenai, scene);
-    const replay = await run(artPixelOpenai, scene, { evidence: "ev-1", story: PIXEL_STORY }, false);
+    const replay = await run(
+      artPixelOpenai,
+      scene,
+      { evidence: "ev-1", story: PIXEL_STORY, card: cardOverride(drawCard(CARDS, cardSeed(7))) },
+      false,
+    );
     expect(replay.submitted.map((c) => c.type)).toEqual(["images.match"]);
     expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
     expect(replay.output.items[0]?.attributes).toEqual(bought.output.items[0]?.attributes);

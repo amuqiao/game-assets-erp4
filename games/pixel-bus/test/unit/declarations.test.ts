@@ -54,6 +54,7 @@ describe("game", () => {
       ...CHAIN_JOBS.map((j) => j.type),
       "pixel_bus.sprite_openai",
       "pixel_bus.backdrop_openai",
+      "pixel_bus.backdrop_procedural",
       "pixel_bus.art_split_openai",
       "pixel_bus.art_pixel_openai_batch",
       "pixel_bus.sprite_openai_batch",
@@ -357,6 +358,7 @@ describe("jobs", () => {
       // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
+      ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
       // 分开出图（B2-0017 §4）：复合任务，子任务里有 CPU 叶子（合成），用 CPU 编排队列。
       [
         "pixel_bus.art_split_openai",

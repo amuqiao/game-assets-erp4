@@ -44,7 +44,7 @@ type Params = z.output<typeof ArtProceduralParams>;
 export const PROCEDURAL: ChainInfo = {
   key: "art_procedural",
   title: "程序生图",
-  version: 1,
+  version: 2,
   source_kind: "procedural",
 };
 

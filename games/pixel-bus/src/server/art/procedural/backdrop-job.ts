@@ -1,0 +1,53 @@
+// 背景本身是一件可复用的素材，程序生成和买图共用同一落件标准。
+import { choice, defineJob, type GameContext, type z } from "@erp4/sdk";
+import { JOB_NAMESPACE } from "../../../shared/game.ts";
+import { type ChainInfo, singleParams } from "../chains/kit.ts";
+import { BACKDROP_LANDING } from "../chains/pixel-openai/backdrop.ts";
+import { step } from "../report-parts.ts";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../sizes.ts";
+import { BACKDROP_THEMES, generateBackdrop } from "./backdrop.ts";
+
+export const PROCEDURAL_BACKDROP: ChainInfo = {
+  key: "backdrop_procedural",
+  title: "程序背景",
+  source_kind: "procedural",
+  version: 2,
+};
+const params = singleParams(
+  { theme: choice(BACKDROP_THEMES).meta({ title: "背景主题" }) },
+  ART_CRAFT_SIZES.backdrop_procedural,
+);
+type Params = z.output<typeof params>;
+export const backdropProcedural = defineJob({
+  type: `${JOB_NAMESPACE}.${PROCEDURAL_BACKDROP.key}`,
+  title: PROCEDURAL_BACKDROP.title,
+  description: "程序绘制铺满的分层场景，适配已有角色。免费，按主题和种子复现，产出背景件后用「角色＋背景合成」。",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: BACKDROP_LANDING.product,
+  max_items: 1,
+  params,
+  errors: [BACKDROP_LANDING.notAdmitted],
+  timeout_ms: 60_000,
+  execute: async (ctx: GameContext<Params>, p: Params) => {
+    const size = artSizeByKey(p.size);
+    const seed = p.seed ?? ctx.seed();
+    const theme = p.theme as keyof typeof BACKDROP_THEMES;
+    const grid = generateBackdrop(size.width, size.height, BigInt(seed), theme, 10);
+    const title = `${BACKDROP_THEMES[theme]} #${seed}`;
+    return BACKDROP_LANDING.finish(
+      ctx,
+      PROCEDURAL_BACKDROP,
+      p,
+      seed,
+      { title, grid, fidelity: 1, detail: title },
+      {
+        before: [
+          step("程序绘制", title, [
+            { kind: "LIST", entries: ["直接按画幅生成调色板网格，无外部原图，原格保真分为 1。"] },
+          ]),
+        ],
+      },
+    );
+  },
+});

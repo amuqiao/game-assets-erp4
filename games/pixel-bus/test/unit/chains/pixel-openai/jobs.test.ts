@@ -9,7 +9,7 @@ import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../../module.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
-import { CARDS } from "../../../../src/server/card/index.ts";
+import { CARDS, cardOverride, cardSeed, drawCard } from "../../../../src/server/card/index.ts";
 import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
 import { PIXEL_STORY, storyOk } from "../../support/plans.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
@@ -147,6 +147,12 @@ describe("art_pixel_openai", () => {
     expect((given.submitted[0]?.params as { prompt: string } | undefined)?.prompt).toContain("a happy panda");
     expect(given.output.items[0]?.attributes).toMatchObject({ title: "海蛇" });
     expect(given.output.items[0]?.attributes).not.toHaveProperty("card");
+    const replay = await runPixel({}, [evidence("ev-1", scene())], { evidence: "ev-1", story });
+    expect(replay.output.items[0]?.attributes).not.toHaveProperty("card");
+    for (const job of [given, replay])
+      expect(
+        (job.submitted.find((c) => c.callKey === "readability")?.params as { labels: string[] } | undefined)?.labels[0],
+      ).toBe("pixel art of a happy panda");
   });
 
   test("a failed readability review lands the artwork anyway, unmeasured and without the attribute", async () => {
@@ -212,7 +218,11 @@ describe("art_pixel_openai", () => {
 
   test("replay with the original story is byte for byte the bought artwork, still free", async () => {
     const bought = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())]);
-    const replay = await runPixel({}, [evidence("ev-1", scene())], { evidence: "ev-1", story: PIXEL_STORY });
+    const replay = await runPixel({}, [evidence("ev-1", scene())], {
+      evidence: "ev-1",
+      story: PIXEL_STORY,
+      card: cardOverride(drawCard(CARDS, cardSeed(7))),
+    });
     expect(replay.submitted.map((c) => c.type)).toEqual(["images.match"]);
     expect(bytesOf(replay.output)).toEqual(bytesOf(bought.output));
     expect(replay.output.items[0]?.attributes).toEqual(bought.output.items[0]?.attributes);

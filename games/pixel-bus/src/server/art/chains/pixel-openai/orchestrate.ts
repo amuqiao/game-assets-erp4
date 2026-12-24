@@ -58,7 +58,7 @@ import { gridSentence } from "./grid.ts";
 
 // 加载时校验：每个生图模板的最长可能长度不超过上限，付费前不会因长度失败（B2-0005 §1.5）。
 for (const image of ["whole", "sprite", "backdrop"] as const) {
-  const grid = Math.max(...ART_SIZES.map((s) => gridSentence(s).length));
+  const grid = Math.max(...ART_SIZES.map((s) => gridSentence(s, image).length));
   const max = templateMaxLength(CARDS, image, { colors: 2, grid });
   if (max > PROMPT_MAX) throw new Error(`image template ${image} can reach ${max} characters, over ${PROMPT_MAX}`);
 }
@@ -68,7 +68,7 @@ export interface Review {
   readonly childTypes: readonly string[];
   run(
     ctx: Pick<OrchestrationContext<unknown>, "submitChild" | "awaitChildren">,
-    drafted: Drafted,
+    subject: string,
     grid: Grid,
   ): Promise<{
     readonly row: ConclusionRow;
@@ -88,8 +88,7 @@ export interface Landing {
 /** 可读性评审（B2-0005 §5.1）：本机 CLIP 认不认得出卡上的题材，只记读数，不影响准入。 */
 const READABILITY_REVIEW: Review = {
   childTypes: [IMAGES_MATCH],
-  async run(ctx, drafted, grid) {
-    const subject = subjectOf(CARDS, drafted.card);
+  async run(ctx, subject, grid) {
     const reading = await measureReadability(ctx, subject, grid);
     return {
       row: readabilityRow(subject, reading),
@@ -118,7 +117,7 @@ export const PAID_SHAPE = {
   colors: z.int().min(6).max(19).optional().meta({
     title: "颜色数",
     description:
-      "还原后合并到至多几色（6–19），也写进提示词；不填按种子从数据里该出图的颜色数分布抽（权重取竞品 38×52）",
+      "还原后合并到至多几色（6–19），受画幅上限约束，实际预算写进提示词；不填按种子从数据里该出图的颜色数分布抽（权重取竞品 38×52）",
   }),
   quality: choice({ low: "低（最便宜）", medium: "中", high: "高" })
     .default("low")
@@ -194,7 +193,10 @@ export function draftCard<P extends PaidCommon>(spec: PaidChainSpec<P>, params: 
   const s = cardSeed(seed);
   return {
     card: drawCard(CARDS, s, { card: params.card, pools: params.pools }),
-    colors: imageColors(CARDS, spec.image, s, spec.promptColors(params)),
+    colors: Math.min(
+      artSizeByKey(params.size).colors.max,
+      imageColors(CARDS, spec.image, s, spec.promptColors(params)),
+    ),
   };
 }
 
@@ -220,7 +222,7 @@ export function imageAsk<P extends PaidCommon>(
   colors: number,
 ): ImageAsk {
   return {
-    prompt: imagePrompt(CARDS, spec.image, story, { colors, grid: gridSentence(size) }),
+    prompt: imagePrompt(CARDS, spec.image, story, { colors, grid: gridSentence(size, spec.image) }),
     background: spec.background,
   };
 }
@@ -304,8 +306,8 @@ export async function runPaidChain<P extends PaidCommon>(
     }
   });
   if (!outcome.ok) return ctx.fail(landing.notAdmitted, `原图（${title}）：${outcome.problem}`);
-  // 手写故事（给了 story、没给原图也没给卡）记不了卡：卡没参与画面。
-  const recordCard = !(params.story !== undefined && !replay && params.card === undefined);
+  // 手写故事未指定卡时，首购和回放均不得把随机签记成原图题材。
+  const recordCard = !(params.story !== undefined && params.card === undefined);
   const candidate: ChainCandidate = {
     ...outcome.candidate,
     title: outcome.candidate.title ?? title,
@@ -314,9 +316,14 @@ export async function runPaidChain<P extends PaidCommon>(
       ...(recordCard ? { card: cardString(drafted.card) } : {}),
     },
   };
-  const before = paidSteps(spec, { title, drafted, model: bought.model, outcome }, story, ask);
+  const before = paidSteps(spec, { title, recordCard, drafted, model: bought.model, outcome }, story, ask);
+  // 手写故事没有给题材签时，随机抽到的题材和图无关，不应用它做图文核验。
+  const subject =
+    story && params.story !== undefined && !params.card?.subject
+      ? (story.fields.subject as string)
+      : subjectOf(CARDS, drafted.card);
   const reviewed =
-    landing.review === undefined ? null : await landing.review.run(ctx, drafted, landingGrid(candidate.grid, size));
+    landing.review === undefined ? null : await landing.review.run(ctx, subject, landingGrid(candidate.grid, size));
   return landing.finish(
     ctx,
     spec.chain,
@@ -446,6 +453,7 @@ function paidSteps<P extends PaidCommon>(
   spec: PaidChainSpec<P>,
   built: {
     readonly title: string;
+    readonly recordCard: boolean;
     readonly drafted: Drafted;
     readonly model: string;
     readonly outcome: RestoreOutcome & { readonly ok: true };
@@ -466,7 +474,7 @@ function paidSteps<P extends PaidCommon>(
       [
         {
           kind: "TABLE",
-          title: "卡",
+          title: built.recordCard ? "卡" : "随机签（未用于手写故事，不登记）",
           columns: [
             { key: "tier", label: "级" },
             { key: "slot", label: "签" },

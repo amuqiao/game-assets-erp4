@@ -1,4 +1,4 @@
-// 程序 Q 版（B2-0016 §7）：同参数同种子同网格；铺满、调色板键合法、颜色数等于给定值；左右基本对称的主体有深色描边；
+// 程序 Q 版（B2-0016 §7）：同参数同种子同网格；铺满、调色板键合法、颜色数等于给定值；
 // 给定的旋钮原样使用，不填的在推荐区间里。
 import { describe, expect, test } from "vitest";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, generateChibi } from "../../../src/server/art/chains/chibi/generate.ts";
@@ -24,6 +24,27 @@ describe("chibi generator", () => {
     for (const colors of [10, 13, 16]) {
       const g = generateChibi(38, 52, { ...CHIBI_DEFAULT, colors }, 5n).grid;
       expect(new Set(g.rows.join("")).size).toBe(colors);
+    }
+  });
+
+  test("invalid canvases and colour budgets fail explicitly", () => {
+    expect(() => generateChibi(0, 52, CHIBI_DEFAULT, 1n)).toThrow(RangeError);
+    for (const colors of [5, 6.5, 17])
+      expect(() => generateChibi(38, 52, { ...CHIBI_DEFAULT, colors }, 1n)).toThrow(RangeError);
+  });
+
+  test("small and large canvases retain every requested colour without empty cells", () => {
+    for (const [width, height] of [
+      [24, 28],
+      [38, 52],
+    ] as const) {
+      for (const colors of [6, 10, 16]) {
+        for (let seed = 0n; seed < 8n; seed++) {
+          const { grid } = generateChibi(width, height, { ...CHIBI_DEFAULT, colors }, seed);
+          expect(new Set(grid.rows.join("")).size).toBe(colors);
+          expect(grid.rows.join("")).not.toContain(".");
+        }
+      }
     }
   });
 

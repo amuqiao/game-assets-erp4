@@ -6,6 +6,7 @@ import {
   COARSE_LIMIT,
   canvasGrid,
   FINE_LIMIT,
+  gridSentence,
   restoreOnGrid,
 } from "../../../../src/server/art/chains/pixel-openai/grid.ts";
 import { sceneLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
@@ -76,4 +77,48 @@ describe("restoreOnGrid", () => {
     if (!result.ok) throw new Error(result.problem);
     expect([result.grid.width, result.grid.height, result.left, result.top]).toEqual([38, 52, 0, 0]);
   });
+});
+
+test("a small scene never commissions more colours than can land", async () => {
+  const { PIXEL_OPENAI_CHAIN } = await import("../../../../src/server/art/chains/pixel-openai/pixel-art.ts");
+  const small = artSizeByKey("s24x28");
+  const { drafted } = PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key, colors: S38.colors.max }, 5);
+  expect(drafted.colors).toBeLessThanOrEqual(small.colors.max);
+});
+
+test("a double-density drawing with a clear majority in each bead keeps its outline", () => {
+  const source = pixelArtGrid(38, 52, 17n);
+  // 两倍格距的格子中，少数格的四分之一是明暗细节。只可取原格有证据的颜色。
+  const fine = {
+    width: 76,
+    height: 104,
+    rows: Array.from({ length: 104 }, (_, y) =>
+      Array.from({ length: 76 }, (_, x) =>
+        y % 2 === 0 && x % 2 === 0 && ((x * 7 + y * 11) >> 1) % 10 < 6 ? "f" : source.rows[y >> 1]?.[x >> 1],
+      ).join(""),
+    ),
+  };
+  const { image } = renderFakeAi(fine, { ...AI_LIKE, scale: 6, jitter: 0, blur: 0, shift: 0, noise: 0 });
+  const box = { x: 0, y: 0, w: image.width, h: image.height };
+  const out = restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max);
+  if (!out.ok) throw Error(out.problem);
+  expect(gridAgreement(out.grid, source)).toBeGreaterThan(0.97);
+});
+
+test("dense two-by-two texture cannot pass as a clean scene", () => {
+  const fine = {
+    width: 76,
+    height: 104,
+    rows: Array.from({ length: 104 }, (_, y) =>
+      Array.from({ length: 76 }, (_, x) => ["a", "f", "l", "B"][(y % 2) * 2 + (x % 2)]).join(""),
+    ),
+  };
+  const { image } = renderFakeAi(fine, { ...AI_LIKE, scale: 6, jitter: 0, blur: 0, shift: 0, noise: 0 });
+  const box = { x: 0, y: 0, w: image.width, h: image.height };
+  expect(restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max).ok).toBe(false);
+});
+
+test("the backdrop does not ask for a face or a prop", () => {
+  expect(gridSentence(S38, "backdrop")).not.toMatch(/face|prop/);
+  expect(gridSentence(S38, "sprite")).toContain("face");
 });

@@ -1,5 +1,5 @@
 // 整张出图「OpenAI 像素画」（B2-0017 §4）：一个种子一张图。按卡写的故事（主体与背景）要 gpt-image 一张图画完主体与
-// 场景，提示词（模板 `images.whole`）锁定预设网格；还原只裁不缩（`grid.ts`），合并到颜色上限；共用评估器评估，合格即落成
+// 场景，提示词（模板 `images.whole`）锁定预设网格；按实测格距裁切或双密度合读（`grid.ts`），合并到颜色上限；共用评估器评估，合格即落成
 // 画作。多张用批量（`batch.ts`）。导入链路也用这里的按已知格数还原（`restorePixelArt`）。付费。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { PICTURE_LOSS } from "../../preferences.ts";
@@ -13,7 +13,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "OpenAI 像素画",
-  version: 15,
+  version: 17,
   source_kind: "generated",
 };
 
@@ -35,7 +35,7 @@ export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { reado
 const spec: PaidChainSpec<P> = {
   chain: PIXEL_OPENAI,
   description:
-    "整张出图（单张）：一个种子一张图。按种子抽卡、文本模型把卡上的词写成小故事，要 gpt-image 一张图画完主体与场景，提示词锁定预设网格；还原只裁不缩，合并到颜色上限；共用评估器评估，合格即落成画作。多张用批量。付费（一张 low 图约 0.006 USD）",
+    "整张出图（单张）：一个种子一张图。按种子抽卡、文本模型把卡上的词写成小故事，要 gpt-image 一张图画完主体与场景，提示词锁定预设网格；按实测格距裁切或双密度合读，合并到颜色上限；共用评估器评估，合格即落成画作。多张用批量。付费（一张 low 图约 0.006 USD）",
   shape: PAID_SHAPE,
   sizes: PIXEL_OPENAI_SIZES,
   landing: ARTWORK_LANDING,

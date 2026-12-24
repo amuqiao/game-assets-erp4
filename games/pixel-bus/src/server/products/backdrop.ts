@@ -5,6 +5,7 @@ import {
   BACKDROP_MODEL,
   BACKDROP_TITLE_MAX,
   OPENAI_BACKDROP,
+  PROCEDURAL_BACKDROP,
   validateBackdropContent,
 } from "../index.ts";
 import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion } from "./attributes.ts";
@@ -22,7 +23,7 @@ export const backdrop = defineProduct({
       constraints: { min_length: 1, max_length: BACKDROP_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "场景（抽签原文）",
+      description: "场景名称或程序主题与种子",
     },
     {
       name: "size",
@@ -37,7 +38,7 @@ export const backdrop = defineProduct({
       name: "chain",
       title: "背景链路",
       type: "ENUM",
-      enum_values: [{ value: OPENAI_BACKDROP.key, title: OPENAI_BACKDROP.title }],
+      enum_values: [OPENAI_BACKDROP, PROCEDURAL_BACKDROP].map(({ key, title }) => ({ value: key, title })),
       required: true,
       source: "GIVEN",
       key: true,

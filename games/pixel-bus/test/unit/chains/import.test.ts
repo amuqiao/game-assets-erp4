@@ -136,3 +136,21 @@ test("composition is explicit per imported artwork and cannot erase a required s
     code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
   });
 });
+
+test("an exact pixel enlargement preserves transparent margins and isolated dots", async () => {
+  const grid = {
+    width: 17,
+    height: 18,
+    rows: Array.from({ length: 18 }, (_, y) =>
+      y === 1 ? "........a........" : y >= 5 && y <= 13 ? "....aaaafffff...." : ".................",
+    ),
+  };
+  const direct = await run(artworkPng(grid), { size: "s17x18" });
+  const expanded = {
+    width: 51,
+    height: 54,
+    rows: grid.rows.flatMap((row) => Array<string>(3).fill([...row].map((c) => c.repeat(3)).join(""))),
+  };
+  const enlarged = await run(artworkPng(expanded), { size: "s17x18" });
+  expect(gridOf(enlarged.items[0]?.content.bytes)).toEqual(gridOf(direct.items[0]?.content.bytes));
+});

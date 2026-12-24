@@ -2,7 +2,7 @@ import { ART_CRAFT_SIZES } from "../../sizes.ts";
 // 合成链路「角色＋背景合成」（B2-0017 §5）：把一个角色件（画面大小的透明层）盖在一个背景件上，落成来源为「合成」的
 // 画作。三步：① 描边环——背景里与角色浅色格上下左右相邻的格改成描边色（角色最常见的深色剪影色，没有就用黑），让角色从
 // 背景里跳出来；② 颜色预算——角色的颜色（含描边色）原样保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；
-// ③ 近色归并——背景色与某角色色的色差低于同图下限时改成那个角色色。免费、确定，复用已出的角色与背景。
+// ③ 近色先复用角色色，共享色不重复占预算；只合并新增背景色。免费、确定，复用已出的角色与背景。
 
 import { defineJob, type GameContext, type InputItem, itemRef, z } from "@erp4/sdk";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
@@ -21,7 +21,7 @@ import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 export const COMPOSE: ChainInfo = {
   key: "art_compose",
   title: "角色＋背景合成",
-  version: 1,
+  version: 2,
   source_kind: "composed",
 };
 
@@ -131,12 +131,11 @@ export function composeLayers(sprite: Grid, backdrop: Grid, limit: number): Comp
   };
   if (visible.rows.some((row, y) => [...row].some((c, x) => c === EMPTY_CELL && !covered(x, y))))
     return { ok: false, problem: "背景有空格（背景应铺满）" };
-  const merged = mergeToN(visible, budget).grid;
-
-  // 近色归并：背景色与某角色色太近就改成那个角色色（取最近的）。
+  // 先复用角色的近色，再量化背景新增色。共享色已占角色的名额，不重复挤占背景预算。
+  // 固定角色色的做法与 libimagequant 的 fixed colors 一致；这里复用现有网格合色，不引入通用量化器。
   const remapped: Record<string, string> = {};
   const backdropColors = new Set<string>();
-  for (const row of merged.rows) for (const c of row) if (c !== EMPTY_CELL) backdropColors.add(c);
+  for (const row of visible.rows) for (const c of row) if (c !== EMPTY_CELL) backdropColors.add(c);
   for (const b of backdropColors) {
     if (spriteColors.has(b)) continue;
     let best: { key: string; d: number } | null = null;
@@ -146,13 +145,22 @@ export function composeLayers(sprite: Grid, backdrop: Grid, limit: number): Comp
     }
     if (best !== null) remapped[b] = best.key;
   }
+  const reused: Grid = {
+    ...visible,
+    rows: visible.rows.map((row) => [...row].map((c) => remapped[c] ?? c).join("")),
+  };
+  const novel: Grid = {
+    ...reused,
+    rows: reused.rows.map((row) => [...row].map((c) => (spriteColors.has(c) ? EMPTY_CELL : c)).join("")),
+  };
+  const merged = mergeToN(novel, budget).grid;
 
   const rows = Array.from({ length: height }, (_, y) =>
     Array.from({ length: width }, (_, x) => {
       if (isSprite(x, y)) return at(sprite, x, y) as string;
       if (ring.has(y * width + x)) return outline;
-      const b = at(merged, x, y) as string;
-      return remapped[b] ?? b;
+      const b = at(reused, x, y) as string;
+      return spriteColors.has(b) ? b : (at(merged, x, y) as string);
     }).join(""),
   );
   return {
@@ -175,7 +183,7 @@ export const artCompose = defineJob({
   type: `${JOB_NAMESPACE}.${COMPOSE.key}`,
   title: COMPOSE.title,
   description:
-    "把一个角色件盖在一个背景件上：背景里贴着角色浅色边的一圈改成描边色，角色颜色原样保留、背景合并到剩下的颜色预算，与角色色太近的背景色改成角色色；过共用评估器的准入后落成来源为「合成」的画作。免费、同输入同结果",
+    "把一个角色件盖在一个背景件上：背景里贴着角色浅色边的一圈改成描边色，角色颜色原样保留、与角色色太近的背景色先复用角色色，共享色不重复占预算，其余背景色合并到剩下的颜色预算；过共用评估器的准入后落成来源为「合成」的画作。免费、同输入同结果",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",
@@ -223,7 +231,7 @@ export const artCompose = defineJob({
               entries: [
                 `角色：${spriteTitle}（${spriteItem.item_id}）`,
                 `背景：${String(backdropItem.attributes.title)}（${backdropItem.item_id}）`,
-                ...(typeof card === "string" ? [`卡（角色与背景同卡）：${card}`] : []),
+                ...(typeof card === "string" ? [`角色卡：${card}`] : []),
               ],
             },
           ]),

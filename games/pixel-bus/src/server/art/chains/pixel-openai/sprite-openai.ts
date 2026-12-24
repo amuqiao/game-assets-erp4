@@ -1,5 +1,5 @@
 // 角色层「OpenAI 角色」（B2-0017 §4）：一个种子一张图。按卡写的故事（模板 `images.sprite` 只用主体）买一张透明底的
-// 前景层——同一张画的角色那一层，角色按取景放在画面里，被画边裁掉的部分不画。提示词锁定画布网格，还原只裁不缩（`grid.ts`，
+// 前景层——同一张画的角色那一层，角色按取景放在画面里，被画边裁掉的部分不画。提示词锁定画布网格，按实测格距裁切或双密度合读（`grid.ts`，
 // 取景框是整张画布裁成预设宽高比，位置保留），合并到颜色数；角色评估合格即落成角色件（画面大小的透明层）。与背景同种子
 // 即同卡。多张用批量（`batch.ts`）。付费。
 import { z } from "@erp4/sdk";
@@ -17,7 +17,7 @@ import { aspectCrop } from "./restore.ts";
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
   title: "OpenAI 角色",
-  version: 6,
+  version: 8,
   source_kind: "generated",
 };
 
@@ -65,7 +65,7 @@ const SPRITE: AssetKind<SpriteKey> = {
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_SPRITE_ASSET,
   description:
-    "角色层（单张）：一个种子一张图。按卡写一个小故事、按故事的主体买一张透明底的角色层：角色按取景画在画面里，提示词锁定 38×52 网格；还原只裁不缩并合并到颜色数；角色评估（孤立像素、描边、保真）合格即落成角色件。多张用批量。付费（一张 low 图约 0.006 USD）",
+    "角色层（单张）：一个种子一张图。按卡写一个小故事、按故事的主体买一张透明底的角色层：角色按取景画在画面里，提示词锁定 38×52 网格；按实测格距裁切或双密度合读并合并到颜色数；角色评估（孤立像素、描边、保真）合格即落成角色件。多张用批量。付费（一张 low 图约 0.006 USD）",
   shape: SPRITE_SHAPE,
   sizes: SPRITE_SIZES,
   landing: assetLanding("sprite", SPRITE),

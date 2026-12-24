@@ -25,6 +25,7 @@ export { PICK_CRAFTS, pickArtworks } from "./pick-craft.ts";
 export * from "./picture/index.ts";
 export * from "./pixelize.ts";
 export * from "./preferences.ts";
+export { backdropProcedural, PROCEDURAL_BACKDROP } from "./procedural/backdrop-job.ts";
 export { artProcedural, executeArtProcedural, PROCEDURAL, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
 export { RIVAL_BENCHMARK, RIVAL_REFERENCE } from "./reference-data.ts";
 export * from "./regions.ts";
