@@ -73,15 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 17,
+    version: 18,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       colors: 16,
       design:
-        "Write a simple pose for a 38x52 bead board. Subject field: exact noun, dominant silhouette, two key features and one action with a single large prop, up to 24 words. Show animals as chubby close-up portraits. Make the head take the top half of the board and the action take the lower half. Ordinary objects and vehicles keep a familiar broad silhouette, no face unless personified. Honor REQUIRED words. Background: 12 words only, three overlapping scenery shapes at different depths with one curving into the lower corner. Use luminous contrasting hues and colored shadows. No small decorations.",
+        "Art-direct ONE unmistakable pose for a chunky pixel puzzle. Describe only what is visible. Subject: exact noun plus one signature shape, one bold marking and one readable interaction with a large prop. At most 26 words. Animals: close-up round head, both eyes, shoulders and paws. Objects and vehicles: broad iconic profile, make personification explicit only when intended. Keep REQUIRED terms. Background: 14 words maximum, a bright distant opening, overlapping side scenery, a near corner curling inward. Palette: contrast the hero against its setting, light and shadow in different hues.",
       render:
-        "Giant retro puzzle icon made with chunky square beads. Only 38 beads across. Hero fills the board with ONE bead of space at each side. Broad face and oversized features where present. Draw the outer contour in one dark plum bead, use vivid colored shadows two or three beads wide inside it, generous highlight patches. Surround the silhouette with layered asymmetrical shapes, bright distance, darker foreground. Use luminous fruit and ocean colors. Keep all required objects and distinctive natural markings as broad shapes. No black background, decorative rays or fine background texture.",
+        "Colorful 16-bit puzzle cover. Clean big stepped shapes. One tile of clear space around the subject. Make the hero MASSIVE, two thirds of the picture area. Natural objects have no face. Keep signature markings and required details. One-bead midnight-purple outer contour, light edge on the shaded side. Within each shape, nest a large highlight, warm midtone and cool colored shadow like layers of cut paper. Contrasting scenery fills the gaps in asymmetric curves at three depths. Keep ink out of scenery. No texture, confetti or empty strips.",
     },
     compact: false,
     direction:
