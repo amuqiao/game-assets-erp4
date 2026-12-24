@@ -39,6 +39,26 @@ export const levelMake = defineJob({
   inputs: ["artwork"],
   max_items: LEVEL_COUNT.max,
   child_types: [LEVEL_BUILD, LEVEL_MEASURE],
+  flow: [
+    { key: "admit", title: "画作与参数准入", kind: "STEP", after: [] },
+    {
+      key: "candidates",
+      title: "分波构造与精测候选",
+      kind: "CHILD",
+      after: ["admit"],
+      child_types: [LEVEL_BUILD, LEVEL_MEASURE],
+      note: "按波构造并精测满足条件的候选，达到判停条件后停止。此处汇总各波次，详情按子任务查询。",
+    },
+    { key: "pick", title: "排序与挑选", kind: "STEP", after: ["candidates"] },
+    {
+      key: "fallback",
+      title: "选择最近可解候选",
+      kind: "STEP",
+      after: ["pick"],
+      note: "仅在没有候选命中难度要求时执行。",
+    },
+    { key: "emit", title: "保存关卡与报告", kind: "STEP", after: ["pick", "fallback"] },
+  ],
   errors: [
     "PIXEL_BUS_SPEC_INVALID",
     "PIXEL_BUS_ARTWORK_NOT_ADMITTED",

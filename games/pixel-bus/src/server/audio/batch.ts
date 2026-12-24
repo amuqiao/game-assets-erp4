@@ -109,6 +109,16 @@ export const audioBatch = defineJob({
   products: ["audio"],
   execution: "ORCHESTRATED",
   child_types: [`${JOB_NAMESPACE}.audio_synthesize`],
+  flow: [
+    {
+      key: "synthesize",
+      title: "按用途与轮次合成候选",
+      kind: "CHILD",
+      after: [],
+      child_types: [`${JOB_NAMESPACE}.audio_synthesize`],
+      note: "每个用途每轮一个独立子任务，组内可并行，保留已成功的声音。",
+    },
+  ],
   errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_INTERRUPTED"],
   params,
   result,
@@ -333,6 +343,17 @@ export const audioGenerateBatch = defineJob({
   paid: true,
   description: "按声音合同拼接共同风格、用途设计和轮次提示，逐件生成音效或音乐。每轮每项都可能计费，失败即停止。",
   child_types: [generateType],
+  flow: [
+    {
+      key: "generate",
+      title: "逐条生成声音候选",
+      kind: "CHILD",
+      after: [],
+      child_types: [generateType],
+      paid: true,
+      note: "按用途与轮次逐件等待，失败停止后续购买，成功候选保留。",
+    },
+  ],
   params: generateParams,
   async run(ctx, p) {
     const tasks: Candidate[] = [];
@@ -354,6 +375,16 @@ export const audioConformBatch = defineJob({
   paid: false,
   description: "为已入库的原件指定用途和截取起点，按目标时长、声道、响度和循环要求规整。风格与设计仅用于留档。",
   child_types: [conformType],
+  flow: [
+    {
+      key: "conform",
+      title: "按用途批量规整音频",
+      kind: "CHILD",
+      after: [],
+      child_types: [conformType],
+      note: "各原件独立截取并校验时长、声道、响度与循环，可并行处理。",
+    },
+  ],
   params: conformParams,
   async run(ctx, p) {
     const tasks = p.entries.map((e, i) => ({

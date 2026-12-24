@@ -857,6 +857,17 @@ const skinProduction = {
   execution: "ORCHESTRATED",
   inputs: ["style", ...SKIN_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
+  flow: [
+    {
+      key: "image",
+      title: "生成原图",
+      kind: "CHILD",
+      after: [],
+      child_types: [IMAGES_GENERATE],
+      paid: true,
+      note: "按画风、用途与参考生成原图。原图保存后由本任务处理交付尺寸、切分或透明背景，详见产物与报告。",
+    },
+  ],
   paid: true,
   errors: [
     "PIXEL_BUS_NO_CANDIDATE",
@@ -1071,6 +1082,17 @@ export const uiImageGenerate = defineJob({
   execution: "ORCHESTRATED",
   inputs: ["style", ...UI_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
+  flow: [
+    {
+      key: "image",
+      title: "生成原图",
+      kind: "CHILD",
+      after: [],
+      child_types: [IMAGES_GENERATE],
+      paid: true,
+      note: "按画风、用途与参考生成原图。原图保存后由本任务处理交付尺寸、切分或透明背景，详见产物与报告。",
+    },
+  ],
   paid: true,
   errors: [
     "PIXEL_BUS_NO_CANDIDATE",

@@ -22,6 +22,9 @@ export const motionGenerate = defineJob({
   product: "procedural_motion",
   max_items: 1,
   execution: "LEAF",
+  flow: [
+    { key: "motion", title: "生成程序动效", kind: "JOB", after: [], note: "按参数生成确定性动效数据并校验交付格式。" },
+  ],
   paid: false,
   inputs: ["derived_from_motion"],
   params: MotionParams,

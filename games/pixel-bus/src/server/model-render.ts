@@ -69,6 +69,15 @@ export const modelUiJob = defineJob({
   model_render_source: true,
   max_items: 1,
   execution: "LEAF",
+  flow: [
+    {
+      key: "render",
+      title: "登记已有模型渲染图",
+      kind: "JOB",
+      after: [],
+      note: "读取已完成的正式渲染记录并校验目标交付规格，保存成图与模型来源。此工序不重新启动渲染。",
+    },
+  ],
   inputs: ["model"],
   params: ModelUiParams,
   execute: (ctx, p) => registerImage(ctx, p, { slice_top: 0, slice_right: 0, slice_bottom: 0, slice_left: 0 }),
@@ -82,6 +91,15 @@ export const modelSkinJob = defineJob({
   model_render_source: true,
   max_items: 1,
   execution: "LEAF",
+  flow: [
+    {
+      key: "render",
+      title: "登记已有模型渲染图",
+      kind: "JOB",
+      after: [],
+      note: "读取已完成的正式渲染记录并校验目标交付规格，保存成图与模型来源。此工序不重新启动渲染。",
+    },
+  ],
   inputs: ["model"],
   params: ModelSkinParams,
   execute: modelSkin,

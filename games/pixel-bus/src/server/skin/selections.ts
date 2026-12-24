@@ -97,6 +97,15 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
     visibility: "PUBLIC",
     product: id,
     execution: "LEAF",
+    flow: [
+      {
+        key: "compose",
+        title: "组合已有外观素材",
+        kind: "JOB",
+        after: [],
+        note: "校验各用途图片并保存整套外观和来源引用，不重新生成原图。",
+      },
+    ],
     max_items: 1,
     paid: false,
     errors: ["PIXEL_BUS_SKIN_SELECTION_INVALID"],
