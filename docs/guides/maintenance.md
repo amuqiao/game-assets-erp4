@@ -32,7 +32,11 @@ Markdown 提交时检查 ADR 索引、行内相对路径和研究资料边界。
 
 ## 盘点和判断
 
-先运行 `git status --short --branch`，查看在途改动，再看 `git worktree list` 和 `git stash list`。忽略来源查 `git check-ignore -v -- <路径>`，已跟踪内容查 `git ls-files -- <路径>`。本机全局规则和 `.git/info/exclude` 也可能生效。清理前确认目录没有活跃任务、挂载、软链接、未提交源码或唯一副本。不要对整个仓库执行忽略文件清扫。
+在 ERP4 根目录运行 `pnpm local:inventory`。重点先看占用大的未分类目录、备份与研究附件，再看可重建项。需要交给脚本时运行 `pnpm --silent local:inventory --json`，得到 `rows`（路径、类别、逻辑字节和文件数）和 `vanished`（盘点中已消失的文件数）。只查文件元数据，不打开正文，不跟随符号链接。路径本身也可能敏感，不要提交原始输出。
+
+只覆盖当前工作树内被 Git 忽略的未跟踪文件。逻辑大小包含硬链接重复计数，不等于磁盘占用或可释放空间。外部工作树、私密归档目录、Docker 卷与镜像、PM2 目录另查。未知路径归为待复核，不能据此自动删除。
+
+再运行 `git status --short --branch`，查看在途改动，再看 `git worktree list` 和 `git stash list`。忽略来源查 `git check-ignore -v -- <路径>`，已跟踪内容查 `git ls-files -- <路径>`。本机全局规则和 `.git/info/exclude` 也可能生效。清理前确认目录没有活跃任务、挂载、软链接、未提交源码或唯一副本。不要对整个仓库执行忽略文件清扫。
 
 | 路径或存储 | 谁维护、如何恢复 | 默认处置 |
 | --- | --- | --- |

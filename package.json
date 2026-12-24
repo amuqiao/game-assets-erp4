@@ -8,6 +8,7 @@
   },
   "scripts": {
     "prepare": "lefthook install",
+    "local:inventory": "node tooling/local-inventory.ts",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --no-sort --workspace-concurrency=6 run typecheck",

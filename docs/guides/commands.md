@@ -16,6 +16,7 @@
 
 | 脚本 | 做什么 |
 | --- | --- |
+| `pnpm local:inventory` | 只读汇总本工作树中 Git 忽略的未跟踪文件，按逻辑大小降序排列。加 `--json` 供工具处理。恢复与清理条件见[维护指南](maintenance.md) |
 | `pnpm lint` | Biome 检查 |
 | `pnpm format` | Biome 检查并自动修复 |
 | `pnpm typecheck` | 根与全部包的类型检查 |

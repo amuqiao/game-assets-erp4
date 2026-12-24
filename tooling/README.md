@@ -4,6 +4,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
+| `local-inventory.ts` | 调用 Git 取得实际忽略清单，用文件元数据统计大小，不读文件正文、不清理。见[资料维护](../docs/guides/maintenance.md) |
 | `verify-full.ts`、`perf.ts` | `pnpm verify:full`：校验暂存树，逐步跑 lint、类型、依赖规则、contract/unit/http/web、`players:build`、integration/e2e、工作台布局检查（不跑 perf），输出写入 `var/verify-full-<时间>.log`，写证明 `var/verify/full-<树哈希>-<时间>.json`；`pnpm perf`：只跑 perf 层，同一证明写法（ADR-0037 §3、§5） |
 | `test-layers.ts` | 测试层清单（快层、重层、perf）与软预算的唯一出处；`package.json` 脚本里的 `--project` 与它一致由命令索引测试比对 |
 | `verify/` | 验收会话与证明：`session.ts`（逐步执行、日志、SIGINT）、`proof.ts`（合成证明、摘要、保留最近 20 次）、`layer-report.ts` 与 `vitest-reporter.ts`（官方 Reporter API 的最小 reporter，写分层汇总） |
