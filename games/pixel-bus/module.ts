@@ -33,6 +33,7 @@ import { levelRemeasure } from "./src/server/remeasure.ts";
 import { homeImageFocus } from "./src/server/skin/home-focus.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/selections.ts";
+import { SERIES_JOBS } from "./src/server/skin/series.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
@@ -65,6 +66,7 @@ const jobs: readonly AnyJobDeclaration[] = [
   ...SKIN_JOBS,
   ...SKIN_SELECTION_JOBS,
   ...SHEET_JOBS,
+  ...SERIES_JOBS,
   ...AUDIO_JOBS,
   audioBatch,
   modelSkinJob,

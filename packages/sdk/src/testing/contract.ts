@@ -16,6 +16,7 @@ import { type JobRun, type RunJobOptions, runJob } from "./run-job.ts";
 export interface JobContractCase
   extends Pick<
     RunJobOptions,
+    | "modelSeries"
     | "buildModel"
     | "readModelRender"
     | "inputs"
@@ -82,6 +83,7 @@ export function describeJobContract(game: GameDeclaration, cases: readonly JobCo
       throw new Error(`Job contract of ${game.id}: case "${c.name}" names unknown Job type ${c.type}`);
   }
   const optionsOf = (c: JobContractCase): RunJobOptions => ({
+    ...(c.modelSeries === undefined ? {} : { modelSeries: c.modelSeries }),
     ...(c.buildModel === undefined ? {} : { buildModel: c.buildModel }),
     ...(c.inputs === undefined ? {} : { inputs: c.inputs }),
     ...(c.readModelRender === undefined ? {} : { readModelRender: c.readModelRender }),

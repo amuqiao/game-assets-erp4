@@ -68,11 +68,26 @@ pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflig
 
 ## 三维模型出图与交付
 
-车辆按[首发车队](../../tooling/blender/README.md#首发双车复产与交付)制作。乘客在[乘客工作台](studios/passengers/README.md)验收造型和动作，比例试制依赖 `passenger_gloss@3`。标题和画框按下文制作。
+车辆与乘客从「新建生产」的车辆外观或乘客外观发起。乘客在[乘客工作台](studios/passengers/README.md)验收造型和动作，比例试制依赖 `passenger_gloss@3`。标题和画框按下文制作。
 
 模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。普通界面图按零边距登记，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
 
 标题和画框各有原图件。烘焙输出记录保存模型、原件、摘要与标题可见范围或画框几何。换件时按选中的原图取得凭据。册位只管用途和规格，未发布的生产结果可以直接选入草稿。
+
+### 成套制作
+
+新建生产选「建模并制作整套外观」。CLI 提交 `pixel_bus.fleet_make` 或 `pixel_bus.passengers_make`，参数如 `{"style":"tour","name":"旅行巴士"}` 或 `{"style":"kitten","name":"猫耳乘客"}`。用 `model_bake_plan` 查看款式对应的成图、尺寸与交付位。内部制作任务从同一个模型按角色出图，成功后调用外观组合任务。组合失败可在素材库用已有图重新组合。没有自动入册或替换。原生画框按下文签样。
+
+从仓库根目录部署本机执行器。先组装乘客快照，组装内容来自项目受审源码，忽略生成副本。修改任一源文件后重新组装和封存，核对 `src/server/skin/series.ts` 中声明的源码摘要与操作。用封存命令输出的 dir 分别构建镜像。
+
+```sh
+python3 games/pixel-bus/builders/passengers-v1/entry.py --assemble
+node tooling/blender/seal.mjs games/pixel-bus/builders/passengers-v1 --snapshot
+node tooling/blender/seal.mjs games/pixel-bus/builders/fleet-v1 --snapshot
+node tooling/blender/build-image.mjs <dir>
+```
+
+在本机 `.env` 的 `ERP4_PRODUCTION_BUILDER_IMAGES` 登记两组 `源码摘要=sha256:完整镜像摘要`，用英文逗号分隔。根据 ADR-0046 排空在途任务并重新加载。指定同格式的 `ERP4_TEST_BUILDER_IMAGES` 运行 `pixel-bus-models.test.ts` 可在测试库验证真实生产。
 
 ## 向 Pixel Bus 交付首页标题
 

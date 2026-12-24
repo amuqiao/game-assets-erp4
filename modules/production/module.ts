@@ -37,11 +37,32 @@ export const productionModule = defineModule({
   settings: z.strictObject({
     blender_image: imageSetting,
     bake_image: imageSetting,
+    builder_images: z
+      .string()
+      .regex(/^[a-f0-9]{64}=sha256:[a-f0-9]{64}(,[a-f0-9]{64}=sha256:[a-f0-9]{64})*$/)
+      .transform((value) => value.split(",").map((pair) => [pair.slice(0, 64), pair.slice(65)] as const))
+      .refine(
+        (entries) => new Set(entries.map(([digest]) => digest)).size === entries.length,
+        "每份制作源码只允许一个镜像",
+      )
+      .transform((entries) => Object.fromEntries(entries))
+      .optional(),
   }),
   build(ctx) {
     const imageId = ctx.settings.blender_image;
     const bake = ctx.settings.bake_image;
+    const builders = ctx.settings.builder_images;
     const deps = {
+      ...(builders === undefined
+        ? {}
+        : {
+            builders: new Map(
+              Object.entries(builders).map(([source, imageId]) => [
+                source,
+                { imageId, run: render, inspect: inspectImage },
+              ]),
+            ),
+          }),
       ...(bake === undefined ? {} : { bake: { imageId: bake, run: render, inspect: inspectImage } }),
       ...(imageId === undefined ? {} : { blender: { imageId, run: render, inspect: inspectImage } }),
       items: ctx.use<ItemsService>("items"),
@@ -57,7 +78,14 @@ export const productionModule = defineModule({
       service,
       jobs: [modelRenderJob(deps)],
       queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE],
-      configCheckers: [builderImageChecker({ registry: ctx.registry, blender: deps.blender, bake: deps.bake })],
+      configCheckers: [
+        builderImageChecker({
+          registry: ctx.registry,
+          blender: deps.blender,
+          bake: deps.bake,
+          builders: deps.builders,
+        }),
+      ],
     };
   },
 });

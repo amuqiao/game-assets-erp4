@@ -17,6 +17,7 @@ import { type TestInputItem, withDigest } from "./inputs.ts";
 
 export interface FakeContextOptions<P> {
   readonly params: P;
+  readonly modelSeries?: GameContext<unknown>["modelSeries"];
   readonly buildModel?: GameContext<P>["buildModel"];
   readonly job_id?: string;
   /** 平台渲染能力的显式替身，未提供时不绑定。 */
@@ -58,6 +59,7 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
   return {
     job_id: options.job_id ?? "00000000-0000-7000-8000-000000000000",
     params: options.params,
+    ...(options.modelSeries === undefined ? {} : { modelSeries: options.modelSeries }),
     ...(options.buildModel === undefined ? {} : { buildModel: options.buildModel }),
     ...(options.readModelRender === undefined ? {} : { readModelRender: options.readModelRender }),
     progressCalls,

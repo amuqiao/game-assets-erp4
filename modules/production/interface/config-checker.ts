@@ -11,13 +11,17 @@ interface Use {
   readonly builder: ModelBuilderDeclaration;
 }
 
-/** 游戏的建模声明：有 bake 的用 bake 镜像，其余用 blender 镜像（与 game-jobs 的选择一致）。 */
-function uses(game: GameDeclaration): { blender: Use[]; bake: Use[] } {
-  const found = { blender: [] as Use[], bake: [] as Use[] };
+/** 成套制作按封存源码查镜像，单件烘焙及普通建模分别使用原有执行器。 */
+function uses(game: GameDeclaration): { blender: Use[]; bake: Use[]; series: Use[] } {
+  const found = { blender: [] as Use[], bake: [] as Use[], series: [] as Use[] };
   for (const job of game.jobs) {
     const builder = "model_builder" in job ? (job.model_builder as ModelBuilderDeclaration | undefined) : undefined;
     if (builder === undefined) continue;
-    found[builder.bake ? "bake" : "blender"].push({ game: game.id, job: job.type, builder });
+    found[builder.series !== undefined ? "series" : builder.bake ? "bake" : "blender"].push({
+      game: game.id,
+      job: job.type,
+      builder,
+    });
   }
   return found;
 }
@@ -26,6 +30,7 @@ export function builderImageChecker(deps: {
   readonly registry: Pick<FrozenRegistry, "games">;
   readonly blender: BlenderExecutor | undefined;
   readonly bake: BlenderExecutor | undefined;
+  readonly builders?: ReadonlyMap<string, BlenderExecutor> | undefined;
 }): ConfigChecker {
   return {
     code: "PRODUCTION_BUILDER_IMAGE_INVALID",
@@ -49,6 +54,26 @@ export function builderImageChecker(deps: {
         }
         const expected = mine[0]?.builder.source_sha256 ?? "";
         const problem = imageProblem(executor.imageId, expected, await executor.inspect(executor.imageId));
+        if (problem) issues.push({ title: problem.title, detail: problem.detail, object });
+      }
+      const series = new Map(
+        all
+          .flatMap((u) => u.series)
+          .filter((u) => u.game === gameId)
+          .map((u) => [u.builder.source_sha256, u]),
+      );
+      for (const [source, use] of series) {
+        const executor = deps.builders?.get(source);
+        const object = { kind: "JOB_TYPE", id: use.job, name: use.job } as const;
+        if (!executor) {
+          issues.push({
+            title: "未配置成套制作镜像",
+            detail: `请在 production.builder_images 中为封存源码 ${source} 配置完整镜像 ID`,
+            object,
+          });
+          continue;
+        }
+        const problem = imageProblem(executor.imageId, source, await executor.inspect(executor.imageId));
         if (problem) issues.push({ title: problem.title, detail: problem.detail, object });
       }
       return issues;

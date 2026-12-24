@@ -74,6 +74,10 @@ describe("game", () => {
       "pixel_bus.asset_sheet_generate",
       "pixel_bus.asset_sheet_slice",
       "pixel_bus.asset_sheet_slice_ui",
+      "pixel_bus.fleet_bake",
+      "pixel_bus.fleet_make",
+      "pixel_bus.passengers_bake",
+      "pixel_bus.passengers_make",
       "pixel_bus.audio_generate",
       "pixel_bus.audio_synthesize",
       "pixel_bus.audio_conform",
@@ -426,6 +430,18 @@ describe("jobs", () => {
         null,
         false,
         pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`)?.timeout_ms ?? null,
+      ]),
+      ...["fleet", "passengers"].flatMap((key) => [
+        [`pixel_bus.${key}_bake`, "PRODUCTION", "LEAF", "INTERNAL", null, false, null],
+        [
+          `pixel_bus.${key}_make`,
+          "COMPOSITE",
+          "ORCHESTRATED",
+          "PUBLIC",
+          null,
+          false,
+          pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}_make`)?.timeout_ms,
+        ],
       ]),
       // 音频（ADR-0042 §7）：生成是付费的编排（买一段再规整）；本地合成与规整是免费的叶子。
       [

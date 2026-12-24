@@ -352,3 +352,91 @@ test("a job whose image label disagrees with the declared source is refused at a
     detail: expect.stringContaining(imageId),
   });
 });
+
+test("series binds distinct operations to the same model and refuses reordered bytes before commit", async () => {
+  const f = setup();
+  if (job.kind !== "PRODUCTION" || !job.model_builder) throw Error("expected builder");
+  const pixels = new Uint8Array(4 * 4 * 4);
+  pixels[23] = 255;
+  const drive = encodePng({ width: 4, height: 4, data: pixels });
+  pixels[27] = 255;
+  const portrait = encodePng({ width: 4, height: 4, data: pixels });
+  const run = vi.fn(async (_id: string, input: Uint8Array, request: Uint8Array) => {
+    const { operation } = JSON.parse(new TextDecoder().decode(request));
+    if (operation === "BUILD") return f.bytes;
+    expect(input).toEqual(f.bytes);
+    return operation === "DRIVE" ? drive : portrait;
+  });
+  const saveBake = vi.fn();
+  let reverse = true;
+  const bakeJob = defineJob({
+    type: "lab.bake",
+    title: "制作",
+    description: "按角色制作",
+    kind: "PRODUCTION",
+    execution: "LEAF",
+    product: "picture",
+    max_items: 2,
+    params: job.params,
+    model_builder: {
+      ...job.model_builder,
+      series: {
+        operations: ["DRIVE", "PORTRAIT"],
+        modelAttributes: () => ({ name: "模型", origin: "lab", license: "own" }),
+      },
+    },
+    async execute(ctx) {
+      if (!ctx.modelSeries) throw Error("missing series");
+      const list = [...ctx.modelSeries];
+      return {
+        items: (reverse ? list.reverse() : list).map(({ png }) => ({
+          attributes: {},
+          content: { media_type: "image/png", bytes: png },
+        })),
+      };
+    },
+  });
+  const game = defineGame({
+    ...f.game,
+    products: [
+      modelAsset,
+      {
+        id: "picture",
+        title_attribute: "name",
+        title: "图",
+        description: "图",
+        attributes: [],
+        media: { content: ["image/png"] },
+        sources: [{ role: "model", title: "模型", product: "model_asset", required: false, production_only: true }],
+      },
+    ],
+    jobs: [bakeJob],
+  });
+  const deps = {
+    ...f.deps,
+    items: { ...f.deps.items, saveBake },
+    builders: new Map([["b".repeat(64), { imageId, inspect: labelled(), run }]]),
+    registry: { ...f.deps.registry, games: [game], game: () => game },
+  };
+  const type = gameJobTypes(deps)[0];
+  if (type?.execution !== "LEAF" || !type.admit || !type.commit) throw Error("expected leaf");
+  const basis = (await type.admit(f.tx, { game_id: "lab", type: type.type, params, parent: null })).basis ?? {};
+
+  await expect(type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
+  expect(f.items.createItems).not.toHaveBeenCalled();
+  reverse = false;
+  run.mockResolvedValueOnce(f.bytes).mockResolvedValueOnce(drive).mockResolvedValueOnce(new Uint8Array());
+  await expect(type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
+  expect(f.items.createItems).not.toHaveBeenCalled();
+  expect(saveBake).not.toHaveBeenCalled();
+  const stored = await type.execute(f.context(basis), params);
+  f.items.createItems.mockResolvedValueOnce(["model"]).mockResolvedValueOnce(["a", "b"]);
+  const result = await type.commit(f.tx, f.success(basis, stored));
+  expect(result.outputs?.map((o) => o.ref_id)).toEqual(["a", "b", "model"]);
+  expect(
+    saveBake.mock.calls.map((call) => [call[2].model_id, call[2].recipe.operation, call[2].recipe.original_item_id]),
+  ).toEqual([
+    ["model", "DRIVE", "a"],
+    ["model", "PORTRAIT", "b"],
+  ]);
+});

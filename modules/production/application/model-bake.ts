@@ -1,6 +1,6 @@
-// 同一次执行产出模型和原图。GLB 头的总长度划分两份文件，步骤结果只保留对象引用。
+// 单图按 GLB 头拆分，成套图从同一 GLB 分别出图。步骤结果只保留对象引用。
 import { AppError, sha256Hex, type Tx } from "@erp4/platform";
-import type { ModelBuilderDeclaration, ProductDeclaration, RenderRecipeContent } from "@erp4/sdk";
+import { type ModelBuilderDeclaration, modelAsset, type ProductDeclaration, type RenderRecipeContent } from "@erp4/sdk";
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { commitProduction, type ProductionCommit } from "./commit.ts";
 import { renderOriginal } from "./model-render.ts";
@@ -26,13 +26,12 @@ export interface BuildOutput extends StoredOutput {
   readonly baked?: {
     delivery?: ReturnType<NonNullable<Bake["delivery"]>>;
     model: StoredItem;
-    width: number;
-    height: number;
+    images: { operation: string; width: number; height: number }[];
   };
 }
 
 function invalid(): never {
-  throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "烘焙结果必须包含完整模型和带透明边距的原始 PNG" });
+  throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "模型、烘焙原图或操作顺序与制作合同不符" });
 }
 
 export function splitBake(bytes: Uint8Array, image_id: string) {
@@ -95,8 +94,7 @@ export async function storeBake(
     baked: {
       ...(bake.delivery ? { delivery: bake.delivery(params, pair.bounds) } : {}),
       model,
-      width: pair.render.width,
-      height: pair.render.height,
+      images: [{ operation: bake.operation, width: pair.render.width, height: pair.render.height }],
     },
   };
 }
@@ -110,9 +108,16 @@ export async function commitBake(
   imageId: string,
 ) {
   const pair = stored.baked;
-  const png = stored.items[0];
-  if (!pair || !png || !builder.bake) invalid();
-  const { model, width, height } = pair;
+  const operations = builder.series?.operations ?? (builder.bake ? [builder.bake.operation] : []);
+  if (
+    !pair ||
+    !operations.length ||
+    pair.images.length !== operations.length ||
+    stored.items.length !== operations.length ||
+    pair.images.some((image, i) => image.operation !== operations[i])
+  )
+    invalid();
+  const { model } = pair;
   const [id] = await deps.items.createItems(tx, {
     game_id: commit.game_id,
     product_id: "model_asset",
@@ -121,26 +126,30 @@ export async function commitBake(
   });
   if (!id) invalid();
   const result = await commitProduction(tx, deps, { ...commit, inputs: [{ role: "model", many: false, ids: [id] }] });
-  const original = result.result.items[0]?.item_id;
-  if (!original) invalid();
-  await deps.items.saveBake(tx, commit.game_id, {
-    model_id: id,
-    name: String(model.attributes.name),
-    model_sha256: model.content.sha256,
-    image_id: imageId,
-    content: png.content,
-    recipe: {
-      purpose: "BAKE",
-      builder_id: builder.id,
-      version: builder.version,
-      source_sha256: builder.source_sha256,
-      operation: builder.bake.operation,
-      pixel_width: width,
-      pixel_height: height,
-      original_item_id: original,
-      ...(pair.delivery ? { delivery: pair.delivery } : {}),
-    },
-  });
+  for (const [index, { operation, width, height }] of pair.images.entries()) {
+    const png = stored.items[index];
+    const original = result.result.items[index]?.item_id;
+    if (!png) invalid();
+    if (!original) invalid();
+    await deps.items.saveBake(tx, commit.game_id, {
+      model_id: id,
+      name: String(model.attributes.name),
+      model_sha256: model.content.sha256,
+      image_id: imageId,
+      content: png.content,
+      recipe: {
+        purpose: "BAKE",
+        builder_id: builder.id,
+        version: builder.version,
+        source_sha256: builder.source_sha256,
+        operation,
+        pixel_width: width,
+        pixel_height: height,
+        original_item_id: original,
+        ...(pair.delivery ? { delivery: pair.delivery } : {}),
+      },
+    });
+  }
   return { ...result, outputs: [...(result.outputs ?? []), { ref_kind: "ITEM" as const, ref_id: id }] };
 }
 
@@ -184,4 +193,72 @@ export async function commitModel(
     ...stored.preview,
   });
   return result;
+}
+
+// 按封存工序顺序执行，逐张验证，只有全部成功后才允许一次性登记。
+export async function bakeSeries(
+  executor: RenderExecutor,
+  game: string,
+  builder: ModelBuilderDeclaration,
+  model: Uint8Array,
+  params: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  if (!builder.series) invalid();
+  if (!modelAsset.validate_content || modelAsset.validate_content(model, builder.series.modelAttributes(params)).length)
+    invalid();
+  const images = [];
+  for (const operation of builder.series.operations) {
+    signal.throwIfAborted();
+    const request = {
+      game_id: game,
+      builder_id: builder.id,
+      version: builder.version,
+      source_sha256: builder.source_sha256,
+      operation,
+      params: {},
+    };
+    const png = await executor.run(executor.imageId, model, new TextEncoder().encode(JSON.stringify(request)), signal);
+    signal.throwIfAborted();
+    try {
+      const { width, height, data } = decodePng(png);
+      if (png[25] !== 6 || !data.some((v, i) => i % 4 === 3 && v > 0) || !data.some((v, i) => i % 4 === 3 && v === 0))
+        invalid();
+      images.push({ operation, width, height, png, digest: sha256Hex(png) });
+    } catch (error) {
+      if (error instanceof PngError) invalid();
+      throw error;
+    }
+  }
+  return images;
+}
+
+export async function storeSeries(
+  deps: ProductionDeps,
+  game: string,
+  product: ProductDeclaration,
+  series: NonNullable<ModelBuilderDeclaration["series"]>,
+  params: Record<string, unknown>,
+  bytes: Uint8Array,
+  images: Awaited<ReturnType<typeof bakeSeries>>,
+  output: StoredOutput,
+): Promise<BuildOutput> {
+  if (
+    output.items.length !== images.length ||
+    images.some(
+      ({ digest }, i) =>
+        output.items[i]?.content.sha256 !== digest || output.items[i]?.content.media_type !== "image/png",
+    )
+  )
+    invalid();
+  const {
+    items: [model],
+  } = await storeOutput(deps, product, 1, deps.items.contentMaxBytes(game, product.id), {
+    items: [{ attributes: series.modelAttributes(params), content: { bytes, media_type: "model/gltf-binary" } }],
+  });
+  if (!model) invalid();
+  return {
+    ...output,
+    baked: { model, images: images.map(({ operation, width, height }) => ({ operation, width, height })) },
+  };
 }

@@ -18,3 +18,8 @@ blob-report/
 # Claude Code 的本机设置（每人不同，不提交；也让 Biome 不扫它）
 .claude/settings.local.json
 /apps/web/studios/
+
+# 受信乘客制作包由原始配方组装，副本只进入封存目录
+/games/pixel-bus/builders/passengers-v1/*.py
+!/games/pixel-bus/builders/passengers-v1/entry.py
+/games/pixel-bus/builders/passengers-v1/profile.json

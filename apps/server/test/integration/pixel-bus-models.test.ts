@@ -9,11 +9,15 @@ import { type AlbumsHarness, call, HOST, openAlbumsHarness, readZip, settled, WR
 const game = "pixel-bus";
 // 常规测试验证禁用时仍能管理原件。显式指定本地镜像的验收运行还会经过真实的隔离执行器。
 const blenderImage = process.env.ERP4_TEST_BLENDER_IMAGE;
+const seriesImages = process.env.ERP4_TEST_BUILDER_IMAGES;
 const products = pixelBusGame.products.filter((p) => ["model_asset", "render_recipe"].includes(p.id));
 let h: AlbumsHarness;
 beforeAll(async () => {
   h = await openAlbumsHarness({
     worker: true,
+    ...(seriesImages
+      ? { builderImages: Object.fromEntries(seriesImages.split(",").map((pair) => pair.split("="))) }
+      : {}),
     ...(blenderImage ? { blenderImage } : {}),
     games: [
       // 独立建模样例的单件清单不属于正式素材合同。
@@ -527,3 +531,45 @@ test("offline bakes bind exact files, survive concurrent retries and cannot impe
   expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
   expect((await post(metadata)).body.code).toBe("ITEM_DELETED");
 });
+
+for (const [craft, style, product, roles] of [
+  ["fleet", "tour", "vehicle_skin", ["drive", "portrait"]],
+  ["passengers", "kitten", "passenger_skin", ["drive", "portrait", "shine"]],
+] as const) {
+  test(`series ${craft} only registers a complete set with one shared model`, async () => {
+    const response = await call(h, "POST", "/jobs", {
+      game,
+      body: { type: `pixel_bus.${craft}_make`, params: { style, name: "本机试制" } },
+    });
+    expect(response.status, JSON.stringify(response.body)).toBe(202);
+    const job = await settled(h, response.body.id, game, seriesImages ? 160000 : 30000);
+    if (!seriesImages) {
+      expect(job.state, JSON.stringify(job.failure)).toBe("FAILED");
+      return;
+    }
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    const { images, item_id } = job.result;
+    const skin = (await call(h, "GET", `/items/${item_id}`, { game })).body;
+    expect(skin.product_id).toBe(product);
+    const models = new Set<string>();
+    for (const role of roles) {
+      const id = images[role];
+      expect(skin.sources).toContainEqual(expect.objectContaining({ role, item: expect.objectContaining({ id }) }));
+      const image = (await call(h, "GET", `/items/${id}`, { game })).body;
+      models.add(image.sources[0].item.id);
+    }
+    expect(models.size).toBe(1);
+    const renders = (await call(h, "GET", `/items/${[...models][0]}/renders`, { game })).body.items;
+    expect(renders).toHaveLength(roles.length);
+    for (const role of roles)
+      expect(renders).toContainEqual(
+        expect.objectContaining({
+          recipe: expect.objectContaining({
+            purpose: "BAKE",
+            operation: role.toUpperCase(),
+            original_item_id: images[role],
+          }),
+        }),
+      );
+  }, 180000);
+}

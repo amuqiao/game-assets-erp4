@@ -3,6 +3,7 @@ import type { Tx } from "@erp4/platform";
 import type { GameDeclaration, ModelBuilderDeclaration } from "@erp4/sdk";
 import { expect, test, vi } from "vitest";
 import { admitBuild } from "../../application/model-build.ts";
+import type { BlenderExecutor } from "../../application/ports.ts";
 import type { ImageInspection } from "../../domain/image-labels.ts";
 import { builderImageChecker } from "../../interface/config-checker.ts";
 
@@ -31,8 +32,13 @@ const executor = (id: string, inspection: ImageInspection) => ({
   inspect: vi.fn(async () => inspection),
 });
 
-function checker(games: GameDeclaration[], blender?: ReturnType<typeof executor>, bake?: ReturnType<typeof executor>) {
-  return builderImageChecker({ registry: { games }, blender, bake });
+function checker(
+  games: GameDeclaration[],
+  blender?: ReturnType<typeof executor>,
+  bake?: ReturnType<typeof executor>,
+  builders?: ReadonlyMap<string, BlenderExecutor>,
+) {
+  return builderImageChecker({ registry: { games }, blender, bake, builders });
 }
 const coach = game("lab", ["lab.coach", builder("coach", sha("c"))]);
 
@@ -106,4 +112,90 @@ test("admission refuses every mismatch and reports Docker failure as is", async 
       detail: expect.stringMatching(detail),
     });
   await expect(admitBuild(undefined, "lab", b, {})).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+});
+
+test("series builders select each source independently of ordinary and title images", async () => {
+  const first = {
+    ...builder("fleet", sha("d")),
+    series: {
+      operations: ["DRIVE", "PORTRAIT"],
+      modelAttributes: () => ({ name: "甲", origin: "test", license: "test" }),
+    },
+  };
+  const second = {
+    ...builder("frames", sha("e")),
+    series: {
+      operations: ["DRIVE", "PORTRAIT"],
+      modelAttributes: () => ({ name: "甲", origin: "test", license: "test" }),
+    },
+  };
+  const source = game(
+    "lab",
+    ["lab.fleet", first],
+    ["lab.frames", second],
+    ["lab.coach", builder("coach", sha("c"))],
+    ["lab.title", builder("title", sha("f"), true)],
+  );
+  const fleet = executor(imageId, found(sha("d")));
+  const frame = executor(bakeId, found(sha("e")));
+  const ordinary = executor(imageId, found(sha("c")));
+  const title = executor(bakeId, found(sha("f")));
+  expect(
+    await checker(
+      [source],
+      ordinary,
+      title,
+      new Map([
+        [sha("d"), fleet],
+        [sha("e"), frame],
+      ]),
+    ).check(tx, "lab"),
+  ).toEqual([]);
+  expect(fleet.inspect).toHaveBeenCalledOnce();
+  expect(frame.inspect).toHaveBeenCalledOnce();
+  expect(ordinary.inspect).toHaveBeenCalledOnce();
+  expect(title.inspect).toHaveBeenCalledOnce();
+});
+
+test("missing series image is explicit and never borrows an ordinary or bake executor", async () => {
+  const source = game("lab", [
+    "lab.fleet",
+    {
+      ...builder("fleet", sha("d")),
+      series: {
+        operations: ["DRIVE", "PORTRAIT"],
+        modelAttributes: () => ({ name: "甲", origin: "test", license: "test" }),
+      },
+    },
+  ]);
+  const ordinary = executor(imageId, found(sha("d")));
+  const bake = executor(bakeId, found(sha("d")));
+  const issues = await checker([source], ordinary, bake, new Map()).check(tx, "lab");
+  expect(issues).toEqual([
+    expect.objectContaining({
+      title: "未配置成套制作镜像",
+      detail: expect.stringContaining(sha("d")),
+      object: { kind: "JOB_TYPE", id: "lab.fleet", name: "lab.fleet" },
+    }),
+  ]);
+  expect(ordinary.inspect).not.toHaveBeenCalled();
+  expect(bake.inspect).not.toHaveBeenCalled();
+});
+
+test("one shared series source is checked once and a wrong label reports its own job", async () => {
+  const series = {
+    ...builder("fleet", sha("d")),
+    series: {
+      operations: ["DRIVE", "PORTRAIT"],
+      modelAttributes: () => ({ name: "甲", origin: "test", license: "test" }),
+    },
+  };
+  const source = game("lab", ["lab.tour", series], ["lab.swift", series]);
+  const image = executor(imageId, found(sha("e")));
+  const issues = await checker([source], undefined, undefined, new Map([[sha("d"), image]])).check(tx, "lab");
+  expect(issues).toHaveLength(1);
+  expect(issues[0]?.detail).toContain(sha("d"));
+  expect(issues[0]?.detail).toContain(sha("e"));
+  expect(image.inspect).toHaveBeenCalledOnce();
+  expect(await checker([source], undefined, undefined, new Map([[sha("d"), image]])).check(tx, "other")).toEqual([]);
 });

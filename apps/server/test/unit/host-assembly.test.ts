@@ -147,6 +147,10 @@ describe("assembleHost", () => {
       ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
+      ...["fleet", "passengers"].flatMap((craft) => [
+        [`pixel_bus.${craft}_bake`, "PRODUCTION", "LEAF", "production.render"],
+        [`pixel_bus.${craft}_make`, "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
+      ]),
       // 音频（ADR-0042 §7）：生成编排一个音频子 Job；本地合成与规整是叶子。
       ["pixel_bus.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],

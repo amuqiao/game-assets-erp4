@@ -4,6 +4,8 @@
 
 **建模产件**　游戏在 `model_builder.bake.delivery` 中用制作参数和成图边界生成交付信息，由生产流程随模型渲染记录登记。该步骤不建册。见 `application/model-bake.ts` 和 Pixel Bus 的 `title-job.ts`。
 
+**同一模型的多张原图**　`model_builder.series` 声明有序操作，不允许同时指定单图烘焙或偏好排名。按源码摘要从 `ERP4_PRODUCTION_BUILDER_IMAGES` 精确选择执行环境。模型、图件和各自的烘焙记录共用一次成功事务，不接受游戏替换图像字节。外层复合任务组合成品，制作失败时整套重新建模。见 [ADR-0046](../../docs/adr/0046-blender-execution.md)。
+
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |

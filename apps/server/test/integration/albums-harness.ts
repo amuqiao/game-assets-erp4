@@ -137,6 +137,7 @@ export async function openAlbumsHarness(
   options: {
     games?: readonly GameDeclaration[];
     blenderImage?: string;
+    builderImages?: Record<string, string>;
     imageProviders?: HostOptions["images"]["providers"];
     testDb?: TestDatabase;
     bucket?: string;
@@ -166,7 +167,7 @@ export async function openAlbumsHarness(
     platform: { database, storage, audit: createAudit(), logger },
     settings: {
       jobs: { compute_threads: 1 },
-      production: { blender_image: options.blenderImage },
+      production: { blender_image: options.blenderImage, builder_images: options.builderImages },
       items: { import_max_bytes: 1024 * 1024 },
       images: {},
       audio: {},
@@ -332,7 +333,7 @@ export async function place(h: AlbumsHarness, albumId: string, pairs: readonly (
 export type JobBody = Record<string, any>;
 
 /** Reads the Job until it ends. */
-export async function settled(h: AlbumsHarness, jobId: string, game = GAME): Promise<JobBody> {
+export async function settled(h: AlbumsHarness, jobId: string, game = GAME, timeoutMs = 30_000): Promise<JobBody> {
   let last: JobBody = {};
   await waitUntil(
     async () => {
@@ -340,7 +341,7 @@ export async function settled(h: AlbumsHarness, jobId: string, game = GAME): Pro
       last = read.json();
       return ["SUCCEEDED", "FAILED", "CANCELED"].includes(last.state);
     },
-    30_000,
+    timeoutMs,
     `Job ${jobId} settled`,
   );
   return last;

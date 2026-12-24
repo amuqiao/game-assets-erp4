@@ -217,8 +217,7 @@ def render(folder):
             (folder/"pose.png").unlink()
 
 
-new_base = not (ROOT/"source.blend").exists()
-if new_base:
+def build_base():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sculpt.form = body_field
     sculpt.build = build_mesh
@@ -226,14 +225,22 @@ if new_base:
     rig.posture = posture
     rig.build()
     sprint()
-    export(ROOT)
 
-variant = ROOT/"variant"
-skin = json.loads(Path("/skin.json").read_text())
-variant.mkdir()
-bpy.ops.wm.open_mainfile(filepath=str(ROOT/"source.blend"))
-add_ears(skin["ears"])
-export(variant)
-if new_base:
-    render(ROOT)
-render(variant)
+
+def build_studio():
+    new_base = not (ROOT/"source.blend").exists()
+    if new_base:
+        build_base()
+        export(ROOT)
+    variant = ROOT/"variant"
+    skin = json.loads(Path("/skin.json").read_text())
+    variant.mkdir()
+    bpy.ops.wm.open_mainfile(filepath=str(ROOT/"source.blend"))
+    add_ears(skin["ears"])
+    export(variant)
+    if new_base:
+        render(ROOT)
+    render(variant)
+
+if __name__ == "__main__":
+    build_studio()

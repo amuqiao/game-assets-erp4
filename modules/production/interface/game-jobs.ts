@@ -57,11 +57,13 @@ import {
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import {
   type BuildOutput,
+  bakeSeries,
   commitBake,
   commitModel,
   splitBake,
   storeBake,
   storePreview,
+  storeSeries,
 } from "../application/model-bake.ts";
 import { admitBuild, buildModel, checkBuildEnvironment, validateBuilder } from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
@@ -327,16 +329,24 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const fromRender = declaration.model_render_source === true;
   const builder = declaration.model_builder;
   const bake = builder?.bake;
-  const executor = bake ? deps.bake : deps.blender;
+  const series = builder?.series;
+  const executor = series ? deps.builders?.get(builder.source_sha256) : bake ? deps.bake : deps.blender;
   const model = game.products.find((p) => p.id === "model_asset");
   if (builder !== undefined) {
-    const target = bake
-      ? model &&
-        product.media.content.includes("image/png") &&
-        !declaration.inputs?.length &&
-        product.sources?.some((s) => s.role === "model" && s.product === model.id && s.production_only && !s.many)
-      : product.id === "model_asset";
-    if (declaration.execution !== "LEAF" || declaration.max_items !== 1 || !target || fromRender)
+    const target =
+      bake || series
+        ? model &&
+          product.media.content.includes("image/png") &&
+          !declaration.inputs?.length &&
+          product.sources?.some((s) => s.role === "model" && s.product === model.id && s.production_only && !s.many)
+        : product.id === "model_asset";
+    if (
+      declaration.execution !== "LEAF" ||
+      declaration.max_items !== (series?.operations.length ?? 1) ||
+      (series && declaration.preferences) ||
+      !target ||
+      fromRender
+    )
       throw new Error(`Invalid model builder declaration: ${declaration.type}`);
     validateBuilder(game.id, builder);
   }
@@ -364,7 +374,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   };
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
-    if (bake) await deps.games.lockProducts(tx, game.id, ["model_asset", product.id].sort());
+    if (bake || series) await deps.games.lockProducts(tx, game.id, ["model_asset", product.id].sort());
     else await requireProduct(tx, deps, game, declaration.product);
     const refs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
     const extra = await attachInputs(tx, deps, gameId, attached, request.params);
@@ -443,7 +453,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     };
     if (!builder) return commitProduction(tx, deps, input);
     if (!executor) throw Error("Missing builder executor");
-    return bake
+    return bake || series
       ? commitBake(tx, deps, input, success.result, builder, executor.imageId)
       : commitModel(tx, deps, input, success.result, executor.imageId);
   };
@@ -470,10 +480,14 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       ...(builder === undefined
         ? {}
         : {
-            timeout_ms: 160000,
+            timeout_ms: 160000 * (1 + (series?.operations.length ?? 0)),
             // 受理指纹用于在重试前拒绝换包或换镜像。建模调用或产件语义变化时同步升版。
             codeVersion: JSON.stringify([
-              bake ? `model-bake/1/${bake.operation}` : "model-build/2",
+              series
+                ? ["model-series/1", ...series.operations]
+                : bake
+                  ? `model-bake/2/${bake.operation}`
+                  : "model-build/2",
               builder.id,
               builder.version,
               builder.source_sha256,
@@ -486,6 +500,21 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
         if (builder !== undefined) {
           checkBuildEnvironment(executor, game.id, builder, p, ctx.basis.model_build);
           const build = () => buildModel(executor, game.id, builder, p, ctx.basis.model_build, ctx.signal);
+          if (series && model && executor) {
+            const bytes = await build();
+            const images = await bakeSeries(executor, game.id, builder, bytes, p, ctx.signal);
+            const output = await asGameRun(() =>
+              execute(
+                {
+                  ...context,
+                  modelSeries: images.map(({ operation, png, width, height }) => ({ operation, png, width, height })),
+                },
+                p as never,
+              ),
+            );
+            ctx.signal.throwIfAborted();
+            return storeSeries(deps, game.id, model, series, p, bytes, images, await store(output));
+          }
           if (bake && model && executor) {
             const pair = splitBake(await build(), executor.imageId);
             const output = await asGameRun(() =>

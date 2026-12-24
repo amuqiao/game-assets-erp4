@@ -30,6 +30,18 @@ export function validateBuilder(game: string, builder: ModelBuilderDeclaration):
       typeof builder.bake.modelAttributes !== "function")
   )
     throw new Error("Invalid bake declaration");
+  if (builder.series) {
+    const { operations, modelAttributes } = builder.series;
+    if (
+      builder.bake ||
+      typeof modelAttributes !== "function" ||
+      operations.length < 2 ||
+      operations.length > 20 ||
+      new Set(operations).size !== operations.length ||
+      operations.some((op) => op === "BUILD" || !/^[A-Z][A-Z0-9_]{0,49}$/.test(op))
+    )
+      throw Error("Invalid series declaration");
+  }
   if (typeof builder.params !== "function") throw new Error("A model builder must map its execution parameters");
 }
 

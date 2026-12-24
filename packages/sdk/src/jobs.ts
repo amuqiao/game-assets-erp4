@@ -32,6 +32,11 @@ export interface ModelBuilderDeclaration<P extends z.ZodObject = z.ZodObject> {
   readonly id: string;
   readonly version: number;
   readonly source_sha256: string;
+  /** 同一模型在同一受信镜像按顺序出多张原图，按操作顺序产件。 */
+  readonly series?: {
+    readonly operations: readonly string[];
+    modelAttributes(params: z.output<P>): { name: string; origin: string; license: string };
+  };
   /** 同次建模烘焙一张 PNG 时，模型作为原图的生产来源随成功事务保存。 */
   readonly bake?: {
     readonly operation: string;

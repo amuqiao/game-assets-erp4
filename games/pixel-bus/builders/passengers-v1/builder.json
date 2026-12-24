@@ -1,0 +1,14 @@
+{
+  "game_id": "pixel-bus",
+  "builder_id": "clay_passengers",
+  "version": 1,
+  "license": "Pixel Bus 项目原创乘客、骨架、动画与烘焙配方，供本项目使用。",
+  "entry": "entry.py",
+  "params": { "style": ["default", "kitten"] },
+  "outputs": {
+    "DRIVE": { "size": [432, 60], "model": true },
+    "SHINE": { "size": [48, 60], "model": true },
+    "PORTRAIT": { "size": [384, 384], "model": true }
+  },
+  "files": ["entry.py", "clay.py", "profile.json", "bake.py", "rig.py", "sculpt.py", "glint.py"]
+}

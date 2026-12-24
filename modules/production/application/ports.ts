@@ -52,6 +52,8 @@ export interface BlenderExecutor extends RenderExecutor {
 export interface ProductionDeps {
   readonly blender?: BlenderExecutor;
   readonly bake?: BlenderExecutor;
+  /** 成套制作按封存源码精确选择执行镜像。 */
+  readonly builders?: ReadonlyMap<string, BlenderExecutor>;
   readonly items: ItemsPort;
   readonly images: ImagesPort;
   readonly audio: AudioPort;

@@ -1,4 +1,5 @@
 import { activation } from "../../src/server/audio/batch.ts";
+import { bakePlan } from "../../src/server/bake-plan.ts";
 import { levelJson, sizePreset } from "../../src/shared/index.ts";
 import { makeLevel } from "./support/built-level.ts";
 // Job 接入测试（ADR-0027 §7）：pixel-bus 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
@@ -167,6 +168,37 @@ const selectionCase = (product: string) => {
   };
 };
 describeJobContract(pixelBusGame, [
+  ...(
+    [
+      ["fleet", "tour", "vehicle_skin"],
+      ["passengers", "kitten", "passenger_skin"],
+    ] as const
+  ).flatMap(([craft, style, product]) => {
+    const params = { style, name: "试制" };
+    const plan = bakePlan({ craft, style });
+    const bake = "pixel_bus." + craft + "_bake";
+    const modelSeries = plan.outputs.map(({ role, width, height, layers }) => {
+      const data = new Uint8Array(width * height * 4);
+      const h = height / Math.max(layers.length, 1);
+      const begin = role === "drive" ? Math.max(0, layers.indexOf("shade")) * h : 0;
+      data.fill(255, begin * width * 4, (begin + h) * width * 4);
+      data[begin * width * 4 + 3] = 0;
+      return { operation: role.toUpperCase(), width, height, png: encodePng({ width, height, data }) };
+    });
+    return [
+      { name: craft + "原图", type: bake, params, modelSeries },
+      {
+        name: craft + "成套制作",
+        type: "pixel_bus." + craft + "_make",
+        params,
+        stubs: {
+          [bake]: () => ({ result: { items: plan.outputs.map(({ role }) => ({ item_id: role })) } }),
+          ["pixel_bus." + product + "_compose"]: () => ({ result: { items: [{ item_id: "selection" }] } }),
+        },
+      },
+    ];
+  }),
+
   selectionCase("vehicle_skin"),
   selectionCase("passenger_skin"),
   {

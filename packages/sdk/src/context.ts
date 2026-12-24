@@ -57,6 +57,8 @@ export interface GameLogger {
 export interface GameContext<P> {
   /** 仅声明建模器的生产叶子可用，执行平台已冻结的建模参数。 */
   buildModel?(): Promise<Uint8Array>;
+  /** 同一个 GLB 的全套原图，顺序与制作包声明一致。 */
+  readonly modelSeries?: readonly { operation: string; png: Uint8Array; width: number; height: number }[];
   /** 读取已绑定的模型渲染记录，或本次建模一同烘焙的原图。 */
   readModelRender?(): Promise<{ png: Uint8Array; image_id: string; width: number; height: number }>;
   readonly job_id: string;

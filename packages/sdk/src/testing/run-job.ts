@@ -71,6 +71,7 @@ export interface ComputeInfo {
 
 export interface RunJobOptions {
   /** 仅为声明了受信建模器的生产类型绑定固定替身。 */
+  readonly modelSeries?: GameContext<unknown>["modelSeries"];
   readonly buildModel?: GameContext<unknown>["buildModel"];
   /** 仅为声明了三维出图用途的生产类型绑定固定替身。 */
   readonly readModelRender?: GameContext<unknown>["readModelRender"];
@@ -261,6 +262,7 @@ async function execute(
     ...(job.kind === "PRODUCTION" &&
     job.model_builder !== undefined &&
     !job.model_builder.bake &&
+    !job.model_builder.series &&
     state.options.buildModel !== undefined
       ? { buildModel: state.options.buildModel }
       : {}),
@@ -268,6 +270,9 @@ async function execute(
     (job.model_render_source === true || job.model_builder?.bake !== undefined) &&
     state.options.readModelRender !== undefined
       ? { readModelRender: state.options.readModelRender }
+      : {}),
+    ...(job.kind === "PRODUCTION" && job.model_builder?.series && state.options.modelSeries
+      ? { modelSeries: state.options.modelSeries }
       : {}),
     job_id: root.jobId,
     evidence: state.evidence,
