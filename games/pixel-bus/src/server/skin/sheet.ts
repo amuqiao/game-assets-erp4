@@ -81,6 +81,7 @@ import {
   layerStrip,
   splitStep,
 } from "./layered.ts";
+import { targetProblem } from "./target.ts";
 
 /** 组图提示词的上限（只对组图；其余 Job 仍按生图上限）。 */
 export const SHEET_PROMPT_MAX = 2500;
@@ -346,7 +347,7 @@ const Cell = z.strictObject({
   target_product: choice({ skin_image: "游戏美术图", ui_image: "界面图" })
     .default("skin_image")
     .meta({ title: "目标产品" }),
-  target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 car.body、ui.button.play" }),
+  target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 bus.hood、ui.button.play" }),
   prompt: z.string().min(1).max(200).meta({ title: "这一格", description: "这一格画什么（英文更稳）" }),
   anchors: AnchorsParam.optional(),
   span: z
@@ -407,6 +408,8 @@ export const AssetSheetGenerateParams = z
       for (const message of placeCells(spans, sheetLayout(p)).problems)
         issue.addIssue({ code: "custom", path: ["cells"], message });
     p.cells.forEach((cell, i) => {
+      const problem = targetProblem(cell.target_slot, cell.target_product, 1);
+      if (problem) issue.addIssue({ code: "custom", path: ["cells", i, "target_slot"], message: problem });
       for (const message of anchorProblems(cell.anchors))
         issue.addIssue({ code: "custom", path: ["cells", i, "anchors"], message });
     });
@@ -663,6 +666,10 @@ function readSheet(ctx: FailContext, item: InputItem, padding: number, scale: nu
   const a = item.attributes;
   const [columns, rows] = [Number(a.columns), Number(a.rows)];
   const cells = (a.cells as readonly string[]).map((c) => parseCell(c) as SheetCell);
+  for (const cell of cells) {
+    const message = targetProblem(cell.slot, cell.product, 1);
+    if (message) ctx.fail("PIXEL_BUS_SHEET_UNMET", message);
+  }
   const layout = { columns, rows };
   const spans = Array.isArray(a.spans)
     ? (a.spans as string[]).map((t) => parseSpan(t) as CellSpan)

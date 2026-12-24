@@ -37,7 +37,7 @@ const LAYERED = item("skin-1", "skin_image", { target_slot: "car", layers: ["sha
 const digest = (input: TestInputItem) => createHash("sha256").update(input.content).digest("hex");
 
 const params = {
-  target_slot: "car.body",
+  target_slot: "study.body",
   prompt: "the car body without doors",
   style: "st-1",
   frame_width: 64,

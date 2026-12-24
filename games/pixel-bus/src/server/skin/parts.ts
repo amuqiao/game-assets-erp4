@@ -47,6 +47,7 @@ import {
   layerStrip,
   splitStep,
 } from "./layered.ts";
+import { imageTarget } from "./target.ts";
 
 /** 一套最多几个零件（一张图 3 × 2 以内，每格还够大）。 */
 export const PARTS_MAX = 6;
@@ -55,10 +56,10 @@ const side = (title: string) => z.int().min(8).max(FRAME_SIDE_MAX).meta({ title,
 
 const Part = z.strictObject({
   ...skinClassificationParams,
-  target_slot: z
-    .string()
-    .regex(SLOT_NAME)
-    .meta({ title: "目标槽", description: "游戏的槽 id，如 car.body、car.body.doorL" }),
+  target_slot: imageTarget("skin_image", 1).meta({
+    title: "目标槽",
+    description: "游戏的槽 id，如 bus.hood、bus.doorL",
+  }),
   prompt: z.string().min(1).max(300).meta({ title: "零件", description: "这一格画什么（英文更稳）" }),
   frame_width: side("宽"),
   frame_height: side("高"),

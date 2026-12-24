@@ -92,6 +92,7 @@ import {
   splitStep,
 } from "./layered.ts";
 import { SKIN_SLOT_SPEC, UI_SLOT_SPEC } from "./slot-spec.ts";
+import { frameProblem, imageTarget } from "./target.ts";
 
 export * from "./content.ts";
 
@@ -385,10 +386,6 @@ const frameSide = (title: string) =>
   z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
 const common = {
-  target_slot: z
-    .string()
-    .regex(SLOT_NAME)
-    .meta({ title: "目标槽", description: "游戏中接收此素材的位置标识，如 car.body。用于选件与交付。" }),
   prompt: z.string().min(1).max(1000).meta({ title: "画面", description: "画什么（英文更稳）" }),
   style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
   frames: z
@@ -492,6 +489,10 @@ export const FitAnchorParam = FitAnchorChoice.default("bottom").meta({
 export const SkinImageGenerateParams = z
   .strictObject({
     ...common,
+    target_slot: imageTarget("skin_image").meta({
+      title: "目标槽",
+      description: "填写图片用途。首页标题和画框使用专用烘焙。",
+    }),
     style: itemRef("style")
       .optional()
       .meta({ title: "画风", description: "可不选；给了就带着画风的参考图生图，前缀与禁止事项并入提示词" }),
@@ -507,6 +508,8 @@ export const SkinImageGenerateParams = z
     ...specifiedParams(SKIN_SPECIFIED),
   })
   .superRefine((p, issue) => {
+    const problem = frameProblem(p.target_slot, "skin_image", p.frames);
+    if (problem) issue.addIssue({ code: "custom", path: ["frames"], message: problem });
     if (p.upscale) {
       if (p.alpha)
         issue.addIssue({ code: "custom", path: ["upscale"], message: "只放大不透明的背景（alpha = false）" });
@@ -559,6 +562,10 @@ export function nineSliceRow(
 export const UiImageGenerateParams = z
   .strictObject({
     ...common,
+    target_slot: imageTarget("ui_image").meta({
+      title: "目标槽",
+      description: "填写图片用途。首页标题和画框使用专用烘焙。",
+    }),
     ...specifiedParams(UI_SPECIFIED),
     slice: z
       .strictObject({

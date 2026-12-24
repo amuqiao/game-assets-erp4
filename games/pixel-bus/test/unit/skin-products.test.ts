@@ -103,7 +103,7 @@ describe("grid and prompt", () => {
     expect([layout.columns, layout.rows]).toEqual([1, 3]);
     expect(layout.cell.width / layout.cell.height).toBeGreaterThan(1.5);
     const parsed = SkinImageGenerateParams.safeParse({
-      target_slot: "bead.body",
+      target_slot: "study.bead",
       prompt: "x",
       style: "st-1",
       frames: 5,

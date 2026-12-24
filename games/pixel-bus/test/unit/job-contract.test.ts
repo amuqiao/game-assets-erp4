@@ -441,7 +441,7 @@ describeJobContract(pixelBusGame, [
     name: "skin_image_generate (2 frames)",
     type: "pixel_bus.skin_image_generate",
     params: {
-      target_slot: "bead.body",
+      target_slot: "study.bead.body",
       prompt: "a bead",
       style: STYLE_ITEM.item_id,
       frames: 2,
@@ -469,7 +469,7 @@ describeJobContract(pixelBusGame, [
     name: "skin_image_generate (key mode, anchors)",
     type: "pixel_bus.skin_image_generate",
     params: {
-      target_slot: "bead.body",
+      target_slot: "study.bead.body",
       prompt: "a bead person",
       style: STYLE_ITEM.item_id,
       frame_width: 32,

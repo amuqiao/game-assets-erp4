@@ -1,9 +1,8 @@
 // 首页图是游戏美术图的一种创作入口，复用同一次生产与交付，不新增产品或平台工具。
 import { choice, itemRef, z } from "@erp4/sdk";
 import { SKIN_SPECIFIED, specifiedParams, specifiedProblems } from "../style/specified.ts";
-import { SLOT_NAME } from "./content.ts";
-
 import { HOME_CANVAS, HOME_COMPOSITION } from "./home-composition.ts";
+import { imageTarget } from "./target.ts";
 
 export { HOME_CANVAS } from "./home-composition.ts";
 
@@ -46,7 +45,7 @@ export const HomeImageGenerateParams = z
     style: itemRef("style")
       .optional()
       .meta({ title: "画风", description: "可选画风，参考图与提示词沿用游戏美术图生产" }),
-    target_slot: z.string().regex(SLOT_NAME).default("home.illustration").meta({ title: "目标槽" }),
+    target_slot: imageTarget("skin_image", 1).default("home.illustration").meta({ title: "目标槽" }),
     ...specifiedParams(SKIN_SPECIFIED, "指定参考：仅启发载体、画风与氛围，按本次首页主体范围重新构图"),
   })
   .superRefine((params, issue) => {

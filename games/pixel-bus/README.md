@@ -56,7 +56,7 @@ pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflig
 
 ### 用画框验证另一条产品线
 
-素材册的 `art.border` 先查已登记游戏美术图。缺图再用 `pixel_bus.model_skin` 引用模型与正式渲染记录，校验来源、用途、尺寸和透明区域。成图能复用就不重烘焙。光照问题重渲染，几何问题回到模型，短屏裁切回到游戏布局。素材册和关卡册分别发布。两条线共用输入引用、任务、件、报告和册的生命周期，画框无需求解或模拟胜率。
+素材册的 `art.border` 先查已登记游戏美术图。缺图时按专用画框制作流程烘焙，登记原图、几何与来源。普通渲染转图不产生专用凭据。成图能复用就不重烘焙。光照问题重渲染，几何问题回到模型，短屏裁切回到游戏布局。素材册和关卡册分别发布。两条线共用输入引用、任务、件、报告和册的生命周期，画框无需求解或模拟胜率。
 
 验收在 ERP4 运行 `TEST_WORKERS=1 pnpm exec vitest run --project integration apps/server/test/integration/{pixel-bus-levels,pixel-bus-models,albums-selection-specs}.test.ts`，游戏仓运行 `npm run delivery:verify` 复验两类发布及重复导入。
 
@@ -70,7 +70,7 @@ pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=level_preflig
 
 车辆按[首发车队](../../tooling/blender/README.md#首发双车复产与交付)制作。乘客在[乘客工作台](studios/passengers/README.md)验收造型和动作，比例试制依赖 `passenger_gloss@3`。标题和画框按下文制作。
 
-模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。界面图保留九宫格规则，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
+模型详情的「用作游戏图片」将正式渲染图登记为单帧图片。普通界面图按零边距登记，游戏美术图支持分层和锚点。预览只供挑选。专用烘焙已有原图件时直接复用，避免重复登记。
 
 标题和画框各有原图件。烘焙输出记录保存模型、原件、摘要与标题可见范围或画框几何。换件时按选中的原图取得凭据。册位只管用途和规格，未发布的生产结果可以直接选入草稿。
 

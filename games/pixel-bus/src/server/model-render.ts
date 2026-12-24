@@ -3,30 +3,34 @@
 import { defineJob, type GameContext, itemRef, type ProductionOutput, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../shared/game.ts";
 import { skinClassificationOf, skinClassificationParams } from "./skin/classification.ts";
-import { SLOT_NAME } from "./skin/content.ts";
+import { imageTarget } from "./skin/target.ts";
 
 const imageFields = {
   model: itemRef("model_asset").meta({ title: "三维模型" }),
   render_id: z.uuid().meta({
     title: "模型渲染图",
-    description: "只可选用正式渲染图。预览和烘焙记录可在模型详情中查看。",
+    description: "仅用于普通单帧图。标题和画框请直接选用专用烘焙原件。",
     "x-parameter-role": "MODEL_RENDER",
     "x-model-field": "model",
   }),
 };
-const slot = z.string().regex(SLOT_NAME);
+
 export const ModelSkinParams = z.strictObject({
   ...imageFields,
   ...skinClassificationParams,
-  target_slot: slot
-    .refine((v) => v !== "home.title", "首页标题属于界面图")
-    .meta({ title: "目标槽", description: "画作边框", examples: ["art.border"] }),
+  target_slot: imageTarget("skin_image", 1).meta({
+    title: "目标槽",
+    description: "储备美术图",
+    examples: ["home.bus"],
+  }),
 });
 export const ModelUiParams = z.strictObject({
   ...imageFields,
-  target_slot: slot
-    .refine((v) => v !== "art.border", "画框属于游戏美术图")
-    .meta({ title: "目标槽", description: "首页标题", examples: ["home.title"] }),
+  target_slot: imageTarget("ui_image", 1).meta({
+    title: "目标槽",
+    description: "储备界面图",
+    examples: ["home.badge"],
+  }),
 });
 
 async function registerImage<P extends z.output<typeof ModelUiParams>>(
@@ -72,7 +76,7 @@ export const modelUiJob = defineJob({
 export const modelSkinJob = defineJob({
   type: `${JOB_NAMESPACE}.model_skin`,
   title: "模型渲染图转游戏美术图",
-  description: "选用模型已完成的渲染图，保存为游戏美术图并检查交付规格，无需重新渲染。",
+  description: "选用模型已完成的渲染图，保存为单帧游戏美术图，无需重新渲染。",
   kind: "PRODUCTION",
   product: "skin_image",
   model_render_source: true,

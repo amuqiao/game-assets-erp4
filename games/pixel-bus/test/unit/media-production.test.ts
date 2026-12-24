@@ -21,11 +21,37 @@ describe("media production parameter contract", () => {
         "x-model-field": "model",
       });
       expect(schema.properties?.model).toMatchObject({ "x-ref": { kind: "ITEM", product: "model_asset" } });
-      const target_slot = params === ModelSkinParams ? "art.border" : "home.title";
+      const target_slot = params === ModelSkinParams ? "home.bus" : "home.badge";
       expect(params.safeParse({ model: "model-1", render_id: render, target_slot }).success).toBe(true);
       expect(params.safeParse({ model: "model-1", render_id: "", target_slot }).success).toBe(false);
       expect(params.safeParse({ model: "model-1", render_id: "not-a-render", target_slot }).success).toBe(false);
     }
+  });
+
+  test("ordinary image production reserves dedicated bakes and checks target ownership before purchase", () => {
+    for (const schema of [
+      ModelSkinParams.shape.target_slot,
+      ModelUiParams.shape.target_slot,
+      SkinImageGenerateParams.shape.target_slot,
+      UiImageGenerateParams.shape.target_slot,
+    ]) {
+      for (const key of ["art.border", "home.title", "frame.bay.border", "sfx.car.start"])
+        expect(schema.safeParse(key).success).toBe(false);
+      expect(schema.safeParse("extra.launch").success).toBe(true);
+    }
+    const car = { target_slot: "car.body", prompt: "bus", frame_width: 64, frame_height: 64 };
+    expect(SkinImageGenerateParams.safeParse({ ...car, frames: 1 }).success).toBe(false);
+    expect(SkinImageGenerateParams.safeParse({ ...car, frames: 9 }).success).toBe(true);
+    expect(ModelUiParams.shape.target_slot.safeParse("car.body").success).toBe(false);
+    expect(ModelSkinParams.shape.target_slot.safeParse("car.body").success).toBe(false);
+    expect(
+      AssetSheetGenerateParams.safeParse({
+        style: "test",
+        label: "items",
+        prompt: "icons",
+        cells: [{ target_slot: "home.title", prompt: "title" }],
+      }).success,
+    ).toBe(false);
   });
 
   test("required media inputs and paid image quality remain outside optional tuning", () => {
