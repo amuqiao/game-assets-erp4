@@ -33,4 +33,4 @@
 
 ## CLI（`apps/cli`）
 
-只经 HTTP 调 api；写请求带 `X-Client: CLI`（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。命令与退出码见[命令索引](commands.md)，不在这里重复。每个子命令自己声明选项表（`node:util` 的 `parseArgs`），命令表 `COMMANDS` 同时用于分发、帮助与索引测试。本机用 `pnpm erp4 …`（读 `.env` 的 `ERP4_API_URL`）。
+业务命令经 HTTP 调 api，本地 PNG、音频工序直接处理文件，游戏脚手架处理仓库文件；写请求带 `X-Client: CLI`（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。命令与退出码见[命令索引](commands.md)，不在这里重复。每个子命令自己声明选项表（`node:util` 的 `parseArgs`），命令表 `COMMANDS` 同时用于分发、帮助与索引测试。本机用 `pnpm erp4 …`（读 `.env` 的 `ERP4_API_URL`）。

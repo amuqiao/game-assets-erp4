@@ -68,12 +68,12 @@
 | 系统定时 | 登记模块 | 范围 | 周期 |
 | --- | --- | --- | --- |
 | 原件回收（ADR-0018） | `items` | 平台级（原件跨游戏内容寻址去重） | 每日 |
-| 证据过期（ADR-0018 §4、0019） | `images` | 每游戏；M4 先写成用例并测试，M5 登记（agent 裁决，M4） | 每日 |
-| 音频证据过期（ADR-0042 §7，同 `images.purge_evidence`） | `audio` | 每游戏；未实现，M11 阶段 3 | 每日 |
+| 证据过期（ADR-0018 §4、0019） | `images` | 每游戏 | 每日 |
+| 音频证据过期（ADR-0042 §7，同 `images.purge_evidence`） | `audio` | 每游戏 | 每日 |
 | Job 临时文件清理（ADR-0018） | `jobs` | 平台级 | 每小时 |
 | 操作记录保留期清理（ADR-0021） | `audit`（`modules/audit`） | 每游戏；平台记录永久保留 | 每日 |
 
-- 维护 Job 类型（现有四个，M11 加音频证据清理）都是 `visibility = INTERNAL`，包装已有用例，不出现在新建生产里（agent 裁决，M5）。
+- 维护 Job 类型都是 `visibility = INTERNAL`，包装已有用例，不出现在新建生产里（agent 裁决，M5）。
 - 系统定时的 `health.overdue`：`last_success_at` 早于 `cron.previousRuns(3, now − 宽限)` 的第 3 个时刻即超期；暂停中不算超期（agent 裁决，M5；M5 审查定口径）。
 
 ### 4. 接口要点

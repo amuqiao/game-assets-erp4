@@ -27,7 +27,7 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 | 10 | `trash` | 回收站统一视图；恢复与清除委托登记的种类 | 无表（读各种类） |
 | 11 | `audit`（`modules/audit`） | 操作记录接口（U1–U4：查询、导出、保留期设置）、保留期清理 Job 类型与系统定时；读写 `audit.records` 一律经平台的端口与查询函数（agent 裁决，M5） | `audit.settings` |
 | 12 | `texts` | 文本生成子 Job `texts.generate`（结构化输出，首版不计费）、供应商与模型字典、每游戏文本模型设置（ADR-0019 §8–§15） | `texts.settings` |
-| 13 | `audio`（未实现，M11） | 音频生成子 Job `audio.generate`、证据（含定时清理）、供应商与每游戏音频设置、只买一次台账与熔断；与 `images` 平行（ADR-0042 §7） | `audio.calls`、`audio.evidence`、`audio.settings` |
+| 13 | `audio` | 音频生成子 Job `audio.generate`、证据（含定时清理）、供应商与每游戏音频设置、只买一次台账与熔断；与 `images` 平行（ADR-0042 §7） | `audio.calls`、`audio.evidence`、`audio.settings` |
 
 表名到此为止；列、索引与约束写在模块 README 与迁移里。
 

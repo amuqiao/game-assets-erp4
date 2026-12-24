@@ -6,7 +6,7 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、三个平台队列：`jobs.orchestration`、`jobs.default`、CPU 队列 `jobs.compute`，后者并发取 `compute_threads`）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
+| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、平台默认编排队列 `jobs.orchestration`、默认叶子队列 `jobs.default`、CPU 叶子队列 `jobs.compute` 与计算编排队列 `jobs.compute_orchestration`；CPU 叶子队列并发取 `compute_threads`）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
 | `@erp4/jobs/compute-task` | 线程池任务文件可直接引入的 `move`（重导出 piscina 的 `move`，与池用同一份 piscina；任务文件在 piscina 线程里由 Node 自己剥类型，故此入口只此一项、语法可擦除） | 能依赖引擎的线程池任务文件；不能依赖引擎的（`@erp4/platform` 的 ZIP 任务）改为在任务上声明 `moveResult` |
 | `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 

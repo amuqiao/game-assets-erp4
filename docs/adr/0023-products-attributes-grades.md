@@ -75,7 +75,7 @@
   - `highlight: true` 标出被选中的那张（语义，不写颜色；前端用强调色描边）。`label` ≤ 80 字、`caption` ≤ 200 字；每块 1–60 张。
   - 被引用的证据钉住、不过期，件永久清除时解钉（ADR-0018 §4）；产件时引用的证据不存在或不属于本游戏 → 不可重试失败 `EVIDENCE_EXPIRED`。`reportProblems` 只查结构（纯函数）；证据是否存在由产件与导入时钉住那一步判定。
   - 前端：缩略图网格，点击放大（antd `Image` 与 `Image.PreviewGroup`，同块的图可左右切换）；`INLINE` 图按像素放大（`image-rendering: pixelated`），证据原图平滑缩放；证据已清理（410，钉住以前产出的旧件）显示「原图已清理」。不预生成缩略图（ADR-0024 §4）。
-- `AUDIO` 是一组音频片段，与 `IMAGES` 同形：`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`，引用的音频证据同样钉住（ADR-0042 §7，未实现，M11）。
+- `AUDIO` 是一组音频片段，与 `IMAGES` 同形：`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`，引用的音频证据同样钉住（ADR-0042 §7）。
 - `HEATMAP` 是一张热力图（声谱用，ADR-0042 §12）：`{ title, summary, view?: "SPECTROGRAM", x: { title, bins[] }, y: { title, bins[] }, z: number[][], z_range: { min, max, unit } }`；`z[行][列]`，一行对应一个 `y` bin、一列对应一个 `x` bin，`bins` 严格递增，格子上限 256 列 × 64 行，`z` 为整数且在 `z_range` 内（`reportProblems` 查）；`view` 是平台枚举，前端据此把块放进件详情的「声谱」页签；两条轴按格等距画（对数等距的频率格即对数刻度）。
 - `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)、[手风琴](https://design-system.service.gov.uk/components/accordion/)）。
 - `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。

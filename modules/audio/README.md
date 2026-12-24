@@ -2,7 +2,7 @@
 
 音频生成子 Job、供应商、模型能力字典、价格、证据与每游戏的三对音频设置（细节层）。规则与理由以 [ADR-0042](../../docs/adr/0042-content-products-and-delivery-albums.md) §6–§8、§12，[ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4b 与 [ADR-0019](../../docs/adr/0019-images-and-cost.md) 的只买一次、证据与熔断为准；与 `images` 同一套发送与台账机制，本文只写音频自己的部分。
 
-> 状态：阶段 3c 已实现（2026-12-13）。入口是 Gemini Interactions API，按类型（`SFX` / `MUSIC` / `VOICE`）取供应商与模型，模型能力受理即拒；`FAKE` 供应商（`fake-audio`）免费。四个真实模型都已各调用一次核对（2026-12-14，见「核对结果」）。
+Gemini Interactions API 按 `SFX`、`MUSIC`、`VOICE` 选择供应商与模型。受理时检查模型能力，`FAKE` 供应商（`fake-audio`）用于免费开发和测试。真实调用的历史样本与局限见「核对结果」。
 
 ## 入口
 
@@ -41,9 +41,9 @@
 
 `AudioSettings = { sfx, music, voice, revision, providers, models }`：三对 `{ provider, default_model }` 共用一个 `ETag`、一起保存，某一对可为空；`models` 是能力字典的只读投影（工作台的生成表单按它渲染）。根 Job 受理时三对一起冻结进 `basis.audio_provider`；V4 的默认模型必须服务该对的 `type`（`AUDIO_MODEL_UNSUPPORTED`）。游戏用编排上下文的 `audioModelProblems(needs, model?)` 先问冻结的模型能不能做，用自己的码结束。
 
-## 表（迁移 `0026_audio_voice_setting.sql`）
+## 设置存储
 
-`audio.settings` 加 `voice_provider`、`voice_default_model`；三对列都可空，每对「同有同无」的检查约束；已有行 `voice` 为空。
+`audio.settings` 分别保存 SFX、音乐与语音的供应商和默认模型。三对列都可空，每对须同有同无。
 
 ## 核对结果
 

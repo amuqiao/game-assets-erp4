@@ -2,17 +2,17 @@
 
 册、册位、格、发布、复制、候选、自动分配、导出与件所在册位（细节层）。规则与理由以 [ADR-0026](../../docs/adr/0026-albums-allocation-export.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0027](../../docs/adr/0027-game-sdk.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.5、§2.1、§2.5 为准。
 
-> 状态：M5 完成（2026-11-30）。A1–A4、A6–A12、A14、A16–A19、G6、G7 全部实现（M3）；登记了 items 的引用检查器、三个对象动作 Job 类型（`albums.allocate`、`albums.publish`、`albums.export`）与它们的分区队列。M5：回收站种类 `ALBUM`（2B，见下「回收站种类」），清除后仍在跑的册 Job 按 `ALBUM_DELETED` 失败；确定性 ZIP 与线程池任务移到 `@erp4/platform`。
+对象动作 `albums.allocate`、`albums.publish`、`albums.export` 分别使用登记队列。册清除后在途任务以 `ALBUM_DELETED` 结束。确定性 ZIP 与打包线程池复用 `@erp4/platform`。
 
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-albums` | 模块 id、`ALBUMS_ERRORS`、`ALBUM_LIMITS`（1000 册位、5000 格）、资源 schema（`Album`、`AlbumRow`、`AlbumFill`、`Slot`、`SlotRequirement`、`Cell`、`AlbumCells`、`RemovedCell`、`Placement`、`Allocator`、`Exporter`、`EmptyReason`、`AllocationResult`）、枚举 `AlbumState` / `AllocationMode` | host、其他模块（M5 回收站复用 `Album`） |
+| `@erp4/mod-albums` | 模块 id、`ALBUMS_ERRORS`、`ALBUM_LIMITS`（1000 册位、5000 格）、资源 schema（`Album`、`AlbumRow`、`AlbumFill`、`Slot`、`SlotRequirement`、`Cell`、`AlbumCells`、`RemovedCell`、`Placement`、`Allocator`、`Exporter`、`EmptyReason`、`AllocationResult`）、枚举 `AlbumState` / `AllocationMode` | host、其他模块 |
 | `@erp4/mod-albums/module` | `albumsModule`（`depends: ["jobs", "games", "items"]`）、`albumsParts`（测试与 host 同一装配）、`AlbumsJobs`（用到的引擎部分：`admit`、`validate`、`readJob`） | 只有 host |
 | `@erp4/mod-albums/tables` | `albums` schema 的表 | 只有迁移 |
 
-依赖：`items`（候选查询与计数、分配候选 `selectCandidates`、`lockAlive`、`summaries`、导出快照 `snapshotItems`、直接来源件 `directSources`、`readBlob`）、`games`（已离开代码的产品，判 `PRODUCT_DEACTIVATED`）、`jobs`（分配与导出是对象动作 Job；`:apply-plan` 读分配 Job）。导出的确定性 ZIP 与线程池任务在 `@erp4/platform`（`zipInPool`，与件导出共用，M5 移出本包）；本包的测试仍用 `fflate` 解包校验。
+依赖：`items`（候选查询与计数、分配候选 `selectCandidates`、`lockAlive`、`summaries`、导出快照 `snapshotItems`、直接来源件 `directSources`、`readBlob`）、`games`（已离开代码的产品，判 `PRODUCT_DEACTIVATED`）、`jobs`（分配与导出是对象动作 Job；`:apply-plan` 读分配 Job）。导出的确定性 ZIP 与线程池任务在 `@erp4/platform`（`zipInPool`，与件导出共用）；本包的测试仍用 `fflate` 解包校验。
 
 装配时检查：游戏的分配算子 id 不能是 `recommended_first`、导出格式不能是 `zip`（平台项占用），一次列出全部冲突。
 
@@ -29,7 +29,7 @@
 
 A3 的 `release_formats` 非空时，A11 的 `review_album`、`cells` 和 `review_digest` 共同构成本次审核。其中 `review_album.notes` 按格返回产品提供的非阻断提醒，通过 `cell_id` 对应同一快照里的 `cells[].id`，选件和来源由审核摘要固定。A8 用带双引号的摘要作为 If-Match，返回 202 和发布任务。调用示例见[命令行说明](../../apps/cli/README.md#审核并发布正式册)。任务成功后才有当前修订的 `archives`，每个格式各有大小和 SHA-256。A9 按当前册头 ETag 撤回，旧下载立即失去资格。旧正式发布无归档时禁止撤回、导出或重新编码补档。可复制后重审，或按精确册头 ETag 走 A7 回收。恢复后为草稿。
 
-合同素材册由平台确定单包规则。游戏自定义导出器在 `release` 声明组内格式和版本。同组导出器须声明相同顺序、版本和适用产品。改变导出规则须提升组版本。迁移 0033 新增草稿内容序号和独立发布记录，归档不在任务临时文件目录。未采用的候选不授予访问权。撤回删除该修订的发布记录；归档由台账 `albums.archives` 与定时 `albums.reclaim_archives` 回收（ADR-0026「正式发布与撤回」）。
+合同素材册由平台确定单包规则。游戏自定义导出器在 `release` 声明组内格式和版本。同组导出器须声明相同顺序、版本和适用产品。改变导出规则须提升组版本。草稿内容序号与独立发布记录固定审核依据，归档存入持久对象区。未采用的候选不授予访问权。撤回删除该修订的发布记录；归档由台账 `albums.archives` 与定时 `albums.reclaim_archives` 回收（ADR-0026「正式发布与撤回」）。
 
 ## 导出指定图片格式
 

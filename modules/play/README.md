@@ -2,7 +2,7 @@
 
 试玩分享、只读试玩网关、试玩器静态资源托管与试玩器列表（细节层）。规则与理由以 [ADR-0029](../../docs/adr/0029-players-and-play-gateway.md)、[ADR-0039](../../docs/adr/0039-security-and-cost.md) §1、[ADR-0013](../../docs/adr/0013-layering-and-assembly.md) §3 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.1（G8）、§2.7 为准。
 
-> 状态：M5 完成（2026-11-30）。G8、P1–P3、W1–W3 已实现（M4）；M5：W1 的产品投影改用 `GamesService.declaredProduct`（删除了本模块的副本）；试玩器静态托管、构建产物检查与局域网监听在 host（`apps/server/host/http/players.ts`、`lan-app.ts`）。
+试玩器静态托管、构建产物检查与局域网监听由 host 的 `apps/server/host/http/players.ts`、`lan-app.ts` 负责。产品投影从 `GamesService.declaredProduct` 读取。
 
 ## 入口
 

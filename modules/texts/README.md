@@ -2,7 +2,7 @@
 
 文本生成子 Job、供应商与每游戏文本模型设置（细节层）。规则与理由以 [ADR-0019](../../docs/adr/0019-images-and-cost.md) §8–§15 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4a 为准。
 
-> 状态：首版已实现（2026-12-01）。`texts.generate`（exec / LEAF）、`FAKE`（`fake-schema`）与 `OPENAI`（Responses API）供应商、X1–X2、配置检查器 `TEXT_PROVIDER_NOT_SET`。首版不计费：没有价格表、调用台账与熔断，结果只记 `usage`。
+提供 `texts.generate` 叶子任务、`FAKE` 与 OpenAI Responses API 适配器、每游戏文本设置及配置检查。目前不登记价格与花费台账，调用结果记录 `usage`。
 
 ## 入口
 

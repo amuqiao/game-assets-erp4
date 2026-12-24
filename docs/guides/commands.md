@@ -59,7 +59,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 
 ## 4. CLI（`pnpm erp4 <命令>`，`apps/cli`）
 
-只经 HTTP 调 api；api 地址取 `ERP4_API_URL`。默认人读输出，`--json` 机读（成功时只把结果 JSON 写到标准输出，失败写标准错误）。`-h` / `--help` 在任何位置都显示该命令的帮助。
+业务命令经 HTTP 调 api，本地 PNG、音频工序直接处理文件，游戏脚手架处理仓库文件；api 地址取 `ERP4_API_URL`。默认人读输出，`--json` 机读（成功时只把结果 JSON 写到标准输出，失败写标准错误）。`-h` / `--help` 在任何位置都显示该命令的帮助。
 
 | 命令 | 做什么 |
 | --- | --- |

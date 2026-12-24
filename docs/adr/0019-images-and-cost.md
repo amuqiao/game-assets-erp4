@@ -115,7 +115,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - 停止购买（需求 C-images-03，agent 裁决，M4）：production 包装给游戏的编排上下文记下每个子的类型；等待返回某个付费子（`images.generate` 或本游戏声明 `paid` 的类型）以 `COST_UNKNOWN` 或 `IMAGE_PURCHASE_HALTED` 失败后，本次编排再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束，不提交。状态由同样的提交与检查点里的等待结果重建，重放一致；不改 SDK 公开面。明确拒绝（`IMAGE_PROVIDER_REJECTED`）、坏图（`IMAGE_CORRUPT`）的花费已知，不触发停止。批量一次提交全部条目，后续条目的发送由 §4 的同根熔断拦下（三层树的根是批量）。
 - 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `example.art_draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
 
-### 7a. 音频：`audio` 模块（ADR-0042 §7，未实现，M11）
+### 7a. 音频：`audio` 模块（ADR-0042 §7）
 
 音频生成 `audio.generate` 放在与 `images` 平行的 `audio` 模块，§1–§7 的子 Job、供应商设置、根受理冻结、只买一次、熔断、证据、费用与付费授权照搬，参数、返回格式与证据细节只写在 ADR-0042 §7、§11。
 

@@ -6,19 +6,15 @@
 
 ## 结论
 
-1. **ERP4 给游戏仓库交付源素材，不交付运行时格式。** 每个素材包是一个自描述、带版本的 ZIP：根目录一个索引 `asset-pack.json`，加上图片与音频文件。各引擎走自己的导入管线按需取用：Phaser 用构建步骤与 loader，Cocos 用 `.meta` 与 bundle，Unity 用 TextureImporter、ScriptedImporter 与 Addressables。游戏仓库的导入器核对后落盘，全有或全无，与关卡包的导入同一做法。
+1. **ERP4 给游戏仓库交付源素材，不交付运行时格式。** 每个素材包是一个自描述、带版本的 ZIP：根目录一个索引 `asset-pack.json`，加上图片、音频和合同声明的纯数据文件。各引擎走自己的导入管线按需取用：Phaser 用构建步骤与 loader，Cocos 用 `.meta` 与 bundle，Unity 用 TextureImporter、ScriptedImporter 与 Addressables。游戏仓库的导入器核对后落盘，全有或全无，与关卡包的导入同一做法。
 2. **格式 `erp4.asset-pack`，版本 `1.0`**：中立核心 + 命名空间扩展 + `extensions_required`，照 glTF 的做法。schema 只有一个出处：SDK 里的 zod 定义，生成 JSON Schema。SDK 同时提供跨运行时的读取器 `readAssetPack`；Unity（C#）用生成的 schema 与示例包。
-3. **平台只有一个素材交付导出器 `asset-pack`**，由各产品声明的纯映射 `delivery` 生成条目。游戏不再写素材导出器：pixel-bus 的 `pixel-bus.skin`、`pixel-bus.audio` 删除，绑定它们的册迁到 `asset-pack`。关卡包是游戏数据、不是美术，仍用游戏的关卡导出器。
+3. **平台只有一个素材交付导出器 `asset-pack`**，由各产品声明的纯映射 `delivery` 生成条目。游戏声明产品到素材包的映射，关卡数据使用游戏自己的关卡导出器并独立成册。
 4. 交付松散的帧网格图与规范 WAV。不合图集，不生成引擎专有文件，不做运行时加载器，不上传 CDN，不转运行时编码。
 
 ## 背景
 
 - 用户 2026-12-14：「erp4 必须能够为 phaser cocos unity 项目提供资产美术构建能力,成为游戏项目的工具」；「如何交付是很重要的基建」；「是否可以导出固定格式,游戏项目按需采用呢,该如何设计比较通用」；「今夜无人值守,你自己裁决,综合考虑,给出最佳方案」。
-- 现有的 `erp4.pack/1`（ADR-0042 §10，阶段 2b 已落地）有这些问题：
-  - `attributes` 直接用 ERP4 内部属性名，产品改属性名就会破坏游戏；
-  - 锚点是 `名字@x,y` 字符串，另存一份 `anchor_names`；帧高由「高 ÷ 层数」推出；
-  - 零件与轮换藏在槽名里，导入器要拆字符串；
-  - 没有 schema，也没有兼容规则；导出器归游戏所有，第二款游戏、第二个引擎都得再写一套。
+- 交付若直接暴露内部属性名，产品调整就会破坏游戏；把零件、轮换和锚点隐藏在名称里，会迫使每个导入器重新推导。容器须明确数据类型、身份、坐标与扩展规则。
 - 行业里没有三个引擎通用的 2D 运行时格式：三家都要先经自己的导入才能进运行时，远程分发也走各家自己的机制（Addressables、Cocos 远程 Asset Bundle、CDN）。glTF 用「中立核心 + 扩展 + 必需扩展清单」解决了同类问题。
 
 ## 决定
@@ -66,21 +62,24 @@
 | `manifest_digest` | 册上的槽位清单摘要；没有绑定清单时为 null |
 | `delivery`、`projection` | 见 §2 |
 | `extensions_used`、`extensions_required` | 用到的扩展命名空间；缺了就不能正确使用的扩展 |
-| `entries` | 条目，按 key 排序 |
+| `entries` | 实际输出条目，按 key 排序 |
+| `asset_contract` | 合同册的合同 id、版本和摘要，用于核对接收边界 |
+| `selections` | 合同位置、所选产品和成品件、各输出角色对应的交付键与叶子件 |
 
 ### 4. 条目
 
 | 字段 | 含义 |
 | --- | --- |
-| `key` | 交付键，等于册位名，ERP4 不解析它。字符集 `^[a-z0-9][a-z0-9._-]*$`，在包内不区分大小写唯一 |
-| `slot_id` | 册位 id，改名后不变；导入器靠它保留引擎里的 GUID 与 uuid |
+| `key` | 交付键，由合同输出角色的绑定或独立直出册位确定，ERP4 不解析键名。字符集 `^[a-z0-9][a-z0-9._-]*$`，在包内不区分大小写唯一 |
+| `slot_id` | 册位 id，改名后不变；同一选择展开的多个角色可共用该 id，不能据此假定一槽一文件 |
 | `target` | 这件素材给游戏里哪个对象用（游戏的 id），缺省等于 `key` |
 | `part` | null，或多文件组装时的零件名；零件名同册位名，只收小写（`key` 的字符集） |
 | `variant` | 轮换序号。每个 `(target, part)` 从 1 起连续编号；1.0 里零件不能有大于 1 的 `variant` |
 | `group` | 同一次生成的一套零件共用的组装 id（来自件的 `assembly`），没有则为 null |
-| `kind` | `image` 或 `audio` |
+| `kind` | 已知种类为 `image`、`audio`、`json`。JSON 仅允许 `application/json`，由目标游戏验证数据语义 |
 | `path`、`media_type`、`size_bytes`、`sha256` | 文件信息 |
-| `item_id` | ERP4 件 id，只用于追溯 |
+| `item_id` | 实际输出叶子件 id，须与 `selections[].outputs` 一致 |
+| `product_id` | 输出产品身份；合同位置选择的组合产品另记在 `selections` 中 |
 | 标准块 | 见 §5 |
 | `extensions` | `{ "<命名空间>": { … } }`。三个引擎都要的字段进标准块，只有一款游戏用的才进扩展 |
 
@@ -152,11 +151,10 @@
     - 正样本：单图、网格、分层（行序 ≠ 合成顺序）、九宫格、零件、轮换音效、循环音乐，锚点与边距取不对称值；
     - 负样本：未知 major、未知必需扩展、未知枚举值、摘要不符、key 重复（不区分大小写）、`variant` 不连续、零件带轮换、尺寸除不尽。
 - **读取器** `@erp4/sdk/asset-pack` 的 `readAssetPack`：零依赖、跨运行时，不用 `node:crypto`，SHA-256 用纯实现或调用方注入的哈希函数。
-- **平台导出器的挂载**：`exporterOf`、`hasExporter` 加第三个来源，即平台导出器。
-- **快照**：`ExportSnapshot.slots[]` 加 `target`、`part`、`variant`；件加交付媒体信息（`sample_frames` 等）。这是 SDK 合同变化，合同推到 **M13**。
+- **平台导出器的挂载**：`exporterOf`、`hasExporter` 统一解析平台与游戏声明的导出器。
+- **快照**：`ExportSnapshot.slots[]` 携带 `target`、`part`、`variant`，件携带交付媒体事实（如 `sample_frames`）。快照是映射的固定输入。
 - **交付映射**：
   - 产品声明可选的纯函数 `delivery(item, media, slot) → { kind, group?, blocks, extensions? }`；平台补上条目的公共字段，按 schema 校验。
-  - `pack_attributes`、`erp4.pack/1`、`packManifest`、`PackFileInput` 删除。
 - **提早失败**：
   - 交付导出器为 `asset-pack` 的册，在 A2、`:set-slots`、A20 拒收没有 `delivery` 映射的产品；
   - 册位名要满足 key 的字符集，并且不区分大小写唯一；
@@ -168,19 +166,11 @@
   - 三项存进册位，在差异与计划里作为字段级「更新」；
   - 摘要计算前先省略取缺省值的项（`target = name`、`part = null`、`variant = 1`），所以显式写出缺省值不改变摘要；
   - 同名分配的匹配名：零件为 `<target>.<part>`，其余为 `target`。
-- **一次性数据迁移**：
-  - 册位加 `target`、`part`、`variant` 三列，对全部册回填一次，包括回收站里的册与手动 `:set-slots` 的册；
-  - 回填按旧规则：去掉轮换后缀 `.n` 得到 `variant`；槽名是某个分层本体的槽名加已知零件名的，拆出 `part`。
-  - 不满足交付键字符集的册位名（如带大写的 `car.body.doorL`）同一次迁移改成小写；`slot_id` 不变，所以改名不丢引擎资源 id。匹配名照旧由 `target` 与 `part` 拼出，件的 `target_slot` 不用改。
-- **导出器迁移**：
-  - 部署前先等进行中的导出 Job 跑完；
-  - 迁移把册上的 `pixel-bus.skin`、`pixel-bus.audio` 改为 `asset-pack`，并写审计；这是对 ADR-0040 A2「建册后导出器不能改」的一次显式例外；
-  - 已完成的导出照常可下载。
 - **pixel-bus 的映射**：
   - `skin_image`：`image`、`grid`、`layers`（行与混合方式按 `SHADE_LAYERS` 与着色约定）、`anchors`；状态通道与状态名进扩展 `pixel-bus`。
   - `ui_image`：`image`、`grid`、`nine_slice`。
   - `audio`：只收规范件。
-- **游戏侧同时切换**：游戏从 `erp4.pack/1` 切到 `erp4.asset-pack`，与 ERP4 这次交付同时进行。pixel-bus 还没有已发布的消费方，不留并存期。
+- **游戏侧准入**：导入器只接受游戏登记的现行合同，校验选件、条目与实际字节后按一次事务应用。已不支持的包格式直接拒绝。
 
 ### 8. 游戏导入器的责任
 
@@ -197,15 +187,16 @@
 
 合图集、引擎专有文件（`.meta`、`.asset`、plist）、运行时加载器、CDN 上传、引擎特定的运行时编码。
 
-### 10. 受影响的现有决定
+### 10. 规则的维护位置
 
-| 决定 | 改什么 |
+| 范围 | 主管文档 |
 | --- | --- |
-| ADR-0042 §9、§10、§13 | 交付导出器与 `pack.json` 改为本格式；清单与册位加 `target`、`part`、`variant`；同名分配改用匹配名；锚点名以清单为准 |
-| ADR-0042 §11、§18、§19 | 不在 ERP4 转 MP3、不引入 MP3 编码器；3b 只剩语音包与真机核对 |
-| ADR-0026 §5、ADR-0027 §2 | 平台导出器来源；产品声明加 `delivery`；快照字段；SDK 的 `asset-pack` 子路径、schema 与示例 |
-| ADR-0040 | A2 的导出器不可改加一次迁移例外；A2、`:set-slots`、A20 的新校验；册位字段（A3、A20）；合同推到 M13 |
-| B2-0013 | 不变：只管关卡包 |
+| 册、发布与精确修订授权 | ADR-0026 |
+| 产品、交付位置和音频规范 | ADR-0042 |
+| SDK 声明与导出快照 | ADR-0027 |
+| HTTP 请求、响应与失败原因 | ADR-0040 及生成的 OpenAPI |
+| 游戏专属导入与真机验证 | 游戏仓库的交付合同、导入器与操作指南 |
+
 
 ## 理由
 
@@ -226,9 +217,7 @@
 
 ## 后果与风险
 
-- 改动面：
-  - ERP4 删两个游戏导出器，加一个平台导出器、`delivery` 映射、schema、示例与读取器；
-  - 册位加三列，做一次回填与一次导出器迁移；合同推到 M13。
+- 平台容器、游戏映射与消费端必须按同一合同校验。字段或坐标规则改变时，同步复核 schema、样例、映射和导入器，避免仅一侧通过。
 - 游戏要写导入器；pixel-bus 是第一个，Cocos 继续从游戏仓库同步导入结果。
 - 容易出错的地方：
   - y 翻转、Unity `spriteBorder` 的顺序、分层的行序与合成顺序，每个导入器都要用示例包测；

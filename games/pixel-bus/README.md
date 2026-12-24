@@ -1,10 +1,10 @@
 # Pixel Bus
 
-正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 低推理文本模型写小故事 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 读取测量证据 → 按册位条件及画作来源分配 → 导出 → 试玩。规则沿用旧版设计包 D2（v2 删等待上限，改为指标「车位压力」）；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
+正式游戏，用来验证 ERP4 能承接一款真实游戏的开发：画作（种子抽卡 → 低推理文本模型写小故事 → 代码拼提示词 → 像素生图，或导入外部原图；五个预设尺寸）→ 关卡（按规格 + 种子出关：编排根 + 每候选一个构造子 Job，跑在 `jobs.compute`）→ 读取测量证据 → 按册位条件及画作来源分配 → 导出 → 试玩。基础规则按 D2 与游戏内机制约定维护，车位压力只作读数或约束；座位只受单车上限 Smax 约束。设计与理由都在游戏内 ADR：[docs/](docs/README.md)。
 
 ## 选择生产方式
 
-在「新建生产」选择产品和方式，左侧可以切换方式，右侧填写配置。单次和批量共用一个入口，各自保存参数与草稿。批量适合用同一种方式处理多条输入。「成组试制音效」按设计合同试制多个声音，单独列出。恢复旧草稿遇到合同变化时，先核对槽位，再确认使用当前合同。
+在「新建生产」选择产品和方式，左侧可以切换方式，右侧填写配置。单次和批量共用一个入口，各自保存参数与草稿。批量适合用同一种方式处理多条输入。「成组试制音效」按设计合同试制多个声音，单独列出。草稿遇到合同变化时，先核对槽位，再确认使用当前合同。
 
 - 已有文件可在支持导入的产品下直接导入，成功后打开素材详情。外部画作需要处理原图并生成像素网格，仍走「导入外部画作」任务。
 - 模型转界面图、游戏美术图时，先选模型，再选正式渲染图。更换模型需重新选图。预览和烘焙记录不参与选择。
@@ -159,9 +159,9 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | 位置 | 内容 |
 | --- | --- |
 | `module.ts` | `defineGame`：产品、Job（`pixel_bus.*`）、错误码、预设、册位条件、按画作去重的分配算子、关卡导出器、试玩器声明（素材交付用平台的 `asset-pack`，映射在 `src/server/export/asset-delivery.ts`） |
-| `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、会话层 `play/`（道具、tick 循环与呈现时间线）、关卡格式与属性 `level/`（`pixel-bus-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快测与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、预设尺寸 `sizes.ts`、调色板 |
+| `src/shared/` | 两端共用的纯函数：结算核心 `core/rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、试玩会话 `play/`（tick 循环与呈现时间线，正式道具由客户端维护）、关卡格式与属性 `level/`（`pixel-bus-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快测与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、预设尺寸 `sizes.ts`、调色板 |
 | `src/server/` | 画作 `art/`（出画链路 `art/chains/`：OpenAI 像素出图、程序 Q 版、导入、合成；程序生图 `art/procedural/`；抽卡 `card/`；共用评估器与选择器、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达时的说明、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、词表与模板数据 `data/`、Job 合同 |
-| `player/` | 三个试玩器（Vite 按根目录 html 建入口，Phaser 单独成块）：关卡试玩（模拟基础玩法，接 cue 事件流，B2-0018）、关卡预览（沿见证循环演示）、画作查看 |
+| `player/` | Vite 多入口：关卡试玩（模拟基础玩法、接 cue 事件流）、关卡预览（沿见证循环演示）、画作查看与程序动效试播；声明见 `src/server/players.ts` |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |
 | `docs/` | [游戏内 ADR](docs/README.md) 与[裁定记录](docs/requirements.md) |
@@ -173,6 +173,11 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | 产品 | 原件 | 来源 |
 | --- | --- | --- |
 | `artwork` 画作 | PNG（调色板像素，一像素一珠，透明为空格） | — |
+| `sprite` 画作角色 | 与指定网格对齐的透明 PNG，记录题材与还原评估 | 与背景合成时作为 `sprite` 来源 |
+| `backdrop` 画作背景 | 指定网格的背景 PNG | 与角色合成时作为 `backdrop` 来源 |
+| `audio` 音频 | 规范音频与用途、声道、响度和循环声明 | 外部导入、模型生成或合成，可通过 `derived_from` 追溯 |
+| `vehicle_skin` 车辆外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait |
+| `passenger_skin` 乘客外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait、shine |
 | `level` 关卡 | JSON `pixel-bus-level@2`（含获胜见证） | `artwork` |
 | `model_asset` 三维模型 | 自包含 GLB 2.0，记录来源和许可 | 独立原稿，不进游戏素材包 |
 | 模型渲染与转游戏美术图 | 模型详情管理渲染记录和共享预设 | 平台任务 `production.render_model` 生成记录，`pixel_bus.model_skin` 将指定正式图登记为 `skin_image`，保留模型来源并沿用槽校验 |
@@ -195,7 +200,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `pixel_bus.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
 | `pixel_bus.art_chibi` | 程序 Q 版（免费、确定）：对称 Q 版角色叠色带背景，多候选挑选；不花钱的出画对照 |
 | `pixel_bus.art_import` | 导入外部原图（人工绘制、开放授权素材）：像素画按格还原，插画或照片（`kind = illustration`）按保轮廓的像素化缩成格子；五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
-| `pixel_bus.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
+| `pixel_bus.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受已登记的起步、普通难度和机制教学预设，或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `pixel_bus.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `pixel_bus.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
 | `pixel_bus.style_finalize` | 画风定版（免费叶子）：选参考图、写描述、禁止事项与提示词前缀，落成一件画风；件 id 即版本（ERP4 ADR-0042 §3） |
@@ -312,7 +317,7 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 | `artwork_decode` 解码画作 | 评估前的预处理：调色板 PNG（一格一像素）→ 网格 `rows`、认出的预设尺寸、颜色数与空格数，可直接交给 `artwork_evaluate` / `picture_readings` |
 | `artwork_compose` 合成画作 | 把角色层盖在背景上，规则同合成链路 `art_compose`；输出的 `rows` 可直接交给 `artwork_evaluate` |
 | `layer_evaluate` 评估角色层与背景 | 角色件或背景件网格 → 读数、区间、越界量、损失与是否合格，与落件时的判定相同（B2-0017） |
-| `artwork_close_lines` 补线 | 补上网格里轮廓线的孤立断口（断口即锁失效），返回补好的 `rows` 与改了几格；对现行出图实测变差，出画链路不调它，留作对比与以后的游戏用（B2-0016 目录） |
+| `artwork_close_lines` 补线 | 补上网格里轮廓线的孤立断口（断口即锁失效），返回补好的 `rows` 与改了几格；对现行出图实测变差，出画链路不调它，留作对比与以后的游戏用（[画作可读性研究](docs/research/notes/picture-readability.md)） |
 | `art_card` 抽卡预览 | 付费单张出图链路 + 种子 → 抽到的卡、颜色数与写故事请求；给了 `story` 再返回拼好的生图提示词，与链路实际提交的逐字相同；不调模型、不花钱 |
 | `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0006 §10） |
 

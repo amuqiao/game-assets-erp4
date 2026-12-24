@@ -47,7 +47,7 @@ export default defineGame({
 
 声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`；M11 起 `EVIDENCE` 改名 `IMAGE_EVIDENCE` 并加 `AUDIO_EVIDENCE`，ADR-0040 §1.6）。工作台显示游戏的词而不是键（ADR-0011、ADR-0033）：每个顶层参数带中文 `title`，枚举参数用 SDK 的 `choice({ 键: "中文" })` 写（JSON Schema 为 `{ type: "string", oneOf: [{ const, title }] }`），普通 `z.enum` 与缺标题的字面量联合在装配时报错。
 
-身份（用户 2026-12-23「全部改,避免兼容式更新,避免技术债」后的 agent 裁决）：`id` 是游戏的永久标识。它决定错误码前缀（`gameErrorPrefix`）与 Job 命名空间（`jobNamespace`），并写进格式名、导出档案名、证据存储键、合同和内容寻址原件；改 `id` 就要迁移全部数据，pixel-bus 改名时为此改写了 694 个原件并重建两个镜像。所以 `id` 在 `new-game` 时定下后不再改，对外名称用可随时修改的 `title`。由 `id` 推出的名字只在 `@erp4/sdk/naming` 计算，声明里不写，装配强制每个 Job 类型落在本游戏的命名空间，并拒绝错误码前缀与平台错误码首段相同的 id（如 `game` 会得到与 `GAME_NOT_FOUND` 同段的 `GAME_`）。游戏代码里的 `id` 与格式名各只定义一处（如 pixel-bus 的 `src/shared/game.ts`）。
+身份（用户 2026-12-23「全部改,避免兼容式更新,避免技术债」后的 agent 裁决）：`id` 是游戏的永久标识。它决定错误码前缀（`gameErrorPrefix`）与 Job 命名空间（`jobNamespace`），并写进格式名、导出档案名、证据存储键、合同和内容寻址原件；改 `id` 要同步迁移登记、对象与引用，并重新制作包含该身份的封存代码和镜像。所以 `id` 在 `new-game` 时定下后不再改，对外名称用可随时修改的 `title`。由 `id` 推出的名字只在 `@erp4/sdk/naming` 计算，声明里不写，装配强制每个 Job 类型落在本游戏的命名空间，并拒绝错误码前缀与平台错误码首段相同的 id（如 `game` 会得到与 `GAME_NOT_FOUND` 同段的 `GAME_`）。游戏代码里的 `id` 与格式名各只定义一处（如 pixel-bus 的 `src/shared/game.ts`）。
 
 本机工作台与种子（2026-12-23，用户「按建议收口」）：游戏在声明里写 `studios: [{ id, title, description, pages: [{ id, title }] }]`，装配校验 id 格式与唯一性。每个工作台的构建脚本在 `games/<游戏>/studios/<id>/build.mjs`，输出到 `apps/web/studios/<游戏 id>/<id>/`；`pnpm studios:build` 按声明构建，生成清单 `apps/web/studios/index.json`，并删除声明之外的目录（整个目录不入库）。开发服务只读这份清单，不扫描目录，G1 不变。种子由游戏在 `games/<游戏>/seed.ts` 提供，只用 `@erp4/sdk/seed` 的 HTTP 客户端类型与通用步骤；CLI 用一个清单编排，单元测试核对清单与 host 的 `GAMES` 一致（ADR-0038 §4）。
 
@@ -78,7 +78,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | `@erp4/sdk` | 声明函数、`GameContext` 等类型、错误辅助、`itemRef` / `gradeRef`、曲线纯函数与曲线分配辅助（ADR-0026） | 游戏 `module.ts`、`src/server` |
 | `@erp4/sdk/play` | 试玩器协议类型与客户端（浏览器可用） | 游戏 `player/`、工作台 |
 | `@erp4/sdk/png` | PNG 解码与编码（fast-png，ADR-0004）：fast-png 没有解压上限、不检查块顺序（M4 调研），所以解码前**自写逐块预检**——IHDR 必须是第一块、宽高 1–2048、每块校验 CRC、只保留 IHDR / PLTE / tRNS / IDAT / IEND；再用 fflate `Unzlib` 按 16 KB 切片累计解压 IDAT，超过按 IHDR 算出的精确大小即中止（防 PNG 炸弹）；然后交给 `decode(..., { checkCrc: true })`，输出统一成 RGBA8（16 位、调色板、tRNS 都并入），不把 fast-png 的多种形状暴露给游戏；位深 < 8 的隔行图明确拒绝（fast-png 解不对）。编码只写 RGBA8 / RGB8、固定 `zlib.level`，结果确定（同像素同字节）（agent 裁决，M4；做法为 M4 调研结论）。另有帧素材工序（ADR-0042 §6，M11 阶段 2a）：`resizeRgba`、`contentBox`、`pickGrid`、`gridToStrip`、`nineSliceFit`、`joinStrip`；着色分层（2a+）：`splitKeyLayers`、`composeLayers`、`stackRows`、`rowOf`、`keyWeight`。都是纯 TS、确定性，带身份常量；锚点 `parseAnchor` / `formatAnchor` 在 `@erp4/sdk` | 游戏 `src/server` |
-| `@erp4/sdk/audio` | 48 kHz PCM WAV 读写与音频量法（积分响度、真峰值、时长、首尾静音、循环接缝），纯 TS、确定（ADR-0042 §8；未实现，M11） | 游戏 `src/server`（`measure_content` 与工序） |
+| `@erp4/sdk/audio` | 48 kHz PCM WAV 读写与音频量法（积分响度、真峰值、时长、首尾静音、循环接缝），纯 TS、确定（ADR-0042 §8） | 游戏 `src/server`（`measure_content` 与工序） |
 | `@erp4/sdk/testing` | 单元测试辅助：伪造上下文（含 `readEvidence` 的伪造，按 id 返回给定字节，agent 裁决，M4）；与引擎同形的 Job 夹具与 Job 接入测试（§7） | 游戏测试 |
 
 平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。游戏 `module.ts` 与 `src/server` 只许依赖 `@erp4/sdk`（含子路径）、本游戏 `src/shared/` 与 Node 内置；经 `package.json` 声明的第三方包（如 phaser）也不许被它们引用（ADR-0003 §3，agent 裁决，M4 审查）。
@@ -140,7 +140,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 - 用例用小参数（最小尺寸、最少候选），守 unit 层 5 秒单例上限（ADR-0037 §1）。
 - 先只对 pixel-bus 强制（用户 2026-12-03），强制方式只是 pixel-bus 自己的测试文件；`example` 带一份作范例与脚手架模板。平台与工具不写「检查某个游戏有接入测试」的特例。card-lab 接入时再补（roadmap 待议）。
-- pixel-bus 的单元测试改用 `runJob`，删除 `support/make.ts` 中与之重复的部分（子 Job 执行、任务函数映射）与 `support/attributes.ts`；已有的同种子一致性用例并入接入测试后删除重复。
+- 游戏单元测试复用 `runJob` 与接入测试，不另维护一份子 Job 调度或属性投影。相同种子的结果一致性纳入接入测试。
 - 名字区别于 pixel-bus 已有的「出关组件合格测试」（`conformance.test.ts`，B2-0014 §1.1）。
 
 ### 8. 工具

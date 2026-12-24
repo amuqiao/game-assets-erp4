@@ -2,7 +2,7 @@
 
 - 状态：已采纳（2026-12-20，用户「继续,分阶段实现 p2 -p4」）
 - 日期：2026-12-20
-- 关联：[裁定 R83](../README.md)、[预览与试玩](../../../../docs/adr/0029-players-and-play-gateway.md)、[产品生命周期](../../../../docs/adr/0043-product-lifecycle.md)、[素材包](../../../../docs/adr/0044-engine-neutral-asset-pack.md)、[按需取用](../../../../docs/adr/0047-on-demand-export.md)
+- 关联：[裁定 R83](../requirements.md#裁定记录)、[预览与试玩](../../../../docs/adr/0029-players-and-play-gateway.md)、[产品生命周期](../../../../docs/adr/0043-product-lifecycle.md)、[素材包](../../../../docs/adr/0044-engine-neutral-asset-pack.md)、[按需取用](../../../../docs/adr/0047-on-demand-export.md)
 
 ## 结论
 
@@ -31,7 +31,7 @@
 
 ### 3. 试播与正式交付的边界
 
-原件下载用于复查。程序动效通过素材册的 departure 槽交付原始参数 JSON，按合同检查用途、模板、版本和源码摘要，禁止脚本。已停止使用动效专属导出器，历史册和原件留档。关卡独立成册。
+原件下载用于复查。程序动效通过素材册的 departure 槽交付原始参数 JSON，按合同检查用途、模板、版本和源码摘要，禁止脚本。关卡独立成册。
 
 ERP4 游戏模块持有唯一可编辑的模板源，Pixel Bus 只同步审查过的锁定副本，随包编译。配置导入与构建都核验内置版本、来源和摘要。验证失败拒绝切换，保留上一份可用配置。禁止运行时下载或从交付包执行代码。
 

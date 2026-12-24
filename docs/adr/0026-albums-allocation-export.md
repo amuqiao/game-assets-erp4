@@ -5,7 +5,7 @@
 
 ## 背景
 
-用户对册的裁定（需求 §2.11、§4.1 #11–#17）：多本、可复制、改册位数、册位要求「产品 × 数量」可组合、填满才能发布、没有版本只有草稿与发布、一件可入多册但同册只占一格、册只记顺序不记位置。自动分配：「分配算子和槽位完全解耦……只有在点击使用分配算子的时候才执行 job 帮忙填充」「先预览，确认后写入」「自动分配只是一份方案,执行后就是 job 的结果……如果册子改了,如果应用失败也是正常的」。本轮裁定曲线「只负责自动填充……是否打标这些可以不做」，导出拒绝「一次列出全部问题」（需求 §9）。
+册需要支持多本、复制、有序册位和明确产品要求。一件可入多册，同册只占一格。自动分配由用户显式发起，先生成方案再按当前草稿核对并应用。正式交付还需固定审核依据和归档字节，才能保证游戏取得的内容与批准发布的内容一致。
 
 ## 决定
 
@@ -17,7 +17,7 @@
 
 ### 1. 模型
 
-- 册：`id`、`name`、`state: DRAFT | PUBLISHED`、`revision`、交付导出器 `exporter`（创建时必填，之后不变）、清单绑定 `manifest?`、删除字段。**一本册 = 一个交付包 = 一次导出 = 游戏里一个同步单位**，册不分类型，包的种类由交付导出器决定（ADR-0042 §9）。
+- 册：`id`、`name`、`state: DRAFT | PUBLISHED`、`revision`、草稿写入序号 `content_version`、交付导出器 `exporter`（创建时必填，之后不变）、清单绑定 `manifest?`、删除字段。**一本册 = 一个交付包 = 一次导出 = 游戏里一个同步单位**，册不分类型，包的种类由交付导出器决定（ADR-0042 §9）。
 - 册位：有序，合同里的位置由顺序推出；`{ id, name, requirements: [{ product_id, count }], spec?, conditions?, state: ACTIVE | STALE }`。`spec` 是交付规格，`conditions` 是只看规格的条件（复用 ADR-0023 §3），`STALE` 是清单里已不存在的册位；三者的来路与规则见 ADR-0042 §9–§10。同一册位内产品不重复（重复 → 422 `VALIDATION_FAILED`，字段码 `DUPLICATE`），`count ≥ 1`；返回时按 `product_id` 排序。册位要求由格推出（按产品计数），不单独存（agent 裁决，M3）。
 - 格：`{ id, slot_id, product_id, item_id | null }`；一格一件。
 - 顺序：`albums.slots.position` 与 `albums.cells.ordinal` 是**仓储内部排序键**，不进任何合同；格的顺序为 `(slot.position, product_id, cell.ordinal)`。「能推出的不存」针对合同字段；内部排序键保证顺序确定，不依赖 UUIDv7 在同一毫秒内的单调性（agent 裁决，M3）。两列都不设唯一约束，由仓储在册行锁内整体重写（agent 裁决，M3 审查）。
@@ -37,13 +37,13 @@
   - 依据 ERP3 album README:45 的同类教训：放置对册行只加 `FOR SHARE` 时，两个交叉换件的请求会在唯一索引上互等成死锁，所以多格写一律 `FOR UPDATE`；锁序固定、先读后锁、锁内复核。
 - 产品生命周期（ADR-0043）：待确认变更的产品冻结期间不能往册里放它的件（`:set-cells` 冲突原因 `PRODUCT_FROZEN`）、不能新增或增大它的册位要求（422 `PRODUCT_FROZEN`）；删除产品时清理未发布册里它的册位与格，已发布的册先撤回；改名时迁移册位与条件；产品变更使件转为不合规时，草稿册里放着它的格先被摘空（格留空，原因写进册的操作记录 `ALBUM_SET_CELLS`）再移进回收站，已发布的册拒绝变更（ADR-0043 §5）。
 - 多格修改原子，带期望值（`:set-cells`，ADR-0009）；请求内重复（同一格出现两次、同一件放进两格）→ 422 `VALIDATION_FAILED`，指针 `/changes/<i>`（agent 裁决，M3）。
-- 已删除的册上做任何写操作 → 409 `ALBUM_DELETED`；`actions` 先判它，再判其他原因（agent 裁决，M3）。M3 没有回收站，已删除的册在工作台不可见（M5 随回收站出现）。
+- 已删除的册上做任何写操作 → 409 `ALBUM_DELETED`；`actions` 先判它，再判其他原因（agent 裁决，M3）。已删除册在回收站按受限动作查看。
 - 只有填满的草稿（至少一格且每格有件）能发布，且每格满足册位条件（`ALBUM_SPEC_UNMET`）、没有 `STALE` 册位（`ALBUM_SLOTS_STALE`）；发布后只读，改前先撤回。
-- 册位条件在放件、分配、发布、导出时核对：`:set-cells` 不满足 → 冲突原因 `CELL_SPEC_MISMATCH`；候选、分配的候选读取与 `:apply-plan` 都按条件过滤（ADR-0042 §9）。
-- 绑定了槽位清单的册，册位由 `POST /albums:apply-manifest` 维护（按槽名比对、改名、失效标 `STALE`，ADR-0042 §10），`:set-slots` 只允许移除 `STALE` 册位；复制不复制清单绑定。
-- 复制：结构和件都复制成新草稿（锁序见上）。
+- 册位条件在候选、放件、分配与发布时核对，正式导出读取已审核归档：`:set-cells` 不满足 → 冲突原因 `CELL_SPEC_MISMATCH`；候选、分配的候选读取与 `:apply-plan` 都按条件过滤（ADR-0042 §9）。
+- 绑定了槽位清单的册，册位由 `POST /albums:apply-manifest` 维护（按槽名比对、改名、失效标 `STALE`，ADR-0042 §10），`:set-slots` 只允许移除 `STALE` 册位。复制合同册保留合同和册位结构，分配独立包键；通用清单绑定不复用。
+- 复制：结构和仍在库的选件复制成新草稿，合同册保持合同摘要并生成独立清单绑定（锁序见上）。
 - 改结构 `:set-slots`（`If-Match`，体 `{ slots: [{ id?, name, requirements }] }`，数组顺序即位置）：带 `id` 的册位保留其 id、格 id 与件，某产品的要求缩小时，在该产品的格内先移除空格，不够再从末尾移除已填格（agent 裁决，M3），增大时追加新格；不带 `id` 的是新册位、生成新格；缺席的已有册位连同其格移除。预检用同一端点 `:set-slots?validate_only=true`（同体，`If-Match` 可选，ADR-0008 §4）返回 `200 { ok: true, removed: [{ slot_id, cell_id, item: ItemSummary }] }` 列出将被移出的件，与正式请求由同一函数算出——缩小时丢哪些格是业务规则，前端不复刻；每本最多 1000 册位、5000 格。
-- 修订号：改名、改结构、应用清单、发布、撤回、删除、恢复、应用方案加 1；放置不加。
+- 册头修订号用于 ETag 与并发控制，改名、改结构、应用清单、发布、撤回、删除、恢复、应用方案时递增。格放置推进草稿写入序号，审核摘要包含该序号。发布修订固定审核摘要、规则版本、选件依赖和归档，不随后续件的判档或配置变更而重写。
 - 候选：某格的候选 = 该产品、不在本册的在库件，推荐优先再最新，可按档位与属性筛：`POST /albums/{album_id}/candidates:search`（请求体同 `items:search` 的筛选与排序），由 `albums` 调 `items` 服务（带排除集的候选查询与计数）并传入本册已放件作排除集；`items` 不认识册。
 
 ### 3. 自动分配（对象动作 Job）
@@ -96,29 +96,30 @@
 - 曲线是游戏代码：`{ product, initial: Row[], cycle: Row[] }`，册里该产品第 k 个条目对应第 k 行，超出 `initial` 按 `cycle` 循环；`Row = { key, match: 档位 | 属性等值, ranges? }`。曲线不单独登记（`defineGame` 没有 `curves`），而是作为分配算子与导出器的参数；分配算子与导出器的声明带可选元数据 `curves?: CurveDeclaration[]`，由 SDK 的曲线辅助函数自动带上，装配据此校验按档位匹配时引用的档位在 `default_grades` 中（ADR-0023、0027，agent 裁决，M3）。
 - SDK 提供曲线纯函数：行匹配（第 k 个条目对应哪一行）与达标判定，分配算子与游戏导出器共用同一实现；另提供「曲线分配」辅助：按行匹配、达标优先、再推荐、再最新，不重复用件，缺货留空并写明缺什么。
 - **只服务自动分配**：不做格旁达标标签、册位地图角标、整册走势图。
-- 关卡主线拆成多本册时，曲线分配算子与导出器再加起始位置参数（第 k 个条目从起点往后数），拆册时实现（ADR-0042 §9）。
+- 卡牌实验使用档位曲线。Pixel Bus 按[关卡册位条件](../../games/pixel-bus/docs/adr/0011-level-allocation.md)分配，导出时按接收声明校验。
 
 ### 5. 导出
 
 - 只限已发布的册。
-- 导出器：默认用册上的交付导出器；A17 的 `format` 可选，填别的即同一修订号的**投影**（如通用 ZIP）。交付包是 `erp4.asset-pack`（平台导出器 `asset-pack`，索引 `asset-pack.json` 带册 id、修订号、发布时间、清单摘要，ADR-0044）；不建发行清单，游戏仓库提交同步结果（ADR-0042 §9）。册上的导出器已被游戏删除 → `EXPORTER_NOT_FOUND`。
-- 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
+- 导出器：正式交付只允许该修订归档中声明的格式，A17 读取并核对原始归档。通用整理册默认用册上的导出器，可按声明规则选择同修订的投影（如通用 ZIP）。交付包是 `erp4.asset-pack`（平台导出器 `asset-pack`，索引 `asset-pack.json` 带册 id、修订号、发布时间、清单摘要，ADR-0044）；游戏仓库提交同步结果（ADR-0042 §9）。册上的导出器已被游戏删除 → `EXPORTER_NOT_FOUND`。
+- 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；通用整理册按执行时一致快照生成；正式交付的字节稳定性由发布归档保证，不能用当前件属性重新生成正式修订；上限 512 MB（agent 裁决，M3 审查）。
+- 正式交付执行只读取已冻结归档。以下原件快照、映射与打包约束用于发布制包或通用整理册导出。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
 - 运行位置（agent 裁决，M4）：
   - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件（M5 起在 `@erp4/platform` 子路径，items 的件导出 I10 共用，agent 裁决，M5），条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程；打包可被取消与截止时间中止（ADR-0015 §8）。导出仍在按册分区的 `albums.export` 上，不改放 CPU 队列 `jobs.compute`（那里只收游戏的 CPU 叶子；导出要按册串行，且打包只占导出的一小段，agent 裁决，B2）。
   - 转移方式（agent 裁决，M4 审查）：每个条目先复制成长度精确的独立 `ArrayBuffer` 再放进转移列表（条目可能是大缓冲的切片、或同一缓冲被多个条目引用，直接转移会交出整块或重复转移而报错）；线程打出的 ZIP 用 `Piscina.move` 转回；为此扩展 `ComputePool` / `ComputeTask` 支持转移列表（ADR-0014 §4）。补「小条目、重复引用同一缓冲」的测试。
   - 游戏导出器是闭包（引用游戏模块里的曲线等值），无法按任务文件加载进线程，仍在 worker 的叶子步骤里同进程运行。
-  - 导出器声明可选的 `task`（线程池任务文件），由平台改在线程池里运行；第一个用它的是音频导出器的 MP3 转码（ADR-0042 §11，M11）。
+  - 导出器可声明 `task`（线程池任务文件），由平台在线程池运行。素材交付带规范 WAV，运行时音频转码由游戏导入器负责（ADR-0044）。
 - 导出器输出的文件名在叶子步骤里校验：唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 内的条目路径按同一规则逐段校验。不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`（ADR-0014 §6、0018 §3，agent 裁决，M3 审查）。
 - 大小：512 MB 上限按导出器的输出计算；导出器可声明 `needs_source_bytes: false`，快照就不载入来源件字节。读字节前按要载入的件的 `size_bytes` 预判，超出 → Job FAILED `ALBUM_EXPORT_TOO_LARGE`（不可重试，agent 裁决，M3；口径 ADR-0042 §9）。
-- 导出是 Job（`POST /albums/{album_id}:export` → 202，请求体 `{ format? }`；Job 参数 = `{ album_id, format? }`，分区键取 `album_id`，agent 裁决，M3 审查）：受理时把册修订号冻结在 `basis`；只在执行开始的快照事务里比对（快照就是该修订号的一致视图），修订号不一致或册已不是已发布 → FAILED `ALBUM_CHANGED`（不可重试：重试沿用冻结的修订号必然再失败，前端引导重新导出；agent 裁决，M3）；原件或直接来源件的字节缺失 → FAILED `ITEM_CONTENT_MISSING`（不可重试，agent 裁决，M3 审查）；成功时 `result.files[]`，经 `GET /jobs/{job_id}/files/{name}` 下载（Job 临时文件，ADR-0014、0018；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`，agent 裁决，M3 审查）；导出器拒绝时 Job 为 FAILED，`failure.code = ALBUM_EXPORT_REJECTED`（不可重试），`failure.problems[]` 列出**全部问题**，册编辑页按问题定位到格。
+- 导出入口（`POST /albums/{album_id}:export` → 202，请求体 `{ format? }`；Job 参数 = `{ album_id, format? }`，分区键取 `album_id`，agent 裁决，M3 审查）：受理时把册修订号冻结在 `basis`；只在执行开始的快照事务里比对（快照就是该修订号的一致视图），修订号不一致或册已不是已发布 → FAILED `ALBUM_CHANGED`（不可重试：重试沿用冻结的修订号必然再失败，前端引导重新导出；agent 裁决，M3）；原件或直接来源件的字节缺失 → FAILED `ITEM_CONTENT_MISSING`（不可重试，agent 裁决，M3 审查）；成功时 `result.files[]`，经 `GET /jobs/{job_id}/files/{name}` 下载（Job 临时文件，ADR-0014、0018；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`，agent 裁决，M3 审查）；导出器拒绝时 Job 为 FAILED，`failure.code = ALBUM_EXPORT_REJECTED`（不可重试），`failure.problems[]` 列出**全部问题**，册编辑页按问题定位到格。
 - 交付只做下载 ZIP。
 
 ## 备选方案
 
 | 方案 | 不选的理由 |
 | --- | --- |
-| 册版本快照 | 用户维持「没有版本」 |
+| 持续保留全部草稿编辑版本 | 并发依赖当前修订与草稿写入序号，正式交付另存审核后的不可变归档，避免把每次编辑都变成产品版本 |
 | 导出时才选导出器、册不记 | 一册一包要求同步单位固定（ADR-0042 §9） |
 | 分配直接写册 | 用户裁定先预览后写入 |
 | 曲线评估视图 | 用户本轮裁定不做 |
