@@ -7,7 +7,7 @@ import { ART_CRAFT_SIZES } from "../../sizes.ts";
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { RECIPES } from "./direction.ts";
-import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
+import { GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
 import { definePaidChain, PAID_SHAPE, type PaidChainSpec, type PaidCommon } from "./orchestrate.ts";
 import { sceneLabels, tidy } from "./pixel.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
@@ -76,7 +76,7 @@ const spec: PaidChainSpec<P> = {
         },
       };
     }
-    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, drafted.colors, BACKDROP_COARSE_LIMIT);
+    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, drafted.colors, "backdrop");
     if (!r.ok) return r;
     return {
       ok: true,

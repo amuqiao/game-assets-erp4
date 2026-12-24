@@ -16,15 +16,20 @@ import { type ArtSize, layerPalette } from "../../sizes.ts";
 interface Recipe {
   readonly version: number;
   readonly compact: boolean;
+  /** 整图合读时保留有相邻票数支持的窄描边。 */
+  readonly keepSceneInk: boolean;
   /** 整图中主体之外可选用的随机细节数量，由文字模型从完整卡中取舍。 */
   readonly extraIdeas: number;
   readonly direction: string;
   readonly foreground: string;
   readonly landscape: string;
+  /** 整图需要独立的构图与用色指导时，分别交给文字和图像模型。 */
+  readonly poster?: { readonly design: string; readonly render: string };
 }
 export const RECIPES = {
   s17x18: {
     version: 6,
+    keepSceneInk: false,
     extraIdeas: 0,
     compact: true,
     direction:
@@ -36,6 +41,7 @@ export const RECIPES = {
   },
   s24x28: {
     version: 6,
+    keepSceneInk: false,
     extraIdeas: 1,
     compact: false,
     direction:
@@ -46,6 +52,7 @@ export const RECIPES = {
   },
   s30x32: {
     version: 6,
+    keepSceneInk: false,
     extraIdeas: 1,
     compact: false,
     direction:
@@ -56,6 +63,7 @@ export const RECIPES = {
   },
   s38x42: {
     version: 6,
+    keepSceneInk: false,
     extraIdeas: 2,
     compact: false,
     direction:
@@ -65,8 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 6,
-    extraIdeas: 3,
+    version: 9,
+    keepSceneInk: true,
+    extraIdeas: 2,
+    poster: {
+      design:
+        "Compose a bright, playful close-up poster. In under 30 words name two unmistakable shapes, an expressive pose and ONE clear action. Show one large story prop. Give characters a large readable face. For natural objects use a distinctive side view without an added face. Background in 20 words: three overlapping color zones, with one real foreground object at the edge, contrasting middle and light distance. Name their different hues. Keep a quiet patch behind the face. State short color names with a light, a midtone and a contrasting shade for the subject. Retain explicit requirements.",
+      render:
+        "Bright arcade poster in very coarse pixels. Hero fills four fifths of the width. Keep its main features in the middle. Chunky, expressive shapes. On characters make each eye at least two whole blocks. One-block ink contours. Use colored shadows, never black masses. Give each major form a broad highlight and a wide shadow in a neighboring hue. Curved overlapping scenery, no plain bands. Draw with large equal square tiles only, no speckles, fine textures or tiny details.",
+    },
     compact: false,
     direction:
       "Compose a tall poster. Make the main subject unmistakable, larger than any single prop. Preserve its natural proportions and face. Express one clear gesture. Keep the one prop needed for the story and one human gesture for personified subjects. Pick one playful detail and one recognizable setting. Give the subject its own contrasting color family. Build depth with a foreground curve, a quiet middle behind the face and one distant landmark. Two complementary hue families with a small accent and clear light-dark separation. Avoid repetitive decoration. Keep the English scene below 65 words, except REQUIRED phrases.",
@@ -84,6 +99,14 @@ export const transparent = (size: ArtSize, craft: Craft) =>
 export function promptBudget(image: ImageKey, size: ArtSize, seed: number, colors?: number) {
   const limit = image === "sprite" ? layerPalette(size).spriteMax : size.colors.max;
   return Math.min(limit, imageColors(CARDS, image, cardSeed(seed), colors));
+}
+
+function illustrationBrief(recipe: Recipe, craft: Craft) {
+  if (craft === "whole") return recipe.poster?.design ?? recipe.direction;
+  if (craft === "backdrop") return recipe.landscape;
+  if (craft === "sprite" && !recipe.compact) return recipe.foreground;
+  if (craft === "split" && recipe.compact) return recipe.foreground + " " + recipe.landscape;
+  return recipe.direction;
 }
 
 export function artDirection(
@@ -120,14 +143,7 @@ export function artDirection(
       );
   }
   const fields = clear ? "subject" : craft === "backdrop" ? "background" : "subject or background";
-  const framing =
-    craft === "backdrop"
-      ? recipe.landscape
-      : craft === "sprite" && !recipe.compact
-        ? recipe.foreground
-        : craft === "split" && recipe.compact
-          ? recipe.foreground + " " + recipe.landscape
-          : recipe.direction;
+  const framing = illustrationBrief(recipe, craft);
   const placement = `Put any required subject in the ${craft === "backdrop" ? "background" : "subject"} field. Keep required phrases in visible objects, never just the palette.`;
   const brief = [
     framing,

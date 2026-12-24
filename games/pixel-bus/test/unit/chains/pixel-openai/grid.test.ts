@@ -12,18 +12,18 @@ import {
 import { sceneLabels, spriteLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import { aspectCrop } from "../../../../src/server/art/chains/pixel-openai/restore.ts";
 import { artSizeByKey } from "../../../../src/server/art/sizes.ts";
-import { EMPTY_CELL } from "../../../../src/shared/core/palette.ts";
+import { EMPTY_CELL, PALETTE } from "../../../../src/shared/core/palette.ts";
 import { gridAgreement, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./render.ts";
 
 const S38 = artSizeByKey("s38x52");
 const AI_LIKE = { scale: 10, jitter: 0.1, blur: 1, shift: 4, noise: 2, seed: 3n } as const;
 
 /** 把 cols×rows 的真网格按每格 `scale` 像素画出来，取景框是整张裁成预设宽高比。 */
-function restoreDrawn(cols: number, rows: number, coarseLimit?: number, scale: number = AI_LIKE.scale) {
+function restoreDrawn(cols: number, rows: number, kind: "whole" | "backdrop" = "whole", scale: number = AI_LIKE.scale) {
   const truth = pixelArtGrid(cols, rows, 17n);
   const { image } = renderFakeAi(truth, { ...AI_LIKE, scale });
   const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, S38.width, S38.height);
-  return { truth, result: restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max, coarseLimit) };
+  return { truth, result: restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max, kind) };
 }
 
 describe("restoreOnGrid", () => {
@@ -74,7 +74,7 @@ describe("restoreOnGrid", () => {
     const coarse = Math.round(38 / ((COARSE_LIMIT + BACKDROP_COARSE_LIMIT) / 2));
     const rows = Math.round(coarse * (52 / 38));
     expect(restoreDrawn(coarse, rows, undefined, 6).result.ok).toBe(false);
-    const { result } = restoreDrawn(coarse, rows, BACKDROP_COARSE_LIMIT, 6);
+    const { result } = restoreDrawn(coarse, rows, "backdrop", 6);
     if (!result.ok) throw new Error(result.problem);
     expect([result.grid.width, result.grid.height, result.left, result.top]).toEqual([38, 52, 0, 0]);
   });
@@ -102,7 +102,7 @@ test("a double-density drawing with a clear majority in each bead keeps its outl
   };
   const { image } = renderFakeAi(fine, { ...AI_LIKE, scale: 6, jitter: 0, blur: 0, shift: 0, noise: 0 });
   const box = { x: 0, y: 0, w: image.width, h: image.height };
-  const out = restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max);
+  const out = restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max, "whole");
   if (!out.ok) throw Error(out.problem);
   expect(gridAgreement(out.grid, source)).toBeGreaterThan(0.97);
 });
@@ -117,7 +117,7 @@ test("dense two-by-two texture cannot pass as a clean scene", () => {
   };
   const { image } = renderFakeAi(fine, { ...AI_LIKE, scale: 6, jitter: 0, blur: 0, shift: 0, noise: 0 });
   const box = { x: 0, y: 0, w: image.width, h: image.height };
-  expect(restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max).ok).toBe(false);
+  expect(restoreOnGrid(image, sceneLabels(image), box, box, S38, S38.colors.max, "whole").ok).toBe(false);
 });
 
 test("the backdrop does not ask for a face or a prop", () => {
@@ -143,7 +143,7 @@ test.each([
   };
   const { image } = renderFakeAi(grid, { ...AI_LIKE, scale: 7, jitter: 0, blur: 0, shift: 0, noise: 0 });
   const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, width, height);
-  const out = restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max);
+  const out = restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max, "whole");
   if (!out.ok) throw Error(out.problem);
   expect([out.cols, out.rows]).toEqual([width, height]);
   expect(out.grid.rows.every((row) => row.startsWith("aa") && row.endsWith("aa"))).toBe(true);
@@ -163,10 +163,46 @@ test("a legible dense icon keeps the transparent perimeter of its canvas", () =>
   const found = spriteLabels(image);
   if (!found.ok) throw Error(found.problem);
   const frame = { x: 0, y: 0, w: image.width, h: image.height };
-  const result = restoreOnGrid(image, found.labels, frame, found.box, size, size.colors.max, COARSE_LIMIT, true);
+  const result = restoreOnGrid(image, found.labels, frame, found.box, size, size.colors.max, "whole");
   if (!result.ok) throw Error(result.problem);
   const rows = result.grid.rows;
   expect(rows[0]).toBe(EMPTY_CELL.repeat(size.width));
   expect(rows.at(-1)).toBe(EMPTY_CELL.repeat(size.width));
   expect(rows.every((r) => r.startsWith(EMPTY_CELL) && r.endsWith(EMPTY_CELL))).toBe(true);
+});
+
+test("projecting a slightly denser poster keeps thin diagonals using the original ink votes", () => {
+  // 用一格宽的斜线穿过目标格边界，部分格的墨色票不足一半。
+  const width = 46,
+    height = 63;
+  const rows = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => {
+      if (x === 24 + Math.floor((y - 30) / 2) && y > 8 && y < 53) return "a";
+      if ((x * 7 + y * 11) % 19 === 0) return "f";
+      return (Math.floor(x / 9) + Math.floor(y / 12)) % 2 ? "G" : "w";
+    }).join(""),
+  );
+  const { image } = renderFakeAi(
+    { width, height, rows },
+    { ...AI_LIKE, scale: 7, jitter: 0, blur: 0, shift: 0, noise: 0 },
+  );
+  const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, S38.width, S38.height);
+  const labels = sceneLabels(image);
+  const project = (kind: "whole" | "backdrop" | "sprite") => {
+    const r = restoreOnGrid(image, labels, frame, frame, S38, S38.colors.max, kind);
+    if (!r.ok) throw Error(r.problem);
+    expect(r.dense).toBe(true);
+    return r;
+  };
+  const poster = project("whole");
+  const background = project("backdrop");
+  expect(project("sprite").grid).toEqual(background.grid);
+  expect(background.grid).toEqual(background.restored.grid);
+  const inkRows = (lines: readonly string[]) => lines.filter((s) => s.includes("a")).length;
+  expect(inkRows(poster.grid.rows)).toBeGreaterThan(inkRows(background.grid.rows));
+  const stride = poster.restored.hist.length / (S38.width * S38.height);
+  for (const [i, c] of [...poster.grid.rows.join("")].entries()) {
+    if (c === "a")
+      expect(poster.restored.hist[i * stride + PALETTE.findIndex((color) => color.key === "a")]).toBeGreaterThan(0);
+  }
 });

@@ -79,7 +79,7 @@ export function designRequest(
 
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
-/** 校验模型写的设计：结构、去首尾空白后非空（`empty_ok` 除外）且不超过 `max`、`ascii` 的只用可打印 ASCII。不修正重写。 */
+/** 校验模型写的设计：结构、去首尾空白后非空（`empty_ok` 除外）且不超过 `max`、`ascii` 的只用可打印 ASCII。英文排版引号统一成直引号，不改写内容。 */
 export function checkDesign(
   data: CardData,
   key: string,
@@ -95,7 +95,8 @@ export function checkDesign(
   const fields: Record<string, string> = {};
   const reasons: string[] = [];
   for (const f of design.fields) {
-    const value = String(parsed.data[f.key]).trim();
+    const raw = String(parsed.data[f.key]).trim();
+    const value = f.ascii ? raw.replace(/[‘’]/g, "'").replace(/[“”]/g, '"') : raw;
     if (value.length === 0 && f.empty_ok !== true) reasons.push(`${f.key} 是空的`);
     if (value.length > f.max) reasons.push(`${f.key} ${value.length} 个字符，须 ≤ ${f.max} 个`);
     if (f.ascii && value.length > 0 && !PRINTABLE_ASCII.test(value)) reasons.push(`${f.key} 只能用英文字符`);

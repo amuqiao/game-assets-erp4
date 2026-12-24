@@ -3,7 +3,7 @@ import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
-import { artDirection } from "../../../../src/server/art/chains/pixel-openai/direction.ts";
+import { artDirection, RECIPES } from "../../../../src/server/art/chains/pixel-openai/direction.ts";
 import { PAID_CHAINS } from "../../../../src/server/art/chains/pixel-openai/paid-chains.ts";
 import { ART_SIZES, layerPalette } from "../../../../src/server/art/sizes.ts";
 import { drawIngredients } from "../../../../src/server/card/draw.ts";
@@ -122,4 +122,19 @@ test("size budgets simplify optional ideas without changing explicit constraints
   }
   expect(requests[0]?.messages[1]?.content).toContain("ZERO optional ideas");
   expect(requests[1]?.messages[1]?.content).not.toContain("ZERO optional ideas");
+});
+
+test("the full-height poster brief reaches both models and stays out of the other sizes and layers", () => {
+  const ingredients = drawIngredients(8, { subject: "fox" });
+  const card = { ingredients, concept: PIXEL_CONCEPT, model: "test" };
+  for (const size of ART_SIZES) {
+    for (const chain of PAID_CHAINS) {
+      const craft = chain.product === "artwork" ? "whole" : chain.product === "sprite" ? "sprite" : "backdrop";
+      const direction = artDirection(size, craft, card, size.colors.max);
+      const { ask } = chain.draft.draft({ size: size.key, design: PIXEL_DESIGN }, 8);
+      const poster = size.key === "s38x52" && craft === "whole";
+      expect(direction.messages[0]?.content.includes(RECIPES.s38x52.poster.design)).toBe(poster);
+      expect(ask?.prompt.includes(RECIPES.s38x52.poster.render)).toBe(poster);
+    }
+  }
 });

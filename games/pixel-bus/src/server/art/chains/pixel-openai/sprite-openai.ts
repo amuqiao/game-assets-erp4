@@ -69,7 +69,7 @@ const spec: PaidChainSpec<P> = {
     const found = spriteLabels(image);
     if (!found.ok) return found;
     const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, size.width, size.height);
-    const r = restoreOnGrid(image, found.labels, frame, found.box, size, drafted.colors);
+    const r = restoreOnGrid(image, found.labels, frame, found.box, size, drafted.colors, "sprite");
     if (!r.ok) return r;
     if (r.grid.rows.every((row) => row.replaceAll(EMPTY_CELL, "") === ""))
       return { ok: false, problem: "还原后画面里没有角色" };

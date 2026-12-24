@@ -47,7 +47,12 @@ export function gridSentence(size: ArtSize, image: ImageKey): string {
         ? ` A total of ${cols - size.width} columns will be cropped across the left and right, so keep everything important inside the middle ${size.width} columns.`
         : "";
   const recipe = RECIPES[size.key];
-  const detail = image === "backdrop" ? recipe.landscape : recipe.foreground;
+  const detail =
+    image === "whole" && "poster" in recipe
+      ? recipe.poster.render
+      : image === "backdrop"
+        ? recipe.landscape
+        : recipe.foreground;
   return `The whole picture is only ${cols} pixels wide and ${rows} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut} ${detail}`;
 }
 
@@ -133,9 +138,10 @@ export function restoreOnGrid(
   content: Rect,
   size: ArtSize,
   colors: number,
-  coarseLimit: number = COARSE_LIMIT,
-  isolatedSubject = false,
+  kind: ImageKey,
 ): OnGrid {
+  const coarseLimit = kind === "backdrop" ? BACKDROP_COARSE_LIMIT : COARSE_LIMIT;
+  const isolatedSubject = kind === "whole" && size.composition === "SUBJECT";
   const edges = edgeProfiles(image, content);
   const period = cellPeriod(edges.x, edges.y);
   if (period === null) return { ok: false, problem: "量不出格距：原图不像像素画" };
@@ -183,7 +189,9 @@ export function restoreOnGrid(
     height: size.height,
     rows: restored.grid.rows.slice(top, top + size.height).map((r) => r.slice(left, left + size.width)),
   };
-  const tidied = tidy(fine ? preserveInk(restored) : cropped, colors);
+  // 竖版整图合读时也会丢失窄描边。仅在目标格上保留相邻墨线，原格裁切和分层不改。
+  const keepInk = fine || (dense && kind === "whole" && RECIPES[size.key].keepSceneInk);
+  const tidied = tidy(keepInk ? preserveInk(restored) : cropped, colors);
   return {
     ok: true,
     grid: tidied.grid,

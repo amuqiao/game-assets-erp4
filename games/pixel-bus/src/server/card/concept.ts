@@ -50,7 +50,7 @@ export function conceptRequest(i: Ingredients): TextsGenerateRequest {
       : i.strategy === "collision"
         ? "Find a coherent link with the inspiration words. They are optional, never force a list of props."
         : "Invent the most legible action for this subject.",
-    "Required phrases must appear verbatim in the English picture description. Respect all exclusions. Explicit constraints take priority over optional ideas. Use concise printable English, except title (Chinese, <=32 characters) and summary_zh (one Chinese sentence, <=160). concept <=240 characters. action, props and environment <=160 each. emotion <=80. Use an empty string for unnecessary props, environment or emotion.",
+    "Required phrases must appear verbatim in the English picture description. Respect all exclusions. Explicit constraints take priority over optional ideas. Use concise printable English, except title (Chinese, <=32 characters) and summary_zh (one Chinese sentence, <=160). Keep the same action across fields. Write the concept as ONE short sentence, ideally 18 words (max 240 characters). Use short phrases for action, props and environment (max 160 characters each), emotion (max 80). Avoid production commentary. Use an empty string for unnecessary props, environment or emotion.",
   ].join("\n");
   const fields = Object.fromEntries(
     Object.keys(Concept.shape).map((k) => [k, k === "subject" ? z.enum([i.subject]) : z.string()]),

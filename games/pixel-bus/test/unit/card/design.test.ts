@@ -60,6 +60,14 @@ describe("checkDesign", () => {
     });
   });
 
+  test("typographic quotes in English normalize before rendering, Chinese typography stays intact", () => {
+    const input = { ...good, background: "behind the fox’s “den”", design_zh: "狐狸的“家”" };
+    expect(checkDesign(data, "pixel", input)).toEqual({
+      ok: true,
+      fields: { ...input, background: 'behind the fox\'s "den"' },
+    });
+  });
+
   test("empty, too long, non-ASCII and malformed outputs are rejected with reasons", () => {
     const bad = checkDesign(data, "pixel", { ...good, title: " ", subject: "x".repeat(51), background: "海滩" });
     expect(bad).toEqual({
