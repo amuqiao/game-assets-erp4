@@ -53,3 +53,18 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 - `apps/server/test/integration/image-references.test.ts`：随附输入并入与加锁、依据授予与证据记参考、批量授予并集、不收参考的模型根受理即 422（含 `validate_only`）。
 - `apps/server/test/integration/production.test.ts`（装配好的 host，PostgreSQL + MinIO）：叶子产件、接续自身、多件来源、编排产件、组合、批量 `MATCHED` 与零命中、失败条目与重试复用、计划原料的持有者、受理与删件竞态、防重、`validate_only` 一致、原件缺失、取消与操作记录、J1 按引用反查、G4 / G9。
 - `apps/server/test/integration/production-crash.test.ts`：worker 在结果事务提交前被杀，恢复后不重复建件、写过的原件都在台账里。
+
+## 查一条生产方式经历了什么
+
+从游戏的 `production_methods` 找公开入口和批量入口，按 `type` 定位 `jobs` 中的声明。入口、执行单元和产物分开计数。一个入口可能同时生产几种产品，也可能委托内部任务完成。
+
+| 想知道什么 | 登记位置 | 单次运行的核对依据 |
+| --- | --- | --- |
+| 哪些规格可选 | 游戏参数的枚举、工艺约束 | Job 参数和引用原料 |
+| 一次处理 | 叶子任务的 execute | 任务状态、起止时间、产物与报告 |
+| 有检查点的工序 | 编排的 steps 和 ctx.step | J11 按尝试记录的步骤 |
+| 分支与汇合 | run 的提交和等待逻辑 | J1 同根任务中按 parent_job_id 取直接子任务，call_key 区分多次调用 |
+| 批量与候选 | entry_type、plan 或复合编排 | 进度、子任务结果、选取报告 |
+| 成品与来源 | 产品来源角色、产出声明 | 件详情、报告、原料引用和已保留的生成证据 |
+
+排查从 J2 的任务详情开始。并发任务按依赖阅读，不能把创建时间当顺序。子任务成功与整套成功分别判定。可重试的任务逐次检查 J11，同一个子任务可能被后续尝试复用。报告里的算法读数不能证明对应函数有独立耗时或检查点。
