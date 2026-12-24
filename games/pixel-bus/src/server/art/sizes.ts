@@ -1,6 +1,6 @@
 // 画作阶段看的预设尺寸（B2-0005 §2）：格数、颜色区间与 Smax 都取自共用的 `SIZE_PRESETS`（唯一来源，出关也读它），
-// 这里只补画作独有的两项：构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）与生图画布。颜色区间的上限进
-// 提示词（P = 上限）并作画作阶段的合并停止值；下限是「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在
+// 这里只补画作独有的两项：构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）与生图画布。颜色上限
+// 约束配方或用户指定的合色预算；下限是「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在
 // 画作阶段只用于属性 `accent_colors` 与特征（按预设默认 Smax，S4）。
 import { SIZE_KEYS, SIZE_PRESETS, type SizeKey } from "../../shared/sizes.ts";
 
@@ -17,7 +17,7 @@ export interface ArtSize {
   readonly composition: Composition;
   /** 生图画布（`images.generate` 的 `size`）。 */
   readonly canvas: "1024x1024" | "1024x1536";
-  /** 颜色区间：上限进提示词并作画作阶段的合并停止值；低于下限拒收「颜色不足」。 */
+  /** 颜色区间：上限约束生图预算；低于下限拒收「颜色不足」。 */
   readonly colors: { readonly min: number; readonly max: number };
   /** 单车座位上限的预设默认值（R1、R26）。 */
   readonly smax: number;
