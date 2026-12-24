@@ -29,7 +29,7 @@ export function gridReport(p: GridProfile, refs: GridProfile[]) {
             `<span style="width:${(n * 100) / p.width}%;background:#${rgb.toString(16).padStart(6, "0")}"></span>`,
         )
         .join("");
-      return `<div style="display:grid;grid-template-columns:2em 1fr 9em;align-items:center;gap:8px;font:12px/1.35 monospace"><b>${i + 1}</b><div style="display:flex;background:#eee;height:12px">${parts}</div><span>${r.colors} / ${r.singletons} / ${r.peak} / ${r.empty} / ${i ? r.change : "–"}</span></div>`;
+      return `<div style="display:grid;grid-template-columns:1.5em 1fr 11em;align-items:center;gap:8px;font:12px/1.35 monospace"><b>${i + 1}</b><div style="display:flex;background:#eee;height:12px">${parts}</div><span>${r.colors}/${r.singletons}/${r.peak}/${r.empty}/${i ? r.change : "–"}</span></div>`;
     })
     .join("");
   const s = p.subject;

@@ -23,16 +23,18 @@ if (!values.run?.length || !values.out)
   );
 const load = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 const runs = parseRuns(values.run, load);
+const maskMap = z
+  .record(
+    z.string(),
+    z.strictObject({ source: z.string().trim().min(1), reviewed: z.literal(true), rows: z.array(z.string()) }),
+  )
+  .default({});
 const notes = z
   .strictObject({
     summary: z.string().default(""),
     jobs: z.record(z.string(), z.string()).default({}),
-    masks: z
-      .record(
-        z.string(),
-        z.strictObject({ source: z.string().trim().min(1), reviewed: z.literal(true), rows: z.array(z.string()) }),
-      )
-      .default({}),
+    masks: maskMap,
+    referenceMasks: maskMap,
   })
   .parse(values.notes ? load(values.notes) : {});
 for (const id of Object.keys({ ...notes.jobs, ...notes.masks }))
@@ -46,10 +48,19 @@ const references = refs
         const img = readFileSync(join(refs, name));
         const decoded = decodePng(img);
         const { width, height } = decoded;
-        return { name, profile: measureGrid(decoded), size: `${width}×${height}`, image: dataUri(img) };
+        const mask = notes.referenceMasks[name];
+        return {
+          name,
+          ...(mask ? { mask } : {}),
+          profile: measureGrid(decoded, mask?.rows),
+          size: `${width}×${height}`,
+          image: dataUri(img),
+        };
       })
   : [];
 if (refs && !references.length) throw Error("Reference directory has no PNG files");
+for (const id of Object.keys(notes.referenceMasks))
+  if (!references.some((ref) => ref.name === id)) throw Error("Unknown reference mask: " + id);
 const rows: ReviewSample[] = [];
 for (const run of runs) {
   const row = await collectReview(
@@ -63,7 +74,7 @@ for (const run of runs) {
     const img = decodePng(Buffer.from(row.image.split(",")[1] as string, "base64"));
     if (row.size !== img.width + "×" + img.height) throw Error("Incorrect grid size: " + run.job);
     row.profile = measureGrid(img, mask?.rows);
-    if (mask) row.note = [row.note, "主体标注来源 · " + mask.source].filter(Boolean).join(" · ");
+    if (mask) row.mask = mask;
   }
   rows.push(row);
 }

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
 import { type ReviewSample, renderArtReview } from "../../scripts/art-review-html.ts";
+import { measureGrid } from "../../src/server/art/review/profile.ts";
 
 // 使用已有 jsdom 做离线交互验证，游戏服务端的 tsconfig 不引入浏览器全局类型。
 const { JSDOM } = createRequire(import.meta.url)("jsdom");
@@ -109,4 +110,24 @@ describe("art review HTML", () => {
     expect(dom.window.document.querySelector(".total:last-child")?.textContent).toContain("1 项未确认");
     dom.window.close();
   });
+});
+
+test("overlays stay attached to their reviewed job and reference, escaping the annotation source", () => {
+  const mask = { source: "<script>origin</script>", reviewed: true as const, rows: ["012"] };
+  const profile = measureGrid(
+    { width: 3, height: 1, data: Uint8Array.from([0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255]) },
+    mask.rows,
+  );
+  const markup = renderArtReview(
+    [row({ profile, mask }), row({ job: "other" })],
+    [{ name: "file.png", image: png, size: "3×1", profile, mask }],
+    "",
+  );
+  const dom = new JSDOM(markup);
+  const doc = dom.window.document;
+  expect(doc.querySelectorAll("article svg")).toHaveLength(1);
+  expect(doc.querySelectorAll("#references svg rect")).toHaveLength(2);
+  expect(doc.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 3 1");
+  expect(markup).not.toContain(mask.source);
+  dom.window.close();
 });
