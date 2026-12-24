@@ -119,13 +119,14 @@ test("overlays stay attached to their reviewed job and reference, escaping the a
     mask.rows,
   );
   const markup = renderArtReview(
-    [row({ profile, mask }), row({ job: "other" })],
+    [row({ profile, mask }), row({ job: "other" }), row({ job: "failed", state: "FAILED", image: null })],
     [{ name: "file.png", image: png, size: "3×1", profile, mask }],
     "",
   );
   const dom = new JSDOM(markup);
   const doc = dom.window.document;
   expect(doc.querySelectorAll("article svg")).toHaveLength(1);
+  expect(doc.querySelector(".annotation-coverage")?.textContent).toContain("成图 1/2，参考 1/1");
   expect(doc.querySelectorAll("#references svg rect")).toHaveLength(2);
   expect(doc.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 3 1");
   expect(markup).not.toContain(mask.source);
