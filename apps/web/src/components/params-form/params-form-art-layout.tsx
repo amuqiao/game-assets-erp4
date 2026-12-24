@@ -89,21 +89,20 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
   const errored = (name: string) => Object.hasOwn(errorSchema ?? {}, name);
   const { ObjectFieldTemplate } = Templates;
   if (!ObjectFieldTemplate) throw new Error("RJSF antd object template is unavailable");
-  const fields = (names: string[], title: string) =>
-    names.length > 0 ? (
+  const renderFields = (selected: ObjectFieldTemplateProps["properties"]) => (
+    <ObjectFieldTemplate {...props} title="" description="" optionalDataControl={undefined} properties={selected} />
+  );
+  const fields = (keys: Set<string>, title: string) => {
+    const selected = properties.filter(({ name }) => keys.has(name));
+    return selected.length > 0 ? (
       <section aria-label={title}>
         <Typography.Title level={5} style={{ marginTop: 0 }}>
           {title}
         </Typography.Title>
-        <ObjectFieldTemplate
-          {...props}
-          title=""
-          description=""
-          optionalDataControl={undefined}
-          properties={properties.filter(({ name }) => names.includes(name))}
-        />
+        {renderFields(selected)}
       </section>
     ) : null;
+  };
   const activeContent = properties.filter(({ name }) =>
     name === card
       ? mode === "given" || present(data[card]) || errored(card)
@@ -111,10 +110,7 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
   );
   return (
     <Flex vertical gap={16}>
-      {fields(
-        properties.filter(({ name }) => BASIC.has(name)).map(({ name }) => name),
-        "基本设置",
-      )}
+      {fields(BASIC, "基本设置")}
       <section aria-label="画面内容">
         <Typography.Title level={5} style={{ marginTop: 0 }}>
           画面内容
@@ -142,13 +138,7 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
               : "指定内容会保留，其他随机词由模型按画幅取舍。"}
           </Typography.Paragraph>
         )}
-        <ObjectFieldTemplate
-          {...props}
-          title=""
-          description=""
-          optionalDataControl={undefined}
-          properties={activeContent}
-        />
+        {renderFields(activeContent)}
       </section>
       {theme && evidence ? (
         <section aria-label="背景来源">
@@ -174,23 +164,16 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
           {source === "ai" ? (
             <Typography.Paragraph type="secondary">将按美术设计生成一张背景图。</Typography.Paragraph>
           ) : null}
-          <ObjectFieldTemplate
-            {...props}
-            title=""
-            description=""
-            optionalDataControl={undefined}
-            properties={properties.filter(({ name }) =>
+          {renderFields(
+            properties.filter(({ name }) =>
               name === theme
                 ? source === "program" || source === "conflict" || errored(name)
                 : name === evidence && (source === "evidence" || source === "conflict" || errored(name)),
-            )}
-          />
+            ),
+          )}
         </section>
       ) : null}
-      {fields(
-        properties.filter(({ name }) => REQUIREMENTS.has(name)).map(({ name }) => name),
-        "画面要求",
-      )}
+      {fields(REQUIREMENTS, "画面要求")}
       {advancedFields.length ? (
         <>
           <Divider style={{ margin: 0 }} />
@@ -199,13 +182,7 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
             onToggle={(event) => setAdvanced(event.currentTarget.open)}
           >
             <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: 12 }}>高级设置</summary>
-            <ObjectFieldTemplate
-              {...props}
-              title=""
-              description=""
-              optionalDataControl={undefined}
-              properties={advancedFields}
-            />
+            {renderFields(advancedFields)}
           </details>
         </>
       ) : null}

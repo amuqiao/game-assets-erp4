@@ -49,11 +49,26 @@ done
 在 ERP4 根目录运行免费对照。每轮使用独立输出目录。
 
 ```sh
-pnpm --filter @erp4/game-pixel-bus art:bake --out .var/art-review --seed 47 --seed 48 \
+pnpm --filter @erp4/game-pixel-bus art:bake --out "$PWD/var/scratch/games/pixel-bus/free-review" --seed 47 --seed 48 \
   --chain art_chibi --chain 'backdrop_procedural={"theme":"garden"}' --chain 'art_procedural={"size":"s38x52"}'
 ```
 
 `sheet.png` 看原格拼图，`summary.json` 追任务和件，`metrics.json` 按工艺和参数统计。未测、未结算和无账单分别保留。金额限平台登记的图像费用。参数、使用的工艺版本或付费提示词数据变更会产生新的任务，付费命令可能重新计费。只想比较还原算法时显式传原图证据。先看失败占比，再看画作结构命中和实测可读性。最后按实际行距检查缩略图中的物种、动作和场景，自动读数不能代替入选判断。出关前用原件跑 `level_preflight`。
+
+### AI 整图的五档对照
+
+`art:bake` 每次受理后立即把任务编号写进输出目录里的 `jobs.json`。同目录重跑会保留已记录的任务。每轮使用独立目录，固定创意卡、种子、质量档与模型，画幅在 `--chain` 参数中指定。修改配方后重新生成会重新计费。
+
+已有 `pixel_bus.art_pixel_openai` 单张任务可用 `art:report` 直接出报告。每轮传入 `jobs.json`、`summary.json` 或自行整理的 `[{"job_id":"任务编号"}]`。只读已结束的任务，失败和取消都计入尝试次数。运行时需本机 API 和原图证据可访问，生成的 HTML 可离线打开。
+
+```sh
+dir="$PWD/var/scratch/games/pixel-bus/art-review"
+pnpm --filter @erp4/game-pixel-bus art:report \
+  --run "调整后=$dir/after/jobs.json" --run "调整前=$dir/before/jobs.json" \
+  --out "$dir/index.html"
+```
+
+同画幅、同种子按传入轮次相邻展示。使用 `--reference` 指定原格 PNG 参考目录，`--notes` 传入 `{"summary":"整批判断","jobs":{"任务编号":"看图结论"}}`。先看轮廓、主体和遮挡，再看统计。新生成的同卡图会有随机差异，隔离还原算法变化要回放同一份原图。报告含生产参数、模型请求和原图，仅供本地评审。
 
 ## 如何读新建生产的编排图
 

@@ -9,10 +9,11 @@ import {
   gridSentence,
   restoreOnGrid,
 } from "../../../../src/server/art/chains/pixel-openai/grid.ts";
-import { sceneLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
+import { sceneLabels, spriteLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import { aspectCrop } from "../../../../src/server/art/chains/pixel-openai/restore.ts";
 import { artSizeByKey } from "../../../../src/server/art/sizes.ts";
-import { gridAgreement, pixelArtGrid, renderFakeAi } from "./render.ts";
+import { EMPTY_CELL } from "../../../../src/shared/core/palette.ts";
+import { gridAgreement, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./render.ts";
 
 const S38 = artSizeByKey("s38x52");
 const AI_LIKE = { scale: 10, jitter: 0.1, blur: 1, shift: 4, noise: 2, seed: 3n } as const;
@@ -39,8 +40,8 @@ describe("restoreOnGrid", () => {
   });
 
   test("blocks a little finer than the grid: restored at the drawn counts, then the middle is cropped", () => {
-    // 方块与网格之比取在 (FINE_LIMIT, 1) 的中间。
-    const ratio = (FINE_LIMIT + 1) / 2;
+    // 只有少量溢出时按原格裁边，避免重采样。
+    const ratio = 0.95;
     const cols = Math.round(38 / ratio);
     const rows = Math.round(cols * (52 / 38));
     const { truth, result } = restoreDrawn(cols, rows);
@@ -122,4 +123,50 @@ test("dense two-by-two texture cannot pass as a clean scene", () => {
 test("the backdrop does not ask for a face or a prop", () => {
   expect(gridSentence(S38, "backdrop")).not.toMatch(/face|prop/);
   expect(gridSentence(S38, "sprite")).toContain("face");
+});
+
+test.each([
+  [64, 88],
+  [46, 63],
+])("a %ix%i source retains both outer landmarks when target cells have stable colors", (cols, rows) => {
+  const { width, height } = S38;
+
+  const grid = {
+    width: cols,
+    height: rows,
+    rows: Array.from({ length: rows }, (_, y) =>
+      Array.from({ length: cols }, (_, x) => {
+        if (x < 6 || x >= cols - 6) return "a";
+        return (x * 7 + y * 11) % 19 === 0 ? "f" : (Math.floor(x / 9) + Math.floor(y / 12)) % 2 ? "b" : "c";
+      }).join(""),
+    ),
+  };
+  const { image } = renderFakeAi(grid, { ...AI_LIKE, scale: 7, jitter: 0, blur: 0, shift: 0, noise: 0 });
+  const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, width, height);
+  const out = restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max);
+  if (!out.ok) throw Error(out.problem);
+  expect([out.cols, out.rows]).toEqual([width, height]);
+  expect(out.grid.rows.every((row) => row.startsWith("aa") && row.endsWith("aa"))).toBe(true);
+  expect(out.fidelity).toBeGreaterThan(0.8);
+});
+
+test("a legible dense icon keeps the transparent perimeter of its canvas", () => {
+  const size = artSizeByKey("s17x18");
+  const { image } = renderFakeAi(outlinedSpriteGrid(34, 36), {
+    ...AI_LIKE,
+    scale: 8,
+    jitter: 0,
+    blur: 0,
+    shift: 0,
+    noise: 0,
+  });
+  const found = spriteLabels(image);
+  if (!found.ok) throw Error(found.problem);
+  const frame = { x: 0, y: 0, w: image.width, h: image.height };
+  const result = restoreOnGrid(image, found.labels, frame, found.box, size, size.colors.max, COARSE_LIMIT, true);
+  if (!result.ok) throw Error(result.problem);
+  const rows = result.grid.rows;
+  expect(rows[0]).toBe(EMPTY_CELL.repeat(size.width));
+  expect(rows.at(-1)).toBe(EMPTY_CELL.repeat(size.width));
+  expect(rows.every((r) => r.startsWith(EMPTY_CELL) && r.endsWith(EMPTY_CELL))).toBe(true);
 });

@@ -110,12 +110,12 @@ function captureOf(edges: Float64Array, bounds: readonly number[]): number {
  * 边不一定是格界），相邻间距在 [0.6p, 1.4p]，中间格界不设离理想位置的窗口——格宽抖动累积起来是随机游走，几十格后
  * 会漂出半格以上（同 unfake 的弹性格线，只限间距）。最大化「格界上的边能量 − Σ λ·(间距 / p − 1)²」（λ = 1 / SLACK²）。
  */
-export function fitAxis(edges: Float64Array, cells: number): AxisFit {
+export function fitAxis(edges: Float64Array, cells: number, slack = SLACK): AxisFit {
   const len = edges.length - 1;
   if (!Number.isInteger(cells) || cells < 1) throw new RangeError(`cells must be a positive integer, got ${cells}`);
   if (len < cells) throw new RangeError(`axis of ${len} px is shorter than ${cells} cells`);
   const p = len / cells;
-  const lambda = 1 / SLACK ** 2;
+  const lambda = 1 / slack ** 2;
   const end = Math.floor(BOUND_WINDOW * p);
   const minGap = Math.max(1, Math.ceil(SPACING.min * p));
   const maxGap = Math.max(minGap, Math.floor(SPACING.max * p));
@@ -176,14 +176,21 @@ function span(a: number, b: number): [number, number] {
  * 把框 `box` 里的像素还原成 `cols × rows` 的网格。`labels` 是整张图每像素的类（-1 透明 / 背景，否则调色板序号，见
  * `labelImage`）；格界用 `image` 的边能量拟合。每格取色区里透明过半为空格，否则取众数色（平局取序号小的）。
  */
-export function restoreGrid(image: RgbaImage, labels: Labels, box: Rect, cols: number, rows: number): Restored {
+export function restoreGrid(
+  image: RgbaImage,
+  labels: Labels,
+  box: Rect,
+  cols: number,
+  rows: number,
+  slack = SLACK,
+): Restored {
   if (labels.width !== image.width || labels.height !== image.height)
     throw new Error("labels do not match the image size");
   if (box.x < 0 || box.y < 0 || box.x + box.w > image.width || box.y + box.h > image.height)
     throw new RangeError(`box ${JSON.stringify(box)} is outside the ${image.width}x${image.height} image`);
   const edges = edgeProfiles(image, box);
-  const x = fitAxis(edges.x, cols);
-  const y = fitAxis(edges.y, rows);
+  const x = fitAxis(edges.x, cols, slack);
+  const y = fitAxis(edges.y, rows, slack);
   const hist = new Int32Array(cols * rows * SLOTS);
   const out: string[] = [];
   let [impuritySum, mixed, beads] = [0, 0, 0];

@@ -15,54 +15,62 @@ import { type ArtSize, layerPalette } from "../../sizes.ts";
 interface Recipe {
   readonly version: number;
   readonly compact: boolean;
+  /** 整图中主体之外可选用的随机细节数量，由文字模型从完整卡中取舍。 */
+  readonly extraIdeas: number;
   readonly direction: string;
   readonly foreground: string;
   readonly landscape: string;
 }
 export const RECIPES = {
   s17x18: {
-    version: 1,
+    version: 5,
+    extraIdeas: 0,
     compact: true,
     direction:
-      "Plan an immediately recognizable icon. Let the model choose the strongest idea from the card. Prefer a single chunky silhouette with a few bold identifying marks. Avoid modeling light or tiny ornaments. Use fewer colors when a two-color design reads best.",
+      "Use an emblem, never a scene. One primary subject ONLY. Use the subject alone. Never add clothing, containers, other objects or a cartoon face unless REQUIRED. For animals with expressive faces show the head alone. Draw the most recognizable view of the subject itself, often overhead for an insect or a vehicle, frontal for a face. Choose symmetry when useful. Name two defining marks. Keep subject under 20 words unless REQUIRED phrases demand more. Two to four flat colors, no shading or highlights.",
     foreground:
-      "Use broad continuous contours. Group markings into compact blocks about two cells across. Preserve a clean outer contour, without isolated trim.",
+      "Use very large blocks. Keep the entire silhouette inside the central 15 by 16 cells, with a clean margin. Only a few bold markings, no miniature details.",
     landscape:
       "Use two or three broad landscape shapes, one simple horizon and at most one landmark at an outer edge. The center stays open. No tiny decorations or thin lines.",
   },
   s24x28: {
-    version: 1,
+    version: 5,
+    extraIdeas: 1,
     compact: false,
     direction:
-      "Design around one unmistakable shape and gesture. Keep any necessary prop large and connected. Favor a flat silhouette and one shadow mass over small accents.",
-    foreground: "Group the face and gesture into readable clusters. Merge secondary features into a single shape.",
+      "Show ONE entire subject centered, occupying two thirds of the width. A suggested location can inspire the background colors. Pick a view that shows its natural silhouette; no second character or mount. Discard RANDOM costumes, extra props and secondary action. Background is two solid contrasting shapes, no decorations. Limit subject and background together to 32 English words, except REQUIRED phrases.",
+    foreground:
+      "One bold shape on two large color fields. Keep the outline fully visible. Leave a wide band of background on all sides. No rim lighting, reflections or tiny texture.",
     landscape: "Place one broad landmark at the edge of two large bands. Leave the middle quiet.",
   },
   s30x32: {
-    version: 1,
+    version: 5,
+    extraIdeas: 1,
     compact: false,
     direction:
-      "Stage a clear pose with room for a focal prop. Use a small set of flat tones per material. Organize the scene around a few distinct shapes.",
+      "Show a single subject in its natural form, whole and centered. No costumes or human faces on non-human subjects. Use expression or pose to give it personality. No secondary character. One quiet background with a curved horizon and a simple edge shape. Keep the English scene under 42 words, except REQUIRED phrases.",
     foreground:
-      "Keep the face and defining gesture visible at once. Use a single connected light and shadow on the main form.",
+      "Keep the face and gesture in the middle. Use broad patches for light and shadow. No scenery smaller than a paw.",
     landscape: "Suggest depth with an offset landmark and a curved foreground bank. Keep the center low contrast.",
   },
   s38x42: {
-    version: 1,
+    version: 5,
+    extraIdeas: 2,
     compact: false,
     direction:
-      "Compose for a nearly square frame. Use lateral balance and a clear silhouette. Show the action through pose, a focal object and negative space.",
+      "Design a square portrait with the main subject occupying two thirds of the picture. Use its natural shape. Choose an expressive gesture instead of a separate prop. No costumes. Drop competing RANDOM subjects, textural details and repeated decorations. Balance the pose against two large, complementary landscape masses. Keep the English scene below 52 words, except REQUIRED phrases.",
     foreground:
-      "Keep face and gesture inside the central three quarters. Use broad shapes on both sides and reserve highlights for the focal area.",
+      "Use one crisp outline, generous color clusters and a quiet area behind the face. Fit the face and action in the central three quarters, no intricate patterns.",
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 1,
+    version: 5,
+    extraIdeas: 3,
     compact: false,
     direction:
-      "Design a portrait composition with a single readable visual story. Use the vertical space for depth, a dominant focal area and complementary colors. Group detail into a few strong clusters.",
+      "Compose a tall poster. Make the main subject unmistakable, larger than any single prop. Preserve its natural proportions and face. Express one clear gesture. No other characters, mounts, costumes or containers unless REQUIRED. Pick one playful detail and one recognizable setting. Give the subject its own contrasting color family. Build depth with a foreground curve, a quiet middle behind the face and one distant landmark. Two complementary hue families with a small accent and clear light-dark separation. Avoid repetitive decoration. Keep the English scene below 65 words, except REQUIRED phrases.",
     foreground:
-      "Keep the face and signature prop well inside the central three quarters. Use compact clusters for small details, never pixel dust.",
+      "Keep the face and signature gesture inside the central three quarters. Use bold stepped curves, large flat color masses and a connected ink silhouette. Cluster highlights around the focal point.",
     landscape: "Group landscape details along the outer edges. Keep the center quiet and the horizon continuous.",
   },
 } as const satisfies Record<SizeKey, Recipe>;
@@ -115,7 +123,14 @@ export function artDirection(
     : craft === "backdrop"
       ? "background and palette"
       : "subject, background and palette";
-  const framing = craft === "backdrop" ? recipe.landscape : recipe.direction;
+  const framing =
+    craft === "backdrop"
+      ? recipe.landscape
+      : craft === "sprite" && !recipe.compact
+        ? recipe.foreground
+        : craft === "split" && recipe.compact
+          ? recipe.foreground + " " + recipe.landscape
+          : recipe.direction;
   const placement = `Put any required subject in the ${craft === "backdrop" ? "background" : "subject"} field. Only a required color scheme may be expressed in palette alone.`;
   const brief = [
     framing,
@@ -124,12 +139,29 @@ export function artDirection(
     placement,
     `Include REQUIRED phrases verbatim in the painted fields: ${fields}. RANDOM words are optional inspiration. Do not paint EXCLUDE slots.`,
   ].join("\n");
-  return designRequest(CARDS, CARDS.images[craft === "split" ? "sprite" : craft].design, card, {
+  const request = designRequest(CARDS, CARDS.images[craft === "split" ? "sprite" : craft].design, card, {
     width: size.width,
     height: size.height,
     composition: clear ? "transparent" : "filled",
     brief,
   });
+  if (craft !== "whole") return request;
+  // 把最终取舍要求紧跟在卡片之后。随机项只供选择，手填短语和明确排除项始终优先。
+  const constraint =
+    recipe.extraIdeas === 0
+      ? "Use ZERO optional ideas beyond the subject. Ignore every other RANDOM line completely. No implied or merged extras. Return just the iconic shape in its own colors."
+      : `Use at most ${recipe.extraIdeas} optional ideas beyond the subject. Pick only what makes it recognizable. Omit the rest entirely, including implied objects. Never add another subject from a RANDOM action.`;
+  return {
+    ...request,
+    messages: request.messages.map((m) =>
+      m.role === "user"
+        ? {
+            ...m,
+            content: m.content + "\n\nFinal illustration brief: " + constraint + " Always honor REQUIRED and EXCLUDE.",
+          }
+        : m,
+    ),
+  };
 }
 
 /** 指定英文短语须进入实际使用的绘制指令，随机词不限制模型。 */

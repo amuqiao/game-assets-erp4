@@ -49,7 +49,14 @@ export function wordsText(design: Design, card: Card): string {
 }
 
 const outputSchema = (design: Design) =>
-  z.strictObject(Object.fromEntries(design.fields.map((f) => [f.key, z.string().describe(f.description)])));
+  z.strictObject(
+    Object.fromEntries(
+      design.fields.map((f) => [
+        f.key,
+        z.string().describe(`${f.description} Maximum ${f.max} characters including spaces.`),
+      ]),
+    ),
+  );
 
 /** 美术设计变量：画面宽高、构图、补充要求（没给是空串）。 */
 export interface DesignVariables {

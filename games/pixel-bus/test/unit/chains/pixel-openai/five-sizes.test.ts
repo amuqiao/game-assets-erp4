@@ -97,3 +97,22 @@ test("same seed preserves the entire creative card before independent art direct
     expect(new Set(variants.map((v) => v.request?.messages[0]?.content)).size).toBe(ART_SIZES.length);
   }
 });
+
+test("whole briefs preserve all card lines while budgeting optional detail by size", () => {
+  const whole = PAID_CHAINS.find((chain) => chain.info.key === "art_pixel_openai");
+  if (!whole) throw Error("Missing whole craft");
+  const card = { subject: "fox", prop: "a red scarf", role: null };
+  const tiny = whole.draft.draft({ size: "s17x18", card }, 13);
+  const tall = whole.draft.draft({ size: "s38x52", card }, 13);
+  expect(tiny.drafted.card).toEqual(tall.drafted.card);
+  const brief = tiny.request?.messages[1]?.content;
+  expect(brief).toContain("[REQUIRED] modifier · prop: a red scarf");
+  expect(brief).toContain("[EXCLUDE]");
+  expect(brief).toContain("[RANDOM]");
+  expect(brief).toContain("ZERO optional ideas");
+  expect(brief?.split("\n").filter((line) => line.startsWith("["))).toEqual(
+    tall.request?.messages[1]?.content.split("\n").filter((line) => line.startsWith("[")),
+  );
+  expect(tall.request?.messages[1]?.content).not.toContain("ZERO optional ideas");
+  expect(tall.request?.messages[1]?.content).toContain("[RANDOM]");
+});

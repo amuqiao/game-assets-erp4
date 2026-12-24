@@ -15,7 +15,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "AI 背景生成",
-  version: 10,
+  version: 11,
   source_kind: "generated",
 };
 

@@ -17,7 +17,7 @@ import { aspectCrop } from "./restore.ts";
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
   title: "AI 角色生成",
-  version: 10,
+  version: 11,
   source_kind: "generated",
 };
 

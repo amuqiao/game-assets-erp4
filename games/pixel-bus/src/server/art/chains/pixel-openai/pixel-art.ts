@@ -13,7 +13,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "AI 整图生成",
-  version: 19,
+  version: 22,
   source_kind: "generated",
 };
 
@@ -56,6 +56,8 @@ const spec: PaidChainSpec<P> = {
       subject ? subject.box : frame,
       size,
       drafted.colors,
+      undefined,
+      subject !== null,
     );
     if (!r.ok) return r;
     return {

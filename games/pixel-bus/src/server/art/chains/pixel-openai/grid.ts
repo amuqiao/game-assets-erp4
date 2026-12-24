@@ -1,4 +1,4 @@
-// 按画面网格还原（B2-0017 §2）。普通格距先还原再裁边。接近双密度且格内主色稳定时，
+// 按画面网格还原（B2-0017 §2）。普通格距先还原再裁边。原格偏细且目标格内主色稳定时，
 // 在目标格上直接计票，保留连续深色线。其他密度不盲目缩小。
 
 import type { RgbaImage } from "@erp4/sdk/png";
@@ -12,10 +12,10 @@ import { RECIPES } from "./direction.ts";
 import { cellPeriod, tidy } from "./pixel.ts";
 import { cellAgreement, edgeProfiles, fitAxis, type Restored, restoreGrid } from "./restore.ts";
 
-/** 普通裁切的下界，低于它只审查双密度。 */
+/** 普通裁切的下界，低于它只允许通过主色检验的合读。 */
 export const FINE_LIMIT = 0.7;
-// 双密度读图以格内主色稳定为前提。两格相邻且各有约三分之一深色票时才考虑保留细线。
-const DENSE = { periodTolerance: 0.16, maxImpurity: 0.18, maxMixed: 0.09, inkShare: 0.34 } as const;
+// 多格合读以格内主色稳定为前提。两格相邻且各有约三分之一深色票时才考虑保留细线。
+const DENSE = { minPeriodRatio: 0.42, maxImpurity: 0.18, maxMixed: 0.09, inkShare: 0.34 } as const;
 /** 方块比网格要求粗到这个比例以上就不成候选：按非整数倍放大会让 1 格的描边忽粗忽细。可调。 */
 export const COARSE_LIMIT = 1.15;
 /**
@@ -42,9 +42,9 @@ export function gridSentence(size: ArtSize, image: ImageKey): string {
   const { cols, rows } = canvasGrid(size);
   const cut =
     rows > size.height
-      ? ` The top and bottom ${Math.ceil((rows - size.height) / 2)} rows will be cut off, so keep everything important inside the middle ${size.height} rows.`
+      ? ` A total of ${rows - size.height} rows will be cropped across the top and bottom, so keep everything important inside the middle ${size.height} rows.`
       : cols > size.width
-        ? ` The left and right ${Math.ceil((cols - size.width) / 2)} columns will be cut off, so keep everything important inside the middle ${size.width} columns.`
+        ? ` A total of ${cols - size.width} columns will be cropped across the left and right, so keep everything important inside the middle ${size.width} columns.`
         : "";
   const recipe = RECIPES[size.key];
   const detail = image === "backdrop" ? recipe.landscape : recipe.foreground;
@@ -60,6 +60,7 @@ export type OnGrid =
       /** 模型画的方块（像素）与网格要求的格（像素）。 */
       readonly period: number;
       readonly dense: boolean;
+      readonly subjectFit: boolean;
       readonly expected: number;
       /** 还原用的格数（画细了时比预设多）与居中裁掉的左、上格数。 */
       readonly cols: number;
@@ -85,7 +86,7 @@ function drawnCount(edges: Float64Array, period: number): number {
   return best.cells;
 }
 
-/** 双密度原画的一格墨线在目标格里只有约半格宽。仅在有相邻墨线支持时保留本格实测深色。
+/** 密集原画的一格墨线在目标格里不足一格宽。仅在有相邻墨线支持时保留本格实测深色。
  * 不填没有深色的断口，也不在天空里撒孤点。透明格归属不变，保真仍按未经加权的原始票数计。 */
 function preserveInk({ grid, hist }: Restored): Grid {
   const dark = PALETTE.flatMap(({ key }, i) => (lightness(key) < OUTLINE_LIGHTNESS ? [i] : []));
@@ -133,43 +134,63 @@ export function restoreOnGrid(
   size: ArtSize,
   colors: number,
   coarseLimit: number = COARSE_LIMIT,
+  isolatedSubject = false,
 ): OnGrid {
   const edges = edgeProfiles(image, content);
   const period = cellPeriod(edges.x, edges.y);
   if (period === null) return { ok: false, problem: "量不出格距：原图不像像素画" };
   const expected = frame.w / size.width;
-  // 独立的双密度读法。模型偶尔用约 2×2 个小格画一珠。只有目标格内部仍有稳定主色才可合读。
-  const dense = period < expected * FINE_LIMIT;
-  if (dense && Math.abs((2 * period) / expected - 1) > DENSE.periodTolerance)
+  // 模型方块并非恰好半格。只在还能分辨网格且实测主色稳定时合读，避免直接裁掉两侧主体。
+  const fine = period < expected * FINE_LIMIT;
+  if (period < expected * DENSE.minPeriodRatio)
     return {
       ok: false,
       problem: `模型画得太细：每格 ${px(period)} 像素，网格要求 ${px(expected)}，要裁掉 ${Math.round((1 - period / expected) * 100)}% 以上`,
     };
   if (period > expected * coarseLimit)
     return { ok: false, problem: `模型画得太粗：每格 ${px(period)} 像素，网格要求 ${px(expected)}` };
+  // 仅整图中的细格独立主体可以利用透明边距。正确原格、分层位置和细长物体均保持不动。
+  const fit =
+    isolatedSubject &&
+    fine &&
+    Math.abs((content.w * size.height) / (content.h * size.width) - 1) <= 0.1 &&
+    content.w >= size.width &&
+    content.h >= size.height;
   const frameEdges = content === frame ? edges : edgeProfiles(image, frame);
-  const cols = dense ? size.width : Math.max(size.width, drawnCount(frameEdges.x, period));
-  const rows = dense ? size.height : Math.max(size.height, drawnCount(frameEdges.y, period));
-  const restored = restoreGrid(image, labels, frame, cols, rows);
-  if (dense && (restored.impurity > DENSE.maxImpurity || restored.mixed_share > DENSE.maxMixed)) {
+  const nativeCols = fine ? size.width : Math.max(size.width, drawnCount(frameEdges.x, period));
+  const nativeRows = fine ? size.height : Math.max(size.height, drawnCount(frameEdges.y, period));
+  // 原格裁切会损失超过 15% 画面时，先检查目标格能否保留全景。混色过高时普通格距仍按原格取色。
+  const retained = (size.width * size.height) / (nativeCols * nativeRows);
+  const stable = (r: Restored) => r.impurity <= DENSE.maxImpurity && r.mixed_share <= DENSE.maxMixed;
+  // 先保留原有透明边。只有边距使目标格对不齐，才评估按完整主体对齐的候选。
+  const canvas = fine || retained < 0.85 ? restoreGrid(image, labels, frame, size.width, size.height) : null;
+  const projected =
+    fit && canvas && !stable(canvas) ? restoreGrid(image, labels, content, size.width, size.height, 0.35) : canvas;
+  const dense = projected !== null && stable(projected);
+  if (projected && fine && !dense) {
+    const restored = projected;
     return {
       ok: false,
-      problem: `模型画得太细，双密度网格杂色率 ${(restored.impurity * 100).toFixed(1)}%，无主色格 ${(restored.mixed_share * 100).toFixed(1)}%`,
+      problem: `模型画得太细，合读网格杂色率 ${(restored.impurity * 100).toFixed(1)}%，无主色格 ${(restored.mixed_share * 100).toFixed(1)}%`,
     };
   }
+  const cols = dense ? size.width : nativeCols;
+  const rows = dense ? size.height : nativeRows;
+  const restored = dense ? projected : restoreGrid(image, labels, frame, cols, rows);
   const [left, top] = [Math.floor((cols - size.width) / 2), Math.floor((rows - size.height) / 2)];
   const cropped: Grid = {
     width: size.width,
     height: size.height,
     rows: restored.grid.rows.slice(top, top + size.height).map((r) => r.slice(left, left + size.width)),
   };
-  const tidied = tidy(dense ? preserveInk(restored) : cropped, colors);
+  const tidied = tidy(fine ? preserveInk(restored) : cropped, colors);
   return {
     ok: true,
     grid: tidied.grid,
     fidelity: Math.round(cellAgreement(restored, tidied.grid, tidied.recolor, -left, -top) * 1000) / 1000,
     period,
     dense,
+    subjectFit: projected !== canvas,
     expected,
     cols,
     rows,
@@ -186,11 +207,13 @@ export function gridNotes(r: Extract<OnGrid, { ok: true }>): Readonly<Record<str
   return {
     period: `${px(r.period)} / ${px(r.expected)}`,
     kept: pct((r.grid.width * r.grid.height) / (r.cols * r.rows)),
-    cells: r.dense
-      ? "双密度合读"
-      : r.cols === r.grid.width && r.rows === r.grid.height
-        ? `${r.cols}×${r.rows}`
-        : `${r.cols}×${r.rows}，居中裁`,
+    cells: r.subjectFit
+      ? "主体对齐合读"
+      : r.dense
+        ? "多格合读"
+        : r.cols === r.grid.width && r.rows === r.grid.height
+          ? `${r.cols}×${r.rows}`
+          : `${r.cols}×${r.rows}，居中裁`,
     impurity: pct(r.restored.impurity),
     merged: r.merged,
   };
@@ -211,7 +234,7 @@ export function restoredDetail(
   size: { readonly width: number; readonly height: number },
 ): string {
   const drawn = r.dense
-    ? `双密度合读到 ${size.width}×${size.height} 格`
+    ? `多格合读到 ${size.width}×${size.height} 格`
     : r.cols === size.width && r.rows === size.height
       ? `还原 ${size.width}×${size.height} 格`
       : `模型画了 ${r.cols}×${r.rows} 格，居中裁到 ${size.width}×${size.height}`;

@@ -6,9 +6,10 @@
 //     --chain art_split_openai --chain 'art_pixel_openai={"quality":"low"}' [--params '{"quality":"low"}']
 // --chain 可重复，`=` 后是这条链路自己的参数；--params 是所有链路共用的参数；种子由 --seed 注入。
 // 产出：<目录>/<链路>-<种子>-<参数摘要>.<件>.png、summary.json、metrics.json、sheet.png（每行一个链路×种子，列是它落成的件）。
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { z } from "@erp4/sdk";
 import { getItem, itemContent, producedItems, submitJob, waitJob } from "./api.ts";
 import { type ArtResult, artResults, bakeIdentity, bakeVersion, billedUsd } from "./art-results.ts";
 import { contactSheet } from "./sheet.ts";
@@ -48,11 +49,24 @@ const timeoutMs = Number(values["timeout-s"]) * 1000;
 if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout-s must be a positive number");
 mkdirSync(out, { recursive: true });
 
+// 开单后先记任务，后续下载或等待中断也能用 art:report 只读取回。不同实测目录互不覆盖。
+const jobsPath = join(out, "jobs.json");
+const submissions = z.array(z.object({ job_id: z.string(), chain: z.string(), seed: z.number(), version: z.string() }));
+const prior = existsSync(jobsPath) ? submissions.parse(JSON.parse(readFileSync(jobsPath, "utf8"))) : [];
+const submittedJobs = new Map(prior.map((entry) => [entry.job_id, entry]));
+function recordJob(job_id: string, chain: string, seed: number, version: string) {
+  submittedJobs.set(job_id, { job_id, chain, seed, version });
+  writeFileSync(jobsPath + ".tmp", JSON.stringify([...submittedJobs.values()], null, 2) + "\n");
+  renameSync(jobsPath + ".tmp", jobsPath);
+}
+
 async function bake(type: string, seed: number, params: Record<string, unknown>): Promise<ArtResult> {
   const full = { ...shared, ...params, seed };
   // 只把本次使用的工艺与词表版本计入幂等键，避免串用历史算法或因无关改动重复购买。
-  const { name, key } = bakeIdentity(type, seed, full, bakeVersion(type, full));
+  const version = bakeVersion(type, full);
+  const { name, key } = bakeIdentity(type, seed, full, version);
   const submitted = await submitJob(type, full, key);
+  recordJob(submitted.id, type, seed, version);
   const job = await waitJob(submitted.id, timeoutMs);
   const items: ArtResult["items"] = {};
   for (const [role, id] of Object.entries(producedItems(job))) {
