@@ -657,7 +657,7 @@ test("declared examples preview parameters and change the diagram without editin
   fireEvent.change(seed, { target: { value: "321" } });
   fireEvent.click(screen.getByRole("button", { name: "查看编排" }));
   const dialog = within(await screen.findByRole("dialog"));
-  expect(dialog.getByText("示例流程")).toBeDefined();
+  expect(dialog.getByRole("tab", { name: "示例流程", selected: true })).toBeDefined();
   const graph = within(await dialog.findByRole("region", { name: "生产流程图" }));
   expect(await graph.findByRole("button", { name: "准备参数" })).toBeDefined();
   expect(graph.queryByRole("button", { name: "抽卡" })).toBeNull();
@@ -665,12 +665,11 @@ test("declared examples preview parameters and change the diagram without editin
   expect(await graph.findByRole("region", { name: "节点详情" })).toBeDefined();
   fireEvent.click(dialog.getByText("示例参数"));
   expect(await dialog.findByText(/"seed": 13/)).toBeDefined();
-  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "示例场景" }));
-  fireEvent.click(await screen.findByText("仅参数示例", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(dialog.getByRole("radio", { name: "仅参数示例" }));
   const next = within(await dialog.findByRole("region", { name: "生产流程图" }));
   expect(next.queryByRole("region", { name: "节点详情" })).toBeNull();
   expect(next.getByRole("button", { name: "抽卡" })).toBeDefined();
-  expect(dialog.getByText("登记调用关系", { selector: ".ant-tag" })).toBeDefined();
+  expect(dialog.getByText(/此示例只提供参数，图中展示登记调用关系/)).toBeDefined();
   expect(dialog.getByText(/"seed": 24/)).toBeDefined();
   expect((seed as HTMLInputElement).value).toBe("321");
   expect(submits()).toHaveLength(0);

@@ -6,11 +6,12 @@ import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
 import { isUnfinished, type Job, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
+import { JobTypeKey } from "../../components/production/job-reference.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { STEP_STATE } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { formatAbsolute, formatElapsed, shortCode } from "../../lib/format.ts";
-import { callKeyTitle, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx";
+import { callKeyTitle, JobStateTag, jobTypeTitle } from "./parts.tsx";
 
 const STEP_COLORS = { RUNNING: "blue", SUCCEEDED: "green", FAILED: "red", CANCELED: "gray" } as const;
 

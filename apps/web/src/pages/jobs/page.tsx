@@ -22,6 +22,7 @@ import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
+import { JobTypeKey } from "../../components/production/job-reference.tsx";
 import { formatAbsolute, formatElapsed, formatRelative, shortCode } from "../../lib/format.ts";
 import { JobBatchActions } from "./batch.tsx";
 import { CLEARED, filterChips, MoreFilters, StateFilter, TargetFilter, TypeFilter } from "./filters.tsx";
@@ -29,7 +30,6 @@ import {
   callKeyTitle,
   JobSource,
   JobStateTag,
-  JobTypeKey,
   jobTypeTitle,
   OutputCell,
   OutputCover,

@@ -48,7 +48,7 @@ function setup(node: ReactNode) {
 
 test("production expands the registered child on demand without submitting a job", async () => {
   const root = { ...DRAW, type: "g.root", title: "生成卡组", steps: [], child_types: [DRAW.type] };
-  render(<JobOrchestration job={root} types={[root, DRAW]} />);
+  render(<JobOrchestration gameId="card-lab" products={[]} job={root} types={[root, DRAW]} />);
   const graph = within(screen.getByRole("region", { name: "生产流程图" }));
   fireEvent.click(await graph.findByRole("button", { name: DRAW.title }));
   fireEvent.click(graph.getByRole("button", { name: "展开子任务编排" }));
@@ -59,11 +59,11 @@ test("production expands the registered child on demand without submitting a job
 
 test("refreshing the same registered type replaces its checkpoints and callable children", async () => {
   const original = { ...DRAW, type: "g.root", title: "生成卡组", child_types: [DRAW.type] };
-  const view = render(<JobOrchestration job={original} types={[original, DRAW]} />);
+  const view = render(<JobOrchestration gameId="card-lab" products={[]} job={original} types={[original, DRAW]} />);
   const graph = within(screen.getByRole("region", { name: "生产流程图" }));
   expect(await graph.findByRole("button", { name: "洗牌" })).toBeDefined();
   const updated = { ...original, steps: [{ key: "paint", title: "绘制" }], child_types: [] };
-  view.rerender(<JobOrchestration job={updated} types={[updated, DRAW]} />);
+  view.rerender(<JobOrchestration gameId="card-lab" products={[]} job={updated} types={[updated, DRAW]} />);
   expect(graph.getByRole("button", { name: "绘制" })).toBeDefined();
   expect(graph.queryByRole("button", { name: "洗牌" })).toBeNull();
   expect(graph.queryByRole("button", { name: DRAW.title })).toBeNull();
@@ -71,13 +71,84 @@ test("refreshing the same registered type replaces its checkpoints and callable 
 
 test("a recursive type has a separate child node and cannot expand into itself", async () => {
   const recursive = { ...DRAW, execution: "ORCHESTRATED" as const, child_types: [DRAW.type] };
-  render(<JobOrchestration job={recursive} types={[recursive]} />);
+  render(<JobOrchestration gameId="card-lab" products={[]} job={recursive} types={[recursive]} />);
   const [root, child] = await screen.findAllByRole("button", { name: DRAW.title });
   if (!root || !child) throw Error("Missing recursive node");
   fireEvent.click(root);
   fireEvent.click(child);
   expect(screen.getByRole("region", { name: "节点详情" })).toBeDefined();
   expect(screen.queryByRole("button", { name: "展开子任务编排" })).toBeNull();
+});
+
+test.each([0, 1, 2, 3, 4])("example choices stay separate from registered calls for %i scenes", async (count) => {
+  const examples = Array.from({ length: count }, (_, index) => ({
+    title: `场景 ${index + 1}`,
+    params: { seed: index },
+    diagram: { edges: [] },
+  }));
+  render(<JobOrchestration gameId="card-lab" products={[]} job={{ ...DRAW, examples }} types={[DRAW]} />);
+  await screen.findByRole("region", { name: "生产流程图" });
+  if (count === 0) {
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByText("示例场景")).toBeNull();
+    expect(await screen.findByRole("button", { name: "洗牌" })).toBeDefined();
+    return;
+  }
+  expect(screen.getByRole("tab", { name: "示例流程", selected: true })).toBeDefined();
+  if (count === 1) {
+    expect(screen.getByText("场景 1")).toBeDefined();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  } else if (count <= 3) {
+    expect(screen.getAllByRole("radio")).toHaveLength(count);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  } else {
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "示例场景" }));
+    expect(await screen.findByText("场景 4", { selector: ".ant-select-item-option-content" })).toBeDefined();
+    expect(screen.queryByText("登记调用关系", { selector: ".ant-select-item-option-content" })).toBeNull();
+    fireEvent.click(screen.getByText("场景 4", { selector: ".ant-select-item-option-content" }));
+  }
+});
+
+test("registered view clears scene details and restores the selected example when returning", async () => {
+  const current = {
+    ...DRAW,
+    examples: [
+      { title: "独立制作", params: { seed: 13 }, diagram: { edges: [] } },
+      { title: "仅参数示例", params: { seed: 24 } },
+    ],
+  };
+  render(<JobOrchestration gameId="card-lab" products={[]} job={current} types={[current]} />);
+  let graph = within(screen.getByRole("region", { name: "生产流程图" }));
+  fireEvent.click(await graph.findByRole("button", { name: DRAW.title }));
+  expect(graph.getByRole("region", { name: "节点详情" })).toBeDefined();
+  fireEvent.click(screen.getByRole("radio", { name: "仅参数示例" }));
+  graph = within(screen.getByRole("region", { name: "生产流程图" }));
+  expect(graph.queryByRole("region", { name: "节点详情" })).toBeNull();
+  expect(graph.getByText(/此示例只提供参数/)).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: "登记调用关系" }));
+  graph = within(screen.getByRole("region", { name: "生产流程图" }));
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByText("示例参数")).toBeNull();
+  expect(await graph.findByRole("button", { name: "洗牌" })).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: "示例流程" }));
+  expect((screen.getByRole("radio", { name: "仅参数示例" }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByText("示例参数")).toBeDefined();
+});
+
+test("refreshing examples replaces a removed selection and handles an empty catalogue", async () => {
+  const first = { title: "旧示例", params: { seed: 1 }, diagram: { edges: [] } };
+  const initial = { ...DRAW, examples: [first, { ...first, title: "随后移除" }] };
+  const view = render(<JobOrchestration gameId="card-lab" products={[]} job={initial} types={[initial]} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "随后移除" }));
+  const updated = { ...DRAW, examples: [{ ...first, title: "当前示例" }] };
+  view.rerender(<JobOrchestration gameId="card-lab" products={[]} job={updated} types={[updated]} />);
+  expect(screen.getByText("当前示例")).toBeDefined();
+  expect(screen.queryByText("随后移除")).toBeNull();
+  view.rerender(<JobOrchestration gameId="card-lab" products={[]} job={{ ...DRAW, examples: [] }} types={[DRAW]} />);
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.queryByText("示例参数")).toBeNull();
+  expect(await screen.findByRole("button", { name: "洗牌" })).toBeDefined();
 });
 
 test("execution binds only direct children without inventing missing stages", async () => {

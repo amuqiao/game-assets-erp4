@@ -4,6 +4,7 @@ import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
 import { isUnfinished, type Job, type JobAttempt, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
+import { JobTypeKey, StepKey } from "../../components/production/job-reference.tsx";
 import { GraphButton, ProductionFlow } from "../../components/production/production-flow.tsx";
 import type { ProductionFlowNode } from "../../components/production/production-flow-types.ts";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
@@ -32,14 +33,18 @@ function ChildEvidence({
           title: "子任务",
           key: "job",
           render: (_, child) => (
-            <Button
-              type="link"
-              size="small"
-              style={{ padding: 0, height: "auto", whiteSpace: "normal" }}
-              onClick={() => open(`job:${child.id}`, from)}
-            >
-              {child.call_key ?? shortCode(child.id)} · {child.type}
-            </Button>
+            <Flex vertical align="flex-start">
+              <Button
+                type="link"
+                size="small"
+                style={{ padding: 0, height: "auto", whiteSpace: "normal" }}
+                aria-label={`${child.call_key ?? shortCode(child.id)} · ${child.type}`}
+                onClick={() => open(`job:${child.id}`, from)}
+              >
+                {child.call_key ?? shortCode(child.id)}
+              </Button>
+              <JobTypeKey type={child.type} />
+            </Flex>
           ),
         },
         { title: "状态", key: "state", render: (_, child) => <DictTag dict={JOB_STATE} value={child.state} /> },
@@ -106,7 +111,7 @@ function Execution({ gameId, job, types, open, from }: Props) {
           details: (
             <>
               <Typography.Text>
-                第 {selected.attempt} 次尝试 · {step.name} ·{" "}
+                第 {selected.attempt} 次尝试 · <StepKey name={step.name} /> ·{" "}
                 {formatElapsed(step.started_at, step.finished_at) ?? "尚无完整耗时"}
               </Typography.Text>
               {step.error ? (

@@ -714,7 +714,7 @@ for (const width of [1280, 490])
       ],
     };
     const graph = await openProductionGraph(page, [root, ...ORCHESTRATION_TYPES.slice(1)]);
-    await expect(page.getByText("示例流程", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "示例流程", selected: true })).toBeVisible();
     await expect(graph.locator(".react-flow__node")).toHaveCount(4);
     await expect(graph.locator(".react-flow__edge")).toHaveCount(4);
     await expect(graph.getByRole("button", { name: "抽卡", exact: true })).toHaveCount(0);
@@ -735,8 +735,9 @@ for (const width of [1280, 490])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
     await graph.getByRole("button", { name: "制作正面", exact: true }).click();
     await expect(graph.getByRole("region", { name: "节点详情" })).toBeVisible();
-    await page.getByRole("combobox", { name: "示例场景" }).click();
-    await page.getByTitle("独立制作", { exact: true }).click();
+    const scenes = page.getByRole("radiogroup", { name: "示例场景" });
+    await scenes.getByText("独立制作", { exact: true }).click();
+    await expect(scenes.getByRole("radio", { name: "独立制作" })).toBeChecked();
     await expect(graph.locator(".react-flow__node")).toHaveCount(1);
     await expect(graph.locator(".react-flow__edge")).toHaveCount(0);
     await expect(graph.getByRole("region", { name: "节点详情" })).toHaveCount(0);
@@ -775,4 +776,20 @@ test("production orchestration keeps a six-step example legible inside a desktop
   expect(overflow).toEqual({ horizontal: 0, vertical: 0 });
   for (const step of steps)
     await expect(graph.getByRole("button", { name: step.title, exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("long example labels fit the orchestration dialog on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const names = ["先制作正反两面的插画然后合成卡片", "只制作一面并保留最接近的候选卡片"];
+  await openProductionGraph(page, [
+    { ...DRAW, examples: names.map((title, seed) => ({ title, params: { seed }, diagram: { edges: [] } })) },
+  ]);
+  const modal = page.getByRole("dialog", { name: "任务编排" });
+  const group = modal.getByRole("radiogroup", { name: "示例场景" });
+  for (const name of names) {
+    const label = group.getByText(name, { exact: true });
+    await expect(label).toBeInViewport({ ratio: 1 });
+    expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

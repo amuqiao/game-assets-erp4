@@ -20,6 +20,7 @@ import { importFormats } from "../../components/item/import-dialog.tsx";
 import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
+import { CopyJobInfo, JobTypeKey } from "../../components/production/job-reference.tsx";
 import { GraphButton, JobOrchestration } from "../../components/production/production-flow.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
@@ -301,7 +302,11 @@ export function NewProductionPage() {
         </div>
       ) : (
         <Card
-          extra={<GraphButton key={jobType.type}>{() => <JobOrchestration job={jobType} types={all} />}</GraphButton>}
+          extra={
+            <GraphButton key={jobType.type}>
+              {() => <JobOrchestration gameId={gameId} products={active} job={jobType} types={all} />}
+            </GraphButton>
+          }
           title={
             <Flex ref={formHeading} tabIndex={-1} gap="small" align="center" wrap>
               <span>{schedule === undefined ? jobType.title : `${schedule.name} · ${jobType.title}`}</span>
@@ -318,6 +323,10 @@ export function NewProductionPage() {
             </Flex>
           }
         >
+          <Flex gap="small" align="center" wrap style={{ marginBottom: 14 }}>
+            <JobTypeKey type={jobType.type} />
+            <CopyJobInfo gameId={gameId} products={active} definition={jobType} />
+          </Flex>
           {schedule === undefined && method?.batch_type && jobType ? (
             <Flex align="center" gap="small" wrap style={{ marginBottom: 14 }}>
               <Segmented

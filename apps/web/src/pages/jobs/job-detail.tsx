@@ -30,6 +30,7 @@ import { ApiError, errorTitle } from "../../api/client.ts";
 import { useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { type Job, useCancelJob, useJob, useJobs, useRetryJob, useSetJobHandled } from "../../api/queries/jobs.ts";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
+import { CopyJobInfo, JobTypeKey } from "../../components/production/job-reference.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { COST_STATUS } from "../../dicts/index.ts";
 import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/format.ts";
@@ -40,7 +41,7 @@ import { JobProductionFlow } from "./job-flow.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
 import { AlbumActionResult, FailureProblems, isAlbumAction } from "./object-action.tsx";
-import { callKeyTitle, JobSource, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx";
+import { callKeyTitle, JobSource, JobStateTag, jobTypeTitle } from "./parts.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
@@ -205,9 +206,10 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
     <Flex vertical gap="large">
       <Flex gap="small" align="center" wrap>
         <JobStateTag job={job} />
-        <Typography.Text code copyable={{ text: job.id, tooltips: ["复制完整 id", "已复制"] }}>
+        <Typography.Text code copyable={{ text: job.id, tooltips: ["复制执行 ID", "已复制"] }}>
           {shortCode(job.id)}
         </Typography.Text>
+        <CopyJobInfo gameId={gameId} products={shared.products} definition={jobType} record={job} />
         <JobProductionFlow
           key={job.id}
           gameId={gameId}

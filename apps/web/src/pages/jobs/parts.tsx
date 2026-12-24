@@ -16,21 +16,6 @@ import { shortCode } from "../../lib/format.ts";
 export const jobTypeTitle = (jobTypes: readonly JobType[] | undefined, type: string): string =>
   jobTypes?.find((jobType) => jobType.type === type)?.title ?? type;
 
-/** Job 类型键（代码名，如 `pixel_bus.art_pixel_openai`）：跟在中文名后，等宽小字、可复制，沟通与查代码时用。 */
-export function JobTypeKey({ type }: { readonly type: string }) {
-  return (
-    <Typography.Text
-      type="secondary"
-      code
-      copyable={{ text: type, tooltips: ["复制类型键", "已复制"] }}
-      style={{ fontSize: 12 }}
-      onClick={(event) => event.stopPropagation()}
-    >
-      {type}
-    </Typography.Text>
-  );
-}
-
 export function JobStateTag({ job }: { readonly job: Pick<Job, "state" | "progress"> }) {
   const progress = job.progress;
   return (

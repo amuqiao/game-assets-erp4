@@ -1,7 +1,8 @@
 import { ApartmentOutlined } from "@ant-design/icons";
-import { Alert, Button, Collapse, Flex, Modal, Select, Skeleton, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, Flex, Modal, Segmented, Select, Skeleton, Tabs, Tag, Typography } from "antd";
 import { lazy, type ReactNode, Suspense, useState } from "react";
-import type { JobType } from "../../api/queries/games.ts";
+import type { JobType, Product } from "../../api/queries/games.ts";
+import { CopyJobInfo, JobTypeKey, StepKey } from "./job-reference.tsx";
 import type { ProductionFlowEdge, ProductionFlowNode } from "./production-flow-types.ts";
 
 const Graph = lazy(() => import("./production-flow-graph.tsx"));
@@ -78,7 +79,13 @@ export function ProductionFlow({
 }
 
 /** 当前声明的示例与调用范围。示例只提供说明，不提交任务。 */
-export function JobOrchestration({ job, types }: { readonly job: JobType; readonly types: readonly JobType[] }) {
+interface DefinitionProps {
+  readonly gameId: string;
+  readonly products: readonly Product[];
+  readonly job: JobType;
+  readonly types: readonly JobType[];
+}
+export function JobOrchestration({ job, types, gameId, products }: DefinitionProps) {
   const [path, setPath] = useState<string[]>([job.type]);
   const current = path.length === 1 ? job : types.find((t) => t.type === path.at(-1));
   if (!current) return <Alert type="warning" showIcon title="该子任务已不在当前任务目录中，请重新打开编排。" />;
@@ -91,6 +98,8 @@ export function JobOrchestration({ job, types }: { readonly job: JobType; readon
       ) : null}
       <JobDefinition
         key={current.type}
+        gameId={gameId}
+        products={products}
         job={current}
         types={types}
         path={path}
@@ -101,27 +110,24 @@ export function JobOrchestration({ job, types }: { readonly job: JobType; readon
 }
 
 function JobDefinition({
+  gameId,
+  products,
   job,
   types,
   path,
   onOpen,
-}: {
-  readonly job: JobType;
-  readonly types: readonly JobType[];
+}: DefinitionProps & {
   readonly path: readonly string[];
   readonly onOpen: (type: string) => void;
 }) {
+  const [mode, setMode] = useState("examples");
   const [chosen, setChosen] = useState<string | null>(null);
   const examples = job.examples ?? [];
-  const options = [
-    ...examples.map((example) => ({ value: `example:${example.title}`, label: example.title })),
-    { value: "registered", label: "登记调用关系" },
-  ];
-  const value = options.some((option) => option.value === chosen)
-    ? (chosen as string)
-    : (options[0]?.value ?? "registered");
-  const example = examples.find((entry) => `example:${entry.title}` === value);
+  const showExample = mode === "examples" && examples.length > 0;
+  const selected = examples.find((entry) => entry.title === chosen) ?? examples[0];
+  const example = showExample ? selected : undefined;
   const diagram = example?.diagram;
+  const options = examples.map((entry) => ({ value: entry.title, label: entry.title }));
   function task(type: string, kind: "JOB" | "CHILD"): ProductionFlowNode {
     const child = kind === "JOB" ? job : types.find((t) => t.type === type);
     return {
@@ -132,7 +138,7 @@ function JobDefinition({
       details: (
         <>
           {child ? <Typography.Text>{child.description}</Typography.Text> : null}
-          <Typography.Text type="secondary">{type}</Typography.Text>
+          <JobTypeKey type={type} />
           {kind === "CHILD" &&
           child &&
           (child.steps.length > 0 || child.child_types.length > 0 || (child.examples?.length ?? 0) > 0) &&
@@ -151,7 +157,7 @@ function JobDefinition({
       key: `step:${step.key}`,
       title: step.title,
       kind: "STEP" as const,
-      details: <Typography.Text code>{step.key}</Typography.Text>,
+      details: <StepKey name={step.key} />,
     })),
     ...[...new Set(job.child_types)].map((type) => task(type, "CHILD")),
   ];
@@ -165,25 +171,60 @@ function JobDefinition({
     <Flex vertical gap="small">
       <Flex gap="small" align="center" wrap>
         <Typography.Text strong>{job.title}</Typography.Text>
-        <Tag>{diagram ? "示例流程" : "登记调用关系"}</Tag>
-        {examples.length > 0 ? (
-          <Select
-            aria-label="示例场景"
-            value={value}
-            options={options}
-            onChange={(next: string) => setChosen(next)}
-            style={{ minWidth: 180, maxWidth: "100%" }}
-          />
-        ) : null}
+        <JobTypeKey type={job.type} />
+        {examples.length === 0 ? <Tag>登记调用关系</Tag> : null}
+        <CopyJobInfo gameId={gameId} products={products} definition={job} example={example?.title} />
       </Flex>
+      {examples.length > 0 ? (
+        <Tabs
+          aria-label="编排视图"
+          activeKey={mode}
+          onChange={setMode}
+          items={[
+            { key: "examples", label: "示例流程" },
+            { key: "registered", label: "登记调用关系" },
+          ]}
+          style={{ marginBottom: -12 }}
+        />
+      ) : null}
+      {example ? (
+        <Flex gap="small" align="center" wrap>
+          <Typography.Text type="secondary">示例场景</Typography.Text>
+          {examples.length === 1 ? (
+            <Typography.Text style={{ overflowWrap: "anywhere" }}>{example.title}</Typography.Text>
+          ) : examples.length <= 3 ? (
+            <Segmented
+              aria-label="示例场景"
+              value={example.title}
+              options={options}
+              onChange={setChosen}
+              styles={{
+                root: { maxWidth: "100%", minWidth: 0 },
+                item: { minWidth: 0 },
+                label: { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.5, paddingBlock: 4 },
+              }}
+            />
+          ) : (
+            <Select
+              aria-label="示例场景"
+              value={example.title}
+              options={options}
+              onChange={setChosen}
+              style={{ minWidth: 180, maxWidth: "100%" }}
+            />
+          )}
+        </Flex>
+      ) : null}
       <ProductionFlow
-        key={value}
+        key={example ? `example:${example.title}` : "registered"}
         nodes={nodes}
         edges={diagram?.edges}
         caption={
           diagram
-            ? "此图是 Job 声明中的示例流程，实际执行以生产记录为准。"
-            : "连线表示当前任务包含的检查点或可调用的子任务，实际分支与先后由运行时决定。"
+            ? "示例独立于当前表单。实际执行请查看生产记录。"
+            : example
+              ? "此示例只提供参数，图中展示登记调用关系。实际分支与先后由运行时决定。"
+              : "连线表示当前任务包含的检查点或可调用的子任务，实际分支与先后由运行时决定。"
         }
       />
       {example ? (
