@@ -73,15 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 16,
+    version: 17,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       colors: 16,
       design:
-        "Design an extreme close-up for a tiny candy-colored arcade poster. Preserve the story as one gesture with one big prop. Give the exact subject, strongest identifying contour and one signature marking in 22 words. Favor the face and hands above all else; broad cheek patches, huge eyes, connected mitten hands. No tiny fingers, whiskers or thin protruding features. Ordinary objects stay objects unless intentionally personified. Keep REQUIRED phrases. In 16 words frame the subject with three overlapping parts of its world, one entering from a low corner, a side silhouette, a bright distant opening. Pick a vivid light palette of complementary hues. No dark backgrounds.",
+        "Write a simple pose for a 38x52 bead board. Subject field: exact noun, dominant silhouette, two key features and one action with a single large prop, up to 24 words. Show animals as chubby close-up portraits. Make the head take the top half of the board and the action take the lower half. Ordinary objects and vehicles keep a familiar broad silhouette, no face unless personified. Honor REQUIRED words. Background: 12 words only, three overlapping scenery shapes at different depths with one curving into the lower corner. Use luminous contrasting hues and colored shadows. No small decorations.",
       render:
-        "1980s Japanese arcade pixel illustration. Oversized hero fills almost the entire frame, one square of air on each side. Chunky stepped ink contour backed by a bright contrasting rim. Black only in eyes and outline. Emphasize identity with oversized features at least three tiles across. Sculpt large forms in three curved bands of saturated midtone, colored shadow, bright light. Interlock luminous scenery around the silhouette in irregular wedges. Balance candy pink, aqua, lime, orange and violet accents. No single color dominates. No tiny decoration, stripes, rays, texture or empty fields.",
+        "Giant retro puzzle icon made with chunky square beads. Only 38 beads across. Hero fills the board with ONE bead of space at each side. Broad face and oversized features where present. Draw the outer contour in one dark plum bead, use vivid colored shadows two or three beads wide inside it, generous highlight patches. Surround the silhouette with layered asymmetrical shapes, bright distance, darker foreground. Use luminous fruit and ocean colors. Keep all required objects and distinctive natural markings as broad shapes. No black background, decorative rays or fine background texture.",
     },
     compact: false,
     direction:
