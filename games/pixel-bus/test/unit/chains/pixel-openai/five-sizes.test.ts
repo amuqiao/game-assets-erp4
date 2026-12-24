@@ -138,3 +138,21 @@ test("the full-height poster brief reaches both models and stays out of the othe
     }
   }
 });
+
+test("poster planning gets the story without the optional prop inventory and keeps explicit constraints", () => {
+  const tiny = ART_SIZES.find((s) => s.key === "s17x18");
+  const tall = ART_SIZES.find((s) => s.key === "s38x52");
+  if (!tiny || !tall) throw Error("Missing size");
+  const ingredients = drawIngredients(8, { subject: "fox", required: ["large pear"], excluded: ["flag"] });
+  const concept = { ...PIXEL_CONCEPT, props: "auxiliary teapot", action: "spare action" };
+  const card = { ingredients, concept, model: "test" };
+  const request = (size: (typeof ART_SIZES)[number], craft: "whole" | "sprite") =>
+    artDirection(size, craft, card, size.colors.max).messages[1]?.content;
+  const poster = request(tall, "whole");
+  for (const term of [concept.concept, concept.action, "large pear", "flag"]) expect(poster).toContain(term);
+  for (const term of [concept.props]) {
+    expect(poster).not.toContain(term);
+    expect(request(tall, "sprite")).toContain(term);
+    expect(request(tiny, "whole")).toContain(term);
+  }
+});

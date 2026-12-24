@@ -42,6 +42,8 @@ export interface DesignVariables {
   readonly height: number;
   readonly composition: "transparent" | "filled";
   readonly brief: string | null;
+  /** 构图保留故事、动作和环境，避免模型逐项画出卡上的备选道具。 */
+  readonly focusStory?: boolean;
 }
 
 /** `texts.generate` 的参数：JSON 输出，schema 只有必填字符串（strict 不支持 maxLength，长度事后校验）。 */
@@ -54,7 +56,15 @@ export function designRequest(
   const design = designOf(data, key);
   const values: Record<string, string> = {
     words: JSON.stringify({
-      story: card.concept,
+      story: vars.focusStory
+        ? {
+            subject: card.concept.subject,
+            concept: card.concept.concept,
+            action: card.concept.action,
+            environment: card.concept.environment,
+            emotion: card.concept.emotion,
+          }
+        : card.concept,
       direction: card.ingredients.direction,
       REQUIRED: [card.concept.subject, ...card.ingredients.required],
       EXCLUDE: card.ingredients.excluded,

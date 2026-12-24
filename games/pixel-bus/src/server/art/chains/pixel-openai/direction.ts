@@ -73,7 +73,7 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 12,
+    version: 13,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
@@ -157,6 +157,7 @@ export function artDirection(
     height: size.height,
     composition: clear ? "transparent" : "filled",
     brief,
+    focusStory: craft === "whole" && "poster" in recipe,
   });
   if (craft !== "whole") return request;
   // 把最终取舍要求紧跟在卡片之后。画幅决定可选细节上限，显式约束始终优先。
