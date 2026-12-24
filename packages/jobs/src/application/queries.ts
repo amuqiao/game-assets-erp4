@@ -11,6 +11,7 @@ import { isJobId } from "../domain/ids.ts";
 import * as store from "../infrastructure/store.ts";
 import { actionNode } from "./commands.ts";
 import type { EngineCore } from "./core.ts";
+import { type RecordedOperation, recordedOperation, systemStepTitle } from "./execution-topology.ts";
 
 export interface JobView {
   readonly id: string;
@@ -244,6 +245,8 @@ export async function readWorkerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]> {
 /** One step of an attempt as the timeline shows it (J11), read from DBOS's step records. */
 export interface StepView {
   readonly name: string;
+  readonly system_title?: string;
+  readonly operation?: RecordedOperation;
   readonly state: StepState;
   readonly started_at: Date;
   readonly finished_at: Date | null;
@@ -255,7 +258,11 @@ function failureInOutput(output: unknown): { code: string; detail?: string } | n
   if (typeof output !== "object" || output === null) return null;
   const value = output as { kind?: unknown; error?: { code?: unknown; detail?: unknown } };
   if (value.kind === "timeout") return { code: "JOB_TIMEOUT" };
-  if ((value.kind === "err" || value.kind === "error") && typeof value.error?.code === "string")
+  if (value.kind === "required_failed") return { code: "JOB_CHILD_FAILED" };
+  if (
+    (value.kind === "err" || value.kind === "error" || value.kind === "refused") &&
+    typeof value.error?.code === "string"
+  )
     return typeof value.error.detail === "string"
       ? { code: value.error.code, detail: value.error.detail }
       : { code: value.error.code };
@@ -278,8 +285,18 @@ export async function attemptSteps(core: EngineCore, attempt: AttemptView): Prom
         : failure !== null
           ? "FAILED"
           : "SUCCEEDED";
+    const systemTitle = systemStepTitle(step.name);
+    const operation = recordedOperation(step.name, step.output);
     return [
-      { name: step.name, state, started_at: new Date(step.startedAtEpochMs), finished_at: finished, error: failure },
+      {
+        name: step.name,
+        ...(operation === undefined ? {} : { operation }),
+        ...(systemTitle === undefined ? {} : { system_title: systemTitle }),
+        state,
+        started_at: new Date(step.startedAtEpochMs),
+        finished_at: finished,
+        error: failure,
+      },
     ];
   });
 }

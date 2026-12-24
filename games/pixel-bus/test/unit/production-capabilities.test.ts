@@ -1,0 +1,20 @@
+import { jsonSchemaOf } from "@erp4/sdk";
+import { expect, test } from "vitest";
+import { pixelBusGame } from "../../module.ts";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../../src/server/art/sizes.ts";
+
+test("artwork capabilities use the same supported sizes as production parameters", () => {
+  for (const [craft, sizes] of Object.entries(ART_CRAFT_SIZES)) {
+    const method = pixelBusGame.production_methods?.find((m) => m.type === `pixel_bus.${craft}`);
+    expect(method?.axis?.parameter).toBe("size");
+    expect(method?.axis?.values.map((v) => v.value).sort()).toEqual([...sizes].sort());
+    const ordered = method?.axis?.values.map((v) => artSizeByKey(v.value));
+    const areas = ordered?.map((s) => s.width * s.height);
+    expect(areas).toEqual(areas?.toSorted((a, b) => a - b));
+    const job = pixelBusGame.jobs.find((j) => j.type === method?.type);
+    expect(job).toBeDefined();
+    if (!job) throw Error("missing artwork Job");
+    const schema = jsonSchemaOf(job.params, "input");
+    expect(JSON.stringify(schema)).toContain('"size"');
+  }
+});

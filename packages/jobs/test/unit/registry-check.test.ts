@@ -216,26 +216,3 @@ describe("engine lifecycle", () => {
     expect(() => engine.freeze(errors)).toThrow(/frozen/);
   });
 });
-
-test("native tasks validate the same flow bindings as game declarations", () => {
-  const child = leaf("t.child", "q.limited");
-  const parent = { ...orchestrated("t.parent", "q.open", [child.type]), steps: [{ key: "prepare", title: "准备" }] };
-  const flow = [
-    { key: "prepare", title: "准备", kind: "STEP", after: [] },
-    { key: "children", title: "子任务", kind: "CHILD", child_types: [child.type], after: ["prepare"] },
-  ] as const;
-  expect(registryProblems([{ ...parent, flow }, child], [limited, open], known)).toEqual([]);
-  for (const invalid of [
-    [{ ...flow[0], key: "unknown" }],
-    [{ ...flow[1], after: [], child_types: ["t.missing"] }],
-    [flow[0], { ...flow[1], after: ["unknown"] }],
-    [flow[0], flow[0]],
-    [
-      { ...flow[1], after: [] },
-      { ...flow[1], key: "again", after: [] },
-    ],
-  ])
-    expect(registryProblems([{ ...parent, flow: invalid }, child], [limited, open], known)).toEqual([
-      expect.stringContaining("Invalid production flow"),
-    ]);
-});

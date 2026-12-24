@@ -223,15 +223,6 @@ export const styleFinalize = defineJob({
   product: "style",
   max_items: 1,
   execution: "LEAF",
-  flow: [
-    {
-      key: "process",
-      title: "整理画风与参考",
-      kind: "JOB",
-      after: [],
-      note: "读取选定的画风参数与参考来源，校验并保存正式画风。",
-    },
-  ],
   inputs: ["references"],
   params: StyleFinalizeParams,
   async execute(ctx, params) {
@@ -361,17 +352,6 @@ export const referenceImageGenerate = defineJob({
   execution: "ORCHESTRATED",
   inputs: ["style", REFERENCE_ROLE.role],
   child_types: [IMAGES_GENERATE],
-  flow: [
-    {
-      key: "image",
-      title: "生成原图",
-      kind: "CHILD",
-      after: [],
-      child_types: [IMAGES_GENERATE],
-      paid: true,
-      note: "按画风、用途与参考生成原图。原图保存后由本任务处理交付尺寸、切分或透明背景，详见产物与报告。",
-    },
-  ],
   paid: true,
   errors: ["PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_REFERENCE_UNUSABLE"],
   params: ReferenceGenerateParams,

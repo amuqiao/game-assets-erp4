@@ -148,7 +148,7 @@ export function imagesJobTypes(deps: {
 }) {
   const generate = defineJob({
     type: IMAGES_GENERATE_JOB_TYPE,
-    flow: [{ key: "generate", title: "生成图片并保存证据", kind: "JOB", after: [], paid: true }],
+    paid: true,
     title: "生图",
     description: "向本游戏选定的供应商买一张图，存为证据",
     visibility: "INTERNAL",
@@ -235,6 +235,7 @@ export function imagesJobTypes(deps: {
     execute: async (_ctx, params) => ({ ...(await matchImage(deps.matcher, params)) }),
   });
   const custom = defineJob({
+    paid: true,
     type: IMAGES_CUSTOM_JOB_TYPE,
     title: "自定义生图",
     description: "按给定的提示词向本游戏选定的供应商买 1–4 张图，存为证据，不入库",
@@ -247,17 +248,6 @@ export function imagesJobTypes(deps: {
     errors: GENERATE_CODES,
     queue: DEFAULT_QUEUE.name,
     childTypes: [IMAGES_GENERATE_JOB_TYPE],
-    flow: [
-      {
-        key: "images",
-        title: "按数量生成图片",
-        kind: "CHILD",
-        child_types: [IMAGES_GENERATE_JOB_TYPE],
-        after: [],
-        paid: true,
-        note: "每份都要成功，已生成的证据可在根任务中查看",
-      },
-    ],
     admit: async (tx, request) => {
       checkModel(await frozenOf(tx, null, request.game_id), {
         references: 0,

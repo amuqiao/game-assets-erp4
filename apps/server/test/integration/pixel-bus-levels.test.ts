@@ -103,7 +103,6 @@ async function importPictures(): Promise<string[]> {
       seed: 1,
     });
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
-    expect(done.basis.flow).toMatchObject([{ kind: "JOB" }]);
     artworks.push(done.result.items[0].item_id);
   }
   return artworks;
@@ -119,7 +118,6 @@ async function makeBatch(artworks: string[]) {
   const batch = await run("pixel_bus.levels_make", batchParams);
   const elapsed = Date.now() - started;
   expect(batch.state, JSON.stringify(batch.failure)).toBe("SUCCEEDED");
-  expect(batch.basis.flow).toMatchObject([{ kind: "CHILD", child_types: ["pixel_bus.level_make"] }]);
   const entries = await query<{ id: string; call_key: string; state: string; params: Json }>(
     "SELECT id, call_key, state, params FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
     [batch.id],
@@ -208,12 +206,12 @@ async function makeWithConfig(artworks: string[]) {
   // 按工作台打开详情的实际接口核对执行证据，不能只验证 SDK 声明。
   const types = await call("GET", "/job-types?page_size=200");
   const plan = types.body.items.find((j: Json) => j.type === done.type);
-  expect(done.basis.flow).toEqual(plan.flow);
+  expect(plan.steps.map((step: Json) => step.key)).toEqual(expect.arrayContaining(["admit", "pick", "emit"]));
   const attempts = await call("GET", `/jobs/${done.id}/attempts`);
   const recorded = attempts.body.items[0].steps.map((s: Json) => s.name);
   expect(recorded).toEqual(expect.arrayContaining(["admit", "pick", "emit"]));
   const direct = await call("GET", `/jobs?parent_job_id=${done.id}&visibility=PUBLIC&visibility=INTERNAL`);
-  const childTypes = plan.flow.flatMap((node: Json) => node.child_types ?? []);
+  const childTypes = plan.child_types;
   expect(direct.body.items).toHaveLength(done.child_count);
   for (const job of direct.body.items) expect(childTypes).toContain(job.type);
   const children = await query<{ type: string; call_key: string; params: Json; result: Json }>(

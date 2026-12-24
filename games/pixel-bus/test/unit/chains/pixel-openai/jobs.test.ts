@@ -40,6 +40,26 @@ const bytesOf = (output: Awaited<ReturnType<typeof runPixel>>["output"]) =>
   Buffer.from(output.items[0]?.content.bytes ?? []);
 
 describe("art_pixel_openai", () => {
+  test("documented scenes match the child calls and checkpoints of the actual Job", async () => {
+    const examples = artPixelOpenai.examples ?? [];
+    expect(examples.length).toBeGreaterThanOrEqual(2);
+    for (const example of examples) {
+      const { submitted, steps } = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())], {
+        ...example.params,
+        size: SMALL,
+      });
+      const [draw, prompt, restore] = steps;
+      const sequence = [
+        `step:${draw}`,
+        ...submitted.filter((c) => c.callKey === "story").map((c) => `child:${c.type}`),
+        `step:${prompt}`,
+        ...submitted.filter((c) => c.callKey === "image").map((c) => `child:${c.type}`),
+        `step:${restore}`,
+        ...submitted.filter((c) => c.callKey === "readability").map((c) => `child:${c.type}`),
+      ];
+      expect(example.diagram?.edges).toEqual(sequence.slice(1).map((target, i) => ({ source: sequence[i], target })));
+    }
+  });
   test("one story child then one image child; the prompt carries the story, the colors and the canvas grid", async () => {
     const { submitted, error } = await askOnly();
     expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });

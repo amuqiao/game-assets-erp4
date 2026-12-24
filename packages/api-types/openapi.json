@@ -2308,9 +2308,6 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              "flow": {
-                "$ref": "#/components/schemas/ProductionFlow"
               }
             },
             "additionalProperties": {}
@@ -2535,62 +2532,6 @@
           "started_at",
           "finished_at",
           "actions"
-        ],
-        "additionalProperties": false
-      },
-      "ProductionFlow": {
-        "minItems": 1,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/FlowNode"
-        }
-      },
-      "FlowNode": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "minLength": 1
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "after": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "JOB",
-              "STEP",
-              "CHILD"
-            ]
-          },
-          "child_types": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "note": {
-            "type": "string",
-            "minLength": 1
-          },
-          "paid": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "key",
-          "title",
-          "after",
-          "kind"
         ],
         "additionalProperties": false
       },
@@ -2979,12 +2920,18 @@
               }
             ]
           },
+          "topology": {
+            "$ref": "#/components/schemas/JobExecutionTopology"
+          },
           "steps": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "name": {
+                  "type": "string"
+                },
+                "system_title": {
                   "type": "string"
                 },
                 "state": {
@@ -3046,7 +2993,80 @@
           "finished_at",
           "failure",
           "cost",
+          "topology",
           "steps"
+        ],
+        "additionalProperties": false
+      },
+      "JobExecutionTopology": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "step_index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647,
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "step_index"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "call_key": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "call_key"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "target"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
         ],
         "additionalProperties": false
       },
@@ -4433,6 +4453,12 @@
           "params_schema": {
             "$ref": "#/components/schemas/JsonSchema"
           },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobExample"
+            }
+          },
           "result_schema": {
             "$ref": "#/components/schemas/JsonSchema"
           },
@@ -4566,9 +4592,6 @@
               ],
               "additionalProperties": false
             }
-          },
-          "flow": {
-            "$ref": "#/components/schemas/ProductionFlow"
           }
         },
         "required": [
@@ -4674,6 +4697,58 @@
         },
         "additionalProperties": {},
         "description": "JSON Schema 2020-12；Job 参数与结果里的件、档位、证据引用带 x-ref { kind, product? }（工具的 schema 不含引用）"
+      },
+      "JobExample": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "diagram": {
+            "type": "object",
+            "properties": {
+              "edges": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "pattern": "^(step|child):\\S+$"
+                    },
+                    "target": {
+                      "type": "string",
+                      "pattern": "^(step|child):\\S+$"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "edges"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "additionalProperties": false,
+        "description": "Job 声明的示例输入与可选编排示意，不触发执行"
       },
       "Preference": {
         "type": "object",

@@ -111,6 +111,7 @@ const engine: JobRouteDeps["engine"] = {
   attemptSteps: async () => [
     {
       name: "execute#1",
+      system_title: "执行",
       state: "FAILED",
       started_at: new Date("2026-11-29T00:00:01Z"),
       finished_at: new Date("2026-11-29T00:00:02Z"),
@@ -316,9 +317,11 @@ test("J11 lists attempts with their steps", async () => {
         finished_at: "2026-11-29T00:00:02.000Z",
         failure: { code: "JOB_TIMEOUT", title: "执行超时", hint: null, retryable: true },
         cost: null,
+        topology: { nodes: [{ id: "step:0", step_index: 0 }], edges: [] },
         steps: [
           {
             name: "execute#1",
+            system_title: "执行",
             state: "FAILED",
             started_at: "2026-11-29T00:00:01.000Z",
             finished_at: "2026-11-29T00:00:02.000Z",

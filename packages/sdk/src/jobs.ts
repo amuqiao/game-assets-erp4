@@ -4,7 +4,6 @@ import type { z } from "zod";
 import type { AttributeValues } from "./attributes.ts";
 import type { GameContext, OrchestrationContext } from "./context.ts";
 import type { BatchSelect, GameQueue, JobVisibility } from "./enums.ts";
-import type { FlowNode } from "./production-flow.ts";
 
 export interface RetryPolicy {
   readonly max: number;
@@ -47,6 +46,14 @@ export interface ModelBuilderDeclaration<P extends z.ZodObject = z.ZodObject> {
   params(params: z.output<P>): Readonly<Record<string, unknown>>;
 }
 
+export interface JobExample {
+  readonly title: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly diagram?: {
+    readonly edges: readonly { readonly source: string; readonly target: string }[];
+  };
+}
+
 interface JobBase<P extends z.ZodObject> {
   /** `<namespace>.<name>`, lower snake segments, unique in the game and across platform module types. */
   readonly type: string;
@@ -54,6 +61,8 @@ interface JobBase<P extends z.ZodObject> {
   readonly description: string;
   readonly visibility?: JobVisibility;
   readonly params: P;
+  /** 示例输入与编排说明，不参与受理、调度与恢复。 */
+  readonly examples?: readonly JobExample[];
   /** Codes the type may fail with: the game's own or platform codes. */
   readonly errors?: readonly string[];
   /**
@@ -65,13 +74,8 @@ interface JobBase<P extends z.ZodObject> {
   readonly timeout_ms?: number;
   /** Whether a run may cost money (paid generation inside). */
   readonly paid?: boolean;
-  /**
-   * Titles of the steps the execution names (`ctx.step` names), shown on the attempt timeline instead of the keys
-   * (ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
-   */
+  /** 当前编排中检查点的中文标题（G3）。键与实际步骤名一致，类型内唯一，标题非空。 */
   readonly steps?: readonly { readonly key: string; readonly title: string }[];
-  /** 工序和执行证据的对应关系，受理时随依据冻结。 */
-  readonly flow?: readonly FlowNode[];
 }
 
 type Leaf<P extends z.ZodObject, R> = {
@@ -153,6 +157,8 @@ export type JobDeclaration<P extends z.ZodObject = z.ZodObject, R extends z.ZodT
   | BatchJobDeclaration<P>
   | CompositeJobDeclaration<P, R>
   | PlainJobDeclaration<P, R>;
+
+export type AnyJobDeclaration = JobDeclaration;
 
 /** Declares a Job type; identity at runtime, typed so `execute`/`run`/`plan` see the parsed parameters. */
 export function defineJob<P extends z.ZodObject, R extends z.ZodType = z.ZodType>(

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { ProductionFlowNode } from "../src/components/production/production-flow-types.ts";
 import { page } from "./fixtures.ts";
 import { CARD, CARD_LADDER, CARD_ROWS, COMBO_ITEM, EMPTY_LADDER, itemId } from "./item-fixtures.ts";
 import {
@@ -15,6 +16,20 @@ import {
 } from "./job-fixtures.ts";
 import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
+
+vi.mock("../src/components/production/production-flow-graph.tsx", () => ({
+  default: ({ nodes, onSelect }: { nodes: readonly ProductionFlowNode[]; onSelect: (key: string) => void }) => (
+    <div>
+      {nodes.map((node) => (
+        <button key={node.key} type="button" aria-label={node.title} onClick={() => onSelect(node.key)}>
+          {node.title}
+          {node.paid ? <span>可能付费</span> : null}
+          {node.summary}
+        </button>
+      ))}
+    </div>
+  ),
+}));
 
 const SEARCH = /\/api\/games\/card-lab\/items:search$/;
 
@@ -580,7 +595,6 @@ test("a cached contract cannot be silently upgraded by a default", async () => {
 test("capability matrix compares products and opens the exact method with its registered value", async () => {
   const entry = (job: typeof DRAW, product: string, values: string[]) => ({
     ...job,
-    flow: [{ key: "job", title: "按所选元素抽取", kind: "JOB", after: [] }],
     production_method: {
       primary_product_id: product,
       entry_type: job.type,
@@ -608,11 +622,56 @@ test("capability matrix compares products and opens the exact method with its re
   await waitFor(() => expect(router.state.location.search).toMatchObject({ type: DRAW.type, option: "water" }));
   await passCheckDelay();
   await waitFor(() => expect(checks().at(-1)?.body.params.element).toBe("water"));
-  fireEvent.click(await screen.findByRole("button", { name: "流程计划" }));
-  expect(await screen.findByText("按所选元素抽取")).toBeDefined();
+  fireEvent.click(await screen.findByRole("button", { name: "查看编排" }));
+  const workflow = within(await screen.findByRole("dialog"));
+  expect(workflow.getByText("任务编排")).toBeDefined();
+  const graph = within(await workflow.findByRole("region", { name: "生产流程图" }));
+  fireEvent.click(await graph.findByRole("button", { name: "抽卡" }));
+  const detail = within(await screen.findByRole("region", { name: "节点详情" }));
+  expect(detail.getByText(DRAW.description)).toBeDefined();
 });
 test("an unregistered matrix value cannot reach the form", async () => {
   renderApp('/games/card-lab/production/new?type="card_lab.card_draw"&option="unknown"');
   expect(await screen.findByText("此生产方式不支持所选规格")).toBeDefined();
   expect(checks()).toHaveLength(0);
+});
+
+test("declared examples preview parameters and change the diagram without editing the form or producing", async () => {
+  const root = {
+    ...DRAW,
+    execution: "ORCHESTRATED",
+    steps: [{ key: "prepare", title: "准备参数" }],
+    child_types: [COMBO_MAKE.type],
+    examples: [
+      {
+        title: "完整制作",
+        params: { seed: 13 },
+        diagram: { edges: [{ source: "step:prepare", target: `child:${COMBO_MAKE.type}` }] },
+      },
+      { title: "仅参数示例", params: { seed: 24 } },
+    ],
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([root, COMBO_MAKE]))));
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  const seed = await screen.findByLabelText("种子", { exact: true });
+  fireEvent.change(seed, { target: { value: "321" } });
+  fireEvent.click(screen.getByRole("button", { name: "查看编排" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("示例流程")).toBeDefined();
+  const graph = within(await dialog.findByRole("region", { name: "生产流程图" }));
+  expect(await graph.findByRole("button", { name: "准备参数" })).toBeDefined();
+  expect(graph.queryByRole("button", { name: "抽卡" })).toBeNull();
+  fireEvent.click(graph.getByRole("button", { name: COMBO_MAKE.title }));
+  expect(await graph.findByRole("region", { name: "节点详情" })).toBeDefined();
+  fireEvent.click(dialog.getByText("示例参数"));
+  expect(await dialog.findByText(/"seed": 13/)).toBeDefined();
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: "示例场景" }));
+  fireEvent.click(await screen.findByText("仅参数示例", { selector: ".ant-select-item-option-content" }));
+  const next = within(await dialog.findByRole("region", { name: "生产流程图" }));
+  expect(next.queryByRole("region", { name: "节点详情" })).toBeNull();
+  expect(next.getByRole("button", { name: "抽卡" })).toBeDefined();
+  expect(dialog.getByText("登记调用关系", { selector: ".ant-tag" })).toBeDefined();
+  expect(dialog.getByText(/"seed": 24/)).toBeDefined();
+  expect((seed as HTMLInputElement).value).toBe("321");
+  expect(submits()).toHaveLength(0);
 });

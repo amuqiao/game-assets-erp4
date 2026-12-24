@@ -195,7 +195,7 @@ test("a production Job's outputs follow the result's rank, marking the recommend
   expect(outputs.getByText("未达标")).toBeDefined();
   // These outputs' product has no player: no 试玩 buttons.
   expect(outputs.queryAllByRole("button", { name: /试玩/ })).toHaveLength(0);
-  // 未冻结流程的历史记录保留真实步骤键，不能套用今天的类型声明。
+  // 时间线保留实际步骤键，不用当前声明改写历史。
   const process = within(panel.getByRole("region", { name: "过程" }));
   expect(await process.findByText("开始")).toBeDefined();
   expect(process.getByText("执行")).toBeDefined();
@@ -295,7 +295,9 @@ test("an open Job is polled until it finishes, then its final steps are read onc
       attemptReads += 1;
       const [first] = DRAW_ATTEMPTS.items;
       return HttpResponse.json(
-        attemptReads === 1 ? page([{ ...first, state: "RUNNING", finished_at: null, steps: [] }]) : DRAW_ATTEMPTS,
+        attemptReads === 1
+          ? page([{ ...first, state: "RUNNING", finished_at: null, steps: [], topology: { nodes: [], edges: [] } }])
+          : DRAW_ATTEMPTS,
       );
     }),
   );

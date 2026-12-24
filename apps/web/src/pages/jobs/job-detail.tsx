@@ -208,6 +208,14 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
         <Typography.Text code copyable={{ text: job.id, tooltips: ["复制完整 id", "已复制"] }}>
           {shortCode(job.id)}
         </Typography.Text>
+        <JobProductionFlow
+          key={job.id}
+          gameId={gameId}
+          job={job}
+          types={jobTypes.data?.items}
+          open={open}
+          from={name}
+        />
       </Flex>
       <Descriptions
         size="small"
@@ -278,9 +286,6 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
       ) : null}
       <Section title="输入件">
         <JobInputs {...shared} />
-      </Section>
-      <Section title="生产流程">
-        <JobProductionFlow key={job.id} gameId={gameId} job={job} open={open} from={name} />
       </Section>
       <Section title="过程">
         <JobAttempts gameId={gameId} job={job} />

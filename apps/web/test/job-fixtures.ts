@@ -236,9 +236,17 @@ export const DRAW_ATTEMPTS = page([
     finished_at: "2026-11-29T02:40:01.300Z",
     failure: null,
     cost: null,
+    topology: {
+      nodes: [
+        { id: "a", step_index: 2 },
+        { id: "b", step_index: 3 },
+      ],
+      edges: [{ source: "a", target: "b" }],
+    },
     steps: [
       {
         name: "start",
+        system_title: "开始",
         state: "SUCCEEDED",
         started_at: "2026-11-29T02:40:00.100Z",
         finished_at: "2026-11-29T02:40:00.110Z",
@@ -246,6 +254,7 @@ export const DRAW_ATTEMPTS = page([
       },
       {
         name: "execute#1",
+        system_title: "执行",
         state: "SUCCEEDED",
         started_at: "2026-11-29T02:40:00.120Z",
         finished_at: "2026-11-29T02:40:01.200Z",
@@ -267,6 +276,7 @@ export const DRAW_ATTEMPTS = page([
       },
       {
         name: "succeed",
+        system_title: "登记成功",
         state: "SUCCEEDED",
         started_at: "2026-11-29T02:40:01.250Z",
         finished_at: "2026-11-29T02:40:01.300Z",

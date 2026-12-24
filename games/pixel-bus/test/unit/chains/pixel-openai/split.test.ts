@@ -37,6 +37,21 @@ const run = (params: Record<string, unknown> = {}, fail: Partial<Record<string, 
   runJob(pixelBusGame, "pixel_bus.art_split_openai", { seed: 11, ...params }, { stubs: stubs(fail, story) });
 
 describe("art_split_openai", () => {
+  test("each diagram forks to the selected background and sprite, then joins at compose", async () => {
+    const examples = pixelBusGame.jobs.find((j) => j.type === "pixel_bus.art_split_openai")?.examples ?? [];
+    expect(examples.length).toBeGreaterThanOrEqual(2);
+    for (const example of examples) {
+      const { submitted } = await run({ ...example.params });
+      const byKey = Object.fromEntries(submitted.map((c) => [c.callKey, `child:${c.type}`]));
+      const edges = example.diagram?.edges;
+      expect(edges).toHaveLength(5);
+      expect(edges).toContainEqual({ source: "step:draw", target: byKey.story });
+      for (const layer of [byKey.sprite, byKey.backdrop]) {
+        expect(edges).toContainEqual({ source: byKey.story, target: layer });
+        expect(edges).toContainEqual({ source: layer, target: byKey.compose });
+      }
+    }
+  });
   test("one story, then both layers with the full card and that story, then the compose with both ids", async () => {
     const { submitted, result } = await run({ card: { subject: "cat" } });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([

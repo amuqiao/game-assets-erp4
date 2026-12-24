@@ -1,6 +1,4 @@
 // Engine assembly checks (ADR-0013 §4, ADR-0015 §3): every problem of the type and queue registry, reported at once.
-
-import { checkFlowNodes } from "@erp4/sdk";
 import { z } from "zod";
 import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
 import {
@@ -68,18 +66,6 @@ export function registryProblems(
     for (const step of type.steps ?? [])
       if (step.key.trim() === "" || step.title.trim() === "")
         problems.push(`${at}: step titles need a key and a title`);
-    if (type.flow !== undefined) {
-      try {
-        checkFlowNodes(type.flow, {
-          type: type.type,
-          execution: type.execution,
-          steps: type.steps,
-          child_types: type.execution === "ORCHESTRATED" ? type.childTypes : [],
-        });
-      } catch (error) {
-        problems.push(`${at}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
     // The shell adds `files[]` next to a file-writing type's own fields (ADR-0014 §6).
     if (writesFiles(type) && !(type.result instanceof z.ZodObject && !("files" in type.result.shape)))
       problems.push(`${at}: a file-writing type's result must be an object schema without a files key`);

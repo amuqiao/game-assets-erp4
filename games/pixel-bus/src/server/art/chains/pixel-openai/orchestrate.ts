@@ -111,6 +111,44 @@ const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 /** `images.generate` 的结果：证据与实际调用的模型；形状不对是平台违约。 */
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
+/** 只描述可见的典型路径。手填故事时，直接用输入拼提示词。 */
+function generationExamples(image: ImageKey, landing: Landing) {
+  const params = { size: "s38x52", seed: 7, quality: "low" };
+  const finish = [
+    { source: "step:prompt", target: `child:${IMAGES_GENERATE}` },
+    { source: `child:${IMAGES_GENERATE}`, target: "step:restore" },
+    ...(landing.review?.childTypes ?? []).map((type) => ({ source: "step:restore", target: `child:${type}` })),
+  ];
+  const standard = {
+    title: "自动生成描述",
+    params,
+    diagram: {
+      edges: [
+        { source: "step:draw", target: `child:${TEXTS_GENERATE}` },
+        { source: `child:${TEXTS_GENERATE}`, target: "step:prompt" },
+        ...finish,
+      ],
+    },
+  };
+  if (image !== "whole") return [standard];
+  return [
+    standard,
+    {
+      title: "手填画面描述",
+      params: {
+        ...params,
+        story: {
+          title: "雪地邮差",
+          subject: "a red panda carrying a yellow mailbag",
+          background: "snowy fir trees and a blue mailbox",
+          story_zh: "小熊猫冒着雪把信送到山顶。",
+        },
+      },
+      diagram: { edges: [{ source: "step:draw", target: "step:prompt" }, ...finish] },
+    },
+  ];
+}
+
 /** 付费链路共有的旋钮：抽卡覆盖、颜色数、生图质量（批量也收这些，交给每一张）。 */
 export const PAID_SHAPE = {
   ...cardShape(),
@@ -406,41 +444,7 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
     errors: [...PAID_ERRORS, spec.landing.notAdmitted],
     params,
     steps: PAID_STEPS,
-    flow: [
-      { key: "draw", title: "抽取题材", kind: "STEP", after: [] },
-      {
-        key: "story",
-        title: "编写画面描述",
-        kind: "CHILD",
-        after: ["draw"],
-        child_types: [TEXTS_GENERATE],
-        paid: true,
-        note: "已提供描述或复用原图时可能不生成故事。",
-      },
-      { key: "prompt", title: "整理生图提示词", kind: "STEP", after: ["story"] },
-      {
-        key: "image",
-        title: "生成原图",
-        kind: "CHILD",
-        after: ["prompt"],
-        child_types: [IMAGES_GENERATE],
-        paid: true,
-        note: "复用已有原图时不再次购买。",
-      },
-      { key: "restore", title: "还原像素网格", kind: "STEP", after: ["image"] },
-      ...(spec.landing.review
-        ? [
-            {
-              key: "review",
-              title: "评估可读性",
-              kind: "CHILD" as const,
-              after: ["restore"],
-              child_types: [...spec.landing.review.childTypes],
-              note: "只有满足评审条件时才提交，结果写入成品报告。",
-            },
-          ]
-        : []),
-    ],
+    examples: generationExamples(spec.image, spec.landing),
     timeout_ms: 900_000,
     run: (ctx, p) => runPaidChain(ctx as OrchestrationContext<P>, p as P, spec),
   });

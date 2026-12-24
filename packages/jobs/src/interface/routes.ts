@@ -37,6 +37,7 @@ import {
 } from "@erp4/platform";
 import { z } from "zod";
 import type { SubmitRequest } from "../application/admission.ts";
+import { executionTopology } from "../application/execution-topology.ts";
 import type { AttemptView, JobView, StepView } from "../application/queries.ts";
 import { JobStateSchema, JobVisibilitySchema, RefKindSchema } from "../contract/schemas.ts";
 import type { JobEngine } from "../engine.ts";
@@ -164,6 +165,7 @@ export function jobBody(view: JobView): JobBody {
 }
 
 function attemptBody(attempt: AttemptView, steps: readonly StepView[]): z.output<typeof JobAttempt> {
+  const topology = executionTopology(steps);
   return {
     attempt: attempt.attempt,
     state: attempt.state,
@@ -171,8 +173,10 @@ function attemptBody(attempt: AttemptView, steps: readonly StepView[]): z.output
     finished_at: isoOrNull(attempt.finished_at),
     failure: attempt.failure,
     cost: attempt.cost === null ? null : { status: attempt.cost.status, micros: { ...attempt.cost.micros } },
+    topology: { nodes: [...topology.nodes], edges: [...topology.edges] },
     steps: steps.map((step) => ({
       name: step.name,
+      ...(step.system_title === undefined ? {} : { system_title: step.system_title }),
       state: step.state,
       started_at: iso(step.started_at),
       finished_at: isoOrNull(step.finished_at),

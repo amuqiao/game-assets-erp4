@@ -184,15 +184,11 @@ test("a declared method binds a public entry and its ranked batch to one product
   ).toThrow(/duplicate/);
 });
 
-test("flow is published from the engine type for game and native tasks", () => {
+test("native and game tasks publish paid supplier usage from their declarations", () => {
   const declared = stickers.jobs[0];
-  if (!declared) throw Error("missing declaration");
-  const flow = [{ key: "native", title: "引擎登记的名称", kind: "JOB", after: [], paid: true }] as const;
-  expect(jobTypeView({ ...bindType, flow }, stickers, declared).flow).toEqual(flow);
-  const native = jobTypeView({ ...exportType, flow }, undefined, undefined);
-  expect(native.flow).toEqual(flow);
-  expect(native.paid).toBe(true);
-  expect(jobTypeView(exportType, undefined, undefined)).not.toHaveProperty("flow");
+  expect(jobTypeView(bindType, stickers, declared).paid).toBe(true);
+  expect(jobTypeView({ ...exportType, paid: true }, undefined, undefined).paid).toBe(true);
+  expect(jobTypeView(exportType, undefined, undefined).paid).toBe(false);
 });
 
 test("capability axis remains available on both a method and its batch", () => {
@@ -200,4 +196,22 @@ test("capability axis remains available on both a method and its batch", () => {
   const game = { ...stickers, production_methods: [{ type: bindType.type, batch_type: "stickers.many", axis }] };
   expect(jobTypeView(bindType, game, game.jobs[0]).production_method?.axis).toEqual(axis);
   expect(jobTypeView({ ...bindType, type: "stickers.many" }, game, game.jobs[0]).production_method?.axis).toEqual(axis);
+});
+
+test("job examples preserve declared input and disappear when the declaration has none", () => {
+  const base = stickers.jobs[0];
+  if (!base) throw Error("Missing job fixture");
+  const examples = [
+    {
+      title: "示例输入",
+      params: { cover: "item:example", nested: { size: 2 } },
+      diagram: { edges: [{ source: "step:prepare", target: "step:finish" }] },
+    },
+  ];
+  const projected = jobTypeView(bindType, stickers, { ...base, examples });
+  expect(projected.examples).toEqual(examples);
+  expect(projected.examples).not.toBe(examples);
+  expect(projected.examples?.[0]?.diagram?.edges).not.toBe(examples[0]?.diagram.edges);
+  expect(jobTypeView(bindType, stickers, base)).not.toHaveProperty("examples");
+  expect(jobTypeView(exportType, undefined, undefined)).not.toHaveProperty("examples");
 });

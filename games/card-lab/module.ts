@@ -279,10 +279,6 @@ export const makeDeck = defineJob({
     { key: "draft", title: "草拟卡组" },
     { key: "settle", title: "定稿" },
   ],
-  flow: [
-    { key: "draft", title: "草拟卡组", kind: "STEP", after: [] },
-    { key: "settle", title: "定稿", kind: "STEP", after: ["draft"] },
-  ],
   params: z.strictObject({
     title: titleParam,
     themes: z.array(elementParam).min(1).max(ELEMENTS.length).meta({ title: "主题元素" }),

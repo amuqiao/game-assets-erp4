@@ -10,9 +10,9 @@
 - 模型转界面图、游戏美术图时，先选模型，再选正式渲染图。更换模型需重新选图。预览和烘焙记录不参与选择。
 - CLI 用 `listJobTypes` 读取 `production_method` 和各任务的参数声明，用 `listProducts` 查看文件导入能力。新增生产方式在游戏模块注册公开任务，批量任务用 `entry_type` 指向单次任务。多产物任务还需在 `module.ts` 声明主产品。
 
-生产能力与流程沿用 [ADR-0048](../../docs/adr/0048-production-flow.md)。九种画作工艺的尺寸比较来自 `art/sizes.ts`，更改支持尺寸时同步核对该工艺的参数枚举。流程写在各任务声明的 `flow` 中，依赖和说明必须对照实际编排。子任务按类型分组，条件分支在说明中明确；候选构造与精测按波交替，作为一个阶段汇总。简单叶子只展示整段执行，内部读数从产物报告查看。
+「新建生产 → 生产能力」按尺寸比较画作工艺。规格来自 `art/sizes.ts`，更改支持尺寸时核对参数枚举并运行 `test/unit/production-capabilities.test.ts`。在「查看编排」切换示例场景或登记调用关系。[AI 整图生成](src/server/art/chains/pixel-openai/orchestrate.ts)可比较自动生成描述与手填描述，[分层生成](src/server/art/chains/pixel-openai/split.ts)可比较 AI 背景与程序背景。查看示例不会发起生成。接入规则见 [ADR-0048](../../docs/adr/0048-production-flow.md)。
 
-查看一次执行时，读取受理时冻结的 `basis.flow`，再对照 J11 的尝试步骤与直接子任务。原图复用、条件不满足和上游失败都可能没有后续记录，缺记录不能判定为已跳过。修改流程时运行 `production-art-flow.test.ts` 和 `production-product-flow.test.ts`，复杂编排继续运行所属执行测试。
+以[分层生成](src/server/art/chains/pixel-openai/split.ts)为例，程序背景和 AI 背景都可调用。查看某次实际选择时，从「生产记录 → 详情 → 查看执行图」打开子任务，完整步骤见「过程」。原图复用、条件不满足和上游失败都可能影响实际调用。改动编排后运行对应工艺的执行测试。
 
 ## 出画与选片
 

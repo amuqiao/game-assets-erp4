@@ -109,15 +109,6 @@ export const levelRemeasure = defineJob({
   description: "选择已有的关卡与原画作，重新验证并测量难度。保留关卡内容，生成一份可独立选用的测量结果。",
   kind: "PRODUCTION",
   execution: "LEAF",
-  flow: [
-    {
-      key: "measure",
-      title: "重新测量关卡",
-      kind: "JOB",
-      after: [],
-      note: "读取原关卡并按当前测量依据精测，保留原关卡来源和新的报告。",
-    },
-  ],
   queue: "jobs.compute",
   product: "level",
   inputs: ["measured_from", "artwork"],

@@ -1,4 +1,4 @@
-// 计划只读 G3。追溯只读受理快照、J11 和直接子任务，避免混用不同版本的工序。
+// 编排读取 G3 的任务声明。执行只查看 J2、J11 和实际直接子任务。
 import type { components } from "@erp4/api-types";
 import { apiUrl, type Command, Failure, flag, UsageError } from "./cli-types.ts";
 import { request } from "./http.ts";
@@ -23,25 +23,17 @@ async function pages<T>(url: string, filters: Record<string, string> = {}): Prom
   }
 }
 
-function describe(flow: JobType["flow"]) {
-  if (!flow) return ["未记录流程"];
-  const names = new Map(flow.map((node) => [node.key, node.title]));
-  return flow.map((node) => {
-    const after = node.after.map((key) => names.get(key)).join(" + ");
-    return `  ${after ? `${after} → ` : ""}${node.title}${node.paid ? "（可能付费）" : ""}${node.note ? ` · ${node.note}` : ""}`;
-  });
-}
-
 export const productionPlan: Command = {
   name: "production plan",
   usage: "production plan <游戏> [Job类型] [--json]",
-  summary: "列出生产入口及规格，指定类型查看工序和依赖",
+  summary: "列出生产入口及规格，指定类型查看示例、检查点和可调用的子任务",
   options: { json: { type: "boolean" } },
   async run(call) {
     const [game, type, ...extra] = call.positionals;
     if (!game || extra.length) throw new UsageError(productionPlan.usage);
     const base = `${apiUrl(call.io.env)}/api/games/${encodeURIComponent(game)}`;
-    const methods = (await pages<JobType>(`${base}/job-types`))
+    const types = await pages<JobType>(`${base}/job-types`);
+    const methods = types
       .filter(
         (j) =>
           j.visibility === "PUBLIC" &&
@@ -51,16 +43,33 @@ export const productionPlan: Command = {
               j.product_ids.length > 0 &&
               (j.production_method?.entry_type ?? j.type) === j.type),
       )
-      .map(({ type, title, description, paid, product_ids, inputs, production_method, flow }) => ({
-        type,
-        title,
-        description,
-        paid,
-        product_ids,
-        inputs,
-        production_method,
-        flow,
-      }));
+      .map(
+        ({
+          type,
+          title,
+          description,
+          paid,
+          product_ids,
+          inputs,
+          production_method,
+          execution,
+          steps,
+          child_types,
+          examples,
+        }) => ({
+          type,
+          title,
+          description,
+          paid,
+          product_ids,
+          inputs,
+          production_method,
+          execution,
+          steps,
+          child_types,
+          examples,
+        }),
+      );
     if (type && !methods.length) throw new UsageError(`没有对应的公开任务类型 ${type}`);
     if (flag(call, "json")) call.io.out(JSON.stringify(methods));
     else
@@ -71,9 +80,22 @@ export const productionPlan: Command = {
             const lines = [`${m.title}  ${m.type}${m.paid ? " · 涉及付费" : ""}`];
             if (axis) lines.push(`  ${axis.title}  ${axis.values.map((v) => v.title).join(" · ")}`);
             if (type) {
+              const names = new Map(m.steps.map((s) => [`step:${s.key}`, s.title]));
+              for (const child of m.child_types)
+                names.set(`child:${child}`, types.find((t) => t.type === child)?.title ?? child);
+              for (const example of m.examples ?? []) {
+                lines.push(`  示例  ${example.title}  ${JSON.stringify(example.params)}`);
+                for (const { source, target } of example.diagram?.edges ?? []) {
+                  lines.push(`    ${names.get(source) ?? source} → ${names.get(target) ?? target}`);
+                }
+              }
               if (m.inputs.length)
                 lines.push(`  原料  ${m.inputs.map((i) => `${i.role} (${i.product_id})`).join("、")}`);
-              lines.push(...describe(m.flow));
+              for (const step of m.steps) lines.push(`  检查点  ${step.title}  ${step.key}`);
+              for (const child of m.child_types) {
+                const task = types.find((entry) => entry.type === child);
+                lines.push(`  子任务  ${task ? `${task.title}  ` : ""}${child}${task?.paid ? " · 可能付费" : ""}`);
+              }
             }
             return lines;
           })
@@ -101,7 +123,7 @@ function summary({ id, type, state, attempt, call_key, cost, started_at, finishe
 export const jobTrace: Command = {
   name: "job trace",
   usage: "job trace <游戏> <job_id> [--json]",
-  summary: "查看受理时的生产流程、各次执行步骤和直接子任务当前状态",
+  summary: "查看各次执行步骤和直接子任务当前状态",
   options: { json: { type: "boolean" } },
   async run(call) {
     const [game, id, ...extra] = call.positionals;
@@ -109,27 +131,29 @@ export const jobTrace: Command = {
     const base = `${apiUrl(call.io.env)}/api/games/${encodeURIComponent(game)}/jobs`;
     const url = `${base}/${encodeURIComponent(id)}`;
     const job = (await request("GET", url)) as Job;
-    const flow = job.basis.flow;
     const attempts = await pages<Schemas["JobAttempt"]>(`${url}/attempts`);
     const children = job.child_count ? (await pages<Job>(base, { parent_job_id: id })).map(summary) : [];
-    if (flag(call, "json")) call.io.out(JSON.stringify({ job: summary(job), flow: flow ?? null, attempts, children }));
+    if (flag(call, "json")) call.io.out(JSON.stringify({ job: summary(job), attempts, children }));
     else {
-      const lines = [`${job.type}  ${id}  ${job.state}`, ...describe(flow)];
+      const lines = [`${job.type}  ${id}  ${job.state}`];
       if (job.failure) lines.push(job.failure.title);
       for (const attempt of attempts) {
         lines.push(`第 ${attempt.attempt} 次尝试  ${attempt.state}`);
+        const refs = new Map(
+          attempt.topology.nodes.map((node) => [
+            node.id,
+            "call_key" in node ? node.call_key : (attempt.steps[node.step_index]?.name ?? node.id),
+          ]),
+        );
+        for (const edge of attempt.topology.edges) lines.push(`  ${refs.get(edge.source)} → ${refs.get(edge.target)}`);
         for (const step of attempt.steps) {
-          const node = flow?.find((n) => n.kind === "STEP" && n.key === step.name);
-          lines.push(
-            `  ${node?.title ?? step.name}  ${step.state}  ${step.started_at}${step.error ? ` · ${step.error.code}` : ""}`,
-          );
+          lines.push(`  ${step.name}  ${step.state}  ${step.started_at}${step.error ? ` · ${step.error.code}` : ""}`);
         }
       }
       if (children.length) {
         lines.push("直接子任务 · 当前状态（跨尝试）");
         for (const child of children) {
-          const node = flow?.find((n) => n.kind === "CHILD" && n.child_types?.includes(child.type));
-          lines.push(`  ${node?.title ?? child.type}  ${child.call_key ?? ""}  ${child.state}  ${child.id}`);
+          lines.push(`  ${child.type}  ${child.call_key ?? ""}  ${child.state}  ${child.id}`);
         }
       }
       call.io.out(lines.join("\n"));

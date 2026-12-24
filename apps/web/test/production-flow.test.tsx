@@ -1,4 +1,3 @@
-import type { components } from "@erp4/api-types";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfigProvider } from "antd";
@@ -6,28 +5,36 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 import { createQueryClient } from "../src/app/app.tsx";
-import { ProductionFlow } from "../src/components/production/production-flow.tsx";
+import { JobOrchestration } from "../src/components/production/production-flow.tsx";
+import type { ProductionFlowNode } from "../src/components/production/production-flow-types.ts";
 import { JobProductionFlow } from "../src/pages/jobs/job-flow.tsx";
 import { JobAttempts } from "../src/pages/jobs/job-process.tsx";
 import { page } from "./fixtures.ts";
-import { DRAW_ATTEMPTS, job } from "./job-fixtures.ts";
+import { DRAW, DRAW_ATTEMPTS, job } from "./job-fixtures.ts";
 import { server } from "./msw.ts";
 import { trackQueryClient } from "./query-clients.ts";
 
 vi.mock("../src/components/production/production-flow-graph.tsx", () => ({
-  default: ({ onSelect }: { onSelect: (key: string) => void }) => (
-    <button type="button" onClick={() => onSelect("image")}>
-      选择图像制作
-    </button>
+  default: ({
+    nodes,
+    edges,
+    onSelect,
+  }: {
+    edges?: unknown;
+    nodes: readonly ProductionFlowNode[];
+    onSelect: (key: string) => void;
+  }) => (
+    <div data-testid="connections" data-edges={JSON.stringify(edges)}>
+      {nodes.map((n) => (
+        <button type="button" key={n.key} aria-label={n.title} onClick={() => onSelect(n.key)}>
+          {n.title}
+          {n.summary}
+        </button>
+      ))}
+    </div>
   ),
 }));
 
-type Flow = components["schemas"]["ProductionFlow"];
-const FLOW: Flow = [
-  { key: "draw", title: "原始选题", kind: "STEP", after: [] },
-  { key: "image", title: "图像制作", kind: "CHILD", child_types: ["images.generate"], after: ["draw"], paid: true },
-  { key: "restore", title: "格子还原", kind: "STEP", after: ["image"] },
-];
 function setup(node: ReactNode) {
   const client = createQueryClient();
   trackQueryClient(client);
@@ -39,34 +46,42 @@ function setup(node: ReactNode) {
   );
 }
 
-test("a linear plan shows ordered stages and possible paid work", () => {
-  render(<ProductionFlow flow={FLOW} />);
-  const plan = within(screen.getByRole("region", { name: "流程计划" }));
-  expect(plan.getByText("图像制作")).toBeDefined();
-  expect(plan.getByText("可能付费")).toBeDefined();
-  expect(plan.queryByRole("button", { name: "查看流程图" })).toBeNull();
-  expect(plan.queryByText("已完成")).toBeNull();
+test("production expands the registered child on demand without submitting a job", async () => {
+  const root = { ...DRAW, type: "g.root", title: "生成卡组", steps: [], child_types: [DRAW.type] };
+  render(<JobOrchestration job={root} types={[root, DRAW]} />);
+  const graph = within(screen.getByRole("region", { name: "生产流程图" }));
+  fireEvent.click(await graph.findByRole("button", { name: DRAW.title }));
+  fireEvent.click(graph.getByRole("button", { name: "展开子任务编排" }));
+  expect(await screen.findByRole("button", { name: "洗牌" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "返回上级任务" }));
+  expect(await screen.findByRole("button", { name: "生成卡组" })).toBeDefined();
 });
 
-test("parallel stages remain independent in the plan", async () => {
-  render(
-    <ProductionFlow
-      flow={[
-        { key: "draw", title: "原始选题", kind: "STEP", after: [] },
-        { key: "sprite", title: "角色层", kind: "CHILD", after: ["draw"], child_types: ["sprite"] },
-        { key: "backdrop", title: "背景层", kind: "CHILD", after: ["draw"], child_types: ["backdrop"] },
-        { key: "compose", title: "合成", kind: "CHILD", child_types: ["g.compose"], after: ["sprite", "backdrop"] },
-      ]}
-    />,
-  );
-  expect(screen.getByRole("button", { name: "查看流程图" })).toBeDefined();
-  fireEvent.click(screen.getByText("背景层"));
-  expect(await screen.findByText("依赖 原始选题")).toBeDefined();
-  expect(screen.queryByText("依赖 角色层")).toBeNull();
+test("refreshing the same registered type replaces its checkpoints and callable children", async () => {
+  const original = { ...DRAW, type: "g.root", title: "生成卡组", child_types: [DRAW.type] };
+  const view = render(<JobOrchestration job={original} types={[original, DRAW]} />);
+  const graph = within(screen.getByRole("region", { name: "生产流程图" }));
+  expect(await graph.findByRole("button", { name: "洗牌" })).toBeDefined();
+  const updated = { ...original, steps: [{ key: "paint", title: "绘制" }], child_types: [] };
+  view.rerender(<JobOrchestration job={updated} types={[updated, DRAW]} />);
+  expect(graph.getByRole("button", { name: "绘制" })).toBeDefined();
+  expect(graph.queryByRole("button", { name: "洗牌" })).toBeNull();
+  expect(graph.queryByRole("button", { name: DRAW.title })).toBeNull();
 });
 
-test("execution binds only direct children and keeps missing stages unrecorded", async () => {
-  const current = job(80, { attempt: 1, basis: { flow: FLOW }, child_count: 1 });
+test("a recursive type has a separate child node and cannot expand into itself", async () => {
+  const recursive = { ...DRAW, execution: "ORCHESTRATED" as const, child_types: [DRAW.type] };
+  render(<JobOrchestration job={recursive} types={[recursive]} />);
+  const [root, child] = await screen.findAllByRole("button", { name: DRAW.title });
+  if (!root || !child) throw Error("Missing recursive node");
+  fireEvent.click(root);
+  fireEvent.click(child);
+  expect(screen.getByRole("region", { name: "节点详情" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "展开子任务编排" })).toBeNull();
+});
+
+test("execution binds only direct children without inventing missing stages", async () => {
+  const current = job(80, { attempt: 1, child_count: 1 });
   const child = job(81, {
     type: "images.generate",
     root_job_id: current.id,
@@ -78,10 +93,20 @@ test("execution binds only direct children and keeps missing stages unrecorded",
     type: "images.generate",
     root_job_id: current.id,
     parent_job_id: child.id,
-    call_key: "nested",
+    call_key: "image",
   });
   server.use(
-    http.get(`/api/games/card-lab/jobs/${current.id}/attempts`, () => HttpResponse.json(page([]))),
+    http.get(`/api/games/card-lab/jobs/${current.id}/attempts`, () =>
+      HttpResponse.json(
+        page([
+          {
+            ...DRAW_ATTEMPTS.items[0],
+            attempt: 1,
+            topology: { nodes: [{ id: "call", call_key: "image" }], edges: [] },
+          },
+        ]),
+      ),
+    ),
     http.get("/api/games/card-lab/jobs", ({ request }) =>
       HttpResponse.json(
         new URL(request.url).searchParams.get("page") === "1"
@@ -91,18 +116,55 @@ test("execution binds only direct children and keeps missing stages unrecorded",
     ),
   );
   const open = vi.fn();
-  setup(<JobProductionFlow gameId="card-lab" job={current} open={open} from="当前任务" />);
+  setup(<JobProductionFlow gameId="card-lab" types={[DRAW]} job={current} open={open} from="当前任务" />);
+  fireEvent.click(screen.getByRole("button", { name: "查看执行图" }));
   expect(await screen.findByText("失败 1")).toBeDefined();
-  expect(screen.getAllByText("未记录执行")).toHaveLength(2);
-  fireEvent.click(screen.getByText("图像制作"));
-  expect(await screen.findByText("子任务当前状态，涵盖整个任务，可能被后续尝试复用")).toBeDefined();
+  expect(screen.queryByText("洗牌")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "images.generate" }));
+  expect(screen.getAllByRole("button", { name: "image · images.generate" })).toHaveLength(1);
+  expect(screen.getByTestId("connections").getAttribute("data-edges")).toBe("[]");
   fireEvent.click(screen.getByRole("button", { name: "image · images.generate" }));
   expect(open).toHaveBeenCalledWith(`job:${child.id}`, "当前任务");
-  expect(screen.queryByRole("button", { name: /nested/ })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-test("the timeline uses the frozen name and does not keep the previous job while the next loads", async () => {
-  const first = job(90, { basis: { flow: [{ key: "shuffle", title: "受理时洗牌", kind: "STEP", after: [] }] } });
+test("parallel calls count distinct child jobs and keep the following call separate", async () => {
+  const current = job(80, { attempt: 1, child_count: 3 });
+  const children = ["x", "y", "after"].map((key, i) =>
+    job(81 + i, {
+      type: "images.generate",
+      root_job_id: current.id,
+      parent_job_id: current.id,
+      call_key: key,
+      state: "SUCCEEDED",
+    }),
+  );
+  const topology = {
+    nodes: [
+      { id: "x", call_key: "x" },
+      { id: "again", call_key: "x" },
+      { id: "y", call_key: "y" },
+      { id: "after", call_key: "after" },
+    ],
+    edges: ["x", "again", "y"].map((source) => ({ source, target: "after" })),
+  };
+  server.use(
+    http.get(`/api/games/card-lab/jobs/${current.id}/attempts`, () =>
+      HttpResponse.json(page([{ ...DRAW_ATTEMPTS.items[0], attempt: 1, topology }])),
+    ),
+    http.get("/api/games/card-lab/jobs", () => HttpResponse.json(page(children))),
+  );
+  setup(<JobProductionFlow gameId="card-lab" types={[DRAW]} job={current} open={vi.fn()} from="任务" />);
+  fireEvent.click(screen.getByRole("button", { name: "查看执行图" }));
+  expect(await screen.findByText("已完成 2")).toBeDefined();
+  expect(screen.getByText("已完成 1")).toBeDefined();
+  expect(screen.getByTestId("connections").getAttribute("data-edges")).toBe(
+    JSON.stringify([{ source: "x", target: "after" }]),
+  );
+});
+
+test("the timeline uses the actual step key and does not keep the previous job while the next loads", async () => {
+  const first = job(90);
   const next = job(91);
   let finish: (() => void) | undefined;
   server.use(
@@ -122,14 +184,14 @@ test("the timeline uses the frozen name and does not keep the previous job while
       <JobAttempts gameId="card-lab" job={first} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByText("受理时洗牌")).toBeDefined();
+  expect(await screen.findByText("shuffle")).toBeDefined();
   current.rerender(
     <QueryClientProvider client={client}>
       <JobAttempts gameId="card-lab" job={next} />
     </QueryClientProvider>,
   );
   await waitFor(() => expect(finish).toBeDefined());
-  expect(screen.queryByText("受理时洗牌")).toBeNull();
+  expect(screen.queryByText("shuffle")).toBeNull();
   finish?.();
   expect(await screen.findByText("还没有开始")).toBeDefined();
 });
@@ -137,7 +199,6 @@ test("the timeline uses the frozen name and does not keep the previous job while
 test("all attempt pages are loaded and stage evidence switches between attempts", async () => {
   const current = job(92, {
     attempt: 2,
-    basis: { flow: [{ key: "shuffle", title: "冻结工序", kind: "STEP", after: [] }] },
   });
   const first = DRAW_ATTEMPTS.items[0];
   if (!first) throw Error("Missing attempt fixture");
@@ -146,40 +207,33 @@ test("all attempt pages are loaded and stage evidence switches between attempts"
       HttpResponse.json(
         new URL(request.url).searchParams.get("page") === "1"
           ? { ...page([first]), total: 2 }
-          : { ...page([{ ...first, attempt: 2, state: "FAILED", steps: [] }]), total: 2, page: 2 },
+          : {
+              ...page([
+                {
+                  ...first,
+                  attempt: 2,
+                  state: "FAILED",
+                  steps: [
+                    { ...first.steps[0], name: "submitted-step", system_title: "提交子 Job art", state: "FAILED" },
+                  ],
+                  topology: { nodes: [{ id: "submit", step_index: 0 }], edges: [] },
+                },
+              ]),
+              total: 2,
+              page: 2,
+            },
       ),
     ),
   );
-  setup(<JobProductionFlow gameId="card-lab" job={current} open={vi.fn()} from="任务" />);
-  expect(await screen.findByText("未记录执行")).toBeDefined();
+  setup(<JobProductionFlow gameId="card-lab" types={[DRAW]} job={current} open={vi.fn()} from="任务" />);
+  fireEvent.click(screen.getByRole("button", { name: "查看执行图" }));
+  await screen.findByRole("button", { name: "提交子 Job art" });
+  expect(screen.queryByRole("button", { name: /shuffle/ })).toBeNull();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "步骤所属尝试" }));
   fireEvent.click(await screen.findByText("第 1 次", { selector: ".ant-select-item-option-content" }));
-  await waitFor(() => expect(screen.queryByText("未记录执行")).toBeNull());
-});
-
-test("following child evidence from the graph closes the modal before navigation", async () => {
-  const branched: Flow = [
-    { key: "draw", title: "选题", kind: "STEP", after: [] },
-    { key: "image", title: "制作", kind: "CHILD", after: ["draw"], child_types: ["images.generate"] },
-    { key: "background", title: "背景", kind: "CHILD", child_types: ["g.background"], after: ["draw"] },
-  ];
-  const current = job(96, { basis: { flow: branched }, child_count: 1 });
-  const child = job(97, {
-    type: "images.generate",
-    parent_job_id: current.id,
-    root_job_id: current.id,
-    call_key: "image",
-  });
-  server.use(
-    http.get(`/api/games/card-lab/jobs/${current.id}/attempts`, () => HttpResponse.json(page([]))),
-    http.get("/api/games/card-lab/jobs", () => HttpResponse.json(page([child]))),
-  );
-  const open = vi.fn();
-  setup(<JobProductionFlow gameId="card-lab" job={current} open={open} from="本次制作" />);
-  fireEvent.click(await screen.findByRole("button", { name: "查看流程图" }));
-  const modal = within(await screen.findByRole("dialog", { name: "生产流程图" }));
-  fireEvent.click(await modal.findByRole("button", { name: "选择图像制作" }));
-  fireEvent.click(await modal.findByRole("button", { name: "image · images.generate" }));
-  expect(open).toHaveBeenCalledWith(`job:${child.id}`, "本次制作");
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "生产流程图" })).toBeNull());
+  fireEvent.click(await screen.findByRole("button", { name: "洗牌 · shuffle" }));
+  expect(screen.getByTestId("connections").getAttribute("data-edges")).toBe(JSON.stringify(first.topology.edges));
+  expect(screen.queryByRole("button", { name: "开始" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "提交子 Job art" })).toBeNull();
+  expect(screen.getByRole("region", { name: "节点详情" }).textContent).toContain("第 1 次尝试");
 });

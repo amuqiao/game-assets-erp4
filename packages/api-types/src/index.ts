@@ -1953,7 +1953,6 @@ export interface components {
             };
             basis: {
                 output_types?: string[];
-                flow?: components["schemas"]["ProductionFlow"];
             } & {
                 [key: string]: unknown;
             };
@@ -1998,17 +1997,6 @@ export interface components {
                 set_handled: components["schemas"]["ActionState"];
                 rerun: components["schemas"]["ActionState"];
             };
-        };
-        ProductionFlow: components["schemas"]["FlowNode"][];
-        FlowNode: {
-            key: string;
-            title: string;
-            after: string[];
-            /** @enum {string} */
-            kind: "JOB" | "STEP" | "CHILD";
-            child_types?: string[];
-            note?: string;
-            paid?: boolean;
         };
         JobFailure: {
             code: string;
@@ -2094,8 +2082,10 @@ export interface components {
             finished_at: string | null;
             failure: components["schemas"]["JobFailure"] | null;
             cost: components["schemas"]["Cost"] | null;
+            topology: components["schemas"]["JobExecutionTopology"];
             steps: {
                 name: string;
+                system_title?: string;
                 state: components["schemas"]["StepState"];
                 /** Format: date-time */
                 started_at: string;
@@ -2104,6 +2094,20 @@ export interface components {
                     code: string;
                     detail?: string;
                 } | null;
+            }[];
+        };
+        JobExecutionTopology: {
+            nodes: ({
+                id: string;
+                /** Format: int32 */
+                step_index: number;
+            } | {
+                id: string;
+                call_key: string;
+            })[];
+            edges: {
+                source: string;
+                target: string;
             }[];
         };
         /** @enum {string} */
@@ -2401,6 +2405,7 @@ export interface components {
                 product_id: string;
             }[];
             params_schema: components["schemas"]["JsonSchema"];
+            examples?: components["schemas"]["JobExample"][];
             result_schema: components["schemas"]["JsonSchema"];
             error_codes: string[];
             retry: {
@@ -2424,7 +2429,6 @@ export interface components {
                 key: string;
                 title: string;
             }[];
-            flow?: components["schemas"]["ProductionFlow"];
         };
         /** @enum {string} */
         Origin: "PLATFORM" | "GAME";
@@ -2444,6 +2448,19 @@ export interface components {
         /** @description JSON Schema 2020-12；Job 参数与结果里的件、档位、证据引用带 x-ref { kind, product? }（工具的 schema 不含引用） */
         JsonSchema: {
             [key: string]: unknown;
+        };
+        /** @description Job 声明的示例输入与可选编排示意，不触发执行 */
+        JobExample: {
+            title: string;
+            params: {
+                [key: string]: unknown;
+            };
+            diagram?: {
+                edges: {
+                    source: string;
+                    target: string;
+                }[];
+            };
         };
         Preference: {
             id: string;

@@ -43,7 +43,6 @@ import {
   type ProductDeclaration,
   type ProductionJobDeclaration,
   type ProductionOutput,
-  productionFlow,
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
@@ -261,7 +260,7 @@ function common(declaration: AnyJobDeclaration) {
     title: declaration.title,
     description: declaration.description,
     visibility: declaration.visibility ?? "PUBLIC",
-    flow: productionFlow(declaration),
+    paid: declaration.paid ?? false,
     ...(declaration.timeout_ms === undefined ? {} : { timeout_ms: declaration.timeout_ms }),
     ...(declaration.steps === undefined
       ? {}
@@ -665,12 +664,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
             };
       return {
         inputs: [...inputs, ...attached.flatMap((a) => a.inputs)],
-        basis: {
-          [BATCH_PLAN]: plan,
-          ...grade,
-          ...granted,
-          output_types: jobProductIds(game, declaration),
-        },
+        basis: { [BATCH_PLAN]: plan, ...grade, ...granted, output_types: jobProductIds(game, declaration) },
       };
     },
     async run(ctx): Promise<BatchRun> {

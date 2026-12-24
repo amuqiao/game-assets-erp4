@@ -6,7 +6,6 @@ import { isTerminal } from "../contract/enums.ts";
 import { childOutcome } from "../domain/child-outcome.ts";
 import type { StoredError } from "../domain/failure.ts";
 import { fingerprintOf } from "../domain/fingerprint.ts";
-import { freezeFlow } from "../domain/flow.ts";
 import { dbosPriority } from "../domain/priority.ts";
 import type { JobSignals } from "../infrastructure/signals.ts";
 import * as store from "../infrastructure/store.ts";
@@ -45,9 +44,9 @@ class HookRefused extends Error {
   }
 }
 
-/** The basis a parent hands down: everything but its own fingerprint and flow. */
+/** The basis a parent hands down: everything but its own fingerprint. */
 function inheritedBasis(parent: store.JobRow): Record<string, unknown> {
-  const { fingerprint: _own, flow: _flow, ...rest } = parent.basis;
+  const { fingerprint: _own, ...rest } = parent.basis;
   return rest;
 }
 
@@ -203,13 +202,13 @@ async function createChild(
     idempotency_key: null,
     params: prepared.params,
     params_hash: prepared.hash,
-    // A child inherits its parent's frozen basis, which wins over its own hook's; fingerprint and flow belong to its own type
+    // A child inherits its parent's frozen basis, which wins over its own hook's; the fingerprint is its own type's
     // (ADR-0015 §1).
-    basis: freezeFlow(prepared.type, {
+    basis: {
       ...decision.basis,
       ...inheritedBasis(parent),
       fingerprint: core.fingerprints.get(prepared.type.type) ?? fingerprintOf(prepared.type),
-    }),
+    },
     target_kind: null,
     target_id: null,
     target_action: null,

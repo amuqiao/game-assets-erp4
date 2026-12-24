@@ -3,7 +3,7 @@
 import type { RJSFSchema } from "@rjsf/utils";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Alert, Breadcrumb, Button, Card, Empty, Flex, Result, Segmented, Skeleton, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { errorTitle } from "../../api/client.ts";
 import {
   type JobType,
@@ -20,7 +20,7 @@ import { importFormats } from "../../components/item/import-dialog.tsx";
 import { ProductDirectory } from "../../components/item/product-directory.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
-import { ProductionFlow } from "../../components/production/production-flow.tsx";
+import { GraphButton, JobOrchestration } from "../../components/production/production-flow.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { actionParams, itemAction } from "../../lib/item-action.ts";
@@ -50,7 +50,6 @@ export function NewProductionPage() {
   const fromJob = useJob(gameId, search.from_job);
   const editing = useSchedule(gameId, search.schedule);
 
-  const [planFor, setPlanFor] = useState<string>();
   const formHeading = useRef<HTMLDivElement>(null);
   const choices = useRef<HTMLDivElement>(null);
   const lastChoice = useRef<string | null>(null);
@@ -287,16 +286,7 @@ export function NewProductionPage() {
         </div>
       ) : (
         <Card
-          extra={
-            jobType.flow ? (
-              <Button
-                aria-expanded={planFor === jobType.type}
-                onClick={() => setPlanFor(planFor === jobType.type ? undefined : jobType.type)}
-              >
-                流程计划
-              </Button>
-            ) : null
-          }
+          extra={<GraphButton key={jobType.type}>{() => <JobOrchestration job={jobType} types={all} />}</GraphButton>}
           title={
             <Flex ref={formHeading} tabIndex={-1} gap="small" align="center" wrap>
               <span>{schedule === undefined ? jobType.title : `${schedule.name} · ${jobType.title}`}</span>
@@ -313,11 +303,6 @@ export function NewProductionPage() {
             </Flex>
           }
         >
-          {jobType.flow && planFor === jobType.type ? (
-            <div style={{ marginBottom: 16 }}>
-              <ProductionFlow key={jobType.type} flow={jobType.flow} />
-            </div>
-          ) : null}
           {schedule === undefined && method?.batch_type && jobType ? (
             <Flex align="center" gap="small" wrap style={{ marginBottom: 14 }}>
               <Segmented

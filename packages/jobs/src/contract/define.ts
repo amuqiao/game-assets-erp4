@@ -1,7 +1,7 @@
 // Job type and queue declarations (ADR-0014 §2, ADR-0015 §3, §5): values handed to the engine, checked at assembly.
 // Execution code sees only the contexts below; nothing here exposes DBOS (ADR-0014 §8).
 import type { Logger, Tx } from "@erp4/platform";
-import type { ChildOutcome, ChildrenOutcome, ComputeTask, FlowNode } from "@erp4/sdk";
+import type { ChildOutcome, ChildrenOutcome, ComputeTask } from "@erp4/sdk";
 import type { z } from "zod";
 import type { CostStatus, JobKind, JobVisibility, RefKind } from "./enums.ts";
 
@@ -236,7 +236,7 @@ export interface OrchestrationContext<P> extends JobContext<P> {
   awaitChildren(callKeys: readonly string[]): Promise<ChildrenOutcome>;
 }
 
-/** A step's title, shown for its key on the attempt timeline (ADR-0027). */
+/** 已登记的步骤键及其当前标题（ADR-0027）。 */
 export interface StepTitle {
   readonly key: string;
   readonly title: string;
@@ -256,13 +256,10 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
   readonly queue: string;
   /** Per attempt: the deadline is `min(start of the attempt window + timeout, parent's deadline)`. */
   readonly timeout_ms?: number;
-  /**
-   * Titles of the steps an execution names (`ctx.step` names, the platform's own steps), shown on the attempt timeline
-   * by key (G3 `JobType.steps`, ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
-   */
+  /** 当前编排中检查点的中文标题（G3）。键与实际步骤名一致，类型内唯一，标题非空。 */
   readonly steps?: readonly StepTitle[];
-  /** 工序及其执行证据绑定，受理时由引擎冻结到本任务依据。 */
-  readonly flow?: readonly FlowNode[];
+  /** 执行可能调用付费供应商，费用按实际调用记录。 */
+  readonly paid?: boolean;
   /** Required on a partitioned queue: the partition key, computed at acceptance (ADR-0015 §3). */
   readonly partitionKey?: (params: z.output<P>) => string;
   /** Part of the code fingerprint besides the parameter schema (a game sets its package version hash). */

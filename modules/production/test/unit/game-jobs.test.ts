@@ -500,23 +500,3 @@ describe("buying in an orchestration", () => {
     expect(submitted).toEqual(["img0", "img1", "img2"]);
   });
 });
-
-test("game adapters declare flows and leave their freezing to the engine", async () => {
-  const many = { ...drawMany, select: "ALL" } as const;
-  const declared = defineGame({ ...game, jobs: [draw, many, combo, rounds] });
-  const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [declared], game: () => declared } });
-  for (const type of adapted) {
-    const params = type.type === many.type ? { counts: [1] } : type.type === draw.type ? { count: 1 } : {};
-    const decision = await type.admit?.({} as never, {
-      game_id: declared.id,
-      type: type.type,
-      params,
-      parent: { job_id: "parent", basis: { flow: [{ key: "old", title: "父工序", kind: "JOB", after: [] }] } },
-    });
-    expect(decision?.basis).not.toHaveProperty("flow");
-    if (type.type === many.type) {
-      expect(decision?.basis).toHaveProperty("batch_plan", [{ count: 1 }]);
-      expect(type.flow).toMatchObject([{ kind: "CHILD", child_types: [draw.type] }]);
-    } else expect(type.flow).toMatchObject([{ kind: "JOB", title: type.title }]);
-  }
-});

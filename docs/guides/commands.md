@@ -65,8 +65,8 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | --- | --- |
 | `erp4 openapi` | 打印 api 的 OpenAPI 合同 |
 | `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--timeout 秒] [--json]`：按合同调任意接口，参数与请求体按合同校验；`--file` 用于 multipart 接口（如导入件 `importItem`）：`--body` 的各字段按顺序成文本部分（导入的 `metadata` 须在文件之前，写成 `{"metadata":{…}}`），`--file` 是文件部分，字段名与必填对照合同，媒体类型按扩展名（png、wav、mp3、ogg、glb、json、txt）或 `;type=` 指明；`--out` 只用于 GET，把响应字节原样写进文件（取件原件：`erp4 api getItemContent --param game_id=<游戏> --param item_id=<件 id> --out <文件>`） |
-| `erp4 production plan` | `production plan <游戏> [Job类型] [--json]`  列出生产能力或指定方式的计划、原料与依赖 |
-| `erp4 job trace` | `job trace <游戏> <job_id> [--json]`  读取受理快照、步骤和直接子任务。根费用已包含子任务 |
+| `erp4 production plan` | `production plan <游戏> [Job类型] [--json]`  列出生产能力或指定方式的示例参数与连线、原料、检查点和可调用子任务 |
+| `erp4 job trace` | `job trace <游戏> <job_id> [--json]`  读取各次尝试的执行关系、完整步骤和直接子任务当前状态。根费用已包含子任务 |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
 | `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536\|1536x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
 | `erp4 audio generate` | `audio generate <游戏> --type <SFX\|MUSIC\|VOICE> --prompt <文本\|@文件> --out <目录> [--duration <毫秒>] [--lyrics <文本\|@文件>] [--instrumental] [--sections <JSON\|@文件>] [--bpm <整数>] [--key <调性>] [--vocals <文本>] [--speakers <JSON\|@文件>] [--style <文本>] [--format MP3\|WAV] [--model <模型>] [--count 1–4] [--timeout 秒] [--json]`：按自定义参数生成音频（平台 `audio.custom`，真实供应商会花钱；模型不支持的参数受理即拒），等到终态并把音频下载到 `--out`；失败时也下载已买到的音频 |

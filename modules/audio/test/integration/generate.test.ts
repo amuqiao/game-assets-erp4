@@ -339,7 +339,6 @@ describe("types, model override, references, audio.custom (ADR-0042 §6, §7)", 
       count: 2,
     });
     const done = await wait(created.job.id, "SUCCEEDED");
-    expect(done.basis.flow).toMatchObject([{ kind: "CHILD", child_types: ["audio.generate"], paid: true }]);
     const clips = (done.result as { clips: { evidence_id: string; model: string }[] }).clips;
     expect(clips).toHaveLength(2);
     expect(new Set(clips.map((c) => c.evidence_id)).size).toBe(2);

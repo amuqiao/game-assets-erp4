@@ -42,15 +42,6 @@ export const homeImageFocus = defineJob({
   kind: "PRODUCTION",
   product: "skin_image",
   execution: "LEAF",
-  flow: [
-    {
-      key: "focus",
-      title: "处理首页插画取景",
-      kind: "JOB",
-      after: [],
-      note: "读取已有插画，按取景参数裁切与缩放，保存可交付成图。",
-    },
-  ],
   max_items: 1,
   paid: false,
   inputs: ["derived_from_skin"],

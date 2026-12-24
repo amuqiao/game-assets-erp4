@@ -2,7 +2,6 @@
 // neutral inputs and outputs (`first` is a neutral reference: titles and thumbnails come from the owning module's
 // queries, ADR-0012 §2), cost, failure and `actions`. No business words.
 import { ActionState, ExportProblem, ObjectKindSchema, RequestSourceSchema } from "@erp4/platform";
-import { ProductionFlowSchema } from "@erp4/sdk";
 import { z } from "zod";
 import { CostStatusSchema, JobStateSchema, RefKindSchema, StepStateSchema } from "../contract/schemas.ts";
 
@@ -75,7 +74,7 @@ export const Job = z
     target: z.strictObject({ kind: ObjectKindSchema, id: z.string(), action: z.string() }).nullable(),
     params: JsonObject,
     /** The frozen basis: chosen preference / allocator / provider and model, rule snapshot, code fingerprint. */
-    basis: z.looseObject({ output_types: z.array(z.string()).optional(), flow: ProductionFlowSchema.optional() }),
+    basis: z.looseObject({ output_types: z.array(z.string()).optional() }),
     inputs: z.array(z.strictObject({ role: z.string(), ref_kind: RefKindSchema, ref_id: z.string() })),
     /** From `job_outputs`; `first` is the registrant's first output (lowest `position`). */
     outputs: z.strictObject({
@@ -107,6 +106,19 @@ export const JobSubmission = z
 /** `:retry`: optionally a node of the failed chain; the retry lands on the failed root. */
 export const JobRetry = z.strictObject({ node_job_id: z.string().optional() }).meta({ id: "JobRetry" });
 
+/** 仅引用真实记录，节点不携带布局、颜色或执行指令。 */
+export const JobExecutionTopology = z
+  .strictObject({
+    nodes: z.array(
+      z.union([
+        z.strictObject({ id: z.string(), step_index: z.int32().min(0) }),
+        z.strictObject({ id: z.string(), call_key: z.string().min(1) }),
+      ]),
+    ),
+    edges: z.array(z.strictObject({ source: z.string(), target: z.string() })),
+  })
+  .meta({ id: "JobExecutionTopology" });
+
 /** One attempt of a Job with its steps, read from the engine's step records. */
 export const JobAttempt = z
   .strictObject({
@@ -116,9 +128,11 @@ export const JobAttempt = z
     finished_at: z.iso.datetime().nullable(),
     failure: JobFailure.nullable(),
     cost: Cost.nullable(),
+    topology: JobExecutionTopology,
     steps: z.array(
       z.strictObject({
         name: z.string(),
+        system_title: z.string().optional(),
         state: StepStateSchema,
         started_at: z.iso.datetime(),
         finished_at: z.iso.datetime().nullable(),

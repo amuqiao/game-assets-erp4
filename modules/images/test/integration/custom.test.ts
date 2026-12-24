@@ -50,7 +50,6 @@ describe("images.custom", () => {
   test("buys one image per count, each a required child with the same request; the result lists the evidence in order", async () => {
     const id = await custom({ prompt: "plain:custom", size: "1024x1536", count: 2, background: "opaque" });
     const job = await waitForJob(h.engine, h.database, id, "SUCCEEDED");
-    expect(job.basis.flow).toMatchObject([{ kind: "CHILD", child_types: ["images.generate"], paid: true }]);
     expect(await childParams(id)).toEqual([
       {
         call_key: "image_1",

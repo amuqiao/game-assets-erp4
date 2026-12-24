@@ -1,5 +1,5 @@
 // Job 的过程（ADR-0036 §2 Job 详情，ADR-0040 J11）：每次尝试的步骤时间线——引擎自己的步骤用中文、淡化显示
-// （`platformStepTitle`），游戏步骤只使用本次冻结的流程标题，未冻结的保留步骤键；以及 Job 树（同一根下的 Job，J1 `root_job_id`，按父子嵌套并标出当前 Job），点行在抽屉内打开。
+// （J11 的 `system_title`），游戏步骤显示实际执行键；以及 Job 树（同一根下的 Job，J1 `root_job_id`，按父子嵌套并标出当前 Job），点行在抽屉内打开。
 import { Alert, Card, Checkbox, Flex, Skeleton, Table, Timeline, Typography, theme } from "antd";
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
@@ -7,7 +7,7 @@ import type { JobType } from "../../api/queries/games.ts";
 import { isUnfinished, type Job, useJobAttempts, useJobTree } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
-import { platformStepTitle, STEP_STATE } from "../../dicts/index.ts";
+import { STEP_STATE } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { formatAbsolute, formatElapsed, shortCode } from "../../lib/format.ts";
 import { callKeyTitle, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx";
@@ -43,18 +43,15 @@ export function JobAttempts({ gameId, job }: { readonly gameId: string; readonly
           )}
           <Timeline
             items={attempt.steps.map((step, index) => {
-              const platform = platformStepTitle(step.name);
+              const platform = step.system_title;
               const elapsed = formatElapsed(step.started_at, step.finished_at);
               return {
                 key: `${step.name}-${index}`,
                 color: STEP_COLORS[step.state],
                 content: (
                   <Flex gap="small" align="center" wrap>
-                    {platform === null ? (
-                      <Typography.Text strong>
-                        {job.basis.flow?.find((declared) => declared.kind === "STEP" && declared.key === step.name)
-                          ?.title ?? step.name}
-                      </Typography.Text>
+                    {platform === undefined ? (
+                      <Typography.Text strong>{step.name}</Typography.Text>
                     ) : (
                       <Typography.Text type="secondary">{platform}</Typography.Text>
                     )}

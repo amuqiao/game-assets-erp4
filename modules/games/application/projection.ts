@@ -6,11 +6,11 @@ import {
   type AttributeDeclaration,
   type GameDeclaration,
   gameErrorPrefix,
+  JobExampleSchema,
   type JsonSchema,
   jobProductIds,
   jsonSchemaOf,
   type ProductDeclaration,
-  ProductionFlowSchema,
 } from "@erp4/sdk";
 import type { Decl, PublicDecl } from "../contract/schemas.ts";
 import { publicDecl } from "./diff.ts";
@@ -147,6 +147,9 @@ export function jobTypeView(
       ).product,
     })),
     params_schema: asJson(jsonSchemaOf(type.params, "input")),
+    ...(declaration?.examples
+      ? { examples: declaration.examples.map((example) => JobExampleSchema.parse(example)) }
+      : {}),
     result_schema: asJson(jsonSchemaOf(type.result, "output")),
     error_codes: [...type.errors],
     retry:
@@ -169,9 +172,8 @@ export function jobTypeView(
         }
       : null,
     max_items: production?.max_items ?? null,
-    paid: declaration?.paid ?? type.flow?.some((node) => node.paid) ?? false,
+    paid: type.paid ?? declaration?.paid ?? false,
     target_kind: null,
     steps: (type.steps ?? []).map((s) => ({ key: s.key, title: s.title })),
-    ...(type.flow ? { flow: ProductionFlowSchema.parse(type.flow) } : {}),
   };
 }

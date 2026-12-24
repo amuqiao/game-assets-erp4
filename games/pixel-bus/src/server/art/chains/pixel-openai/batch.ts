@@ -42,6 +42,7 @@ export function paidBatch<S extends z.core.$ZodLooseShape>(
     paid: true,
     ranking: { recommend: 1, preferences: { allowed: [preference], default: preference } },
     params,
+    examples: [{ title: "生成两张候选", params: { size: "s38x52", seed: 7, n: 2, quality: "low" } }],
     plan: (p) => {
       const given = p as Record<string, unknown> & { readonly seed: number; readonly n: number };
       const base = Object.fromEntries(own.flatMap((key) => (given[key] === undefined ? [] : [[key, given[key]]])));

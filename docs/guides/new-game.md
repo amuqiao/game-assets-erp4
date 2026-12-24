@@ -40,23 +40,24 @@
 
 ## 为生产方式提供规格与流程
 
-遵循 [ADR-0048](../adr/0048-production-flow.md)。从游戏的 `defineGame` 登记开始。工作台与 CLI 已能读取声明，游戏无需自建流程页面。
+按 [ADR-0048](../adr/0048-production-flow.md) 使用已有 Job 登记和执行记录。游戏只需维护实际的生产方式与 Job 代码。
 
-先决定哪些执行证据值得展示。沿用现有 Job 类型与队列，游戏不直接导入 DBOS。可复制的最小示例在 [example 模板](../../games/example/module.ts)。
+1. 在 `defineGame` 登记生产入口。需要横向比较规格时提供 `axis`，让取值与参数枚举共用来源。见 [Pixel Bus 能力登记](../../games/pixel-bus/module.ts)。
+2. 简单任务填写中文名称和说明即可。需要持久化检查点时用 `steps` 为真实的 `ctx.step` 键登记标题。编排任务用 `child_types` 声明可调用的直接子类型。参考[分层生成](../../games/pixel-bus/src/server/art/chains/pixel-openai/split.ts)。只为画图无需拆分 Job。
+3. 要说明典型输入时，在 Job 旁声明 `examples`。每项 `title` 唯一，`params` 为符合输入 schema 的公开 JSON，禁止放入密钥、用户原件或私有数据。需要解释顺序或汇合时附上 `diagram.edges`，只引用 `step:<步骤键>` 与 `child:<直接子类型>`。边表示这个例子中的先后关系，无需重复节点标题。省略图时展示登记调用关系。简单任务可省略整个 `examples`。
+4. 在「新建生产」核对「生产能力」和配置页的「查看编排」。检查单件、批量与子任务切换。命令行用 `pnpm erp4 production plan <游戏> [Job类型] --json`。
+5. 在隔离环境验证正常、失败和重试路径。对照「生产记录 → 详情 → 查看执行图」和 `pnpm erp4 job trace <游戏> <job_id> --json`，确保只出现实际调用的子任务，完整步骤在「过程」中可查。
 
-| 任务 | 接入方式 | 示例 |
-| --- | --- | --- |
-| 一次执行完 | 叶子沿用默认 JOB，需要解释算法时加说明 | `notesWrite` |
-| 同一工艺批量执行 | 声明 BATCH 的 `entry_type`，用 `batch_type` 归入单件入口 | `notesBatch` |
-| 有可恢复的步骤 | 在 `steps` 登记检查点，流程按同名 STEP 绑定 | `notesCompose`、[卡组定稿](../../games/card-lab/module.ts) |
-| 并发、选优或多层调用 | 按直接子类型聚合 CHILD，进入子任务查看它自己的流程 | `notesMake`、`artDraw` |
-| 平台原生任务 | 在引擎类型上声明同一份 `flow`，子类型取自 `childTypes` | [自定义生图](../../modules/images/interface/jobs.ts)、[生成音频](../../modules/audio/interface/jobs.ts) |
+修改游戏 Job 后，先等在途任务结束，再运行 `./run.sh restart api worker` 并刷新页面。修改分支、先后或并发时，同步核对受影响的示例。登记校验能发现悬空引用和环，无法证明图与任意业务代码一致。用模拟供应商测试验证示例，查看新记录的执行图和「过程」核实实际调用。历史任务仍按当次执行记录查询。游戏代码指纹改变后，旧任务可能无法直接重试，需按原参数重新生产。
 
-1. 在 `production_methods` 登记标准入口，指定批量关系或复合工艺的主要产物。给可比较的公开入口登记 `production_methods[].axis`。同一种规格在不同产品使用相同的维度键和值键。参数名由各入口指定，选项和参数枚举从同一组数据派生。普通文件导入不经过 Job 时不登记成生产工艺。
-2. 在 Job 的 `flow` 中按依赖顺序写工序。用 `after` 指明直接前序，用 `note` 说明何时执行或复用，用 `paid` 标记可能计费的节点。节点不能触发执行。单叶子默认显示任务整体，批量默认汇总条目。
-3. STEP 的键必须和 `ctx.step` 一致。CHILD 登记实际的直接子类型，同一类型只归到一个节点，多轮候选在该节点汇总。并发分支写同一个前序，汇合节点列出各分支。循环编排按业务阶段分组，保留原始调用记录。只有在确有独立证据时才拆节点。公开登记的编排若漏标已声明的步骤或子类型，`defineGame` 会拒绝装配。平台维护任务可不声明流程。业务钩子无需写 `basis.flow`。
-4. 在「新建生产」点击「生产能力」，从支持的规格进入配置，核对「流程计划」。CLI 可运行 `pnpm erp4 production plan <游戏> [Job类型] --json`。在隔离测试环境跑通正常、部分失败和重试路径，核对「生产记录 → 详情 → 生产流程」和 `pnpm erp4 job trace <游戏> <job_id> --json`。计划变更不改写历史，旧任务没有快照时按实际步骤与子任务排查。
+例如已登记检查点 `prepare` 和子类型 `images.generate` 的任务可以在声明里附上以下字段，参数按该任务的真实输入调整。
 
-修改流程时，在 `describeJobContract` 的样例里执行对应路径，并用集成测试核对实际提交的子任务类型与检查点名。装配能检查声明之间的一致性，无法从函数体推断可选分支或证明执行先后。不要为画出一条线新增检查点、拆 Job 或更改重试语义。
+```ts
+examples: [{
+  title: "生成单张原图",
+  params: { seed: 7 },
+  diagram: { edges: [{ source: "step:prepare", target: "child:images.generate" }] },
+}],
+```
 
-参考分层生成的[角色和背景并行](../../games/pixel-bus/src/server/art/chains/pixel-openai/split.ts)与[游戏能力登记](../../games/pixel-bus/module.ts)。合同变化执行 `pnpm contract:export`，运行 `pnpm exec vitest run packages/sdk/test/unit/production-flow.test.ts modules/production/test/unit/game-jobs.test.ts` 和游戏自己的登记、执行测试。
+示例校验见 `packages/sdk/test/unit/job-examples.test.ts`。规格测试见 `packages/sdk/test/unit/production-axis.test.ts` 和 `games/pixel-bus/test/unit/production-capabilities.test.ts`。执行顺序、分支和复用由所属 Job 的执行测试验证。

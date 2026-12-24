@@ -1,12 +1,12 @@
 // defineGame (ADR-0027 §2): a game is one value of declarations; the host lists games explicitly and validates them
 // all at assembly, reporting every problem at once.
 
-import type { z } from "zod";
 import { type AssetContract, contractPositions } from "./asset-contract.ts";
 import { type AudioDesign, checkAudioDesign } from "./audio-design.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import type { GameErrorDeclaration } from "./errors.ts";
-import type { JobDeclaration } from "./jobs.ts";
+import { checkJobExamples } from "./job-examples.ts";
+import type { AnyJobDeclaration } from "./jobs.ts";
 import type {
   AllocatorDeclaration,
   ExporterDeclaration,
@@ -15,14 +15,11 @@ import type {
   PresetDeclaration,
   ScheduleDeclaration,
 } from "./operators.ts";
-import type { ProductionAxis } from "./production-flow.ts";
-import { checkProductionAxis, checkProductionFlow, productionFlow } from "./production-flow-check.ts";
+import { checkProductionAxis, type ProductionAxis } from "./production-axis.ts";
 import type { ProductDeclaration } from "./products.ts";
 import type { AnyRegistry } from "./registry.ts";
 import type { AnyToolDeclaration } from "./tools.ts";
 import type { UpgradeDeclaration } from "./upgrade.ts";
-
-export type AnyJobDeclaration = JobDeclaration<z.ZodObject, z.ZodType>;
 
 /** 本机工作台页面（ADR-0027 §2「本机工作台与种子」）：`id` 是页面文件名（`<id>.html`），小写字母、数字、短横线、下划线，首字符为字母或数字。 */
 export interface StudioPageDeclaration {
@@ -58,16 +55,6 @@ function checkProductionMethods(game: GameDeclaration): void {
       throw Error(`Invalid production entry: ${method.type}`);
     if (types.has(entry.type)) throw Error(`duplicate production method: ${entry.type}`);
     types.add(entry.type);
-    // 已登记的编排要能解释每个声明过的证据来源，避免工序增删后仍展示不完整的计划。
-    if (entry.execution === "ORCHESTRATED") {
-      const flow = productionFlow(entry);
-      const children = new Set(flow.flatMap((node) => node.child_types ?? []));
-      const steps = new Set(flow.filter((node) => node.kind === "STEP").map((node) => node.key));
-      for (const child of entry.child_types)
-        if (!children.has(child)) throw Error(`Missing production child: ${entry.type}/${child}`);
-      for (const step of entry.steps ?? [])
-        if (!steps.has(step.key)) throw Error(`Missing production step: ${entry.type}/${step.key}`);
-    }
     if (method.axis) {
       const axis = method.axis;
       checkProductionAxis(axis, entry);
@@ -125,7 +112,7 @@ export interface GameDeclaration {
 /** The error code prefix (`gameErrorPrefix`) and the Job namespace (`jobNamespace`) are derived from `id`, never declared. */
 export function defineGame(declaration: GameDeclaration): GameDeclaration {
   checkProductionMethods(declaration);
-  for (const job of declaration.jobs) checkProductionFlow(job);
+  for (const job of declaration.jobs) checkJobExamples(job);
   const keys = new Set<string>();
   for (const contract of declaration.asset_contracts ?? []) {
     const d = contract.definition;

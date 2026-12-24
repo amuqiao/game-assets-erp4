@@ -10,7 +10,7 @@ import {
   MIXED_FILL,
 } from "../album-fixtures.ts";
 import { FOREVER, MANY_AUDIT_RECORDS } from "../audit-fixtures.ts";
-import { GAMES, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "../fixtures.ts";
+import { GAMES, jobType, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "../fixtures.ts";
 import { imageSettings } from "../image-fixtures.ts";
 import {
   CARD_LAB_PRODUCTS,
@@ -22,7 +22,7 @@ import {
   itemId,
   MANY_CARD_ROWS,
 } from "../item-fixtures.ts";
-import { CARD_LAB_JOB_TYPES, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, DRAW, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
 import { PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, playShare } from "../play-fixtures.ts";
 import { DAILY, DAILY_RUNS, SCHEDULES, TRASH } from "../schedule-fixtures.ts";
 
@@ -549,41 +549,230 @@ test("the narrow product directory clears a hidden search and restores keyboard 
   await expect(page.getByRole("button", { name: "组合两张卡", exact: true })).toBeVisible();
 });
 
-test("production plan renders the fork, shares the join and opens node details", async ({ page }) => {
-  const flow = [
-    { kind: "STEP", key: "pick", title: "选取", after: [] },
-    { kind: "CHILD", key: "front", title: "制作正面", after: ["pick"], child_types: ["g.front"] },
-    { kind: "CHILD", key: "back", title: "制作背面", after: ["pick"], child_types: ["g.back"] },
-    {
-      kind: "CHILD",
-      key: "join",
-      title: "合并",
-      after: ["front", "back"],
-      child_types: ["g.join"],
-      note: "两面都完成后合并。",
-    },
-  ];
+const ORCHESTRATION_TYPES = [
+  {
+    ...DRAW,
+    execution: "ORCHESTRATED" as const,
+    description: "按登记工序制作卡片。",
+    steps: [{ key: "prepare", title: "整理参数" }],
+    child_types: ["card_lab.front", "card_lab.back"],
+  },
+  jobType("card_lab.front", "制作正面", { description: "使用角色制作正面。", paid: true }),
+  jobType("card_lab.back", "制作背面", { description: "使用背景制作背面。" }),
+];
+async function openProductionGraph(page: Page, types = ORCHESTRATION_TYPES) {
+  await page.route("**/api/games/card-lab/job-types*", (route) => route.fulfill({ json: pageOf(types) }));
+  await page.goto("/games/card-lab/production/new?type=%22card_lab.card_draw%22");
+  await page.getByRole("button", { name: "查看编排", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "任务编排" });
+  const graph = modal.getByRole("region", { name: "生产流程图" });
+  await expect(graph).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  return graph;
+}
+
+for (const viewport of [
+  { name: "wide", width: 1680 },
+  { name: "narrow", width: 490 },
+])
+  test(`production orchestration maps registered steps and direct children on a ${viewport.name} screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport.width, height: 1000 });
+    const graph = await openProductionGraph(page);
+    await expect(graph.locator(".react-flow__node")).toHaveCount(4);
+    await expect(graph.locator(".react-flow__edge")).toHaveCount(3);
+    for (const title of ["抽卡", "整理参数", "制作正面", "制作背面"])
+      await expect(graph.getByRole("button", { name: title, exact: true })).toBeVisible();
+    await expect(graph.getByText("可能付费")).toBeVisible();
+    await graph.getByRole("button", { name: "制作正面", exact: true }).press("Enter");
+    const detail = graph.getByRole("region", { name: "节点详情" });
+    await expect(detail.getByText("使用角色制作正面。")).toBeVisible();
+    await graph.getByRole("button", { name: "整理参数", exact: true }).click();
+    await expect(detail.getByText("prepare", { exact: true })).toBeVisible();
+    await graph.getByRole("button", { name: "整理参数", exact: true }).click();
+    await expect(detail).toHaveCount(0);
+    await expect(graph).toBeVisible();
+  });
+
+test("production orchestration load failure leaves the entered parameters available", async ({ page }) => {
+  await page.route("**/production-flow-graph.tsx*", (route) => route.abort());
+  await page.goto("/games/card-lab/production/new?type=%22card_lab.card_draw%22");
+  const seed = page.getByLabel("种子", { exact: true });
+  await seed.fill("123");
+  await page.getByRole("button", { name: "查看编排", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText("无法显示任务图")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(seed).toHaveValue("123");
+  await seed.fill("456");
+  await expect(seed).toHaveValue("456");
+});
+
+test("production orchestration remains read-only and a leaf needs one node", async ({ page }) => {
+  const leaf = { ...DRAW, steps: [], child_types: [], description: "只执行一次完整制作。" };
+  const graph = await openProductionGraph(page, [leaf]);
+  await expect(graph.locator(".react-flow__node")).toHaveCount(1);
+  await expect(graph.locator(".react-flow__edge")).toHaveCount(0);
+  const target = graph.locator(".react-flow__node");
+  const initialTransform = await target.evaluate((element) => (element as HTMLElement).style.transform);
+  await graph.getByRole("button", { name: "抽卡", exact: true }).click();
+  await expect(graph.getByRole("region", { name: "节点详情" }).getByText(leaf.description)).toBeVisible();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Backspace");
+  await expect(graph.locator(".react-flow__node")).toHaveCount(1);
+  const point = await target.boundingBox();
+  if (!point) throw new Error("Missing node position");
+  await page.mouse.move(point.x + 3, point.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 80, point.y + 40, { steps: 5 });
+  await page.mouse.up();
+  expect(await target.evaluate((element) => (element as HTMLElement).style.transform)).toBe(initialTransform);
+  await expect(graph.locator(".react-flow__edge")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "任务编排" })).toHaveCount(0);
+});
+
+test("job details open the same graph with actual execution state", async ({ page }) => {
+  const leaf = jobType("card_lab.leaf", "独立制作", { description: "运行时制作说明。" });
+  const current = job(95, { type: leaf.type });
   await page.route("**/api/games/card-lab/job-types*", (route) =>
-    route.fulfill({ json: pageOf(CARD_LAB_JOB_TYPES.items.map((job) => ({ ...job, flow }))) }),
+    route.fulfill({ json: pageOf([...CARD_LAB_JOB_TYPES.items, leaf]) }),
+  );
+  await page.route(`**/api/games/card-lab/jobs/${current.id}`, (route) => route.fulfill({ json: current }));
+  await page.route(`**/api/games/card-lab/jobs/${current.id}/attempts*`, (route) =>
+    route.fulfill({ json: pageOf([]) }),
+  );
+  await page.goto(`/games/card-lab/jobs/${current.id}`);
+  await page.getByRole("button", { name: "查看执行图", exact: true }).click();
+  const execution = page.getByRole("dialog", { name: "任务执行" });
+  const graph = execution.getByRole("region", { name: "生产流程图" });
+  await expect(graph).toBeVisible();
+  await expect(graph.locator(".react-flow__node")).toHaveCount(1);
+  await expect(graph.getByText("已完成", { exact: true })).toBeVisible();
+  await graph.getByRole("button", { name: "独立制作", exact: true }).click();
+  await expect(graph.getByRole("region", { name: "节点详情" }).getByText(/整个任务.*产出 0 件/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(execution).toHaveCount(0);
+});
+
+test("production orchestration follows the selected job declaration", async ({ page }) => {
+  await page.route("**/api/games/card-lab/job-types*", (route) =>
+    route.fulfill({
+      json: pageOf([
+        { ...DRAW, child_types: ["card_lab.other"], steps: [{ key: "prepare", title: "准备材料" }] },
+        jobType("card_lab.other", "另一种制作", {
+          description: "直接完成另一项任务。",
+          kind: "PRODUCTION",
+          product_ids: ["card"],
+          max_items: 1,
+        }),
+      ]),
+    }),
   );
   await page.goto("/games/card-lab/production/new?type=%22card_lab.card_draw%22");
-  await page.getByRole("button", { name: "流程计划" }).click();
-  await page.getByRole("button", { name: "查看流程图" }).click();
-  const graph = page.getByRole("dialog", { name: "生产流程图" });
-  await expect(graph.locator(".react-flow__node")).toHaveCount(4);
-  await expect(graph.locator(".react-flow__edge")).toHaveCount(4);
-  const front = graph.getByText("制作正面", { exact: true });
-  const back = graph.getByText("制作背面", { exact: true });
-  const join = graph.getByText("合并", { exact: true });
-  await expect(front).toBeVisible();
-  await expect(back).toBeVisible();
-  const [a, b, c] = await Promise.all([front.boundingBox(), back.boundingBox(), join.boundingBox()]);
-  if (!a || !b || !c) throw new Error("流程图缺少工序");
-  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-  expect(Math.abs(a.x - b.x)).toBeGreaterThan(a.width);
-  expect(c.y).toBeGreaterThan(a.y + a.height);
-  await join.click();
-  await expect(graph.getByText("两面都完成后合并。")).toBeVisible();
+  await page.getByRole("button", { name: "查看编排", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "任务编排" });
+  await expect(modal.locator(".react-flow__node")).toHaveCount(3);
   await page.keyboard.press("Escape");
-  await expect(graph).toBeHidden();
+  await expect(modal).toHaveCount(0);
+  await page.goto("/games/card-lab/production/new?type=%22card_lab.other%22");
+  await page.getByRole("button", { name: "查看编排", exact: true }).click();
+  await expect(modal.locator(".react-flow__node")).toHaveCount(1);
+  await expect(modal.getByRole("button", { name: "另一种制作", exact: true })).toBeVisible();
+  await expect(modal.getByRole("button", { name: "抽卡", exact: true })).toHaveCount(0);
+  await expect(modal.getByRole("button", { name: "准备材料", exact: true })).toHaveCount(0);
+});
+
+for (const width of [1280, 490])
+  test(`production orchestration renders declared branches and joins at ${width}px without inventing a root`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const original = ORCHESTRATION_TYPES[0];
+    if (!original) throw Error("Missing root fixture");
+    const root = {
+      ...original,
+      steps: [
+        { key: "prepare", title: "整理参数" },
+        { key: "finish", title: "合并成果" },
+      ],
+      examples: [
+        {
+          title: "双面制作",
+          params: { seed: 13 },
+          diagram: {
+            edges: [
+              { source: "step:prepare", target: "child:card_lab.front" },
+              { source: "step:prepare", target: "child:card_lab.back" },
+              { source: "child:card_lab.front", target: "step:finish" },
+              { source: "child:card_lab.back", target: "step:finish" },
+            ],
+          },
+        },
+        { title: "独立制作", params: { seed: 24 }, diagram: { edges: [] } },
+      ],
+    };
+    const graph = await openProductionGraph(page, [root, ...ORCHESTRATION_TYPES.slice(1)]);
+    await expect(page.getByText("示例流程", { exact: true })).toBeVisible();
+    await expect(graph.locator(".react-flow__node")).toHaveCount(4);
+    await expect(graph.locator(".react-flow__edge")).toHaveCount(4);
+    await expect(graph.getByRole("button", { name: "抽卡", exact: true })).toHaveCount(0);
+    const positions = await Promise.all(
+      ["step:prepare", "child:card_lab.front", "child:card_lab.back", "step:finish"].map(async (id) => {
+        const node = graph.locator(`.react-flow__node[data-id="${id}"]`);
+        const rect = await node.boundingBox();
+        if (!rect) throw Error(`Missing diagram node: ${id}`);
+        return rect;
+      }),
+    );
+    const [prepare, front, back, finish] = positions;
+    if (!prepare || !front || !back || !finish) throw Error("Missing branch layout");
+    expect(prepare.y + prepare.height).toBeLessThan(front.y);
+    expect(Math.abs(front.y - back.y)).toBeLessThan(1);
+    expect(front.y + front.height).toBeLessThan(finish.y);
+    expect(back.y + back.height).toBeLessThan(finish.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    await graph.getByRole("button", { name: "制作正面", exact: true }).click();
+    await expect(graph.getByRole("region", { name: "节点详情" })).toBeVisible();
+    await page.getByRole("combobox", { name: "示例场景" }).click();
+    await page.getByTitle("独立制作", { exact: true }).click();
+    await expect(graph.locator(".react-flow__node")).toHaveCount(1);
+    await expect(graph.locator(".react-flow__edge")).toHaveCount(0);
+    await expect(graph.getByRole("region", { name: "节点详情" })).toHaveCount(0);
+    await expect(graph.getByRole("button", { name: "抽卡", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "示例参数", exact: true }).click();
+    await expect(page.getByText(/"seed": 24/)).toBeVisible();
+  });
+
+test("production orchestration keeps a six-step example legible inside a desktop viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const steps = Array.from({ length: 6 }, (_, index) => ({ key: `stage_${index}`, title: `制作步骤 ${index + 1}` }));
+  const root = {
+    ...DRAW,
+    steps,
+    examples: [
+      {
+        title: "完整制作",
+        params: { seed: 13 },
+        diagram: {
+          edges: steps.slice(1).map((step, index) => ({ source: `step:stage_${index}`, target: `step:${step.key}` })),
+        },
+      },
+    ],
+  };
+  const graph = await openProductionGraph(page, [root]);
+  await expect(graph.locator(".react-flow__node")).toHaveCount(6);
+  await expect(graph.locator(".react-flow__edge")).toHaveCount(5);
+  const overflow = await graph.locator(".react-flow").evaluate((element) => {
+    const viewport = element.parentElement?.parentElement;
+    if (!viewport) throw Error("Missing graph viewport");
+    return {
+      horizontal: viewport.scrollWidth - viewport.clientWidth,
+      vertical: viewport.scrollHeight - viewport.clientHeight,
+    };
+  });
+  expect(overflow).toEqual({ horizontal: 0, vertical: 0 });
+  for (const step of steps)
+    await expect(graph.getByRole("button", { name: step.title, exact: true })).toBeInViewport({ ratio: 1 });
 });

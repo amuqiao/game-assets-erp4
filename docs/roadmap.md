@@ -6,7 +6,7 @@
 
 平台负责生产、库存、挑选与发布。游戏决定生产什么、如何评估以及客户端接收什么。涉及多款游戏时，先核对 SDK 和接口现有能力，再考虑扩展平台。
 
-- [生产能力与执行追溯](adr/0048-production-flow.md)共用登记信息与受理快照。工作台从规格进入生产，CLI 通过 `production plan` 和 `job trace` 分别查看计划与执行。新游戏按[接入指南](guides/new-game.md#为生产方式提供规格与流程)登记。
+- [生产能力与 Job 编排可视化](adr/0048-production-flow.md)按规格进入配置，工作台和 CLI 分别从 Job 声明和执行记录读取示例与实际调用。新游戏见[接入指南](guides/new-game.md#为生产方式提供规格与流程)。
 - 生产任务按游戏包冻结执行依据。建模镜像在 Worker 执行前检查，复合父任务与编排子任务隔离排队，媒体加工复用计算线程池。见 [Job 引擎](adr/0014-job-engine-core.md) 和[生产模块](../modules/production/README.md)。
 - 从新建生产到交付，工作台、CLI 共用 OpenAPI。正式发布固定册位选件与归档，导出与原件下载分开。见[册](adr/0026-albums-allocation-export.md)与[按需导出](adr/0047-on-demand-export.md)。
 - 当前接入实例、待校准项与游戏端验收分别见 [Pixel Bus](../games/pixel-bus/docs/README.md)、[卡牌实验](../games/card-lab/README.md)和[模板](../games/example/README.md)。平台验收不证明某款游戏的成品质量。

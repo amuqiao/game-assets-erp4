@@ -24,15 +24,6 @@ export const homeTitleJob = defineJob({
   kind: "PRODUCTION",
   visibility: "PUBLIC",
   execution: "LEAF",
-  flow: [
-    {
-      key: "title",
-      title: "制作并烘焙三维标题",
-      kind: "JOB",
-      after: [],
-      note: "按文字与配方建模、渲染并保存标题及模型来源，使用已登记的受信环境。",
-    },
-  ],
   product: "ui_image",
   max_items: 1,
   params: TitleParams,

@@ -22,11 +22,9 @@ export const motionGenerate = defineJob({
   product: "procedural_motion",
   max_items: 1,
   execution: "LEAF",
-  flow: [
-    { key: "motion", title: "生成程序动效", kind: "JOB", after: [], note: "按参数生成确定性动效数据并校验交付格式。" },
-  ],
   paid: false,
   inputs: ["derived_from_motion"],
   params: MotionParams,
+  examples: [{ title: "暖黄线条", params: { title: "小猫扑像素 · 暖黄", template: "cat_pixel", ink: "#FFD36A" } }],
   execute: generateMotion,
 });

@@ -62,7 +62,6 @@ export {
   zipEntryProblems,
 } from "./files.ts";
 export {
-  type AnyJobDeclaration,
   defineGame,
   type GameDeclaration,
   jobProductIds,
@@ -70,12 +69,15 @@ export {
   type StudioDeclaration,
   type StudioPageDeclaration,
 } from "./game.ts";
+export { JobExampleSchema } from "./job-examples.ts";
 export {
+  type AnyJobDeclaration,
   type BatchJobDeclaration,
   type BatchRanking,
   type CompositeJobDeclaration,
   defineJob,
   type JobDeclaration,
+  type JobExample,
   type ModelBuilderDeclaration,
   type PlainJobDeclaration,
   type ProducedFile,
@@ -129,14 +131,7 @@ export {
   productionParams,
   RECOMMEND_MAX,
 } from "./platform-params.ts";
-export {
-  type FlowNode,
-  FlowNodeSchema,
-  type ProductionAxis,
-  ProductionAxisSchema,
-  ProductionFlowSchema,
-} from "./production-flow.ts";
-export { checkFlowNodes, productionFlow } from "./production-flow-check.ts";
+export { type ProductionAxis, ProductionAxisSchema } from "./production-axis.ts";
 export {
   ANCHOR_PATTERN,
   type Anchor,
