@@ -10,7 +10,8 @@
 | 需求和决定 | `docs/requirements.md`、`docs/adr/` | `games/<id>/docs/requirements.md`、`docs/adr/`（游戏包内） | 是 |
 | 进度和缺口 | `docs/roadmap.md` | 游戏文档入口的待验证项。跨游戏缺口指向平台 | 是，只留有效信息 |
 | 精选研究 | `docs/research/notes/*.md` | `games/<id>/docs/research/notes/*.md` | 是，限直属 Markdown，一题一篇 |
-| 原稿、样本、试验代码 | `docs/research/local/` | `games/<id>/docs/research/local/` | 否，历史 RS 原件与附件原地保留 |
+| 临时调研原稿 | `docs/research/local/` | `games/<id>/docs/research/local/` | 否，历史 RS 原件原地保留 |
+| 调研样本、附件、实验脚本 | `docs/research/assets/<同名主题>/` | `games/<id>/docs/research/assets/<同名主题>/` | 否，历史附件原地保留 |
 | 临时实现、截图、一次性输出 | `var/scratch/platform/<主题>/` | `var/scratch/games/<id>/<主题>/` | 否 |
 | 正式脚本、回归与合同 | `tooling/`、模块、SDK、生成的 API 类型 | 游戏包的 `scripts/`、测试、交付合同与配方 | 是 |
 
