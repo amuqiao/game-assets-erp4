@@ -73,14 +73,14 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 10,
+    version: 11,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       design:
-        "Describe one enormous close-up mascot. For animals use a face at least 25 tiles wide, both eyes, a distinctive expression, shoulders and one front paw or wing with a LARGE story object. For vehicles and objects use the iconic side silhouette filling the picture, no face unless explicitly personified. Reduce the story to one gesture. In the background put two overlapping scenic shapes behind the bust, different colors on either side. Use saturated jewel colors, a contrasting light rim, deep purple shadow and a bright highlight. Subject under 35 words, background under 18 words. Keep explicit requirements.",
+        "Make the subject recognizable from its silhouette alone. Huge close-up, large face and shoulders for creatures; pure profile for vehicles or objects, keep their true anatomy. Never invent faces for natural objects. One decisive gesture and one oversized prop. Keep the signature markings, omit secondary characters unless required. Name two overlapping curved landscape elements of related hues and different values at the sides. Give the hero three warm steps from saturated pink shadow to glowing highlight against cool layers, or the reverse. Subject under 32 words, scenery under 16 words. Preserve explicit requirements.",
       render:
-        "Portrait fills nearly edge to edge. Think chunky 8-bit fuse bead pattern: 38 HUGE squares across. Bold uninterrupted midnight-purple contour around the entire hero, as wide as a tile. White outer rim on the shadow side. Three interlocking steps of flat color inside each form: deep shadow, saturated local color, highlight. Solid eyes 3 blocks wide with single square glints. Colorful overlapping scenery. No tiny motifs.",
+        "A magnetic bead mosaic, only 38 big chunky squares wide. Make the hero huge, 34 blocks wide. Single continuous dark contour one whole bead thick around the hero only. Use rich colored midtone shading, NOT black shadows. Nested bands of hue, light rim, midtone and shadow. Eyes only on characters, large and bright. Inanimate objects retain true shapes. Background in overlapping cyan, blue and lilac shapes with no ink. No speckles or fine lines.",
     },
     compact: false,
     direction:
