@@ -6,6 +6,9 @@ pre-commit:
   jobs:
     - name: biome
       run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    - name: docs
+      glob: "**/*.md"
+      run: pnpm exec vitest run tooling/test/unit/documentation.test.ts
     - name: typecheck
       run: pnpm typecheck
     # 相关测试拆成两步顺序跑：CPU 重的 unit/http/contract 与 jsdom 的 web 同进程池并发时，前者占满 CPU，

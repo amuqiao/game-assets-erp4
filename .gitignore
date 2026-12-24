@@ -1,25 +1,42 @@
+# 忽略决定提交范围。保留与恢复依据见 docs/guides/maintenance.md。
+# 依赖、构建、编译器缓存
 node_modules/
 dist/
-var/
-.data/
-.vscode/
+*.tsbuildinfo
+.ruff_cache/
+__pycache__/
+/apps/web/studios/
+
+# 测试与诊断输出
 coverage/
-.env
-*.log
-.DS_Store
 playwright-report/
 test-results/
 blob-report/
-# tsc --incremental caches (typecheck reruns only what changed)
-*.tsbuildinfo
-# 调研与实验（任何层级的 docs/research/）只留在本地，不提交（用户 2026-12-05、2026-12-06）；模板除外
-**/docs/research/*
-!**/docs/research/template.md
-# Claude Code 的本机设置（每人不同，不提交；也让 Biome 不扫它）
-.claude/settings.local.json
-/apps/web/studios/
+*.log
 
-# 受信乘客制作包由原始配方组装，副本只进入封存目录
-/games/pixel-bus/builders/passengers-v1/*.py
-!/games/pixel-bus/builders/passengers-v1/entry.py
+# 本机状态、原始输入、备份、个人设置
+var/
+.data/
+.env
+.env.*
+!.env.example
+.vscode/
+.claude/settings.local.json
+.DS_Store
+
+# 默认保护新旧研究原稿与附件。只开放平台模板和两级 notes/ 的直属 Markdown。
+**/docs/research/*
+!/docs/research/template.md
+!/docs/research/notes/
+!/games/*/docs/research/notes/
+**/docs/research/notes/*
+!/docs/research/notes/*.md
+!/games/*/docs/research/notes/*.md
+
+# 乘客入口 --assemble 的确切输出。新增制作源码不应被通配符隐去。
+/games/pixel-bus/builders/passengers-v1/bake.py
+/games/pixel-bus/builders/passengers-v1/rig.py
+/games/pixel-bus/builders/passengers-v1/sculpt.py
+/games/pixel-bus/builders/passengers-v1/glint.py
+/games/pixel-bus/builders/passengers-v1/clay.py
 /games/pixel-bus/builders/passengers-v1/profile.json

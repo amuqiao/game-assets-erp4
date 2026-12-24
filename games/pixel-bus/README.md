@@ -164,7 +164,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `player/` | 三个试玩器（Vite 按根目录 html 建入口，Phaser 单独成块）：关卡试玩（模拟基础玩法，接 cue 事件流，B2-0018）、关卡预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |
-| `docs/` | 游戏内 ADR（B2-0001–0018）与裁定记录 |
+| `docs/` | [游戏内 ADR](docs/README.md) 与[裁定记录](docs/requirements.md) |
 
 集成与端到端测试在平台目录：`apps/server/test/integration/pixel-bus-levels.test.ts`、`apps/server/test/e2e/pixel-bus.test.ts`；种子在 [seed.ts](seed.ts)（素材在 `seed-assets/`，只用 `@erp4/sdk/seed`；`./run.sh seed` 经 CLI 清单调用）。
 
@@ -320,7 +320,7 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 
 ## 状态
 
-v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规格的密度叠加）已实现，见 `docs/README.md`「v2 改动清单」；关卡导出见 [B2-0013](docs/adr/0013-export-and-handoff.md)。规格区间、册位条件与 Smax 待对比报告与试玩校准。
+已支持冰冻、双车、神秘和隧道机制。关卡交付见 [B2-0013](docs/adr/0013-export-and-handoff.md)，难度、画作和游戏端验证见[当前验证](docs/README.md#当前验证)。
 
 ## 游戏工作台
 
