@@ -5,7 +5,7 @@ import { encodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
 import { backdropOpenai } from "../../../../src/server/art/chains/pixel-openai/backdrop.ts";
 import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
-import { designOk, PIXEL_DESIGN } from "../../support/plans.ts";
+import { BACKDROP_DESIGN, conceptOk, designOk, PIXEL_DESIGN } from "../../support/plans.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
 
 /** 小图（格宽 5 像素）：只用来验证被拒的「太乱」；合格背景落件、重放与同输入同输出要整图（格宽 10 像素），放在 integration `pixel-openai-full-size`。 */
@@ -16,16 +16,23 @@ type Children = NonNullable<NonNullable<Parameters<typeof runOrchestrated>[2]>["
 const run = (children: Children, evidences: ReturnType<typeof evidence>[], params: Record<string, unknown> = {}) =>
   runOrchestrated(
     backdropOpenai,
-    { seed: 7, ...params },
-    { evidence: evidences, children: { design: designOk(), ...children } },
+    {
+      seed: 7,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { evidence: evidences, children: { concept: conceptOk(), design: designOk(BACKDROP_DESIGN), ...children } },
   );
 
 /** 只看提交的请求：图片子 Job 失败，Job 在还原之前结束。 */
 const askOnly = () =>
   settleOrchestrated(
     backdropOpenai,
-    { seed: 7 },
-    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
+    { seed: 7, brief: { subject: "fox" } },
+    {
+      evidence: [],
+      children: { concept: conceptOk(), design: designOk(BACKDROP_DESIGN), image: failed("PROVIDER_ERROR") },
+    },
   );
 
 describe("backdrop_openai", () => {
@@ -33,13 +40,14 @@ describe("backdrop_openai", () => {
     const { submitted, error } = await askOnly();
     expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["image", "images.generate", false],
     ]);
-    const p = submitted[1]?.params as { prompt: string; background: string };
+    const p = submitted.find((c) => c.callKey === "image")?.params as { prompt: string; background: string };
     expect(p.background).toBe("opaque");
     expect(p.prompt).toMatch(/no characters/);
-    expect(p.prompt).toContain(PIXEL_DESIGN.background);
+    expect(p.prompt).toContain(BACKDROP_DESIGN.background);
     expect(p.prompt).not.toContain(PIXEL_DESIGN.subject);
   });
 

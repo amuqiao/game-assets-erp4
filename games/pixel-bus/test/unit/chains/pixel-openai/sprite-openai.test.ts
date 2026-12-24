@@ -9,7 +9,7 @@ import { sprite } from "../../../../module.ts";
 import { cellPeriod } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import { OPENAI_SPRITE_ASSET, spriteOpenai } from "../../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
 import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
-import { designOk, PIXEL_DESIGN } from "../../support/plans.ts";
+import { conceptOk, designOk, PIXEL_CONCEPT, PIXEL_DESIGN } from "../../support/plans.ts";
 import { outlinedSpriteGrid, renderFakeAi } from "./render.ts";
 
 const AI_LIKE = { jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n } as const;
@@ -26,8 +26,12 @@ type Children = NonNullable<NonNullable<Parameters<typeof runOrchestrated>[2]>["
 const run = (children: Children, evidences: ReturnType<typeof evidence>[], params: Record<string, unknown> = {}) =>
   runOrchestrated(
     spriteOpenai,
-    { seed: 7, ...params },
-    { evidence: evidences, children: { design: designOk(), ...children } },
+    {
+      seed: 7,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { evidence: evidences, children: { concept: conceptOk(), design: designOk(), ...children } },
   );
 
 /** 边能量的合成剖面：每隔 `period`（取整数）一个尖峰，模拟格线处的颜色突变。 */
@@ -55,36 +59,46 @@ describe("cell period", () => {
 const askOnly = (params: Record<string, unknown> = {}) =>
   settleOrchestrated(
     spriteOpenai,
-    { seed: 7, ...params },
-    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
+    {
+      seed: 7,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { evidence: [], children: { concept: conceptOk(), design: designOk(), image: failed("PROVIDER_ERROR") } },
   );
 
 describe("sprite_openai", () => {
   test("a design child, then one optional transparent image child asked with the design's subject only", async () => {
-    const { submitted, error } = await askOnly({ card: { subject: "fox" } });
+    const { submitted, error } = await askOnly({ brief: { subject: "fox" } });
     expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["image", "images.generate", false],
     ]);
-    expect(JSON.stringify(submitted[0]?.params)).toContain("subject · subject: fox");
-    expect(submitted[1]?.params).toMatchObject({
+    const designCall = submitted.find((c) => c.callKey === "design");
+    if (!designCall) throw Error("Art direction call is required");
+    const messages = designCall.params.messages as { content: string }[];
+    expect(messages.map((m) => m.content).join("\n")).toContain('"subject":"fox"');
+    expect(submitted.find((c) => c.callKey === "image")?.params).toMatchObject({
       background: "transparent",
       prompt: expect.stringMatching(/surfing on a slice of pizza[\s\S]*38 pixels wide and 57 pixels tall/),
     });
-    expect((submitted[1]?.params as { prompt: string } | undefined)?.prompt).not.toContain(PIXEL_DESIGN.background);
+    expect(
+      (submitted.find((c) => c.callKey === "image")?.params as { prompt: string } | undefined)?.prompt,
+    ).not.toContain(PIXEL_DESIGN.background);
   });
 
   test("the sprite lands with the design title and card", async () => {
     const { output, steps } = await run({ image: succeeded("1") }, [evidence("ev-1", drawn())], {
-      card: { subject: "fox" },
+      brief: { subject: "fox" },
     });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
       title: PIXEL_DESIGN.title,
       size: "s38x52",
-      card: expect.stringMatching(/^subject=fox;/),
+      card: PIXEL_CONCEPT.summary_zh,
       chain: OPENAI_SPRITE_ASSET.key,
       chain_version: OPENAI_SPRITE_ASSET.version,
       sprite_hit: true,

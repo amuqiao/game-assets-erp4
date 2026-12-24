@@ -103,6 +103,14 @@ function singleItemRef(property: unknown): string | null {
   return ref?.kind === "ITEM" && typeof ref.product === "string" ? ref.product : null;
 }
 
+/** 复合任务只开放受理绑定的顶层单件，运行时和 SDK 夹具共用。 */
+export function compositeInputRoles(params: z.ZodObject) {
+  const properties = jsonSchemaOf(params, "input").properties ?? {};
+  return Object.entries(properties).flatMap(([role, field]) =>
+    singleItemRef(field) === null ? [] : [{ role, many: false }],
+  );
+}
+
 export function attachedInputRoles(products: readonly ProductDeclaration[], params: z.ZodObject): AttachedInputRole[] {
   const properties = (jsonSchemaOf(params, "input").properties ?? {}) as Record<string, unknown>;
   return Object.entries(properties).flatMap(([parameter, property]) => {

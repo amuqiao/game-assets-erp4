@@ -1,36 +1,19 @@
-// 抽卡（B2-0005 §1.3）：每个签一条独立的随机流 SplitMix64(子种子 ⊕ h("slot:" + 签))，加、删、调序一个签不改其他签的
-// 抽签结果。一个签先在「无」与各池之间按权重抽，抽到池再在池里均匀抽一个词；被禁的词与没有可用词的池不参与。
-// 覆盖：`card` 直接给某些签的词（null 即无），`pools` 限定某些签只在这些池里抽且不抽「无」。
+import { createHash } from "node:crypto";
+import { z } from "@erp4/sdk";
 import { SplitMix64 } from "../../shared/core/random.ts";
-import { CARD_MAX, type CardData, type ImageKey, type Slot } from "./data.ts";
-
-/** 每张候选的子种子：同一个根种子在任何链路里给出同样的序列（角色层与背景同种子即同卡）。 */
+import { type CardData, type ImageKey, streamOf } from "./data.ts";
+import { type Brief, bannedWords, contains, DIRECTIONS, SUBJECT_WEIGHTS } from "./params.ts";
+import { Category, VOCAB_VERSION, VOCABULARY, type VocabularyTerm } from "./vocabulary.ts";
+/** 每张候选的子种子：同一个根种子在任何链路里给出同样的序列。 */
 export function candidateSeeds(seed: number, count: number): bigint[] {
   const rng = new SplitMix64(BigInt(seed));
   return Array.from({ length: count }, () => rng.next());
 }
 
-/** 单张的抽卡种子：任务种子的第一个子种子（单张与分开出图同种子抽到同一张卡）。 */
+/** 单张的抽卡种子：任务种子的第一个子种子。 */
 export const cardSeed = (seed: number): bigint => candidateSeeds(seed, 1)[0] as bigint;
 
-/** 手写的词记录的池名。 */
-export const HAND_POOL = "手写";
-
-/** 卡上的一项：签、级、值（null 为无）与来自哪个池（无为 null，覆盖为「手写」）。 */
-export interface CardEntry {
-  readonly slot: string;
-  readonly tier: string;
-  readonly value: string | null;
-  readonly pool: string | null;
-}
-export type Card = readonly CardEntry[];
-
-export interface CardOverrides {
-  readonly card?: Readonly<Record<string, string | null | undefined>> | undefined;
-  readonly pools?: Readonly<Record<string, readonly string[] | undefined>> | undefined;
-}
-
-/** 某个签没有可抽的词（又不能抽「无」）。 */
+/** 约束范围内没有可用词条。 */
 export class NoWordsError extends Error {
   readonly slot: string;
   constructor(slot: string) {
@@ -50,39 +33,84 @@ export function weighted<T extends { readonly weight: number }>(rng: SplitMix64,
   return picked;
 }
 
-function drawSlot(data: CardData, slot: Slot, seed: bigint, only: readonly string[] | undefined): CardEntry {
-  const rng = new SplitMix64(seed ^ slot.stream);
-  const pools = slot.pools.filter(
-    (p) => (only === undefined || only.includes(p.key)) && (data.pools.get(p.key)?.available.length ?? 0) > 0,
-  );
-  const none = only === undefined && slot.none_weight > 0 ? [{ key: null, weight: slot.none_weight }] : [];
-  const options: { key: string | null; weight: number }[] = [...none, ...pools];
-  if (options.length === 0) throw new NoWordsError(slot.key);
-  const picked = weighted(rng, options);
-  if (picked.key === null) return { slot: slot.key, tier: slot.tier, value: null, pool: null };
-  const words = data.pools.get(picked.key)?.available as readonly string[];
-  return { slot: slot.key, tier: slot.tier, value: words[rng.below(words.length)] as string, pool: picked.key };
-}
-
-/** 按子种子抽一张卡（同数据、同覆盖、同种子同卡）；覆盖了的签不抽。 */
-export function drawCard(data: CardData, seed: bigint, overrides: CardOverrides = {}): Card {
-  return data.slots.map((slot) => {
-    const given = overrides.card?.[slot.key];
-    if (given !== undefined) return { slot: slot.key, tier: slot.tier, value: given, pool: HAND_POOL };
-    return drawSlot(data, slot, seed, overrides.pools?.[slot.key]);
-  });
-}
-
-/** 属性 `card`：非空的签按顺序写成 `签=词;`。 */
-export function cardString(card: Card): string {
-  const s = card.map((e) => (e.value === null ? "" : `${e.slot}=${e.value};`)).join("");
-  if (s.length > CARD_MAX) throw new Error(`card is ${s.length} characters, over ${CARD_MAX}`);
-  return s;
-}
-
 /** 颜色数：参数优先；否则固定值，或按出图自己的流加权抽。 */
 export function imageColors(data: CardData, image: ImageKey, seed: bigint, given?: number): number {
   if (given !== undefined) return given;
   const { colors, stream } = data.images[image];
   return "fixed" in colors ? colors.fixed : weighted(new SplitMix64(seed ^ stream), colors.weights).colors;
+}
+
+const AUXILIARY = { scene: 3, activity: 3, object: 2, food: 1, vehicle: 1 } as const;
+const version = createHash("sha256")
+  .update(JSON.stringify([1, VOCAB_VERSION, SUBJECT_WEIGHTS, AUXILIARY, Object.keys(DIRECTIONS), bannedWords]))
+  .digest("hex")
+  .slice(0, 16);
+const Origin = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  zh: z.string().nullable(),
+  category: Category,
+  sources: z.array(z.string()).min(1),
+});
+export const Ingredients = z.strictObject({
+  seed: z.int().min(0).max(4294967295),
+  vocab_version: z.string().regex(/^[0-9a-f]{16}$/),
+  snapshot: z.string(),
+  strategy: z.enum(["free", "guided", "collision"]),
+  direction: z.enum(["natural", "personify", "contrast"]).nullable(),
+  subject: z.string().min(1).max(60),
+  inspirations: z.array(z.string()).max(2),
+  required: z.array(z.string()).max(3),
+  excluded: z.array(z.string()).max(3),
+  origins: z.array(Origin).max(3),
+});
+export type Ingredients = z.output<typeof Ingredients>;
+const available = VOCABULARY.filter((t) => !bannedWords.some((w) => contains(t.name, w)));
+/** 主体与灵感使用独立随机流。手填词先占位避免重复，未记录词库来源的输入来自人工。 */
+export function drawIngredients(seed: number, b: Brief = {}): Ingredients {
+  const rng = (role: string) => new SplitMix64(cardSeed(seed) ^ streamOf(role));
+  const origins: VocabularyTerm[] = [];
+  const excluded = b.excluded ?? [],
+    required = b.required ?? [];
+  const taken = new Set([...(b.inspirations ?? []), ...required].map((w) => w.toLowerCase()));
+  const pick = (role: string, weights: Readonly<Record<string, number>>) => {
+    const candidates = Object.entries(weights)
+      .map(([category, weight]) => ({
+        weight,
+        terms: available.filter(
+          (t) =>
+            t.category === category &&
+            !taken.has(t.name.toLowerCase()) &&
+            !excluded.some((word) => contains(t.name, word)),
+        ),
+      }))
+      .filter((g) => g.terms.length);
+    if (!candidates.length) throw new NoWordsError(role);
+    const { terms } = weighted(rng(role + ":category"), candidates);
+    const term = terms[rng(role + ":term").below(terms.length)] as VocabularyTerm;
+    origins.push(term);
+    taken.add(term.name.toLowerCase());
+    return term.name;
+  };
+  const subject = b.subject ?? pick("subject", b.category ? { [b.category]: 1 } : SUBJECT_WEIGHTS);
+  taken.add(subject.toLowerCase());
+  const strategy = b.strategy ?? "guided";
+  const direction =
+    strategy === "guided"
+      ? (b.direction ?? Object.keys(DIRECTIONS)[rng("direction").below(Object.keys(DIRECTIONS).length)])
+      : null;
+  const inspirations =
+    strategy === "collision" ? (b.inspirations ?? [pick("idea:1", AUXILIARY), pick("idea:2", AUXILIARY)]) : [];
+  return Ingredients.parse({
+    seed,
+    strategy,
+    subject,
+    direction,
+    inspirations,
+    required,
+    excluded,
+    origins,
+    vocab_version: version,
+    snapshot: VOCAB_VERSION,
+  });
 }

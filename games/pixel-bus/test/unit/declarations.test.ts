@@ -36,6 +36,7 @@ describe("game", () => {
     expect(pixelBusGame).toMatchObject({ id: "pixel-bus", title: "Pixel Bus" });
     expect(pixelBusGame.products.map((p) => p.id)).toEqual([
       "artwork",
+      "creative_card",
       "sprite",
       "backdrop",
       "level",
@@ -51,6 +52,8 @@ describe("game", () => {
       "procedural_motion",
     ]);
     expect(pixelBusGame.jobs.map((j) => j.type)).toEqual([
+      "pixel_bus.creative_card_make",
+      "pixel_bus.creative_card_make_batch",
       ...CHAIN_JOBS.map((j) => j.type),
       "pixel_bus.sprite_openai",
       "pixel_bus.backdrop_openai",
@@ -240,6 +243,7 @@ describe("products", () => {
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
     // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
+      ["creative_card", "creative_card", false],
       ["sprite", "sprite", false],
       ["backdrop", "backdrop", false],
     ]);
@@ -359,6 +363,8 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
     ).toEqual([
+      ["pixel_bus.creative_card_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, null],
+      ["pixel_bus.creative_card_make_batch", "BATCH", null, "PUBLIC", null, true, null],
       // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
       ...CHAIN_JOBS.map((j) => [
         j.type,

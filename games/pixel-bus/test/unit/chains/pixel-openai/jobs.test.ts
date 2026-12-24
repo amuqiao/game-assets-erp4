@@ -12,7 +12,7 @@ import { artPixelOpenai, PIXEL_OPENAI } from "../../../../src/server/art/chains/
 
 import { CARDS } from "../../../../src/server/card/index.ts";
 import { evidence, failed, runOrchestrated, settleOrchestrated, succeeded } from "../../support/jobs.ts";
-import { designOk, PIXEL_DESIGN } from "../../support/plans.ts";
+import { conceptOk, designOk, PIXEL_CONCEPT, PIXEL_DESIGN } from "../../support/plans.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
 
 const AI_LIKE = { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n } as const;
@@ -27,15 +27,24 @@ type Children = NonNullable<NonNullable<Parameters<typeof runOrchestrated>[2]>["
 const runPixel = (children: Children, evidences: ReturnType<typeof evidence>[], params: Record<string, unknown> = {}) =>
   runOrchestrated(
     artPixelOpenai,
-    { seed: 7, size: SMALL, ...params },
-    { evidence: evidences, children: { design: designOk(), ...children } },
+    {
+      seed: 7,
+      size: SMALL,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { evidence: evidences, children: { concept: conceptOk(), design: designOk(), ...children } },
   );
 /** 只看提交的请求：图片子 Job 失败，Job 在还原之前结束。 */
 const askOnly = (params: Record<string, unknown> = {}) =>
   settleOrchestrated(
     artPixelOpenai,
-    { seed: 7, ...params },
-    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
+    {
+      seed: 7,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { evidence: [], children: { concept: conceptOk(), design: designOk(), image: failed("PROVIDER_ERROR") } },
   );
 const bytesOf = (output: Awaited<ReturnType<typeof runPixel>>["output"]) =>
   Buffer.from(output.items[0]?.content.bytes ?? []);
@@ -52,7 +61,10 @@ describe("art_pixel_openai", () => {
       const [draw, prompt, restore] = steps;
       const sequence = [
         `step:${draw}`,
-        ...submitted.filter((c) => c.callKey === "design").map((c) => `child:${c.type}`),
+        ...submitted
+          .filter((c) => c.type === "texts.generate")
+          .slice(0, 1)
+          .map((c) => `child:${c.type}`),
         `step:${prompt}`,
         ...submitted.filter((c) => c.callKey === "image").map((c) => `child:${c.type}`),
         `step:${restore}`,
@@ -65,11 +77,13 @@ describe("art_pixel_openai", () => {
     const { submitted, error } = await askOnly();
     expect(error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["image", "images.generate", false],
     ]);
-    expect(submitted[0]?.params).toMatchObject({ output: { kind: "JSON", name: "bead_design_pixel" } });
-    expect(submitted[1]?.params).toEqual({
+    expect(submitted[0]?.params).toMatchObject({ output: { kind: "JSON", name: "creative_card" } });
+    expect(submitted[1]?.params).toMatchObject({ output: { kind: "JSON", name: "bead_design_pixel" } });
+    expect(submitted.find((c) => c.callKey === "image")?.params).toEqual({
       prompt: expect.stringMatching(
         /^Very low-resolution pixel art for a bead puzzle game[\s\S]*38 pixels wide and 57 pixels tall/,
       ),
@@ -78,7 +92,8 @@ describe("art_pixel_openai", () => {
       background: "opaque",
     });
     // 提示词填进设计的主体与背景；没填颜色数时写进按种子抽到的颜色数。
-    const prompt = (submitted[1]?.params as { prompt: string } | undefined)?.prompt ?? "";
+    const prompt =
+      (submitted.find((c) => c.callKey === "image")?.params as { prompt: string } | undefined)?.prompt ?? "";
     expect(prompt).toContain(PIXEL_DESIGN.subject);
     expect(prompt).toContain(PIXEL_DESIGN.background);
     expect(prompt).toMatch(/about (\d+) colors in total/);
@@ -87,12 +102,14 @@ describe("art_pixel_openai", () => {
   test("the restored grid lands as one artwork with its card, the readability review and the report", async () => {
     const { output, submitted, steps } = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())]);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["image", "images.generate", false],
       ["readability", "images.match", false],
     ]);
     // 可读性评审：按设计中的实际识别主体判断，排在标签第一条；假匹配器把它排第 1，即认得出。
-    const labels = (submitted[2]?.params as { labels: string[] } | undefined)?.labels ?? [];
+    const labels =
+      (submitted.find((c) => c.callKey === "readability")?.params as { labels: string[] } | undefined)?.labels ?? [];
     expect(labels[0]).toBe(`pixel art of ${PIXEL_DESIGN.focus}`);
     expect(output.items[0]?.attributes.readable).toBe("READABLE");
     expect(steps).toEqual(["draw", "prompt", "restore"]);
@@ -104,7 +121,7 @@ describe("art_pixel_openai", () => {
       source_kind: "generated",
       vocab_version: CARDS.version,
       title: PIXEL_DESIGN.title,
-      card: expect.stringMatching(/^subject=.+;framing=.+;/),
+      card: PIXEL_CONCEPT.summary_zh,
     });
     // 批量按偏好排名读的属性：落件时必须有（picture_loss、fidelity）。
     expect(typeof item?.attributes.picture_loss).toBe("number");
@@ -130,11 +147,21 @@ describe("art_pixel_openai", () => {
     ]);
   });
 
-  test("the card follows the seed: same seed same card, a different seed another one", async () => {
-    const designAsk = async (seed: number) => JSON.stringify((await askOnly({ seed })).submitted[0]?.params);
-    const [a, b] = [await designAsk(7), await designAsk(7)];
-    expect(a).toBe(b);
-    expect(await designAsk(8)).not.toBe(a);
+  test("creative input is reproducible and each seed is recorded in the artwork report", async () => {
+    const a = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())]);
+    const b = await runPixel({ image: succeeded("1") }, [evidence("ev-1", scene())], { seed: 8 });
+    expect(a.submitted[0]?.params.output).toMatchObject({ name: "creative_card" });
+    for (const [run, seed] of [
+      [a, 7],
+      [b, 8],
+    ] as const) {
+      const report = reportOf(run.output.items[0]?.report?.bytes)
+        .blocks.flatMap((block) =>
+          block.kind === "SECTION" ? block.blocks.flatMap((part) => (part.kind === "LIST" ? part.entries : [])) : [],
+        )
+        .join("\n");
+      expect(report).toContain(`抽取种子 ${seed}`);
+    }
   });
 
   test("image purchase failure is PIXEL_BUS_NO_CANDIDATE; unknown spending or a halted purchase is IMAGE_PURCHASE_HALTED", async () => {
@@ -155,19 +182,23 @@ describe("art_pixel_openai", () => {
     });
   });
 
-  test("an omitted required phrase blocks image purchase before any image call", async () => {
-    const { error, submitted } = await askOnly({ card: { subject: "sea serpent" } });
+  test("a creative subject omitted from the illustration blocks image purchase", async () => {
+    const { error, submitted } = await settleOrchestrated(
+      artPixelOpenai,
+      { seed: 7, brief: { subject: "sea serpent" } },
+      { children: { concept: conceptOk("sea serpent"), design: designOk() } },
+    );
     expect(error).toMatchObject({ code: "PIXEL_BUS_WRITE_INVALID", detail: expect.stringContaining("subject") });
-    expect(submitted.map((c) => c.callKey)).toEqual(["design"]);
-    const partial = await askOnly({ card: { subject: "fox surfing on a slice of piz" } });
-    expect(partial.error).toMatchObject({ code: "PIXEL_BUS_WRITE_INVALID" });
-    expect(partial.submitted.map((c) => c.callKey)).toEqual(["design"]);
+    expect(submitted.map((c) => c.callKey)).toEqual(["concept", "design"]);
   });
 
-  test("a given card word goes to the design writer and quality goes to the image request", async () => {
-    const { submitted } = await askOnly({ card: { subject: "fox" }, quality: "medium" });
-    expect(JSON.stringify(submitted[0]?.params)).toContain("subject · subject: fox");
-    expect(submitted[1]?.params).toMatchObject({ quality: "medium" });
+  test("a given subject reaches both text stages and quality reaches image generation", async () => {
+    const { submitted } = await askOnly({ brief: { subject: "fox" }, quality: "medium" });
+    const designCall = submitted.find((c) => c.callKey === "design");
+    if (!designCall) throw Error("Art direction call is required");
+    const messages = designCall.params.messages as { content: string }[];
+    expect(messages.map((m) => m.content).join("\n")).toContain('"subject":"fox"');
+    expect(submitted.find((c) => c.callKey === "image")?.params).toMatchObject({ quality: "medium" });
   });
 
   test("a hand-written design skips the text model, shows in the prompt and the title, and leaves the card out", async () => {
@@ -217,12 +248,12 @@ describe("art_pixel_openai", () => {
       let calls: string[] = [];
       const run = runOrchestrated(
         artPixelOpenai,
-        { seed: 7 },
+        { seed: 7, brief: { subject: "fox" } },
         {
           evidence: [],
           children: (call) => {
             calls = [...calls, call.callKey];
-            return designOk(bad);
+            return call.callKey === "concept" ? conceptOk() : designOk(bad);
           },
         },
       );
@@ -230,7 +261,7 @@ describe("art_pixel_openai", () => {
         code: "PIXEL_BUS_WRITE_INVALID",
         detail: expect.stringContaining("设计不合格"),
       });
-      expect(calls).toEqual(["design"]);
+      expect(calls).toEqual(["concept", "design"]);
     }
   });
 

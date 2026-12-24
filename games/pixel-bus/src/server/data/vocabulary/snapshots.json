@@ -1,0 +1,50 @@
+[
+  {
+    "id": "corpora/animals/common",
+    "file": "corpora-animals.json.txt",
+    "upstream_sha256": "8b8a2329b3aae11a7357db53a0631ffd0893adf09c51143c0e1c0da232274d34",
+    "sha256": "8b8a2329b3aae11a7357db53a0631ffd0893adf09c51143c0e1c0da232274d34"
+  },
+  {
+    "id": "corpora/foods/fruits",
+    "file": "corpora-fruits.json.txt",
+    "upstream_sha256": "d912db8514048d55982781be15d76c251d66d770c09f4748da33be5f712e8c51",
+    "sha256": "d912db8514048d55982781be15d76c251d66d770c09f4748da33be5f712e8c51"
+  },
+  {
+    "id": "corpora/foods/vegetables",
+    "file": "corpora-vegetables.json.txt",
+    "upstream_sha256": "10fca14ea6bd0a7171529cb5e6ead60fae1d9f977e49452b284acb552fbbc293",
+    "sha256": "10fca14ea6bd0a7171529cb5e6ead60fae1d9f977e49452b284acb552fbbc293"
+  },
+  {
+    "id": "unicode/emoji",
+    "file": "emoji-test.txt",
+    "upstream_sha256": "24f0c534e86cf142e2496953e8f0e46a3e702392911eddcd29c6cced85139697",
+    "sha256": "913daa6ca8e771a863ce2cf0dc67ef98911af24e1814fcc015785c887c816c50"
+  },
+  {
+    "id": "cldr/en",
+    "file": "cldr-en.json.txt",
+    "upstream_sha256": "2405d3f2e4c5812a4faf93d965630246269e0177ce907d863c7d6bb197e957c1",
+    "sha256": "4ed6dc4461dbd52749a0c0f56505c31b49328acedfa414705af9b2fda6698108"
+  },
+  {
+    "id": "cldr/zh",
+    "file": "cldr-zh.json.txt",
+    "upstream_sha256": "c57fcb31e7f2ace00343b8578ae30a7856270bb23dc94e5ea02f3858ed875ef2",
+    "sha256": "24fc3ef8c1545348630d55f742102d7f1ea184dd87abc3ba4753633f9c9c1594"
+  },
+  {
+    "id": "corpora/license",
+    "file": "CORPORA-LICENSE.txt",
+    "upstream_sha256": "be10ebf228b7d1879ce12f851aa2a26dcaf6fd5e850f763887c6a386b87081e5",
+    "sha256": "be10ebf228b7d1879ce12f851aa2a26dcaf6fd5e850f763887c6a386b87081e5"
+  },
+  {
+    "id": "unicode/license",
+    "file": "UNICODE-LICENSE.txt",
+    "upstream_sha256": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b",
+    "sha256": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b"
+  }
+]

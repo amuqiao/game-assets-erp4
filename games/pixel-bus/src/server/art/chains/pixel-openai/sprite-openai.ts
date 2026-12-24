@@ -1,7 +1,7 @@
 // 角色层「OpenAI 角色」（B2-0017 §4）：一个种子一张图。按卡写的设计（模板 `images.sprite` 用主体和配色）买一张透明底的
 // 前景层——同一张画的角色那一层，角色按取景放在画面里，被画边裁掉的部分不画。提示词锁定画布网格，按实测格距裁切或双密度合读（`grid.ts`，
-// 取景框是整张画布裁成预设宽高比，位置保留），合并到颜色数；角色评估合格即落成角色件（画面大小的透明层）。与背景同种子
-// 即同卡。多张用批量（`batch.ts`）。付费。
+// 取景框是整张画布裁成预设宽高比，位置保留），合并到颜色数；角色评估合格即落成角色件（画面大小的透明层）。与背景复用同一张
+// 创意卡可以共享题材。多张用批量（`batch.ts`）。付费。
 import { z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../../../shared/core/palette.ts";
 import { SPRITE_LOSS } from "../../preferences.ts";
@@ -17,7 +17,7 @@ import { aspectCrop } from "./restore.ts";
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
   title: "AI 角色生成",
-  version: 11,
+  version: 12,
   source_kind: "generated",
 };
 
@@ -26,12 +26,11 @@ export const SPRITE_TITLE_MAX = 200;
 /** 角色层的颜色数上限：画幅上限扣除背景预算与描边，具体值由 layerPalette 决定。 */
 export const SPRITE_COLORS_MAX = Math.max(...ART_SIZES.map((s) => layerPalette(s).spriteMax));
 
-const { card, pools, quality } = PAID_SHAPE;
+const { brief, quality } = PAID_SHAPE;
 
 /** 角色层的旋钮（单张与批量共用）。 */
 export const SPRITE_SHAPE = {
-  card,
-  pools,
+  brief,
   quality,
   colors: z.int().min(2).max(SPRITE_COLORS_MAX).optional().meta({
     title: "颜色上限",

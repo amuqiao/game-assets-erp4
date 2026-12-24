@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json && tsc -p player/tsconfig.json && tsc -p test/unit/player/tsconfig.json",
     "art:bake": "node --env-file=../../.env scripts/art-bake.ts",
     "art:report": "node --env-file=../../.env scripts/art-report.ts",
+    "creative:report": "node --env-file=../../.env scripts/creative-report.ts",
     "levels:distinct": "node scripts/level-distinct.ts",
     "art:sheet": "node --env-file=../../.env scripts/art-sheet.ts",
     "golden:attempt": "GOLDEN_UPDATE=1 vitest run --root ../.. --project unit games/pixel-bus/test/unit/attempt-vectors.test.ts",

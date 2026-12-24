@@ -51,11 +51,11 @@ describe.each(CHAINS)("%s_batch", (key) => {
   });
 
   test("every entry is accepted by the single chain's own parameter schema and keeps the shared knobs", () => {
-    const { entries, entry } = planOf(key, { seed: 31, n: 4, quality: "medium", card: { subject: "cat" } });
+    const { entries, entry } = planOf(key, { seed: 31, n: 4, quality: "medium", brief: { subject: "cat" } });
     for (const planned of entries) {
       const parsed = productionParams(entry, pixelBusGame.products).safeParse(planned);
       expect(parsed.error).toBeUndefined();
-      expect(planned).toMatchObject({ quality: "medium", card: { subject: "cat" } });
+      expect(planned).toMatchObject({ quality: "medium", brief: { subject: "cat" } });
     }
   });
 

@@ -25,7 +25,7 @@ import type {
 import { GameFailure, isGameFailure } from "../errors.ts";
 import type { GameDeclaration } from "../game.ts";
 import type { ProductionJobDeclaration, ProductionOutput } from "../jobs.ts";
-import { attachedInputRoles, batchParams, productionParams } from "../platform-params.ts";
+import { attachedInputRoles, batchParams, compositeInputRoles, productionParams } from "../platform-params.ts";
 import { createFakeContext, type FakeContext } from "./fake-context.ts";
 import { type TestInputItem, withDigest } from "./inputs.ts";
 import { pureJsonProblem, seedOfJobId, throughJsonb } from "./json.ts";
@@ -187,7 +187,13 @@ function start(game: GameDeclaration, job: AnyJob, stored: Params): Params {
  */
 function inputReaders(state: RunState, job: AnyJob, params: Params, enabled: boolean) {
   const product = job.kind === "PRODUCTION" ? state.game.products.find((p) => p.id === job.product) : undefined;
-  const roles = enabled && job.kind === "PRODUCTION" ? (job.inputs ?? []) : [];
+  const roles =
+    job.kind === "COMPOSITE"
+      ? compositeInputRoles(job.params).map((r) => r.role)
+      : enabled && job.kind === "PRODUCTION"
+        ? (job.inputs ?? [])
+        : [];
+  const boundParams = structuredClone(params);
   const attached = enabled && job.kind === "PRODUCTION" ? attachedInputRoles(state.game.products, job.params) : [];
   const indexed = (role: string, many: boolean, index: number | undefined) => {
     if (!many && index !== undefined && index !== 0)
@@ -208,7 +214,7 @@ function inputReaders(state: RunState, job: AnyJob, params: Params, enabled: boo
     if (!roles.includes(role)) throw new Error(`"${role}" is not an input role: ${job.type} reads no such input`);
     const many = product?.sources?.find((s) => s.role === role)?.many !== undefined;
     const at = indexed(role, many, index);
-    const bound = params[role];
+    const bound = boundParams[role];
     const ids = bound === undefined || bound === null ? [] : many ? (bound as string[]) : [bound as string];
     const id = ids[at];
     if (id === undefined) return null;

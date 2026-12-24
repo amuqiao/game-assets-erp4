@@ -1,10 +1,11 @@
 // 美术设计与拼提示词（B2-0005 §1.4、§1.5）：请求带齐卡上的词与变量、schema 只有必填字符串；校验长度与字符；单遍填空。
 import { describe, expect, test } from "vitest";
+import { missingRequirements } from "../../../src/server/art/chains/pixel-openai/direction.ts";
+import { artSizeByKey } from "../../../src/server/art/sizes.ts";
 import {
-  candidateSeeds,
   checkDesign,
   designRequest,
-  drawCard,
+  drawIngredients,
   fill,
   imagePrompt,
   templateMaxLength,
@@ -12,17 +13,29 @@ import {
 import { parseFixture } from "./fixture.ts";
 
 const data = parseFixture();
-const card = drawCard(data, candidateSeeds(5, 1)[0] as bigint, {
-  card: { subject: "fox", prop: "a taco", role: null },
-});
-
+const card = {
+  ingredients: drawIngredients(5, { subject: "fox", required: ["a taco"], excluded: ["boat"] }),
+  model: "test",
+  concept: {
+    title: "狐狸",
+    summary_zh: "狐狸吃塔可",
+    subject: "fox",
+    concept: "fox eating a taco",
+    action: "eating",
+    props: "a taco",
+    environment: "",
+    emotion: "happy",
+  },
+};
 describe("designRequest", () => {
-  test("the user message lists the card's non-empty slots and the variables; the schema is required strings", () => {
+  test("the user message lists the story and constraints and the variables; the schema is required strings", () => {
     const r = designRequest(data, "pixel", card, { width: 38, height: 52, composition: "filled", brief: null });
     expect(r.messages[0]?.content).toBe("Plan the composition. Never write about: text.");
-    expect(r.messages[1]?.content).toBe(
-      "38x52 filled\n[REQUIRED] subject · subject: fox\n[REQUIRED] modifier · prop: a taco\n[EXCLUDE] modifier · role: omit\n[RANDOM] setting · scene: a beach",
-    );
+    expect(JSON.parse(r.messages[1]?.content.split("\n")[1] ?? "")).toMatchObject({
+      story: card.concept,
+      REQUIRED: ["fox", "a taco"],
+      EXCLUDE: ["boat"],
+    });
     expect(r.output).toMatchObject({
       kind: "JSON",
       name: "bead_design_pixel",
@@ -34,12 +47,6 @@ describe("designRequest", () => {
     });
     expect(JSON.stringify(r.output)).not.toContain("maxLength");
     expect(r.reasoning_effort).toBe("low");
-  });
-
-  test("a design's slot list limits the words given to the model", () => {
-    const r = designRequest(data, "scene", card, { width: 17, height: 18, composition: "transparent", brief: "snow" });
-    expect(r.messages[0]?.content).toBe("Plan. snow");
-    expect(r.messages[1]?.content).toBe("17x18\n[REQUIRED] subject · subject: fox\n[RANDOM] setting · scene: a beach");
   });
 });
 
@@ -102,4 +109,10 @@ test("a compact template is validated and participates in the prompt length boun
   expect(prompt).toBe("Tiny a fox GRID. 3 colors.");
   expect(imagePrompt(alternate, "whole", design, { colors: 3, grid: "GRID" })).toContain("Whole:");
   expect(prompt.length).toBeLessThanOrEqual(templateMaxLength(alternate, "whole", { colors: 2, grid: 4 }));
+});
+
+test("a required prop cannot be hidden in palette or unused background", () => {
+  const fields = { subject: "fox", background: "a taco", palette: "a taco" };
+  expect(missingRequirements(artSizeByKey("s38x52"), "sprite", card, fields)).toContain("a taco");
+  expect(missingRequirements(artSizeByKey("s38x52"), "whole", card, fields)).toEqual([]);
 });

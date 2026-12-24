@@ -20,6 +20,30 @@ export const PIXEL_DESIGN = {
   design_zh: "小狐狸踩着披萨冲浪。",
 } as const;
 
+/** 背景将相同创意的主体身份表达为场景主题，保留空景。 */
+export const BACKDROP_DESIGN = {
+  ...PIXEL_DESIGN,
+  background: "a fox themed sunny beach with big waves and a yellow sun",
+} as const;
+
+/** 与画幅无关的策划结果，主体必须与抽到的原料保持一致。 */
+export const PIXEL_CONCEPT = {
+  title: "狐狸冲浪",
+  subject: "fox",
+  concept: "A cheerful fox surfs on a pizza slice at a sunny beach.",
+  action: "surfing",
+  props: "a slice of pizza",
+  environment: "a sunny beach",
+  emotion: "happy",
+  summary_zh: "小狐狸踩着披萨冲浪。",
+} as const;
+
+export const conceptOk = (subject = "fox"): ChildOutcome => ({
+  state: "SUCCEEDED",
+  job_id: "job-concept",
+  result: textsResult({ ...PIXEL_CONCEPT, subject }),
+});
+
 /** 美术设计子 Job 成功，输出给定的设计。 */
 export const designOk = (output: unknown = PIXEL_DESIGN): ChildOutcome => ({
   state: "SUCCEEDED",

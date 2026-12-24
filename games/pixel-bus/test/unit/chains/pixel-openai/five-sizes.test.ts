@@ -3,10 +3,12 @@ import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
+import { artDirection } from "../../../../src/server/art/chains/pixel-openai/direction.ts";
 import { PAID_CHAINS } from "../../../../src/server/art/chains/pixel-openai/paid-chains.ts";
 import { ART_SIZES, layerPalette } from "../../../../src/server/art/sizes.ts";
-import { evidence, runOrchestrated } from "../../support/jobs.ts";
-import { PIXEL_DESIGN } from "../../support/plans.ts";
+import { drawIngredients } from "../../../../src/server/card/draw.ts";
+import { evidence, failed, runOrchestrated, settleOrchestrated } from "../../support/jobs.ts";
+import { conceptOk, designOk, PIXEL_CONCEPT, PIXEL_DESIGN } from "../../support/plans.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./render.ts";
 
 const render = (grid: { width: number; height: number; rows: readonly string[] }) =>
@@ -28,41 +30,37 @@ for (const chain of PAID_CHAINS) {
       expect(batch.safeParse({ ...raw, n: 2, colors: colors + 1 }).success).toBe(false);
     }
   });
-  test(`${chain.info.key} replays and lands every registered size without provider calls`, async () => {
+  test.each(ART_SIZES)(`${chain.info.key} replays and lands $key without provider calls`, async (size) => {
     const product = pixelBusGame.products.find((p) => p.id === chain.product);
     if (!product) throw Error("Missing product");
-    for (const size of ART_SIZES) {
-      const isSprite = chain.product === "sprite";
-      const subject = isSprite || (chain.product === "artwork" && size.composition === "SUBJECT");
-      const grid = subject
-        ? outlinedSpriteGrid(size.width, size.height)
-        : chain.product === "backdrop"
-          ? calmBackdropGrid(size.width, size.height)
-          : pixelArtGrid(size.width, size.height, 31n);
-      const { output, submitted } = await runOrchestrated(
-        chain.job,
-        { size: size.key, seed: 7, evidence: "ev-1" },
-        {
-          evidence: [
-            evidence(
-              "ev-1",
-              chain.product === "backdrop" && size.width > 17
-                ? encodePng(
-                    renderFakeAi(grid, { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
-                  )
-                : render(grid),
-            ),
-          ],
-        },
-      );
-      expect(submitted).toEqual([]);
-      const item = output.items[0];
-      if (!item) throw Error("Missing output");
-      expect(item.attributes.size).toBe(size.key);
-      expect(attributeIssuesOf(product, item.attributes)).toEqual([]);
-      expect(product.validate_content?.(item.content.bytes, item.attributes)).toEqual([]);
-      if (subject) expect(item.attributes.beads ?? item.attributes.coverage).toBeDefined();
-    }
+    const isSprite = chain.product === "sprite";
+    const subject = isSprite || (chain.product === "artwork" && size.composition === "SUBJECT");
+    const grid = subject
+      ? outlinedSpriteGrid(size.width, size.height)
+      : chain.product === "backdrop"
+        ? calmBackdropGrid(size.width, size.height)
+        : pixelArtGrid(size.width, size.height, 31n);
+    const { output, submitted } = await runOrchestrated(
+      chain.job,
+      { size: size.key, seed: 7, evidence: "ev-1" },
+      {
+        evidence: [
+          evidence(
+            "ev-1",
+            chain.product === "backdrop" && size.width > 17
+              ? encodePng(renderFakeAi(grid, { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image)
+              : render(grid),
+          ),
+        ],
+      },
+    );
+    expect(submitted).toEqual([]);
+    const item = output.items[0];
+    if (!item) throw Error("Missing output");
+    expect(item.attributes.size).toBe(size.key);
+    expect(attributeIssuesOf(product, item.attributes)).toEqual([]);
+    expect(product.validate_content?.(item.content.bytes, item.attributes)).toEqual([]);
+    if (subject) expect(item.attributes.beads ?? item.attributes.coverage).toBeDefined();
   });
 }
 
@@ -73,9 +71,9 @@ test("tiny requests commission a transparent icon or an opaque background and an
     const { drafted, request, ask } = chain.draft.draft({ size: "s17x18", design: PIXEL_DESIGN }, 7);
     expect(request).toBeNull();
     const automatic = chain.draft.draft({ size: "s17x18" }, 7);
-    expect(automatic.request?.messages[0]?.content).toContain("17×18");
-    expect(automatic.request?.messages[0]?.content).toContain(`at most ${automatic.drafted.colors} colors`);
-    expect(drafted.card).toEqual([]);
+    expect(automatic.request?.output).toMatchObject({ name: "creative_card" });
+    expect(automatic.request?.messages[0]?.content).not.toContain("17×18");
+    expect(drafted.ingredients).toBeNull();
     expect(ask?.background).toBe(chain.product === "backdrop" ? "opaque" : "transparent");
     expect(ask?.prompt).not.toContain("Fill the picture edge to edge");
     expect(drafted.colors).toBeLessThanOrEqual(
@@ -84,35 +82,44 @@ test("tiny requests commission a transparent icon or an opaque background and an
   }
 });
 
-test("same seed preserves the entire creative card before independent art direction", () => {
-  for (const whole of PAID_CHAINS) {
-    const variants = ART_SIZES.map(({ key }) =>
-      whole.draft.draft({ size: key, card: { accessory: "a golden crown", prop: null } }, 7),
-    );
-    for (const { drafted, request } of variants) {
-      expect(drafted.card).toEqual(variants[0]?.drafted.card);
-      expect(request?.messages[1]?.content).toContain("[REQUIRED] modifier · accessory: a golden crown");
-      expect(request?.messages[1]?.content).toContain("[EXCLUDE]");
-    }
-    expect(new Set(variants.map((v) => v.request?.messages[0]?.content)).size).toBe(ART_SIZES.length);
-  }
-});
-
-test("whole briefs preserve all card lines while budgeting optional detail by size", () => {
+test("one concept is independent of size while each illustration gets its own art direction", async () => {
   const whole = PAID_CHAINS.find((chain) => chain.info.key === "art_pixel_openai");
   if (!whole) throw Error("Missing whole craft");
-  const card = { subject: "fox", prop: "a red scarf", role: null };
-  const tiny = whole.draft.draft({ size: "s17x18", card }, 13);
-  const tall = whole.draft.draft({ size: "s38x52", card }, 13);
-  expect(tiny.drafted.card).toEqual(tall.drafted.card);
-  const brief = tiny.request?.messages[1]?.content;
-  expect(brief).toContain("[REQUIRED] modifier · prop: a red scarf");
-  expect(brief).toContain("[EXCLUDE]");
-  expect(brief).toContain("[RANDOM]");
-  expect(brief).toContain("ZERO optional ideas");
-  expect(brief?.split("\n").filter((line) => line.startsWith("["))).toEqual(
-    tall.request?.messages[1]?.content.split("\n").filter((line) => line.startsWith("[")),
-  );
-  expect(tall.request?.messages[1]?.content).not.toContain("ZERO optional ideas");
-  expect(tall.request?.messages[1]?.content).toContain("[RANDOM]");
+  const directions: unknown[] = [];
+  const concepts: unknown[] = [];
+  for (const size of ART_SIZES) {
+    const run = await settleOrchestrated(
+      whole.job,
+      { seed: 7, size: size.key, brief: { subject: "fox" } },
+      { children: { concept: conceptOk(), design: designOk(), image: failed("PROVIDER_ERROR") } },
+    );
+    expect(run.error).toMatchObject({ code: "PIXEL_BUS_NO_CANDIDATE" });
+    concepts.push(run.submitted.find((call) => call.callKey === "concept")?.params);
+    const direction = run.submitted.find((call) => call.callKey === "design")?.params;
+    expect(JSON.stringify(direction)).toContain(size.title);
+    directions.push(direction);
+  }
+  for (const concept of concepts) expect(concept).toEqual(concepts[0]);
+  expect(new Set(directions.map((r) => JSON.stringify(r))).size).toBe(ART_SIZES.length);
+});
+
+test("size budgets simplify optional ideas without changing explicit constraints or the story", () => {
+  const ingredients = drawIngredients(13, {
+    subject: "fox",
+    required: ["a red scarf"],
+    excluded: ["hat"],
+  });
+  const card = { ingredients, concept: { ...PIXEL_CONCEPT, props: "a red scarf" }, model: "test" };
+  const tiny = ART_SIZES.find((s) => s.key === "s17x18");
+  const tall = ART_SIZES.find((s) => s.key === "s38x52");
+  if (!tiny || !tall) throw Error("Missing size");
+  const requests = [tiny, tall].map((size) => artDirection(size, "whole", card, size.colors.max));
+  for (const request of requests) {
+    const message = request.messages.find((m) => m.role === "user")?.content ?? "";
+    expect(message).toContain('"REQUIRED":["fox","a red scarf"]');
+    expect(message).toContain('"EXCLUDE":["hat"]');
+    expect(message).toContain(PIXEL_CONCEPT.concept);
+  }
+  expect(requests[0]?.messages[1]?.content).toContain("ZERO optional ideas");
+  expect(requests[1]?.messages[1]?.content).not.toContain("ZERO optional ideas");
 });

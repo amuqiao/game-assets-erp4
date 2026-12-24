@@ -1,91 +1,98 @@
-// 工具「抽卡预览」（B2-0017 §1、§4、§7）：给出的美术设计请求与（给了设计时的）提示词与链路实际提交的逐字相同；参数按
-// 链路的格式校验。
-
+// 免费预览只能展示尚未策划的原料和请求，完整美术设计才能预览最终生图提示词。
 import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { backdropOpenai } from "../../../src/server/art/chains/pixel-openai/backdrop.ts";
 import { artPixelOpenai } from "../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { spriteOpenai } from "../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
+import type { Ingredients } from "../../../src/server/card/draw.ts";
 import { artCardTool } from "../../../src/server/tools/art-card.ts";
 import { failed, settleOrchestrated } from "../support/jobs.ts";
-import { designOk, PIXEL_DESIGN } from "../support/plans.ts";
+import { conceptOk, designOk, PIXEL_DESIGN } from "../support/plans.ts";
 
-// 只比对提交的请求：图片子 Job 失败，Job 在还原之前结束（`submitted` 照常返回），不必跑图片还原与评估。
 const ask = (job: Parameters<typeof settleOrchestrated>[0], seed: number, params: Record<string, unknown>) =>
   settleOrchestrated(
     job,
     { ...params, seed },
-    { evidence: [], children: { design: designOk(), image: failed("PROVIDER_ERROR") } },
+    {
+      children: { concept: conceptOk(), design: designOk(), image: failed("PROVIDER_ERROR") },
+    },
   );
 
-const card = (input: Record<string, unknown>) => {
+const preview = (input: Record<string, unknown>) => {
   const r = invokeTool(artCardTool, input);
   if (r.kind !== "OK") throw new Error(JSON.stringify(r));
   return r.output as {
     data_version: string;
-    card: string;
+    ingredients: Ingredients | null;
     colors: number;
-    design_request: unknown;
+    recipe: string;
+    concept_request: unknown;
     prompt: string | null;
   };
 };
 
 describe("art_card", () => {
-  test("gives word for word the design request and, given the design, the prompt the chain submits", async () => {
-    const params = { card: { subject: "fox" } };
+  test("previews exactly the concept request submitted by production without inventing a design", async () => {
+    const params = { brief: { subject: "fox" } };
     const { submitted } = await ask(spriteOpenai, 7, params);
-    const plain = card({ chain: "sprite_openai", seed: 7, params });
-    expect(plain.design_request).toEqual(submitted[0]?.params);
+    const plain = preview({ chain: "sprite_openai", seed: 7, params });
+    expect(plain.concept_request).toEqual(submitted[0]?.params);
     expect(plain.prompt).toBeNull();
-    expect(plain.card).toMatch(/^subject=fox;/);
-    const told = card({ chain: "sprite_openai", seed: 7, params: { design: PIXEL_DESIGN } });
-    expect(told.design_request).toBeNull();
-    expect(told.card).toBeNull();
-    expect(told.prompt).toBe(submitted[1]?.params.prompt);
+    expect(plain.ingredients).toMatchObject({ subject: "fox", seed: 7 });
   });
 
   test.each([
     ["art_pixel_openai", artPixelOpenai],
+    ["sprite_openai", spriteOpenai],
     ["backdrop_openai", backdropOpenai],
-  ] as const)("the prompt matches the submission of %s too", async (chain, job) => {
-    const { submitted } = await ask(job, 9, { design: PIXEL_DESIGN });
-    const told = card({ chain, seed: 9, params: { design: PIXEL_DESIGN } });
+  ] as const)("given a design, %s previews exactly the purchased image prompt", async (chain, job) => {
+    const params = { design: PIXEL_DESIGN };
+    const { submitted } = await ask(job, 9, params);
+    const told = preview({ chain, seed: 9, params });
+    expect(told.concept_request).toBeNull();
+    expect(told.ingredients).toBeNull();
     expect(told.prompt).toBe(submitted[0]?.params.prompt);
   });
 
-  test("one card per seed: same seed same card, another seed another one", () => {
+  test("the same seed and brief reproduce the same ingredients across illustration sizes", () => {
     const input = { chain: "art_pixel_openai", seed: 11, params: {} };
-    const a = card(input);
-    expect(card(input)).toEqual(a);
-    expect(card({ ...input, seed: 12 }).card).not.toBe(a.card);
-    expect(a).not.toHaveProperty("candidates");
+    const a = preview(input);
+    expect(preview(input)).toEqual(a);
+    expect(preview({ ...input, seed: 12 }).ingredients).not.toEqual(a.ingredients);
+    expect(preview({ ...input, params: { size: "s17x18" } }).ingredients).toEqual(a.ingredients);
+    expect(a.ingredients?.origins.length).toBeGreaterThan(0);
+    expect(a.prompt).toBeNull();
   });
 
-  test("params outside the chain's own schema, or seed and evidence in params, are refused", () => {
-    expect(invokeTool(artCardTool, { chain: "backdrop_openai", seed: 1, params: { candidates: 2 } }).kind).not.toBe(
-      "OK",
-    );
+  test("inventory references, evidence and unknown input cannot be resolved by the free synchronous tool", () => {
+    for (const params of [
+      { unknown_field: 2 },
+      { seed: 2 },
+      { evidence: "ev-1" },
+      { creative_card: "11111111-1111-4111-8111-111111111111" },
+    ])
+      expect(invokeTool(artCardTool, { chain: "backdrop_openai", seed: 1, params }).kind).toBe("INPUT_INVALID");
+  });
+
+  test("complete designs and creative briefs cannot both define the picture", () => {
     expect(
-      invokeTool(artCardTool, { chain: "backdrop_openai", seed: 1, params: { pools: { subject: ["nope"] } } }).kind,
-    ).not.toBe("OK");
-    expect(invokeTool(artCardTool, { chain: "backdrop_openai", seed: 1, params: { seed: 2 } }).kind).not.toBe("OK");
-    expect(invokeTool(artCardTool, { chain: "backdrop_openai", seed: 1, params: { evidence: "ev-1" } }).kind).not.toBe(
-      "OK",
-    );
-  });
-
-  test("complete designs cannot silently discard card constraints or pool selections", () => {
-    for (const overrides of [{ card: { subject: "fox" } }, { pools: { framing: ["framing-half"] } }]) {
-      expect(
-        invokeTool(artCardTool, { chain: "art_pixel_openai", seed: 7, params: { design: PIXEL_DESIGN, ...overrides } })
-          .kind,
-      ).toBe("INPUT_INVALID");
-    }
+      invokeTool(artCardTool, {
+        chain: "art_pixel_openai",
+        seed: 7,
+        params: { design: PIXEL_DESIGN, brief: { subject: "fox" } },
+      }).kind,
+    ).toBe("INPUT_INVALID");
   });
 
   test("an unusable given design fails loudly instead of previewing a prompt", () => {
     expect(() =>
-      card({ chain: "art_pixel_openai", seed: 1, params: { design: { ...PIXEL_DESIGN, subject: "猫" } } }),
+      preview({
+        chain: "art_pixel_openai",
+        seed: 1,
+        params: {
+          design: { ...PIXEL_DESIGN, subject: "猫" },
+        },
+      }),
     ).toThrow();
   });
 });

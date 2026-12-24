@@ -1,6 +1,0 @@
-# title: 取景 · 全身
-# source: GAERP
-# license: 自有
-# note: 取景：全身（竞品 56%）
-full body, large
-whole body, filling the picture height

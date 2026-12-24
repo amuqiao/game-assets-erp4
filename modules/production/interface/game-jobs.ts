@@ -33,6 +33,7 @@ import {
   attachedInputRoles,
   type BatchJobDeclaration,
   batchParams,
+  compositeInputRoles,
   type GameContext,
   type GameDeclaration,
   type OrchestrationContext as GameOrchestrationContext,
@@ -715,6 +716,7 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
   if (declaration.kind === "PRODUCTION" || declaration.kind === "BATCH")
     throw new Error(`${declaration.type} is not a plain or composite type`);
   const params = declaration.params;
+  const roles = declaration.kind === "COMPOSITE" ? compositeInputRoles(params) : [];
   const base = {
     ...common(declaration),
     kind: declaration.kind,
@@ -758,7 +760,18 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
     errors: errorsWith(ORCHESTRATION_CODES),
     queue: declaration.queue ?? (nested ? BATCH_QUEUE.name : ORCHESTRATION_QUEUE.name),
     childTypes: declaration.child_types,
-    run: (ctx, p) => asGameRun(() => run(orchestrationContext(ctx, noInputs, evidence, paid), p)),
+    run: (ctx, p) =>
+      asGameRun(() =>
+        run(
+          orchestrationContext(
+            ctx,
+            declaration.kind === "COMPOSITE" ? inputReader(deps, game.id, bindings(roles, p)) : noInputs,
+            evidence,
+            paid,
+          ),
+          p,
+        ),
+      ),
   });
 }
 

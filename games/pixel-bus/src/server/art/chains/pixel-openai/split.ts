@@ -2,7 +2,7 @@
 // 已购原图可按层回放。一层失败时，另一层已落件的素材可独立复用。
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
-import { CARDS, cardSeed, cardString, designRecord, drawCard } from "../../../card/index.ts";
+import { CARDS, CreativeRecord, creativeRef, designRecord, drawIngredients, drawStep } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
 import { TEXTS_GENERATE } from "../../jobs.ts";
 import { BACKDROP_THEMES } from "../../procedural/backdrop.ts";
@@ -12,7 +12,7 @@ import { COMPOSE } from "../compose/index.ts";
 import { sizeParam } from "../kit.ts";
 import { OPENAI_BACKDROP } from "./backdrop.ts";
 import { artDirection, promptBudget, recipeId } from "./direction.ts";
-import { drawStep, PAID_ERRORS, PAID_SHAPE, writeDesign } from "./orchestrate.ts";
+import { PAID_ERRORS, PAID_SHAPE, resolveConcept, writeDesign } from "./orchestrate.ts";
 import { OPENAI_SPRITE_ASSET } from "./sprite-openai.ts";
 
 export const SPLIT_KEY = "art_split_openai";
@@ -21,14 +21,14 @@ const SPRITE_TYPE = `${JOB_NAMESPACE}.${OPENAI_SPRITE_ASSET.key}`;
 const BACKDROP_TYPE = `${JOB_NAMESPACE}.${OPENAI_BACKDROP.key}`;
 const COMPOSE_TYPE = `${JOB_NAMESPACE}.${COMPOSE.key}`;
 
-const { card, pools, quality } = PAID_SHAPE;
+const { brief, quality } = PAID_SHAPE;
 /** 角色层与背景共用的设计配置（加载时已校验两者相同）。 */
 const DESIGN = CARDS.images.sprite.design;
 const Params = z
   .strictObject({
     size: sizeParam(ART_CRAFT_SIZES.art_split_openai, "SCENE"),
-    card,
-    pools,
+    brief,
+    creative_card: creativeRef,
     design: designRecord(DESIGN).optional().meta({
       title: "美术设计",
       "x-parameter-role": "ART_DESIGN",
@@ -52,14 +52,16 @@ const Params = z
     }),
     seed: Seed32.optional().meta({
       title: "随机种子",
-      description: "角色层与背景共用，同种子同卡；不填取任务自带的种子",
+      description: "共用一次策划和设计。种子复现原料，留空由任务生成。",
     }),
   })
   .refine(
-    (p) => !((p.design || (p.sprite_evidence && (p.backdrop_evidence || p.backdrop_theme))) && (p.card || p.pools)),
+    (p) =>
+      !(p.brief && p.creative_card) &&
+      !((p.design || (p.sprite_evidence && (p.backdrop_evidence || p.backdrop_theme))) && (p.brief || p.creative_card)),
     {
-      path: ["card"],
-      message: "使用完整设计或全部回放时，请勿同时指定抽卡内容或范围",
+      path: ["brief"],
+      message: "创意简报、已有创意卡、完整设计或全部回放只能选择一种创意来源",
     },
   )
   .refine((p) => p.backdrop_theme === undefined || p.backdrop_evidence === undefined, {
@@ -73,7 +75,7 @@ const Result = z.strictObject({
   backdrop: z.string(),
   creative: z.strictObject({
     recipe: z.string(),
-    card: z.string().nullable(),
+    card: CreativeRecord.nullable(),
     messages: z.array(z.strictObject({ role: z.string(), content: z.string() })),
     model: z.string().nullable(),
     design: z.record(z.string(), z.string()).nullable(),
@@ -148,13 +150,16 @@ export const artSplitOpenai = defineJob({
     const seed = params.seed ?? ctx.seed();
     const size = artSizeByKey(params.size);
     const skip = params.sprite_evidence && (params.backdrop_evidence || params.backdrop_theme);
-    const drawn = await drawStep(ctx, () => (skip || params.design ? [] : drawCard(CARDS, cardSeed(seed), params)));
+    const ingredients = await drawStep(ctx, () =>
+      skip || params.design || params.creative_card ? null : drawIngredients(seed, params.brief),
+    );
+    const drawn = await resolveConcept(ctx, params.creative_card, ingredients);
     const craft = params.sprite_evidence
       ? "backdrop"
       : params.backdrop_theme || params.backdrop_evidence
         ? "sprite"
         : "split";
-    const request = drawn.length
+    const request = drawn
       ? artDirection(size, craft, drawn, size.colors.max, {
           sprite: promptBudget("sprite", size, seed),
           backdrop: params.backdrop_theme ? layerPalette(size).backgroundDefault : promptBudget("backdrop", size, seed),
@@ -165,7 +170,9 @@ export const artSplitOpenai = defineJob({
     const design = written?.fields;
     const common = { size: params.size, seed, quality: params.quality };
     const replay = (id: string | undefined) =>
-      id === undefined ? { design } : { evidence: id, ...(params.design ? { design: params.design } : {}) };
+      id === undefined
+        ? { design, ...(params.creative_card ? { creative_card: params.creative_card } : {}) }
+        : { evidence: id, ...(params.design ? { design: params.design } : {}) };
     await ctx.submitChild("sprite", SPRITE_TYPE, { ...common, ...replay(params.sprite_evidence) }, { required: false });
     if (params.backdrop_theme !== undefined) {
       await ctx.submitChild(
@@ -205,7 +212,7 @@ export const artSplitOpenai = defineJob({
       backdrop,
       creative: {
         recipe: recipeId(size),
-        card: drawn.length ? cardString(drawn) : null,
+        card: drawn,
         messages: request?.messages.map(({ role, content }) => ({ role, content })) ?? [],
         model: written?.model ?? null,
         design: design ?? null,

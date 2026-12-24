@@ -126,6 +126,8 @@ describe("assembleHost", () => {
       ["card_lab.deck_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["card_lab.card_draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       // pixel-bus 的像素画链路（B2-0017）：清单推出，出画 Job 都在默认队列。
+      ["pixel_bus.creative_card_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.creative_card_make_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ...chainJobs.map((j) => [
         j.type,
         "PRODUCTION",

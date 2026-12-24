@@ -56,7 +56,10 @@ export async function collectReview({ round, job }: Selection, api: Reader, note
   const size = artSizeByKey(z.string().parse(root.params.size));
   const children = z.array(child).parse(await api.children(job));
   const design =
-    object(children.find((x) => x.type === "texts.generate")?.result?.output) ?? object(root.params.design);
+    children
+      .filter((x) => x.type === "texts.generate")
+      .map((x) => object(x.result?.output))
+      .find((x) => x?.design_zh !== undefined) ?? object(root.params.design);
   const purchase = children.find((x) => x.type === "images.generate");
   const evidenceId = text(purchase?.result?.evidence_id) ?? text(root.params.evidence);
   const source = evidenceId ? dataUri(await api.evidence(evidenceId)) : null;
@@ -79,7 +82,7 @@ export async function collectReview({ round, job }: Selection, api: Reader, note
     version: [fingerprint.slice(0, 12), writer, model].filter(Boolean).join(" · "),
     size: size.title,
     seed: num(root.params.seed),
-    title: text(attrs.title) ?? text(design?.title) ?? text(object(root.params.card)?.subject) ?? chain,
+    title: text(attrs.title) ?? text(design?.title) ?? text(object(root.params.brief)?.subject) ?? chain,
     state: root.state,
     failure: root.failure ? [root.failure.code, root.failure.detail].filter(Boolean).join(" · ") : null,
     cost: billedUsd(root),

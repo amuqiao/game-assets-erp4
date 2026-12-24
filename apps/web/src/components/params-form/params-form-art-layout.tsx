@@ -15,7 +15,9 @@ const REQUIREMENTS = new Set(["colors", "preference", "recommend", "pick_craft",
 export function isArtForm(props: ObjectFieldTemplateProps): boolean {
   return (
     props.fieldPathId.path.length === 0 &&
-    Object.values(props.schema.properties ?? {}).some((node) => role(node) === "ART_SUBJECTS")
+    Object.values(props.schema.properties ?? {}).some((node) =>
+      ["ART_BRIEF", "CREATIVE_BRIEF"].includes(String(role(node))),
+    )
   );
 }
 
@@ -23,15 +25,16 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
   const { schema, properties, formData = {}, errorSchema, registry } = props;
   const nodes = schema.properties ?? {};
   const byRole = (kind: string) => Object.keys(nodes).find((key) => role(nodes[key]) === kind);
-  const card = byRole("ART_SUBJECTS") as string;
+  const brief = byRole("ART_BRIEF") ?? (byRole("CREATIVE_BRIEF") as string);
+  const concept = byRole("ART_CONCEPT");
+  const contentTitle = byRole("CREATIVE_BRIEF") ? "创意要求" : "画面内容";
   const design = byRole("ART_DESIGN");
-  const pools = byRole("ART_POOLS");
   const theme = byRole("SCENE_THEME");
   const evidence = byRole("SCENE_EVIDENCE");
   const data = formData as Data;
   const memory = useRef<Data>({});
   const [mode, setMode] = useState(() =>
-    design && present(data[design]) ? "design" : present(data[card]) ? "given" : "random",
+    design && present(data[design]) ? "design" : concept && data[concept] !== undefined ? "concept" : "generate",
   );
   const [advanced, setAdvanced] = useState(false);
   const locked = Boolean(props.disabled || props.readonly);
@@ -46,16 +49,16 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
   };
   const chooseContent = (next: string) => {
     setMode(next);
-    const key = next === "design" ? design : next === "given" ? card : undefined;
-    // 切换是显式操作；保留本次编辑过的内容，切回可恢复。空对象不会自动成为请求参数。
-    const emptyDesign = design
-      ? Object.fromEntries((asSchema(nodes[design])?.required ?? []).map((name) => [name, ""]))
-      : undefined;
-    const value = key ? (data[key] ?? memory.current[key] ?? (next === "design" ? emptyDesign : undefined)) : undefined;
-    const changes: Data = key && value !== undefined ? { [key]: value } : {};
-    if (next !== "design" && pools && data[pools] === undefined && memory.current[pools] !== undefined)
-      changes[pools] = memory.current[pools];
-    update(changes, [card, design, ...(next === "design" ? [pools] : [])]);
+    const key = next === "design" ? design : next === "concept" ? concept : brief;
+    const empty =
+      next === "concept"
+        ? ""
+        : next === "design" && design
+          ? Object.fromEntries((asSchema(nodes[design])?.required ?? []).map((name) => [name, ""]))
+          : undefined;
+    // 显式切换来源，恢复草稿时只恢复当前来源的参数。
+    const value = key ? (data[key] ?? memory.current[key] ?? empty) : undefined;
+    update(key && value !== undefined ? { [key]: value } : {}, [brief, concept, design]);
   };
   const source =
     theme && evidence && present(data[theme]) && present(data[evidence])
@@ -75,13 +78,11 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
       evidence,
     ]);
   };
-  const special = new Set([card, design, theme, evidence].filter((name): name is string => name !== undefined));
+  const special = new Set(
+    [brief, concept, design, theme, evidence].filter((name): name is string => name !== undefined),
+  );
   const advancedFields = properties.filter(
-    ({ name }) =>
-      !special.has(name) &&
-      !BASIC.has(name) &&
-      !REQUIREMENTS.has(name) &&
-      (name !== pools || mode !== "design" || present(data[name]) || Object.hasOwn(errorSchema ?? {}, name)),
+    ({ name }) => !special.has(name) && !BASIC.has(name) && !REQUIREMENTS.has(name),
   );
   const advancedFilled = advancedFields.some(
     ({ name }) => present(data[name]) && !deepEquals(data[name], asSchema(nodes[name])?.default),
@@ -103,41 +104,41 @@ export function ArtObjectTemplate(props: ObjectFieldTemplateProps) {
       </section>
     ) : null;
   };
-  const activeContent = properties.filter(({ name }) =>
-    name === card
-      ? mode === "given" || present(data[card]) || errored(card)
-      : name === design && (mode === "design" || present(data[name]) || errored(name)),
+  const activeKey = mode === "design" ? design : mode === "concept" ? concept : brief;
+  const activeContent = properties.filter(
+    ({ name }) =>
+      [brief, concept, design].includes(name) && (name === activeKey || present(data[name]) || errored(name)),
   );
   return (
     <Flex vertical gap={16}>
       {fields(BASIC, "基本设置")}
-      <section aria-label="画面内容">
+      <section aria-label={contentTitle}>
         <Typography.Title level={5} style={{ marginTop: 0 }}>
-          画面内容
+          {contentTitle}
         </Typography.Title>
-        <Select
-          aria-label="画面内容来源"
-          disabled={locked}
-          value={mode}
-          onChange={chooseContent}
-          style={{ width: "100%", marginBottom: 16 }}
-          options={[
-            { value: "random", label: "随机创作" },
-            { value: "given", label: "指定部分内容" },
-            ...(design ? [{ value: "design", label: "使用已有美术设计" }] : []),
-          ]}
-        />
-        {mode === "random" ? (
-          <Typography.Paragraph type="secondary">
-            相同种子与创意设置使用同一张创意卡。模型按画幅取舍随机词，可在高级设置限定随机范围。
-          </Typography.Paragraph>
-        ) : (
-          <Typography.Paragraph type="secondary">
-            {mode === "design"
-              ? "直接使用这份美术设计生成图片，不调用文字模型。请按当前画幅填写。"
-              : "指定内容会保留，其他随机词由模型按画幅取舍。"}
-          </Typography.Paragraph>
-        )}
+        {design || concept ? (
+          <Select
+            aria-label="画面内容来源"
+            disabled={locked}
+            value={mode}
+            onChange={chooseContent}
+            style={{ width: "100%", marginBottom: 16 }}
+            options={[
+              { value: "generate", label: "生成新创意" },
+              ...(concept ? [{ value: "concept", label: "复用已有创意卡" }] : []),
+              ...(design ? [{ value: "design", label: "使用已有美术设计" }] : []),
+            ]}
+          />
+        ) : null}
+        <Typography.Paragraph type="secondary">
+          {mode === "design"
+            ? "直接按这份美术设计生成图片，不调用文字模型。请按当前画幅填写。"
+            : mode === "concept"
+              ? "选择素材库中的创意卡，复用其主体与构思，再按当前画幅生成美术设计。创意卡可以反复使用。"
+              : !byRole("CREATIVE_BRIEF")
+                ? "本次自动策划并设计画面。要跨画幅复用，请先在「创意卡」中单独生产。"
+                : "按简报生成可重复使用的创意卡。创意卡不绑定画幅，可以用于不同尺寸的画作。"}
+        </Typography.Paragraph>
         {renderFields(activeContent)}
       </section>
       {theme && evidence ? (

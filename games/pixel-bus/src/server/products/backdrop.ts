@@ -86,6 +86,9 @@ export const backdrop = defineProduct({
   title_attribute: "title",
   summary_attributes: ["size", "colors", "backdrop_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
+  sources: [
+    { role: "creative_card", title: "创意卡", product: "creative_card", required: false, production_only: true },
+  ],
   validate_content: validateBackdropContent,
   appearance: { icon: "APPSTORE", color: "CYAN" },
 });

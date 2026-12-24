@@ -1,6 +1,0 @@
-# title: 取景 · 局部探出
-# source: GAERP
-# license: 自有
-# note: 取景：局部探出（竞品 8%）
-peeking in from one side
-peeking up from the bottom edge

@@ -304,6 +304,7 @@ export const artwork = defineProduct({
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
   sources: [
+    { role: "creative_card", title: "创意卡", product: "creative_card", required: false, production_only: true },
     { role: "sprite", title: "角色", product: "sprite", required: false },
     { role: "backdrop", title: "背景", product: "backdrop", required: false },
   ],

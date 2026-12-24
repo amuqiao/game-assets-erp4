@@ -16,11 +16,18 @@ const api = {
   }),
   children: async () => [
     {
+      id: "c",
+      type: "texts.generate",
+      state: "SUCCEEDED",
+      params: {},
+      result: { output: { title: "创意名", summary_zh: "创意说明" } },
+    },
+    {
       id: "d",
       type: "texts.generate",
       state: "SUCCEEDED",
       params: { messages: ["intent"] },
-      result: { output: { title: "瓢虫" } },
+      result: { output: { title: "瓢虫", design_zh: "画面设计" } },
     },
     {
       id: "g",

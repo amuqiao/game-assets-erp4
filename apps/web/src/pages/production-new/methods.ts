@@ -40,5 +40,5 @@ export function methodDetails(job: JobType) {
 
 export function singleLabel(job: JobType) {
   const props = (job.params_schema as RJSFSchema).properties ?? {};
-  return Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "ART_SUBJECTS") ? "单张" : "单次";
+  return Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "ART_BRIEF") ? "单张" : "单次";
 }

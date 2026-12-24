@@ -76,7 +76,7 @@ export function textExample(schema: RJSFSchema): string | undefined {
 
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
   const ui: UiSchema = {};
-  if (schema["x-parameter-role"] === "ART_SUBJECTS") ui["ui:field"] = "artSubjects";
+  if (["ART_BRIEF", "CREATIVE_BRIEF"].includes(String(schema["x-parameter-role"]))) ui["ui:field"] = "artBrief";
   if (schema["x-parameter-role"] === "CONTRACT_ACTIVATION") ui["ui:widget"] = "contractActivation";
   if (schema["x-parameter-role"] === "MODEL_RENDER") {
     const key = schema["x-model-field"];
@@ -163,7 +163,11 @@ export function dependentParams(schema: RJSFSchema, before: Record<string, unkno
     const role = asSchema(node)?.["x-parameter-role"];
     const model = asSchema(node)?.["x-model-field"];
     if (role === "MODEL_RENDER" && typeof model === "string" && next[model] !== before[model]) delete next[key];
-    if ((role === "SCENE_THEME" || role === "SCENE_EVIDENCE") && before[key] !== undefined && next[key] === undefined)
+    if (
+      ["SCENE_THEME", "SCENE_EVIDENCE", "REPLAY_EVIDENCE", "ART_CONCEPT"].includes(String(role)) &&
+      before[key] !== undefined &&
+      next[key] === undefined
+    )
       next[key] = "";
   }
 

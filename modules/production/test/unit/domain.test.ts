@@ -1,6 +1,6 @@
 // Pure rules of production (ADR-0025, ADR-0015 §7): references in parameters, ranking and recommendation, a batch's
 // selection and `unavailable`, input bindings and their positions.
-import { definePreference, itemRef, jsonSchemaOf, z } from "@erp4/sdk";
+import { compositeInputRoles, definePreference, itemRef, jsonSchemaOf, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { bindings, boundId, sourcesOf } from "../../domain/inputs.ts";
 import { rank } from "../../domain/ranking.ts";
@@ -8,16 +8,21 @@ import { plannedRefs, refsIn } from "../../domain/refs.ts";
 import { select, splitAvailable } from "../../domain/selection.ts";
 
 describe("refsIn", () => {
-  const schema = jsonSchemaOf(
-    z.strictObject({
-      lead: itemRef("card").optional(),
-      extra: z.array(itemRef("card")),
-      nested: z.strictObject({ art: itemRef("art").nullable() }),
-      name: z.string(),
-    }),
-    "input",
-  );
+  const declaration = z.strictObject({
+    lead: itemRef("card").optional(),
+    extra: z.array(itemRef("card")),
+    nested: z.strictObject({ art: itemRef("art").nullable() }),
+    name: z.string(),
+  });
+  const schema = jsonSchemaOf(declaration, "input");
 
+  test("composites read only directly bound items and snapshot ids before running", () => {
+    const params = { lead: "a", name: "b", extra: ["c"], nested: { art: "d" } };
+    const roles = bindings(compositeInputRoles(declaration), params);
+    params.lead = "other";
+    expect(boundId(roles, "lead", undefined)).toBe("a");
+    for (const name of ["extra", "nested", "name"]) expect(() => boundId(roles, name, undefined)).toThrow();
+  });
   test("planned item references keep their input roles and point to the actual source rows", () => {
     const seed = { lead: "a", extra: [], name: "row" };
     const batch = { entries: [seed, seed] };

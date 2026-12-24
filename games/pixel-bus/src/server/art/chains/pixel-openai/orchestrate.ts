@@ -1,9 +1,4 @@
-// OpenAI 付费单张链路共用的编排（B2-0017 §1–§4）：一个种子一张图。step draw 按种子抽一张卡（`card/`，参数 `card` /
-// `pools` 覆盖抽签）→ 一个美术设计子 Job（`texts.generate`，给了 `design` 就不写）→ 核对设计 → step prompt 按链路模板拼
-// 提示词 → 一个 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按链路的落件方式评估、报告、落件（默认落成
-// 画作，`ARTWORK_LANDING`）。给了已买原图（参数 `evidence`，重放）就跳过文字和图片生成。多张交给批量（`batch.ts`）。
-// 失败码：美术设计子 Job 失败 → `PIXEL_BUS_WRITE_FAILED`；设计不合格 → `PIXEL_BUS_WRITE_INVALID`；其后照原来的码。
-
+// 按来源准备创意，按画幅设计，再购买或回放原图。
 import {
   choice,
   defineJob,
@@ -16,23 +11,27 @@ import {
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import {
+  type Brief,
   CARDS,
-  type Card,
-  cardSeed,
+  type CreativeRecord,
   cardShape,
-  cardString,
   checkDesign,
+  conceptRequest,
+  creativeRef,
   designRecord,
-  drawCard,
+  drawIngredients,
+  drawStep,
   type ImageKey,
+  type Ingredients,
   imagePrompt,
-  NoWordsError,
+  ingredientSummary,
   PROMPT_MAX,
-  type TextsGenerateRequest,
+  planConcept,
   templateMaxLength,
 } from "../../../card/index.ts";
+import { decodeCreativeCard } from "../../../products/creative-card.ts";
 import type { Grid } from "../../image.ts";
-import { IMAGES_GENERATE, TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
+import { IMAGES_GENERATE, TEXTS_GENERATE, type TextsGenerateRequest, TextsResult } from "../../jobs.ts";
 import { type ConclusionRow, step } from "../../report-parts.ts";
 import {
   IMAGES_MATCH,
@@ -127,7 +126,7 @@ function generationExamples(image: ImageKey, landing: Landing) {
     ...(landing.review?.childTypes ?? []).map((type) => ({ source: "step:restore", target: `child:${type}` })),
   ];
   const standard = {
-    title: "自动美术设计",
+    title: "策划创意与美术设计",
     params,
     diagram: {
       edges: [
@@ -173,6 +172,7 @@ export const PAID_SHAPE = {
 /** 只在单张上的重放参数：记下的设计与已买原图（批量不收）。 */
 function replayShape(image: ImageKey) {
   return {
+    creative_card: creativeRef,
     design: designRecord(CARDS.images[image].design).optional().meta({
       title: "美术设计",
       description: "填写主体、构图、背景与配色，直接按描述生成；复用原图时可填写当时的描述",
@@ -188,8 +188,8 @@ function replayShape(image: ImageKey) {
 
 export interface PaidCommon extends SingleCommon {
   readonly evidence?: string | undefined;
-  readonly card?: Readonly<Record<string, string | null | undefined>> | undefined;
-  readonly pools?: Readonly<Record<string, readonly string[] | undefined>> | undefined;
+  readonly brief?: Brief | undefined;
+  readonly creative_card?: string | undefined;
   readonly design?: Readonly<Record<string, string>> | undefined;
   readonly colors?: number | undefined;
   readonly quality: "low" | "medium" | "high";
@@ -208,7 +208,7 @@ export interface ImageAsk {
 
 /** 抽到的：卡与颜色数（提示词色数 P）。 */
 export interface Drafted {
-  readonly card: Card;
+  readonly ingredients: Ingredients | null;
   readonly colors: number;
 }
 
@@ -232,16 +232,21 @@ export interface PaidChainSpec<P extends PaidCommon> {
 
 /** 抽卡：按种子抽一张卡、定颜色数（参数优先）。没有可抽的词抛 `NoWordsError`。 */
 export function draftCard<P extends PaidCommon>(spec: PaidChainSpec<P>, params: P, seed: number): Drafted {
-  const s = cardSeed(seed);
   const size = artSizeByKey(params.size);
   return {
-    card: params.design || params.evidence ? [] : drawCard(CARDS, s, params),
+    ingredients: params.design || params.evidence || params.creative_card ? null : drawIngredients(seed, params.brief),
     colors: promptBudget(spec.image, size, seed, params.colors),
   };
 }
 
-export function designRequestOf<P extends PaidCommon>(spec: PaidChainSpec<P>, size: ArtSize, drafted: Drafted) {
-  return drafted.card.length === 0 ? null : artDirection(size, spec.image, drafted.card, drafted.colors);
+/** 复用时只读受理绑定的件。直接设计、纯回放不会产生文字请求。 */
+export async function resolveConcept<P>(
+  ctx: OrchestrationContext<P>,
+  ref: string | undefined,
+  ingredients: Ingredients | null,
+) {
+  if (ref !== undefined) return decodeCreativeCard((await ctx.readInput("creative_card")).content);
+  return ingredients ? planConcept(ctx, ingredients) : null;
 }
 
 /** 按链路的模板拼提示词。 */
@@ -261,7 +266,7 @@ export function imageAsk<P extends PaidCommon>(
   };
 }
 
-/** 一条付费链路的预览：卡、美术设计请求；给了设计时再给拼好的提示词（与链路提交的逐字相同）。 */
+/** 一条付费链路的预览：原料、创意策划请求；给了设计时再给拼好的提示词（与链路提交的逐字相同）。 */
 export interface PaidDraft {
   readonly params: z.ZodType;
   draft(
@@ -283,7 +288,12 @@ export function paidDraft<P extends PaidCommon>(params: z.ZodType, spec: PaidCha
         if (!checked.ok) throw new Error(`design is invalid: ${checked.reasons.join("; ")}`);
         ask = imageAsk(spec, size, checked.fields, drafted.colors);
       }
-      return { drafted, recipe: recipeId(size), request: designRequestOf(spec, size, drafted), ask };
+      return {
+        drafted,
+        recipe: recipeId(size),
+        request: drafted.ingredients ? conceptRequest(drafted.ingredients) : null,
+        ask,
+      };
     },
   };
 }
@@ -322,8 +332,9 @@ export async function runPaidChain<P extends PaidCommon>(
   const drafted = await drawStep(ctx, () => draftCard(spec, params, seed));
   const version = CARDS.version;
   const replay = params.evidence !== undefined;
-  const request = designRequestOf(spec, size, drafted);
-  const design = await writeDesign(ctx, params.design, request, size, spec.image, drafted.card);
+  const card = await resolveConcept(ctx, params.creative_card, drafted.ingredients);
+  const request = card && !params.design ? artDirection(size, spec.image, card, drafted.colors) : null;
+  const design = await writeDesign(ctx, params.design, request, size, spec.image, card);
   const ask = await ctx.step("prompt", async () =>
     design === null || replay ? null : imageAsk(spec, size, design.fields, drafted.colors),
   );
@@ -339,20 +350,20 @@ export async function runPaidChain<P extends PaidCommon>(
     }
   });
   if (!outcome.ok) return ctx.fail(landing.notAdmitted, `原图（${title}）：${outcome.problem}`);
-  const recordCard = drafted.card.length > 0;
+
   const candidate: ChainCandidate = {
     ...outcome.candidate,
     title: outcome.candidate.title ?? title,
     attributes: {
       ...outcome.candidate.attributes,
-      ...(recordCard ? { card: cardString(drafted.card) } : {}),
+      ...(card ? { card: card.concept.summary_zh } : {}),
     },
   };
   const before = paidSteps(
     spec,
     {
       title,
-      recordCard,
+      card,
       drafted,
       model: bought.model,
       outcome,
@@ -382,23 +393,6 @@ export async function runPaidChain<P extends PaidCommon>(
   );
 }
 
-/** step draw：抽卡；没有可抽的词以 `PIXEL_BUS_NO_WORDS` 失败。 */
-export async function drawStep<T>(
-  ctx: Pick<OrchestrationContext<unknown>, "step" | "fail">,
-  draw: () => T,
-): Promise<T> {
-  const drawn = await ctx.step("draw", async () => {
-    try {
-      return { ok: true as const, value: draw() };
-    } catch (error) {
-      if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
-      throw error;
-    }
-  });
-  if (!drawn.ok) return ctx.fail("PIXEL_BUS_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
-  return drawn.value as T;
-}
-
 /**
  * 设计：给了设计（`given`）就校验它（不调模型）；没有文字请求（如回放）且没给时为 null；否则一个可选的美术设计子 Job。
  * 美术设计子 Job 失败以 `PIXEL_BUS_WRITE_FAILED`、不合格以 `PIXEL_BUS_WRITE_INVALID` 失败。
@@ -409,12 +403,18 @@ export async function writeDesign(
   request: TextsGenerateRequest | null,
   size: ArtSize,
   craft: Craft,
-  card: Card,
+  card: CreativeRecord | null,
 ): Promise<(DesignOutcome & { readonly ok: true }) | null> {
   const check = (output: unknown, model: string | null): DesignOutcome => {
     const checked = checkDesign(CARDS, CARDS.images[craft === "split" ? "sprite" : craft].design, output);
-    if (checked.ok) {
-      const missing = missingRequirements(size, craft, card, checked.fields);
+    if (checked.ok && card) {
+      // 图层复用联合设计时，主体和必含词可以分布在不同图层。
+      const missing = missingRequirements(
+        size,
+        given && (craft === "sprite" || craft === "backdrop") ? "layers" : craft,
+        card,
+        checked.fields,
+      );
       if (missing.length)
         return { ok: false, failed: false, problem: `设计未保留指定内容（${missing.join("、")}），请调整设计后重试` };
     }
@@ -450,8 +450,16 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
     spec.image === "whole" ? undefined : spec.image,
   ).superRefine((p, ctx) => {
     const raw = p as PaidCommon;
-    if ((raw.design || raw.evidence) && (raw.card || raw.pools))
-      ctx.addIssue({ code: "custom", path: ["card"], message: "使用完整设计或原图回放时，请勿同时指定抽卡内容或范围" });
+    // 分层父任务给新绘制的层传下已完成的联合设计，卡件仍是这两件图的直接来源。
+    if (
+      (raw.brief && (raw.design || raw.evidence || raw.creative_card)) ||
+      (raw.creative_card && (raw.evidence || (raw.design && spec.image === "whole")))
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["brief"],
+        message: "创意来源冲突，请检查简报、创意卡、完整设计或回放参数",
+      });
     const issue = paidPaletteIssue(spec.image, p.size, (p as { colors?: number }).colors);
     if (issue) ctx.addIssue({ code: "custom", path: ["colors"], message: issue });
   });
@@ -462,6 +470,7 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
     kind: "PRODUCTION",
     execution: "ORCHESTRATED",
     product: spec.landing.product,
+    inputs: ["creative_card"],
     max_items: 1,
     child_types: [TEXTS_GENERATE, IMAGES_GENERATE, ...(spec.landing.review?.childTypes ?? [])],
     paid: true,
@@ -514,7 +523,7 @@ function paidSteps<P extends PaidCommon>(
   spec: PaidChainSpec<P>,
   built: {
     readonly title: string;
-    readonly recordCard: boolean;
+    readonly card: CreativeRecord | null;
     readonly size: ArtSize;
     readonly quality: string;
     readonly request: TextsGenerateRequest | null;
@@ -526,8 +535,6 @@ function paidSteps<P extends PaidCommon>(
   design: DesignOutcome | null,
   ask: ImageAsk | null,
 ): ReportBlock[] {
-  const slots = new Map(CARDS.slots.map((slot) => [slot.key, slot.title]));
-  const tiers = new Map(CARDS.tiers.map((tier) => [tier.key, tier.title]));
   const fields = new Map(
     (CARDS.designs.get(CARDS.images[spec.image].design)?.fields ?? []).map((f) => [f.key, f.title]),
   );
@@ -554,28 +561,22 @@ function paidSteps<P extends PaidCommon>(
           ? [
               {
                 kind: "LIST" as const,
-                title: "文字模型请求",
+                title: "美术设计模型请求",
                 entries: built.request.messages.map((m) => `${m.role}\n${m.content}`),
               },
             ]
           : []),
-        ...(built.recordCard
+        ...(built.card
           ? [
               {
-                kind: "TABLE" as const,
-                title: "原始创意卡",
-                columns: [
-                  { key: "tier", label: "级" },
-                  { key: "slot", label: "签" },
-                  { key: "value", label: "词" },
-                  { key: "pool", label: "词表" },
+                kind: "LIST" as const,
+                title: built.card.concept.title,
+                entries: [
+                  built.card.concept.summary_zh,
+                  "策划模型 " + built.card.model,
+                  "原料版本 " + built.card.ingredients.vocab_version,
+                  ...ingredientSummary(built.card.ingredients),
                 ],
-                rows: built.drafted.card.map((e) => ({
-                  tier: tiers.get(e.tier) ?? e.tier,
-                  slot: slots.get(e.slot) ?? e.slot,
-                  value: e.value ?? "（无）",
-                  pool: e.pool === null ? "—" : e.pool === "手写" ? "手写" : (CARDS.pools.get(e.pool)?.title ?? e.pool),
-                })),
               },
             ]
           : []),

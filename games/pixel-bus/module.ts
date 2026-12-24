@@ -53,7 +53,12 @@ export { backdrop } from "./src/server/products/backdrop.ts";
 export { level } from "./src/server/products/level.ts";
 export { sprite } from "./src/server/products/sprite.ts";
 
+import { creativeCardBatch, creativeCardMake } from "./src/server/card/concept-job.ts";
+import { creativeCard } from "./src/server/products/creative-card.ts";
+
 const jobs: readonly AnyJobDeclaration[] = [
+  creativeCardMake,
+  creativeCardBatch,
   ...CHAIN_JOBS,
   ...ASSET_CHAIN_JOBS,
   backdropProcedural,
@@ -122,6 +127,7 @@ export const pixelBusGame = defineGame({
   title: "Pixel Bus",
   products: [
     artwork,
+    creativeCard,
     sprite,
     backdrop,
     level,

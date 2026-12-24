@@ -20,7 +20,7 @@ import {
   renderFakeAi,
 } from "../unit/chains/pixel-openai/render.ts";
 import { evidence, runOrchestrated, succeeded } from "../unit/support/jobs.ts";
-import { designOk, PIXEL_DESIGN } from "../unit/support/plans.ts";
+import { BACKDROP_DESIGN, conceptOk, designOk, PIXEL_CONCEPT, PIXEL_DESIGN } from "../unit/support/plans.ts";
 
 type Job = Parameters<typeof runOrchestrated>[0];
 type Output = Awaited<ReturnType<typeof runOrchestrated>>["output"];
@@ -30,10 +30,18 @@ const reportOf = (bytes: Uint8Array | undefined) =>
 const run = (job: Job, png: Uint8Array, params: Record<string, unknown> = {}, bought = true) =>
   runOrchestrated(
     job,
-    { seed: 7, ...params },
+    {
+      seed: 7,
+      ...(params.design || params.evidence || params.creative_card ? {} : { brief: { subject: "fox" } }),
+      ...params,
+    },
     {
       evidence: [evidence("ev-1", png)],
-      children: { design: designOk(), ...(bought ? { image: succeeded("1") } : {}) },
+      children: {
+        concept: conceptOk(),
+        design: designOk(job.type === "pixel_bus.backdrop_openai" ? BACKDROP_DESIGN : PIXEL_DESIGN),
+        ...(bought ? { image: succeeded("1") } : {}),
+      },
     },
   );
 
@@ -44,11 +52,14 @@ describe("art_pixel_openai at the default 38×52", () => {
   test("the restored grid lands as one artwork with its card, the readability review and the report", async () => {
     const { output, submitted, steps } = await run(artPixelOpenai, scene);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["image", "images.generate", false],
       ["readability", "images.match", false],
     ]);
-    const labels = (submitted[2]?.params as { labels: string[] } | undefined)?.labels ?? [];
+    const labels =
+      (submitted.find((call) => call.callKey === "readability")?.params as { labels: string[] } | undefined)?.labels ??
+      [];
     expect(labels[0]).toBe(`pixel art of ${PIXEL_DESIGN.focus}`);
     expect(output.items[0]?.attributes.readable).toBe("READABLE");
     expect(steps).toEqual(["draw", "prompt", "restore"]);
@@ -61,7 +72,7 @@ describe("art_pixel_openai at the default 38×52", () => {
       size: "s38x52",
       vocab_version: CARDS.version,
       title: PIXEL_DESIGN.title,
-      card: expect.stringMatching(/^subject=.+;framing=.+;/),
+      card: PIXEL_CONCEPT.summary_zh,
     });
     expect(typeof item?.attributes.picture_loss).toBe("number");
     expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
@@ -102,11 +113,17 @@ describe("art_pixel_openai at the default 38×52", () => {
     expect(replay.output.items[0]?.attributes).toEqual(rest);
   });
 
-  test("same evidence and seed, same artwork; the card follows the seed", async () => {
+  test("same evidence and seed preserve the artwork and its creative provenance", async () => {
     const [a, b] = [await run(artPixelOpenai, scene), await run(artPixelOpenai, scene)];
     expect(bytesOf(a.output)).toEqual(bytesOf(b.output));
     const other = await run(artPixelOpenai, scene, { seed: 8 });
-    expect(other.output.items[0]?.attributes.card).not.toBe(a.output.items[0]?.attributes.card);
+    expect(
+      reportOf(other.output.items[0]?.report?.bytes).blocks.some(
+        (block) =>
+          block.kind === "SECTION" &&
+          block.blocks.some((part) => part.kind === "LIST" && part.entries.includes("抽取种子 8")),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -128,13 +145,13 @@ describe("sprite_openai at the default 38×52", () => {
   });
 
   test("the sprite lands with the design title and card", async () => {
-    const { output, steps } = await run(spriteOpenai, drawn(), { card: { subject: "fox" } });
+    const { output, steps } = await run(spriteOpenai, drawn(), { brief: { subject: "fox" } });
     expect(steps).toEqual(["draw", "prompt", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
       title: PIXEL_DESIGN.title,
       size: "s38x52",
-      card: expect.stringMatching(/^subject=fox;/),
+      card: PIXEL_CONCEPT.summary_zh,
       chain: OPENAI_SPRITE_ASSET.key,
       chain_version: OPENAI_SPRITE_ASSET.version,
       sprite_hit: true,
@@ -175,7 +192,7 @@ describe("backdrop_openai at the default 38×52", () => {
       backdrop_hit: true,
       vocab_version: CARDS.version,
       title: PIXEL_DESIGN.title,
-      card: expect.stringMatching(/^subject=.+;/),
+      card: PIXEL_CONCEPT.summary_zh,
     });
     expect(typeof item?.attributes.backdrop_loss).toBe("number");
     expect(typeof item?.attributes.fidelity).toBe("number");

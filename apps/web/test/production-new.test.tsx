@@ -479,7 +479,7 @@ test("discarding a design draft also resets local content controls to the actual
     params_schema: {
       type: "object",
       properties: {
-        card: { type: "object", "x-parameter-role": "ART_SUBJECTS", properties: { subject: { type: "string" } } },
+        brief: { type: "object", "x-parameter-role": "ART_BRIEF", properties: { subject: { type: "string" } } },
         design: {
           type: "object",
           title: "美术设计",
@@ -495,7 +495,7 @@ test("discarding a design draft also resets local content controls to the actual
   renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
   expect(await screen.findByDisplayValue("熊猫")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
-  expect(await screen.findByText("随机创作")).toBeDefined();
+  expect(await screen.findByText("生成新创意")).toBeDefined();
   expect(screen.queryByText("使用已有美术设计")).toBeNull();
   expect(stored(DRAFT)).toBeNull();
   expect(submits()).toHaveLength(0);

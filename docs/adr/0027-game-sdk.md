@@ -69,6 +69,8 @@ Job 类型可用 `steps?: [{ key, title }]` 为检查点登记中文标题。`ke
 
 ### 4. 游戏上下文（执行时）
 
+复合任务可用 `readInput` 按参数名读取受理已绑定的顶层单件 `itemRef`。不展开嵌套值或传播来源，不把普通字符串当成件。产件任务仍由产品来源声明控制。
+
 Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readInput(role, index?)`、`readEvidence(id)`、`compute(task, input)`、`submitChild` / `awaitChildren`（编排）、`progress`、确定性 `now()` 与 `seed()`（来自参数或 Job id）、`fail(code, detail?)`、日志。碰不到数据库、对象存储与 HTTP。
 
 ### 5. SDK 导出面

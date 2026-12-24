@@ -1,6 +1,6 @@
 // 背景链路「OpenAI 背景」（B2-0017 §4）：一个种子一张图。按卡写的设计（模板 `images.backdrop` 只用背景）买一张无角色的
 // 整幅背景，提示词锁定预设网格，按实测格距裁切或双密度合读（`grid.ts`），合并到颜色数；背景评估（`backdrop.ts`）合格即落成背景件。与角色层
-// 同种子即同卡，配成一对。多张用批量（`batch.ts`）。支持全部登记画幅。付费。
+// 可通过分层任务共用联合设计。多张用批量（`batch.ts`）。支持全部登记画幅。付费。
 import { assessBackdrop, BACKDROP_MODEL, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
 import { BACKDROP_LOSS } from "../../preferences.ts";
 import { ART_CRAFT_SIZES } from "../../sizes.ts";
@@ -15,7 +15,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "AI 背景生成",
-  version: 11,
+  version: 12,
   source_kind: "generated",
 };
 

@@ -16,7 +16,7 @@ export const sprite = defineProduct({
       constraints: { min_length: 1, max_length: SPRITE_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "主体（抽签或手写的英文原文）",
+      description: "美术设计的角色名称",
     },
     {
       name: "size",
@@ -77,6 +77,9 @@ export const sprite = defineProduct({
   title_attribute: "title",
   summary_attributes: ["size", "colors", "outline", "sprite_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
+  sources: [
+    { role: "creative_card", title: "创意卡", product: "creative_card", required: false, production_only: true },
+  ],
   validate_content: validateSpriteContent,
   appearance: { icon: "STAR", color: "PURPLE" },
 });

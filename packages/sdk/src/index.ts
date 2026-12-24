@@ -127,6 +127,7 @@ export {
   type AttachedInputRole,
   attachedInputRoles,
   batchParams,
+  compositeInputRoles,
   entryPlatformParams,
   productionParams,
   RECOMMEND_MAX,

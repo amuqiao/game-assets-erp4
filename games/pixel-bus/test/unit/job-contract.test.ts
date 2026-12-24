@@ -106,7 +106,22 @@ const BACKDROP_PNG = encodePng(
 );
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
 // 平台子 Job `texts.generate` 的替身：给一份合格的设计（像素链路）。
-const texts = async () => ({ result: textsResult(PIXEL_DESIGN) });
+const texts = async ({ callKey }: { callKey: string }) => ({
+  result: textsResult(
+    callKey === "concept"
+      ? {
+          title: "狐狸",
+          subject: "fox",
+          summary_zh: "小狐狸在海边冲浪。",
+          concept: "fox surfing",
+          action: "surfing",
+          props: "surfboard",
+          emotion: "happy",
+          environment: "beach",
+        }
+      : { ...PIXEL_DESIGN, background: "fox shaped dune near the sea" },
+  ),
+});
 // 平台子 Job `images.match` 的替身：真题材排第 1（认得出）。
 const match = async (call: { params: unknown }) => {
   const { labels } = call.params as { labels: string[] };
@@ -298,18 +313,30 @@ describeJobContract(pixelBusGame, [
       seed: 7,
     },
   },
+  {
+    name: "creative card",
+    type: "pixel_bus.creative_card_make",
+    params: { seed: 7, brief: { subject: "fox" } },
+    stubs: { "texts.generate": texts },
+  },
+  {
+    name: "creative card batch",
+    type: "pixel_bus.creative_card_make_batch",
+    params: { seed: 7, brief: { subject: "fox" }, n: 2 },
+    stubs: { "texts.generate": texts },
+  },
   // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
   {
     name: "art_pixel_openai",
     type: "pixel_bus.art_pixel_openai",
-    params: { seed: 7, size: "s24x28" },
+    params: { brief: { subject: "fox" }, seed: 7, size: "s24x28" },
     evidence: [evidence("ev-1", pixelArt)],
     stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
     name: "sprite_openai",
     type: "pixel_bus.sprite_openai",
-    params: { seed: 7 },
+    params: { brief: { subject: "fox" }, seed: 7 },
     // 角色件要过角色评估：给一个有闭合描边的透明底小人。
     evidence: [evidence("ev-1", SPRITE_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
@@ -322,7 +349,7 @@ describeJobContract(pixelBusGame, [
   {
     name: "backdrop_openai",
     type: "pixel_bus.backdrop_openai",
-    params: { seed: 7 },
+    params: { brief: { subject: "fox" }, seed: 7 },
     // 背景件要过背景评估：给一张安静的拼色背景。
     evidence: [evidence("ev-1", BACKDROP_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
@@ -331,21 +358,21 @@ describeJobContract(pixelBusGame, [
   {
     name: "art_pixel_openai_batch",
     type: "pixel_bus.art_pixel_openai_batch",
-    params: { seed: 7, n: 2, size: "s24x28" },
+    params: { brief: { subject: "fox" }, seed: 7, n: 2, size: "s24x28" },
     evidence: [evidence("ev-1", pixelArt)],
     stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
     name: "sprite_openai_batch",
     type: "pixel_bus.sprite_openai_batch",
-    params: { seed: 7, n: 2 },
+    params: { brief: { subject: "fox" }, seed: 7, n: 2 },
     evidence: [evidence("ev-1", SPRITE_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
     name: "backdrop_openai_batch",
     type: "pixel_bus.backdrop_openai_batch",
-    params: { seed: 7, n: 2 },
+    params: { brief: { subject: "fox" }, seed: 7, n: 2 },
     evidence: [evidence("ev-1", BACKDROP_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
   },
@@ -362,7 +389,7 @@ describeJobContract(pixelBusGame, [
     // 子任务（角色层、背景、合成）各有自己的用例；这里用替身给出件 id。
     name: "art_split_openai",
     type: "pixel_bus.art_split_openai",
-    params: { seed: 7 },
+    params: { brief: { subject: "fox" }, seed: 7 },
     stubs: {
       "texts.generate": texts,
       ...Object.fromEntries(

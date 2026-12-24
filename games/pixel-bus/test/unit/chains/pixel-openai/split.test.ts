@@ -4,9 +4,8 @@
 import { type ChildCall, runJob, type StubOutcome } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
-import { CARDS } from "../../../../src/server/card/index.ts";
 import { SIZE_KEYS } from "../../../../src/shared/sizes.ts";
-import { PIXEL_DESIGN, textsResult } from "../../support/plans.ts";
+import { BACKDROP_DESIGN, PIXEL_CONCEPT, PIXEL_DESIGN, textsResult } from "../../support/plans.ts";
 
 const SPRITE = "pixel_bus.sprite_openai";
 const BACKDROP = "pixel_bus.backdrop_openai";
@@ -15,9 +14,9 @@ const produced = (id: string): StubOutcome => ({
   result: { items: [{ item_id: id, rank: 1, recommended: true, matched: null }] },
 });
 const stubs = (fail: Partial<Record<string, string>> = {}, design: unknown = PIXEL_DESIGN) => ({
-  "texts.generate": (_call: ChildCall): StubOutcome =>
+  "texts.generate": (call: ChildCall): StubOutcome =>
     fail["texts.generate"] === undefined
-      ? { result: textsResult(design) }
+      ? { result: textsResult(call.callKey === "concept" ? PIXEL_CONCEPT : design) }
       : { failed: fail["texts.generate"] as string, retryable: true },
   ...Object.fromEntries(
     [
@@ -35,7 +34,20 @@ const stubs = (fail: Partial<Record<string, string>> = {}, design: unknown = PIX
   ),
 });
 const run = (params: Record<string, unknown> = {}, fail: Partial<Record<string, string>> = {}, design?: unknown) =>
-  runJob(pixelBusGame, "pixel_bus.art_split_openai", { seed: 11, ...params }, { stubs: stubs(fail, design) });
+  runJob(
+    pixelBusGame,
+    "pixel_bus.art_split_openai",
+    {
+      seed: 11,
+      ...(params.design ||
+      params.creative_card ||
+      (params.sprite_evidence && (params.backdrop_evidence || params.backdrop_theme))
+        ? {}
+        : { brief: { subject: "fox" } }),
+      ...params,
+    },
+    { stubs: stubs(fail, design) },
+  );
 
 describe("art_split_openai", () => {
   test("each diagram forks to the selected background and sprite, then joins at compose", async () => {
@@ -54,26 +66,25 @@ describe("art_split_openai", () => {
     }
   });
   test("one design, then both layers sharing the design without resampling, then the compose with both ids", async () => {
-    const { submitted, result } = await run({ card: { subject: "fox" } });
+    const { submitted, result } = await run({ brief: { subject: "fox" } });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["concept", "texts.generate", false],
       ["design", "texts.generate", false],
       ["sprite", SPRITE, false],
       ["backdrop", BACKDROP, false],
       ["compose", COMPOSE, false],
     ]);
-    const [, sprite, backdrop, compose] = submitted.map((c) => c.params as Record<string, unknown>);
+    const [, , sprite, backdrop, compose] = submitted.map((c) => c.params as Record<string, unknown>);
     expect(sprite).toMatchObject({ seed: 11, design: PIXEL_DESIGN });
-    for (const gone of ["candidates", "count", "designs"]) expect(sprite).not.toHaveProperty(gone);
-    expect(sprite).not.toHaveProperty("card");
-    expect(backdrop).not.toHaveProperty("card");
+    expect(sprite).not.toHaveProperty("brief");
+    expect(backdrop).not.toHaveProperty("brief");
     expect(backdrop).toMatchObject({ seed: 11, design: PIXEL_DESIGN });
-    for (const gone of ["candidates", "count", "designs"]) expect(backdrop).not.toHaveProperty(gone);
     expect(compose).toMatchObject({ sprite: "sp-1", backdrop: "bd-1" });
     expect(result).toMatchObject({
       creative: {
-        card: expect.stringContaining("subject=fox;"),
+        card: { concept: PIXEL_CONCEPT, ingredients: { subject: "fox" } },
         design: PIXEL_DESIGN,
-        messages: submitted[0]?.params.messages,
+        messages: submitted[1]?.params.messages,
       },
       artwork: "aw-1",
       sprite: "sp-1",
@@ -87,10 +98,10 @@ describe("art_split_openai", () => {
     expect(submitted[0]?.params).toMatchObject({ evidence: "ev-s" });
     expect(submitted[1]?.params).toMatchObject({ evidence: "ev-b" });
     // 只重放一层：另一层要买图，先生成美术设计；不给的那层不带 evidence。
-    const half = await run({ sprite_evidence: "ev-s" });
-    expect(half.submitted[0]?.callKey).toBe("design");
-    expect(half.submitted[1]?.params).not.toHaveProperty("design");
-    expect(half.submitted[2]?.params).not.toHaveProperty("evidence");
+    const half = await run({ sprite_evidence: "ev-s" }, {}, BACKDROP_DESIGN);
+    expect(half.submitted.slice(0, 2).map((call) => call.callKey)).toEqual(["concept", "design"]);
+    expect(half.submitted.find((call) => call.callKey === "sprite")?.params).not.toHaveProperty("design");
+    expect(half.submitted.find((call) => call.callKey === "backdrop")?.params).not.toHaveProperty("evidence");
   });
 
   test("a given design is not written again and goes to both layers as it is", async () => {
@@ -99,7 +110,7 @@ describe("art_split_openai", () => {
     expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
     expect(submitted[0]?.params).toMatchObject({ design });
     expect(submitted[1]?.params).toMatchObject({ design });
-    for (const layer of submitted.slice(0, 2)) expect(layer.params).not.toHaveProperty("card");
+    for (const layer of submitted.slice(0, 2)) expect(layer.params).not.toHaveProperty("brief");
   });
 
   test("a failed design is PIXEL_BUS_WRITE_FAILED and an unusable one PIXEL_BUS_WRITE_INVALID, before any layer", async () => {

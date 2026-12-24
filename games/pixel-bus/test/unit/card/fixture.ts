@@ -1,40 +1,15 @@
 // 卡池夹具（B2-0005 §1）：小而完整的一份数据，测机制，不依赖当前数据文件里的词与权重。
 import { type CardInput, parseCardData } from "../../../src/server/card/index.ts";
 
-const pool = (words: string[], source = "GAERP", license = "自有") =>
-  ["# title: 池", `# source: ${source}`, `# license: ${license}`, ...words, ""].join("\n");
-
 export const fixtureInput = (): {
-  pools: Record<string, string>;
-  cardPools: { tiers: unknown[]; slots: Record<string, unknown>[] };
   cardPrompts: Record<string, Record<string, unknown>>;
   contentRules: { word_rules: Record<string, unknown>[]; prompt_bans: Record<string, unknown>[] };
 } => ({
-  pools: {
-    animals: pool(["fox", "cat", "church mouse"], "Wikidata", "CC0"),
-    foods: pool(["a donut", "a taco"]),
-    roles: pool(["king", "chef"]),
-    places: pool(["a beach", "a church"]),
-  },
-  cardPools: {
-    tiers: [
-      { key: "subject", title: "主体" },
-      { key: "modifier", title: "修饰" },
-      { key: "setting", title: "环境" },
-    ],
-    slots: [
-      { key: "subject", tier: "subject", title: "主体", names_item: true, pools: { animals: 3, foods: 1 } },
-      { key: "prop", tier: "modifier", title: "道具", none_weight: 1, pools: { foods: 1 } },
-      { key: "role", tier: "modifier", title: "职业", none_weight: 1, pools: { roles: 1 } },
-      { key: "scene", tier: "setting", title: "场景", pools: { places: 1 } },
-    ],
-  },
   cardPrompts: {
     designs: {
       pixel: {
         reasoning: "low",
         max_output_tokens: 1000,
-        slots: null,
         system: "Plan the composition. Never write about: {{bans}}.{{brief}}",
         user: "{{width}}x{{height}} {{composition}}\n{{words}}",
         fields: {
@@ -47,7 +22,6 @@ export const fixtureInput = (): {
       scene: {
         reasoning: "low",
         max_output_tokens: 1000,
-        slots: ["subject", "scene"],
         system: "Plan. {{brief}}",
         user: "{{width}}x{{height}}\n{{words}}",
         fields: {

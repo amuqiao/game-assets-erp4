@@ -6,9 +6,9 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { Select } from "antd";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import { Base64FileWidget } from "./base64-file-widget.tsx";
+import { ArtBriefField } from "./params-form-art-brief.tsx";
 import { ContractActivation } from "./params-form-contract-activation.tsx";
 import { ExampleFieldTemplate } from "./params-form-example-field.tsx";
-import { ArtSubjectsField } from "./params-form-subjects.tsx";
 import { PercentWidget } from "./percent-widget.tsx";
 import { dependentParams, uiSchemaOf } from "./schema-ui.ts";
 import { TuningTemplate } from "./tuning-template.tsx";
@@ -66,7 +66,7 @@ const LIMIT_WORDS: Readonly<Record<string, (limit: unknown) => string>> = {
   maximum: (limit) => `不能大于 ${limit}`,
   exclusiveMinimum: (limit) => `必须大于 ${limit}`,
   exclusiveMaximum: (limit) => `必须小于 ${limit}`,
-  minLength: (limit) => `长度不能少于 ${limit}`,
+  minLength: (limit) => (limit === 1 ? "请填写或选择此项" : `长度不能少于 ${limit}`),
   maxLength: (limit) => `长度不能超过 ${limit}`,
   minItems: (limit) => `至少 ${limit} 项`,
   maxItems: (limit) => `最多 ${limit} 项`,
@@ -162,7 +162,7 @@ export function ParamsForm(props: ParamsFormProps) {
           base64File: Base64FileWidget,
           optionalBoolean: OptionalBoolean,
         }}
-        fields={{ variant: VariantField, artSubjects: ArtSubjectsField }}
+        fields={{ variant: VariantField, artBrief: ArtBriefField }}
         formContext={{
           updateParams: (next: Record<string, unknown>) => {
             setEdited(true);

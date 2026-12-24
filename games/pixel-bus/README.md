@@ -18,22 +18,31 @@
 
 新建生产先选「画作」。日常方式有「AI 整图生成」「分层生成」「已有素材合成」「程序绘制 · Q 版动物」「导入外部画作」。抽象色块单列在「实验与标定」。只需要一层时选「画作角色」或「画作背景」，可以单独生成、选片，再回画作合成。分层生成也可从两者的「关联生产」进入。
 
-AI 整图、角色、背景都支持单张和批量。随机创作可限定词库，也可以只指定主体等部分内容。单张可直接使用已有美术设计或回放原图。分层生成共用一次设计，选择程序背景可省去背景图的购买。实际费用以任务账单为准。
+AI 整图、角色、背景都支持单张和批量。随机创作可限定主体类别，也可以只指定主体等部分内容。单张可直接使用已有美术设计或回放原图。分层生成共用一次设计，选择程序背景可省去背景图的购买。实际费用以任务账单为准。
 
 CLI 用 `pnpm --silent erp4 api listJobTypes --param game_id=pixel-bus --param page_size=100 --json` 读取名称和参数。按 `production_method.entry_type` 找单张任务，用 `batch_type` 找批量任务，按实际任务的 `params_schema` 提交。下表省略 `pixel_bus.` 前缀。
 
 「新建生产 → 生产能力」按画幅进入配置。画作、画作角色和画作背景的全部生产方式共用五档登记尺寸。38×52 仍是主力。17×18 优先用透明图标或动物头像，想做铺满场景时选分层生成。角色、背景、合成须选同一画幅。
 
-使用 `pixel_bus.art_pixel_openai` 对比五档时，固定 `seed`、`card` 和 `pools`，只改 `size`。先用工具 `art_card` 查看各档设计请求，确认后再生产。单个种子默认只生成一张图。随机主体允许改编，想让五张都画狐狸，就给 `card.subject` 填 `fox`。要求保留的短语请用简短英文，避免小画幅过载。
+### 创意卡生产与复用
 
-在 ERP4 根目录免费预览同卡的五份设计请求。下例固定瓢虫，动作、服饰和环境交给模型取舍。真实批量实测 `art:bake` 的幂等键包含所选画幅的配方版本。
+在「新建生产 → 创意卡 → 创意卡策划」选单次或批量。主体可随机、限定类别或直接填英文。默认按方向引导策划，也可自由创作或加一到两个灵感词做碰撞。必含短语与排除内容优先。独立策划每张调用一次文字模型，成功后在素材库查看中文摘要、原件与生产依据。
+
+在 AI 整图、画作角色、画作背景的单张模式或分层生成中，选择「复用已有创意卡」。同一件可跨五档重复使用，每次只做一次文字设计。直接「生成新创意」会调用两次文字模型，策划结果留在本次生产记录里，不自动新增库存卡。分层两层共用同一份设计。
+
+从 ERP4 根目录免费检查原料和生产参数。下列提交命令保留 `validate_only=true`，不会购买服务。真实生产时按授权预算执行，取成功任务的 `result.items[0].item_id` 填入下游 `creative_card`。批量用 `pixel_bus.creative_card_make_batch` 并给出种子与数量 `n`。
 
 ```sh
-for size in s17x18 s24x28 s30x32 s38x42 s38x52; do
-  pnpm --silent erp4 api callTool --param game_id=pixel-bus --param tool_name=art_card \
-    --body '{"input":{"chain":"art_pixel_openai","seed":47,"params":{"size":"'"$size"'","card":{"subject":"ladybug"}}}}' --json
-done
+pnpm --silent erp4 api callTool --param game_id=pixel-bus --param tool_name=art_card --json \
+  --body '{"input":{"chain":"art_pixel_openai","seed":47,"params":{"brief":{"subject":"sandwich","direction":"personify","required":["fork"]}}}}'
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json \
+  --body '{"type":"pixel_bus.creative_card_make","params":{"seed":47,"brief":{"subject":"sandwich","direction":"personify","required":["fork"]}}}'
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json \
+  --body '{"type":"pixel_bus.art_pixel_openai","params":{"size":"s38x52","creative_card":"ITEM_ID"}}'
+pnpm --filter @erp4/game-pixel-bus creative:report --seed 0 --count 100 --out ../../var/scratch/games/pixel-bus/concept/index.html
 ```
+
+报告对比同一主体的三种策划输入。追加 `--item ITEM_ID` 读取指定库存卡，并展开五档设计请求，可多次指定。种子只复现同版本同约束下的原料。词库来源、许可和更新方式见[离线开源词库](src/server/data/vocabulary/README.md)。
 
 在「画面内容」选择「使用已有美术设计」可跳过文字模型。填写名称、识别主体、主体与构图、背景与层次、配色方案和设计说明。透明画面可在背景填 `transparent`。回放时提供原图证据、原尺寸、种子和原有配色参数，若要按原题材评审，再附当时的 `design`。完整设计与回放均不接受另配创意卡。
 
@@ -366,7 +375,7 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 | `artwork_compose` 合成画作 | 把角色层盖在背景上，规则同合成链路 `art_compose`；输出的 `rows` 可直接交给 `artwork_evaluate` |
 | `layer_evaluate` 评估角色层与背景 | 角色件或背景件网格 → 读数、区间、越界量、损失与是否合格，与落件时的判定相同（B2-0017） |
 | `artwork_close_lines` 补线 | 补上网格里轮廓线的孤立断口（断口即锁失效），返回补好的 `rows` 与改了几格；对现行出图实测变差，出画链路不调它，留作对比与以后的游戏用（[画作可读性研究](docs/research/notes/picture-readability.md)） |
-| `art_card` 创意与美术设计预览 | 输入单张链路键、种子和参数。自动模式返回原始卡、画幅配方、颜色预算与实际文字请求。给定 `design` 时直接返回生图提示词。预览不调用供应商 |
+| `art_card` 创意原料与提示词预览 | 输入单张链路键、种子和参数。自动模式返回创意原料、画幅配方、颜色预算与策划请求。给定 `design` 时直接返回生图提示词。预览不调用供应商 |
 | `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0006 §10） |
 
 调用：`pnpm erp4 api callTool --param game_id=pixel-bus --param tool_name=picture_readings --body '{"input":{"rows":[...],"seat_cap":45}}'`；agent 经 `erp4 mcp`，名为 `pixel-bus_picture_readings`。

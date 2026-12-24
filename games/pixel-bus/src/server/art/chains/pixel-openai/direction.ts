@@ -2,11 +2,12 @@
 // 版本随本画幅的指导变化。共用模板和卡池另由 CARDS.version 追踪。
 import type { SizeKey } from "../../../../shared/sizes.ts";
 import {
+  bannedWords,
   CARDS,
-  type Card,
+  type CreativeRecord,
   cardSeed,
+  contains,
   designRequest,
-  HAND_POOL,
   type ImageKey,
   imageColors,
 } from "../../../card/index.ts";
@@ -23,7 +24,7 @@ interface Recipe {
 }
 export const RECIPES = {
   s17x18: {
-    version: 5,
+    version: 6,
     extraIdeas: 0,
     compact: true,
     direction:
@@ -34,41 +35,41 @@ export const RECIPES = {
       "Use two or three broad landscape shapes, one simple horizon and at most one landmark at an outer edge. The center stays open. No tiny decorations or thin lines.",
   },
   s24x28: {
-    version: 5,
+    version: 6,
     extraIdeas: 1,
     compact: false,
     direction:
-      "Show ONE entire subject centered, occupying two thirds of the width. A suggested location can inspire the background colors. Pick a view that shows its natural silhouette; no second character or mount. Discard RANDOM costumes, extra props and secondary action. Background is two solid contrasting shapes, no decorations. Limit subject and background together to 32 English words, except REQUIRED phrases.",
+      "Show ONE entire subject centered, occupying two thirds of the width. A suggested location can inspire the background colors. Pick a view that shows its natural silhouette; no second character or mount. Discard optional costumes, extra props and secondary action. Background is two solid contrasting shapes, no decorations. Limit subject and background together to 32 English words, except REQUIRED phrases.",
     foreground:
       "One bold shape on two large color fields. Keep the outline fully visible. Leave a wide band of background on all sides. No rim lighting, reflections or tiny texture.",
     landscape: "Place one broad landmark at the edge of two large bands. Leave the middle quiet.",
   },
   s30x32: {
-    version: 5,
+    version: 6,
     extraIdeas: 1,
     compact: false,
     direction:
-      "Show a single subject in its natural form, whole and centered. No costumes or human faces on non-human subjects. Use expression or pose to give it personality. No secondary character. One quiet background with a curved horizon and a simple edge shape. Keep the English scene under 42 words, except REQUIRED phrases.",
+      "Show a single subject in its natural form, whole and centered. When personified, suggest a face with two bold marks. Use expression or pose to give it personality. No secondary character. One quiet background with a curved horizon and a simple edge shape. Keep the English scene under 42 words, except REQUIRED phrases.",
     foreground:
       "Keep the face and gesture in the middle. Use broad patches for light and shadow. No scenery smaller than a paw.",
     landscape: "Suggest depth with an offset landmark and a curved foreground bank. Keep the center low contrast.",
   },
   s38x42: {
-    version: 5,
+    version: 6,
     extraIdeas: 2,
     compact: false,
     direction:
-      "Design a square portrait with the main subject occupying two thirds of the picture. Use its natural shape. Choose an expressive gesture instead of a separate prop. No costumes. Drop competing RANDOM subjects, textural details and repeated decorations. Balance the pose against two large, complementary landscape masses. Keep the English scene below 52 words, except REQUIRED phrases.",
+      "Design a square portrait with the main subject occupying two thirds of the picture. Use its natural shape. Choose an expressive gesture instead of a separate prop. No costumes. Drop competing optional subjects, textural details and repeated decorations. Balance the pose against two large, complementary landscape masses. Keep the English scene below 52 words, except REQUIRED phrases.",
     foreground:
       "Use one crisp outline, generous color clusters and a quiet area behind the face. Fit the face and action in the central three quarters, no intricate patterns.",
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 5,
+    version: 6,
     extraIdeas: 3,
     compact: false,
     direction:
-      "Compose a tall poster. Make the main subject unmistakable, larger than any single prop. Preserve its natural proportions and face. Express one clear gesture. No other characters, mounts, costumes or containers unless REQUIRED. Pick one playful detail and one recognizable setting. Give the subject its own contrasting color family. Build depth with a foreground curve, a quiet middle behind the face and one distant landmark. Two complementary hue families with a small accent and clear light-dark separation. Avoid repetitive decoration. Keep the English scene below 65 words, except REQUIRED phrases.",
+      "Compose a tall poster. Make the main subject unmistakable, larger than any single prop. Preserve its natural proportions and face. Express one clear gesture. Keep the one prop needed for the story and one human gesture for personified subjects. Pick one playful detail and one recognizable setting. Give the subject its own contrasting color family. Build depth with a foreground curve, a quiet middle behind the face and one distant landmark. Two complementary hue families with a small accent and clear light-dark separation. Avoid repetitive decoration. Keep the English scene below 65 words, except REQUIRED phrases.",
     foreground:
       "Keep the face and signature gesture inside the central three quarters. Use bold stepped curves, large flat color masses and a connected ink silhouette. Cluster highlights around the focal point.",
     landscape: "Group landscape details along the outer edges. Keep the center quiet and the horizon continuous.",
@@ -88,7 +89,7 @@ export function promptBudget(image: ImageKey, size: ArtSize, seed: number, color
 export function artDirection(
   size: ArtSize,
   craft: Craft,
-  card: Card,
+  card: CreativeRecord,
   colors: number,
   layers?: { sprite: number; backdrop: number; theme?: string },
 ) {
@@ -118,11 +119,7 @@ export function artDirection(
         `The background is drawn separately using the fixed ${layers.theme} theme. Coordinate the foreground with it.`,
       );
   }
-  const fields = clear
-    ? "subject and palette"
-    : craft === "backdrop"
-      ? "background and palette"
-      : "subject, background and palette";
+  const fields = clear ? "subject" : craft === "backdrop" ? "background" : "subject or background";
   const framing =
     craft === "backdrop"
       ? recipe.landscape
@@ -131,13 +128,13 @@ export function artDirection(
         : craft === "split" && recipe.compact
           ? recipe.foreground + " " + recipe.landscape
           : recipe.direction;
-  const placement = `Put any required subject in the ${craft === "backdrop" ? "background" : "subject"} field. Only a required color scheme may be expressed in palette alone.`;
+  const placement = `Put any required subject in the ${craft === "backdrop" ? "background" : "subject"} field. Keep required phrases in visible objects, never just the palette.`;
   const brief = [
     framing,
     treatment,
     ...budget,
     placement,
-    `Include REQUIRED phrases verbatim in the painted fields: ${fields}. RANDOM words are optional inspiration. Do not paint EXCLUDE slots.`,
+    `Include REQUIRED phrases verbatim in the painted fields: ${fields}. Respect EXCLUDE even when simplifying.`,
   ].join("\n");
   const request = designRequest(CARDS, CARDS.images[craft === "split" ? "sprite" : craft].design, card, {
     width: size.width,
@@ -146,11 +143,11 @@ export function artDirection(
     brief,
   });
   if (craft !== "whole") return request;
-  // 把最终取舍要求紧跟在卡片之后。随机项只供选择，手填短语和明确排除项始终优先。
+  // 把最终取舍要求紧跟在卡片之后。画幅决定可选细节上限，显式约束始终优先。
   const constraint =
     recipe.extraIdeas === 0
-      ? "Use ZERO optional ideas beyond the subject. Ignore every other RANDOM line completely. No implied or merged extras. Return just the iconic shape in its own colors."
-      : `Use at most ${recipe.extraIdeas} optional ideas beyond the subject. Pick only what makes it recognizable. Omit the rest entirely, including implied objects. Never add another subject from a RANDOM action.`;
+      ? "Use ZERO optional ideas beyond the subject. Simplify the story to one recognizable silhouette. No implied or merged extras. Return just the iconic shape in its own colors."
+      : `Use at most ${recipe.extraIdeas} optional ideas beyond the subject. Pick only what makes it recognizable. Omit the rest entirely, including implied objects. Never add another subject from an optional action.`;
   return {
     ...request,
     messages: request.messages.map((m) =>
@@ -164,26 +161,27 @@ export function artDirection(
   };
 }
 
-/** 指定英文短语须进入实际使用的绘制指令，随机词不限制模型。 */
-export function missingRequirements(size: ArtSize, craft: Craft, card: Card, fields: Record<string, string>) {
-  const painted = [craft === "backdrop" ? "" : fields.subject, transparent(size, craft) ? "" : fields.background];
-  return card.flatMap((e) => {
-    if (e.pool !== HAND_POOL || e.value === null) return [];
-    const phrase = e.value.toLowerCase();
-    const targets =
-      e.slot === "subject"
-        ? [craft === "backdrop" ? fields.background : fields.subject]
-        : e.slot === "scheme"
-          ? [fields.palette, ...painted]
-          : painted;
-    const found = targets.some((text) => {
-      if (!text) return false;
-      const value = text.toLowerCase();
-      for (let at = value.indexOf(phrase); at >= 0; at = value.indexOf(phrase, at + 1)) {
-        if (!/[a-z0-9]/.test(value.charAt(at - 1)) && !/[a-z0-9]/.test(value.charAt(at + phrase.length))) return true;
-      }
-      return false;
-    });
-    return found ? [] : [e.slot];
-  });
+/** 只检查最终会进入绘制指令的字段。背景用主体作为场景主题。 */
+export function missingRequirements(
+  size: ArtSize,
+  craft: Craft | "layers",
+  card: CreativeRecord,
+  fields: Record<string, string>,
+) {
+  const hero = craft === "backdrop" ? fields.background : fields.subject;
+  const painted = [
+    hero,
+    craft === "backdrop" || (craft !== "layers" && transparent(size, craft)) ? "" : fields.background,
+  ];
+  const issues: string[] = [];
+  if (
+    !contains(hero ?? "", card.concept.subject) &&
+    !(craft === "layers" && contains(fields.background ?? "", card.concept.subject))
+  )
+    issues.push("subject");
+  for (const word of card.ingredients.required)
+    if (!painted.some((text) => contains(text ?? "", word))) issues.push(word);
+  for (const word of [...card.ingredients.excluded, ...bannedWords])
+    if ([...painted, fields.palette].some((text) => contains(text ?? "", word))) issues.push("排除 " + word);
+  return issues;
 }
