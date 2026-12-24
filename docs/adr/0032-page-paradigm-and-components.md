@@ -46,6 +46,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `chartOption` | `components/report/chart-option.ts` | 纯函数：`CHART` 块 → ECharts option（同输入同输出，单元测试主测） | 250 | 无 |
 | `heatmapOption` | `components/report/heatmap-option.ts` | 纯函数：`HEATMAP` 块 → ECharts option（两轴按格画、色带由调用方给；单元测试主测） | 120 | 无 |
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
+| `ProductionFlow` | `components/production/` | 计划与执行的紧凑工序、只读分支图和节点审阅，见 [ADR-0048](0048-production-flow.md) | 250 | antd、@xyflow/react、@dagrejs/dagre |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
 | `ReviewGrid` | `pages/audio/review-grid.tsx` | 声音用途与设计方向交叉定位，候选键只表达试听、选用与收藏。固定详情区和播放条共用全页试听上下文 | 250 | antd、原生表格、已有 Waveform |

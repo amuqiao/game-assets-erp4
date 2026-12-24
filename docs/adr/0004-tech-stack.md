@@ -30,6 +30,7 @@ Cocos 的纹理预设可处理其自有构建，无法产出带 ERP4 槽位和�
 | CPU 线程池 | piscina | — | Pixel Bus 出关需要并行，ERP3 已验证 |
 | 日志 | pino（本机可读输出用 pino-pretty，仅开发） | — | 结构化、脱敏 |
 | 前端 | React 19、antd 6、TanStack Router、TanStack Query | antd 6.7.2 | 用户裁定 antd 6；路由搜索参数类型化 |
+| 只读流程图 | @xyflow/react 13.1.0、@dagrejs/dagre 3.1.5（均为 MIT） | 复用 React 节点交互和有向分层布局，按需加载。ECharts 保持统计图职责。见 [ADR-0048](0048-production-flow.md) |
 | API 客户端 | openapi-typescript + openapi-fetch | 7.13.0 / 0.17.0 | 运行时最少，类型来自合同 |
 | 参数表单 | @rjsf/antd（+ ajv 校验） | 6.11.1 | 成熟的 JSON Schema 表单，已支持 antd 6 |
 | 条件构建器 | react-querybuilder + @react-querybuilder/antd | 8.29.0 | 成熟的条件构建器，antd 适配 peer `antd >=5.11.0`；先过 ADR-0033 的 spike，不过关则改用 antd `Form.List` 自写并从本表删除 |
