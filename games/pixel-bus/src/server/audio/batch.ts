@@ -332,7 +332,6 @@ export const audioGenerateBatch = defineJob({
   title: "模型成组生成音频",
   paid: true,
   description: "按声音合同拼接共同风格、用途设计和轮次提示，逐件生成音效或音乐。每轮每项都可能计费，失败即停止。",
-  queue: "jobs.compute_orchestration",
   child_types: [generateType],
   params: generateParams,
   async run(ctx, p) {

@@ -734,12 +734,22 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
   }
   const run = declaration.run;
   const paid = paidTypes(game);
+  // 等待普通编排的复合父任务与批量共用上层队列。完整后代闭包仍由引擎检查。
+  const nested =
+    declaration.kind === "COMPOSITE" &&
+    game.jobs.some(
+      (child) =>
+        declaration.child_types.includes(child.type) &&
+        child.kind !== "BATCH" &&
+        child.execution === "ORCHESTRATED" &&
+        !child.queue,
+    );
   return defineJob({
     ...base,
     execution: "ORCHESTRATED",
     params,
     errors: errorsWith(ORCHESTRATION_CODES),
-    queue: declaration.queue ?? ORCHESTRATION_QUEUE.name,
+    queue: declaration.queue ?? (nested ? BATCH_QUEUE.name : ORCHESTRATION_QUEUE.name),
     childTypes: declaration.child_types,
     run: (ctx, p) => asGameRun(() => run(orchestrationContext(ctx, noInputs, evidence, paid), p)),
   });

@@ -40,7 +40,7 @@ test("one original feeds both product cuts and all design references survive", a
       { product: "ui_image", item_ids: ["ui-1"] },
     ],
   });
-  expect(sheetCompose.queue).toBe("jobs.compute_orchestration");
+  expect(sheetCompose.queue).toBeUndefined();
 });
 test("only the products in the design are cut", async () => {
   const result = await run({ image: { ...generation, cells: [generation.cells[0]] } }, stubs);

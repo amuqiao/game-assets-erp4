@@ -238,6 +238,13 @@ describe("game Job types", () => {
     ]);
   });
 
+  test("a composite waiting for another orchestration uses a separate parent queue", () => {
+    const parent = { ...combo, child_types: [sounds.type] };
+    const scoped = { ...game, jobs: [parent, sounds] };
+    const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [scoped], game: () => scoped } });
+    expect(adapted.map((t) => t.queue)).toEqual(["production.batch", "jobs.orchestration"]);
+  });
+
   test("a game leaf that declares the CPU queue runs on it (ADR-0015 §3)", () => {
     const cpu = { ...draw, queue: "jobs.compute" } as typeof draw;
     const only = { ...game, jobs: [cpu] };

@@ -69,7 +69,6 @@ export const sheetCompose = defineJob({
   products: ["asset_sheet", "skin_image", "ui_image"],
   execution: "ORCHESTRATED",
   paid: true,
-  queue: "jobs.compute_orchestration",
   child_types: [assetSheetGenerate.type, assetSheetSlice.type, assetSheetSliceUi.type],
   errors: ["PIXEL_BUS_SHEET_UNMET", "PIXEL_BUS_SHEET_INTERRUPTED"],
   params,

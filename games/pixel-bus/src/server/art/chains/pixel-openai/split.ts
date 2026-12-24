@@ -106,8 +106,6 @@ export const artSplitOpenai = defineJob({
   kind: "COMPOSITE",
   products: ["artwork", "sprite", "backdrop"],
   execution: "ORCHESTRATED",
-  // 子任务里的合成是 CPU 叶子、角色与背景是编排：不与它们共用一个限流队列（ADR-0015 §3）。
-  queue: "jobs.compute_orchestration",
   child_types: [TEXTS_GENERATE, SPRITE_TYPE, BACKDROP_TYPE, backdropProcedural.type, COMPOSE_TYPE],
   paid: true,
   errors: [...PAID_ERRORS, "PIXEL_BUS_ASSET_NOT_ADMITTED", "PIXEL_BUS_ARTWORK_NOT_ADMITTED"],

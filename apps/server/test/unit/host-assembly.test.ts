@@ -135,7 +135,7 @@ describe("assembleHost", () => {
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "production.batch"],
       // 付费出图的批量（B2-0017 §4）：每条一个单张，平台批量按偏好推荐。
       ["pixel_bus.art_pixel_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
@@ -159,7 +159,7 @@ describe("assembleHost", () => {
       ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "production.batch"],
       ...["fleet", "passengers"].flatMap((craft) => [
         [`pixel_bus.${craft}_bake`, "PRODUCTION", "LEAF", "production.render"],
         [`pixel_bus.${craft}_make`, "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
@@ -169,7 +169,7 @@ describe("assembleHost", () => {
       ["pixel_bus.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.audio_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.audio_generate_batch", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      ["pixel_bus.audio_generate_batch", "COMPOSITE", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.audio_conform_batch", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
 
       ["pixel_bus.model_skin", "PRODUCTION", "LEAF", "jobs.default"],

@@ -373,16 +373,8 @@ describe("jobs", () => {
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
-      // 分开出图（B2-0017 §4）：复合任务，子任务里有 CPU 叶子（合成），用 CPU 编排队列。
-      [
-        "pixel_bus.art_split_openai",
-        "COMPOSITE",
-        "ORCHESTRATED",
-        "PUBLIC",
-        "jobs.compute_orchestration",
-        true,
-        20 * MINUTE,
-      ],
+      // 等待编排子任务的复合任务由平台分配父队列。
+      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, true, 20 * MINUTE],
       // 付费出图的批量（B2-0017 §4）：平台批量队列，超时与付费标记取声明本身（不在此锁定）。
       ...["art_pixel_openai_batch", "sprite_openai_batch", "backdrop_openai_batch"].map((key) => {
         const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
@@ -442,7 +434,7 @@ describe("jobs", () => {
         false,
         pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`)?.timeout_ms ?? null,
       ]),
-      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "PUBLIC", "jobs.compute_orchestration", true, null],
+      ["pixel_bus.sheet_compose", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, true, null],
       ...["fleet", "passengers"].flatMap((key) => [
         [`pixel_bus.${key}_bake`, "PRODUCTION", "LEAF", "INTERNAL", null, false, null],
         [
@@ -475,15 +467,7 @@ describe("jobs", () => {
         null,
       ]),
       ["pixel_bus.audio_batch", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, false, null],
-      [
-        "pixel_bus.audio_generate_batch",
-        "COMPOSITE",
-        "ORCHESTRATED",
-        "PUBLIC",
-        "jobs.compute_orchestration",
-        true,
-        null,
-      ],
+      ["pixel_bus.audio_generate_batch", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, true, null],
       ["pixel_bus.audio_conform_batch", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, false, null],
       ...["model_skin", "model_ui", "home_title", "motion_generate", "home_image_focus"].map((key) => [
         `pixel_bus.${key}`,

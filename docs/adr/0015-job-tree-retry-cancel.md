@@ -128,7 +128,7 @@ M7 调查（2026-12-03，开发库 pixel-bus 118 次成功出关）：出关耗�
 
 ### M4 实施偏差（2026-11-29，M4 第 3 步）
 
-- 批量的编排队列（agent 裁决，M4）：批量 `example.arts_draw` → 编排产件 `example.art_draw` → `images.generate` 是三层树，批量与它的条目若同在 `jobs.orchestration`（只设 `workerConcurrency`，按上文偏保守地参与死锁检查）会被装配校验拒绝，而且确有死锁可能（多个批量各占名额、等待排不进来的条目）。因此 production 模块登记批量专用的编排队列 `production.batch`（只设 `workerConcurrency: 16`），游戏批量默认放在这里；条目仍在 `jobs.orchestration` / 叶子队列。死锁规则不变：批量的后代都不在 `production.batch` 上，组合再提交批量这类会回到同一队列的闭包仍由装配校验拒绝。
+- 批量的编排队列（agent 裁决，M4）：批量 `example.arts_draw` → 编排产件 `example.art_draw` → `images.generate` 是三层树，批量与它的条目若同在 `jobs.orchestration`（只设 `workerConcurrency`，按上文偏保守地参与死锁检查）会被装配校验拒绝，而且确有死锁可能（多个批量各占名额、等待排不进来的条目）。因此 production 模块登记批量专用的编排队列 `production.batch`（只设 `workerConcurrency: 16`），游戏批量与直接等待默认编排子任务的复合任务默认放在这里；条目仍在 `jobs.orchestration` / 叶子队列。死锁规则不变：批量的后代都不在 `production.batch` 上，组合再提交批量这类会回到同一队列的闭包仍由装配校验拒绝。
 
 ## 备选方案
 
