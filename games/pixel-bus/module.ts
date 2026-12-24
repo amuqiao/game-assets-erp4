@@ -3,6 +3,7 @@
 // 设计见 `docs/`。
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
+import { ART_CRAFT_SIZES, artSizeByKey } from "./src/server/art/sizes.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
@@ -86,8 +87,26 @@ const productionMethods: ProductionMethod[] = jobs
   .map(({ type }) => {
     const batch = jobs.find((j) => j.kind === "BATCH" && j.visibility !== "INTERNAL" && j.entry_type === type);
     const preferred = type === levelMake.type || PAID_CHAINS.some((c) => c.job.type === type);
+    const craft = type.slice(type.indexOf(".") + 1);
+    const sizes = ART_CRAFT_SIZES[craft as keyof typeof ART_CRAFT_SIZES];
     return {
       type,
+      ...(sizes
+        ? {
+            axis: {
+              key: "artwork_size",
+              title: "画作尺寸",
+              parameter: "size",
+              values: [...sizes]
+                .sort((a, b) => {
+                  const x = artSizeByKey(a),
+                    y = artSizeByKey(b);
+                  return x.width * x.height - y.width * y.height;
+                })
+                .map((value) => ({ value, title: artSizeByKey(value).title })),
+            },
+          }
+        : {}),
       ...(batch ? { batch_type: batch.type } : {}),
       ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
       ...(type === artSplitOpenai.type ? { primary_product_id: artwork.id } : {}),

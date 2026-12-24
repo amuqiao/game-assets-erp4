@@ -406,6 +406,41 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
     errors: [...PAID_ERRORS, spec.landing.notAdmitted],
     params,
     steps: PAID_STEPS,
+    flow: [
+      { key: "draw", title: "抽取题材", kind: "STEP", after: [] },
+      {
+        key: "story",
+        title: "编写画面描述",
+        kind: "CHILD",
+        after: ["draw"],
+        child_types: [TEXTS_GENERATE],
+        paid: true,
+        note: "已提供描述或复用原图时可能不生成故事。",
+      },
+      { key: "prompt", title: "整理生图提示词", kind: "STEP", after: ["story"] },
+      {
+        key: "image",
+        title: "生成原图",
+        kind: "CHILD",
+        after: ["prompt"],
+        child_types: [IMAGES_GENERATE],
+        paid: true,
+        note: "复用已有原图时不再次购买。",
+      },
+      { key: "restore", title: "还原像素网格", kind: "STEP", after: ["image"] },
+      ...(spec.landing.review
+        ? [
+            {
+              key: "review",
+              title: "评估可读性",
+              kind: "CHILD" as const,
+              after: ["restore"],
+              child_types: [...spec.landing.review.childTypes],
+              note: "只有满足评审条件时才提交，结果写入成品报告。",
+            },
+          ]
+        : []),
+    ],
     timeout_ms: 900_000,
     run: (ctx, p) => runPaidChain(ctx as OrchestrationContext<P>, p as P, spec),
   });

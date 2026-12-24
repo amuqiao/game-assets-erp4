@@ -151,6 +151,15 @@ export const artImport = defineJob({
   execution: "LEAF",
   product: "artwork",
   max_items: 1,
+  flow: [
+    {
+      key: "import",
+      title: "转换外部画作",
+      kind: "JOB",
+      after: [],
+      note: "读取 PNG，按所选原图类型与构图还原网格，校验颜色和画作准入。来源与授权随件保存。",
+    },
+  ],
   errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
   params: Params,
   timeout_ms: 60_000,

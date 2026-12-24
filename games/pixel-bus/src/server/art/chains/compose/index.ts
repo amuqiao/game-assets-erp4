@@ -188,6 +188,15 @@ export const artCompose = defineJob({
   product: "artwork",
   inputs: ["sprite", "backdrop"],
   max_items: 1,
+  flow: [
+    {
+      key: "compose",
+      title: "合成已有角色与背景",
+      kind: "JOB",
+      after: [],
+      note: "读取两层素材，处理位置、描边与颜色预算，保存合成画作、来源及评估报告。",
+    },
+  ],
   errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
   params: Params,
   timeout_ms: 60_000,

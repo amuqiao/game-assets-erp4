@@ -26,6 +26,15 @@ export const backdropProcedural = defineJob({
   execution: "LEAF",
   product: BACKDROP_LANDING.product,
   max_items: 1,
+  flow: [
+    {
+      key: "draw",
+      title: "绘制主题背景",
+      kind: "JOB",
+      after: [],
+      note: "按主题、尺寸和种子直接生成网格，统一评估并保存背景与报告。",
+    },
+  ],
   params,
   errors: [BACKDROP_LANDING.notAdmitted],
   timeout_ms: 60_000,

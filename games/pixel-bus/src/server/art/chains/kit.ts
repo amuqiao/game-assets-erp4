@@ -366,6 +366,15 @@ export function defineLeafChain<S extends z.ZodObject, P extends ChainCommon & z
     execution: "LEAF",
     product: "artwork",
     max_items: options.max_items,
+    flow: [
+      {
+        key: "produce",
+        title: chain.title,
+        kind: "JOB",
+        after: [],
+        note: "按种子生成候选，统一规整、评估和挑选。内部处理读数见成品报告，耗时按整个任务记录。",
+      },
+    ],
     errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
     params,
     timeout_ms: options.timeout_ms,

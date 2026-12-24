@@ -269,6 +269,15 @@ export const artProcedural = defineJob({
   execution: "LEAF",
   product: "artwork",
   max_items: 16,
+  flow: [
+    {
+      key: "draw",
+      title: "绘制抽象色块候选",
+      kind: "JOB",
+      after: [],
+      note: "按尺寸和种子生成候选，计算结构读数并挑选。用于标定，成品与读数一起保存。",
+    },
+  ],
   errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
   params: ArtProceduralParams,
   timeout_ms: 120_000,

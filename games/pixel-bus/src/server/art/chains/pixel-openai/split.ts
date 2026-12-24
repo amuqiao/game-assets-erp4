@@ -113,6 +113,44 @@ export const artSplitOpenai = defineJob({
   result: Result,
   timeout_ms: 1_200_000,
   steps: [{ key: "draw", title: "抽卡" }],
+  flow: [
+    { key: "draw", title: "抽取共同题材", kind: "STEP", after: [] },
+    {
+      key: "story",
+      title: "编写共同描述",
+      kind: "CHILD",
+      after: ["draw"],
+      child_types: [TEXTS_GENERATE],
+      paid: true,
+      note: "已有完整描述或两层均可复用时可能不生成。",
+    },
+    {
+      key: "sprite",
+      title: "制作角色层",
+      kind: "CHILD",
+      after: ["story"],
+      child_types: [SPRITE_TYPE],
+      paid: true,
+      note: "支持复用已有原图，角色成功后独立保留。",
+    },
+    {
+      key: "backdrop",
+      title: "制作背景层",
+      kind: "CHILD",
+      after: ["story"],
+      child_types: [BACKDROP_TYPE, backdropProcedural.type],
+      paid: true,
+      note: "按配置选择 AI、已有原图或免费程序背景，背景成功后独立保留。",
+    },
+    {
+      key: "compose",
+      title: "合成画作",
+      kind: "CHILD",
+      after: ["sprite", "backdrop"],
+      child_types: [COMPOSE_TYPE],
+      note: "角色与背景都成功后才合成。",
+    },
+  ],
   async run(ctx, params) {
     const seed = params.seed ?? ctx.seed();
     const size = artSizeByKey(params.size);
