@@ -1,14 +1,14 @@
 // 着色分层与零件套（ADR-0042 §6、§12，M11 阶段 2a+）：分层原件的核对（高按层数等分、层名与锚点）；键色模式把横条拆成
-// shade / detail / highlight 按行叠放、提示词带键色指令、报告记拆层读数；锚点从内容框换算成帧坐标；零件套一张图出
-// 每个零件一件，带套名。
+// shade / detail / highlight 按行叠放、提示词带键色指令、报告记拆层读数；锚点从内容框换算成帧坐标；保存组图后
+// 可重复切出每个零件一件，带套名。
 import { type Evidence, parseAnchor, ReportDocumentSchema } from "@erp4/sdk";
-import { composeLayers, decodePng, encodePng, pickGrid, rowOf, splitKeyLayers } from "@erp4/sdk/png";
+import { composeLayers, decodePng, encodePng, rowOf, splitKeyLayers } from "@erp4/sdk/png";
 import { runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { pixelBusGame } from "../../module.ts";
-import { CANVASES, layoutFor, validateSkinImage } from "../../src/server/skin/index.ts";
+import { layoutFor, validateSkinImage } from "../../src/server/skin/index.ts";
 import { frameAnchors, keyPrompt } from "../../src/server/skin/layered.ts";
-import { SkinPartsGenerateParams } from "../../src/server/skin/parts.ts";
+import { AssetSheetGenerateParams, sheetLayout } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { keyedSheet } from "./support/grid-sheet.ts";
 
@@ -106,52 +106,61 @@ describe("key mode", () => {
   });
 });
 
-describe("pixel_bus.skin_parts_generate", () => {
-  test("each part validates classification without accepting a global classification", () => {
-    const part = { target_slot: "home.bus", prompt: "bus", frame_width: 16, frame_height: 16 };
-    const base = { assembly: "bus", prompt: "a bus", style: "st-1", parts: [part] };
-    for (const name of ["usage", "theme"]) {
-      expect(
-        SkinPartsGenerateParams.safeParse({ ...base, parts: [{ ...part, [name]: "自".repeat(80) }] }).success,
-      ).toBe(true);
-      for (const value of ["", "自".repeat(81), 1])
-        expect(SkinPartsGenerateParams.safeParse({ ...base, parts: [{ ...part, [name]: value }] }).success).toBe(false);
-      expect(SkinPartsGenerateParams.safeParse({ ...base, [name]: "首页插画" }).success).toBe(false);
-    }
-  });
-
-  test("one sheet makes one layered single-frame item per part, sharing the assembly name", async () => {
-    const layout = pickGrid(3, 2, CANVASES);
-    const { output } = await run(
-      "pixel_bus.skin_parts_generate",
+describe("parts made from a reusable asset sheet", () => {
+  const cells = [
+    { target_slot: "bus.body", prompt: "body", anchors: ["hinge.l@0.2,0.5"] },
+    { target_slot: "bus.door.l", prompt: "left door", anchors: ["hinge@0,0.5"] },
+    { target_slot: "bus.door.r", prompt: "right door" },
+  ];
+  const params = {
+    label: "bus parts",
+    assembly: "bus",
+    prompt: "a bus",
+    style: "st-1",
+    grid: { columns: 3, rows: 1 },
+    cells,
+    key: { regions: "the paint" },
+  };
+  const slice = async (sheet: TestInputItem) =>
+    runJob(
+      pixelBusGame,
+      "pixel_bus.asset_sheet_slice",
       {
-        assembly: "bus",
-        prompt: "a small bus",
-        style: "st-1",
-        parts: [
-          {
-            target_slot: "bus.body",
-            prompt: "body",
-            frame_width: 64,
-            frame_height: 32,
-            anchors: ["hinge.l@0.2,0.5"],
-            usage: "首页插画",
-            theme: "果园",
-          },
-          {
-            target_slot: "bus.door.l",
-            prompt: "left door",
-            frame_width: 16,
-            frame_height: 24,
-            anchors: ["hinge@0,0.5"],
-            theme: "太空",
-          },
-          { target_slot: "bus.door.r", prompt: "right door", frame_width: 16, frame_height: 24 },
+        sliced_from: sheet.item_id,
+        mode: "grid",
+        frame: { width: 64, height: 32 },
+        item_frames: [
+          { target_slot: "bus.door.l", width: 16, height: 24 },
+          { target_slot: "bus.door.r", width: 16, height: 24 },
         ],
-        key: { regions: "the paint" },
+        item_classifications: [
+          { target_slot: "bus.body", usage: "首页插画", theme: "果园" },
+          { target_slot: "bus.door.l", theme: "太空" },
+        ],
       },
-      keyedSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows),
+      { inputs: { sliced_from: [sheet] } },
     );
+  const generated = async (empty: number[] = []) => {
+    const layout = sheetLayout(AssetSheetGenerateParams.parse(params));
+    const { output } = await run(
+      "pixel_bus.asset_sheet_generate",
+      params,
+      keyedSheet(layout.canvas.width, layout.canvas.height, 3, 1, empty),
+    );
+    const item = output?.items[0];
+    if (!item) throw Error("Missing sheet");
+    return {
+      item_id: "parts-1",
+      product: "asset_sheet",
+      attributes: item.attributes,
+      content: item.content.bytes,
+      media_type: "image/png",
+    } satisfies TestInputItem;
+  };
+
+  test("one saved sheet is freely sliced into layered parts with individual sizes and classifications", async () => {
+    const sheet = await generated();
+    const { output } = await slice(sheet);
     const items = output?.items ?? [];
     expect(items.map((i) => [i.attributes.target_slot, i.attributes.assembly, i.attributes.frames])).toEqual([
       ["bus.body", "bus", 1],
@@ -163,35 +172,24 @@ describe("pixel_bus.skin_parts_generate", () => {
       [16, 72],
       [16, 72],
     ]);
-    expect(items[2]?.attributes.anchors).toBeUndefined();
     expect(items.map((i) => [i.attributes.usage, i.attributes.theme])).toEqual([
       ["首页插画", "果园"],
       [undefined, "太空"],
       [undefined, undefined],
     ]);
+    expect(items[0]?.attributes.anchors).toHaveLength(1);
+    expect(items[1]?.attributes.anchors).toHaveLength(1);
+    expect(items[2]?.attributes.anchors).toBeUndefined();
     for (const item of items) expect(validateSkinImage(item.content.bytes, item.attributes)).toEqual([]);
-    expect(sections(items[1]?.report?.bytes)).toEqual(["TABLE", "生成", "切格与规整", "拆层", "锚点"]);
+    const again = await slice(sheet);
+    expect(again.output?.items.map((i) => i.content.bytes)).toEqual(items.map((i) => i.content.bytes));
   });
 
-  test("an empty part cell fails with PIXEL_BUS_GRID_UNMET; duplicate slots are refused", async () => {
-    const layout = pickGrid(2, 1, CANVASES);
-    const parts = [
-      { target_slot: "a", prompt: "a", frame_width: 16, frame_height: 16 },
-      { target_slot: "b", prompt: "b", frame_width: 16, frame_height: 16 },
-    ];
-    await expect(
-      run(
-        "pixel_bus.skin_parts_generate",
-        { assembly: "x", prompt: "x", style: "st-1", parts },
-        keyedSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [1]),
-      ),
-    ).rejects.toMatchObject({ code: "PIXEL_BUS_GRID_UNMET" });
-    await expect(
-      run(
-        "pixel_bus.skin_parts_generate",
-        { assembly: "x", prompt: "x", style: "st-1", parts: [parts[0], parts[0]] },
-        new Uint8Array(),
-      ),
-    ).rejects.toThrow(/目标槽有重复/);
+  test("an empty part fails slicing while the paid original stays available", async () => {
+    const sheet = await generated([1]);
+    const original = sheet.content.slice();
+    await expect(slice(sheet)).rejects.toMatchObject({ code: "PIXEL_BUS_SHEET_UNMET" });
+    expect(sheet.content).toEqual(original);
+    expect(sheet.attributes.assembly).toBe("bus");
   });
 });

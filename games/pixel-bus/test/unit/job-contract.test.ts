@@ -10,7 +10,6 @@ import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
-import { CANVASES } from "../../src/server/skin/index.ts";
 import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
@@ -19,16 +18,6 @@ import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
 import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
-
-/** 零件套的网格图按 Job 自己挑的网格画（第一个零件 64 × 32），第 4 格留空。 */
-const partsLayout = pickGrid(3, 2, CANVASES);
-const partsSheet = keyedSheet(
-  partsLayout.canvas.width,
-  partsLayout.canvas.height,
-  partsLayout.columns,
-  partsLayout.rows,
-  [3, 4, 5, 6, 7, 8],
-);
 
 /** 组图：3 格（两格皮肤图、一格界面图），按 Job 自己挑的网格画，余下的格留空。 */
 const sheetLayout = pickGrid(3, 1, SHEET_CANVASES);
@@ -479,36 +468,6 @@ describeJobContract(pixelBusGame, [
     },
     inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
     evidence: [evidence("ev-1", keyedSheet(1024, 1024, 1, 1))],
-    stubs: { "images.generate": images },
-  },
-  {
-    name: "skin_parts_generate (body and two doors)",
-    type: "pixel_bus.skin_parts_generate",
-    params: {
-      assembly: "bus",
-      prompt: "a small bus",
-      style: STYLE_ITEM.item_id,
-      parts: [
-        {
-          target_slot: "bus.body",
-          prompt: "the body",
-          frame_width: 64,
-          frame_height: 32,
-          anchors: ["hinge.l@0.2,0.5"],
-        },
-        {
-          target_slot: "bus.door.l",
-          prompt: "the left door",
-          frame_width: 16,
-          frame_height: 24,
-          anchors: ["hinge@0,0.5"],
-        },
-        { target_slot: "bus.door.r", prompt: "the right door", frame_width: 16, frame_height: 24 },
-      ],
-      key: { color: "#FF00FF", regions: "the paint" },
-    },
-    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
-    evidence: [evidence("ev-1", partsSheet)],
     stubs: { "images.generate": images },
   },
   // 组图（M11 阶段 2a++）：一张图画三格，试切写进报告；切分按产品各一个叶子 Job。

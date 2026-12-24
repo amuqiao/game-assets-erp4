@@ -28,6 +28,7 @@ import {
   type GridLayout,
   type GridSpan,
   gridLayout,
+  gridToStrip,
   NINE_SLICE_PROCESS,
   nineSliceFit,
   PngError,
@@ -365,6 +366,10 @@ const Cell = z.strictObject({
 export const AssetSheetGenerateParams = z
   .strictObject({
     label: z.string().min(1).max(80).meta({ title: "名称", description: "这张组图画的是什么；写进件的属性" }),
+    alpha: z
+      .boolean()
+      .default(true)
+      .meta({ title: "透明底", description: "不透明底覆盖整张图，需铺满所有格并按格切分。" }),
     style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
     prompt: z.string().min(1).max(600).meta({
       title: "整体",
@@ -402,6 +407,9 @@ export const AssetSheetGenerateParams = z
     if (new Set(slots).size !== slots.length)
       issue.addIssue({ code: "custom", path: ["cells"], message: "目标槽有重复" });
     const spans = spansOfCells(p.cells);
+    const layout = sheetLayout(p);
+    if (!p.alpha && layout.columns * layout.rows !== areaOf(spans))
+      issue.addIssue({ code: "custom", path: ["grid"], message: "不透明组图请铺满全部格子" });
     if (p.grid !== undefined && p.grid.columns * p.grid.rows < areaOf(spans))
       issue.addIssue({ code: "custom", path: ["grid"], message: `网格放不下 ${areaOf(spans)} 格` });
     else
@@ -418,7 +426,7 @@ type SheetParams = z.output<typeof AssetSheetGenerateParams>;
 
 /**
  * 组图的画布档位：在皮肤图的三档前加 1536 × 1536。格形状一样时先选它（档位按顺序比，平局取先到的），所以 2 × 2、3 × 3
- * 这类方网格每格更大；横条、竖条照旧选长方形画布。皮肤图与零件套不加这一档，免得每张都按大图付费。
+ * 这类方网格每格更大；横条、竖条照旧选长方形画布。普通皮肤图不加这一档，免得每张都按大图付费。
  */
 export const SHEET_CANVASES: readonly Canvas[] = [{ width: 1536, height: 1536 }, ...CANVASES];
 
@@ -437,7 +445,7 @@ export function sheetLayout(p: Pick<SheetParams, "cells" | "grid">): GridLayout 
  * `styledPrompt` 并入。
  */
 export function sheetPrompt(
-  p: Pick<SheetParams, "cells" | "prompt" | "key">,
+  p: Pick<SheetParams, "cells" | "prompt" | "key" | "assembly"> & { alpha?: boolean },
   layout: GridLayout,
   references: { readonly specified: number; readonly style: number },
 ): string {
@@ -472,7 +480,12 @@ export function sheetPrompt(
     }),
     ...(empty.length > 0 ? [`Cells ${empty.map(number).join(", ")}: completely empty.`] : []),
     `SHARED VIEW & LIGHT: ${p.prompt}. Same camera, scale and light in every cell; each object whole and centred with margin.`,
-    "BACKGROUND: transparent; no ground or shadow.",
+    ...(p.assembly
+      ? [
+          "Separate component parts of one assembly, consistent proportions and orientation. Keep each part isolated in its assigned area.",
+        ]
+      : []),
+    p.alpha === false ? "BACKGROUND: opaque, uniform, untextured." : "BACKGROUND: transparent; no ground or shadow.",
     "FORBIDDEN: grid lines, borders, labels, text, extra objects, objects crossing into another cell.",
     ...(p.key === undefined ? [] : [keyPrompt(p.key)]),
   ].join("\n");
@@ -573,8 +586,8 @@ function sliceStep(
 
 export const assetSheetGenerate = defineJob({
   type: `${JOB_NAMESPACE}.asset_sheet_generate`,
-  title: "AI 组图生成",
-  description: "一次生成多种同画风素材，先保存整张组图。检查后可切分为游戏美术图或界面图。",
+  title: "AI 组图与零件套生成",
+  description: "生成整张组图，填写套名可制作成套零件。试切后可反复调整切分方式、尺寸和锚点，无需再次生图。",
   kind: "PRODUCTION",
   product: "asset_sheet",
   max_items: 1,
@@ -595,11 +608,12 @@ export const assetSheetGenerate = defineJob({
     );
     if (prompt.length > SHEET_PROMPT_MAX)
       return ctx.fail("PIXEL_BUS_PROMPT_TOO_LONG", `组图提示词 ${prompt.length} 字，上限 ${SHEET_PROMPT_MAX}`);
-    const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, plan);
+    const bought = await buyGrid(ctx, prompt, layout, { alpha: params.alpha, quality: params.quality }, plan);
     const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
     const cellSpans = spansOfCells(params.cells);
     const layoutPlaced = placeAll(cells, cellSpans, layout);
     const trial = sliceSheet(bought.image, {
+      mode: params.alpha ? "components" : "grid",
       columns: layout.columns,
       rows: layout.rows,
       expected: expectedSlots(layoutPlaced.slots, layout.columns * layout.rows),
@@ -613,7 +627,7 @@ export const assetSheetGenerate = defineJob({
           item: "格",
           requirement: `${cells.length} 格（${layout.columns} × ${layout.rows}）`,
           measured: trial.problems.length === 0 ? `${trial.pieces.length} 块` : trial.problems.join("；"),
-          verdict: trial.problems.length === 0 ? "通过" : "不通过（切分会失败）",
+          verdict: trial.problems.length === 0 ? "通过" : "请检查原图，分离部件可选择按格切分",
         },
         {
           item: "越格",
@@ -623,7 +637,7 @@ export const assetSheetGenerate = defineJob({
         },
       ]),
       generateStep(prompt, bought, styled, layout, params.quality),
-      sliceStep("试切", trial, layoutPlaced.placed),
+      sliceStep(params.alpha ? "试切" : "按格试切", trial, layoutPlaced.placed),
     ];
     return {
       items: [
@@ -662,8 +676,22 @@ interface ReadSheet {
 type FailContext = { fail(code: string, message: string): never };
 
 /** 读组图并切开；件数不符即失败（问题写进错误详情）。 */
-function readSheet(ctx: FailContext, item: InputItem, padding: number, scale: number): ReadSheet {
+const cutMode = choice({ components: "自动识别轮廓", grid: "按格切分" }).default("components").meta({
+  title: "切分方式",
+  description: "默认一格一个主体。同格有分离部件或使用不透明底时，按格保留全部部件，越界部分会被切开。",
+});
+function readSheet(
+  ctx: FailContext,
+  item: InputItem,
+  padding: number,
+  scale: number,
+  mode: z.output<typeof cutMode>,
+): ReadSheet {
   const a = item.attributes;
+  if (a.alpha === false) {
+    if (mode !== "grid") ctx.fail("PIXEL_BUS_SHEET_UNMET", "不透明组图请按格切分");
+    padding = 0;
+  }
   const [columns, rows] = [Number(a.columns), Number(a.rows)];
   const cells = (a.cells as readonly string[]).map((c) => parseCell(c) as SheetCell);
   for (const cell of cells) {
@@ -677,7 +705,7 @@ function readSheet(ctx: FailContext, item: InputItem, padding: number, scale: nu
   const laid = placeAll(cells, spans, layout);
   const result = sliceSheet(
     decodePng(item.content),
-    { ...layout, expected: expectedSlots(laid.slots, columns * rows), spans: laid.spans },
+    { ...layout, mode, expected: expectedSlots(laid.slots, columns * rows), spans: laid.spans },
     { padding, scale },
   );
   if (result.problems.length > 0)
@@ -719,6 +747,7 @@ const frameSide = (title: string) =>
 export const AssetSheetSliceParams = z
   .strictObject({
     sliced_from: sheetRef,
+    mode: cutMode,
     item_classifications: z
       .array(
         z.strictObject({
@@ -751,6 +780,10 @@ export const AssetSheetSliceParams = z
           width: frameSide("帧宽"),
           height: frameSide("帧高"),
           fit_anchor: FitAnchorChoice.optional(),
+          anchors: AnchorsParam.optional().meta({
+            title: "替换锚点",
+            description: "覆盖原件的锚点，坐标相对本件内容框。",
+          }),
         }),
       )
       .min(1)
@@ -775,6 +808,10 @@ export const AssetSheetSliceParams = z
     const classifiedSlots = (p.item_classifications ?? []).map((c) => c.target_slot);
     if (new Set(classifiedSlots).size !== classifiedSlots.length)
       issue.addIssue({ code: "custom", path: ["item_classifications"], message: "目标槽有重复" });
+    p.item_frames?.forEach((part, i) => {
+      for (const message of anchorProblems(part.anchors))
+        issue.addIssue({ code: "custom", path: ["item_frames", i, "anchors"], message });
+    });
     const slots = (p.item_frames ?? []).map((f) => f.target_slot);
     if (new Set(slots).size !== slots.length)
       issue.addIssue({ code: "custom", path: ["item_frames"], message: "目标槽有重复" });
@@ -790,7 +827,22 @@ function uniformFrames(
   blocks: readonly SlicePiece[],
   sizes: readonly { width: number; height: number }[],
   anchors: readonly FitAnchor[],
+  opaque: boolean,
 ) {
+  if (opaque) {
+    const framed = blocks.map(({ image }, i) => {
+      const size = sizes[i];
+      if (!size) throw Error("Missing frame size");
+      return gridToStrip(image, gridLayout(1, 1, image), {
+        frames: 1,
+        frame_width: size.width,
+        frame_height: size.height,
+        alpha: false,
+        padding: 0,
+      });
+    });
+    return { images: framed.map((f) => f.strip), factors: framed.map((f) => f.scale) };
+  }
   // 块带切分留的透明边：先裁到内容框，锚点与系数才相对可见的内容（脚底才真正贴帧底）。
   const pieces = blocks.map((b) => {
     const box = contentBox(b.image);
@@ -840,6 +892,7 @@ export const assetSheetSlice = defineJob({
       await ctx.readInput("sliced_from"),
       params.padding,
       params.frame === undefined ? params.scale : 1,
+      params.mode,
     );
     const mine = piecesFor(sheet, "skin_image");
     if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为游戏美术图的格");
@@ -869,30 +922,34 @@ export const assetSheetSlice = defineJob({
             mine.map(
               (m) => params.item_frames?.find((f) => f.target_slot === m.cell.slot)?.fit_anchor ?? params.fit_anchor,
             ),
+            sheet.item.attributes.alpha === false,
           );
     const key =
       params.layers && sheet.keyColor !== null
         ? ({ color: sheet.keyColor, regions: "组图里画成键色的部分" } as KeyParams)
         : null;
-    const sliced = sliceStep("切分", sheet.result, sheet.placed, [
+    const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed, [
       {
         kind: "LIST",
         title: "尺寸",
         entries: [
           framed === null || params.frame === undefined
-            ? `整张缩放 ${params.scale}，每块按自己的包围盒（含留边 ${params.padding} px）`
-            : `统一帧 ${params.frame.width} × ${params.frame.height}${
-                params.item_frames === undefined
-                  ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
-                  : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
-              }，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
+            ? `整张缩放 ${params.scale}，每块按自己的包围盒（含留边 ${sheet.result.options.padding} px）`
+            : sheet.item.attributes.alpha === false
+              ? "不透明底按每件帧比例居中裁满"
+              : `统一帧 ${params.frame.width} × ${params.frame.height}${
+                  params.item_frames === undefined
+                    ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
+                    : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
+                }，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
         ],
       },
     ]);
     const items = mine.map(({ cell, piece }, i) => {
       const image = framed?.images[i] ?? piece.image;
       const layered = key === null ? null : layerStrip(image, key);
-      const given = anchorsOf(sheet, cell.slot);
+      const given =
+        params.item_frames?.find((f) => f.target_slot === cell.slot)?.anchors ?? anchorsOf(sheet, cell.slot);
       const anchors = given.length === 0 ? null : frameAnchors(image, image.width, image.height, given);
       const rows: ConclusionRow[] = [
         {
@@ -958,6 +1015,7 @@ const UiTarget = z
 export const AssetSheetSliceUiParams = z
   .strictObject({
     sliced_from: sheetRef,
+    mode: cutMode,
     padding,
     targets: z
       .array(UiTarget)
@@ -984,7 +1042,7 @@ export const assetSheetSliceUi = defineJob({
   params: AssetSheetSliceUiParams,
   timeout_ms: 120_000,
   async execute(ctx, params) {
-    const sheet = readSheet(ctx, await ctx.readInput("sliced_from"), params.padding, 1);
+    const sheet = readSheet(ctx, await ctx.readInput("sliced_from"), params.padding, 1, params.mode);
     const mine = piecesFor(sheet, "ui_image");
     if (mine.length === 0) return ctx.fail("PIXEL_BUS_SHEET_UNMET", "组图里没有目标为界面图的格");
     const slots = mine.map((m) => m.cell.slot);
@@ -999,7 +1057,7 @@ export const assetSheetSliceUi = defineJob({
           ...(unknown.length === 0 ? [] : [`组图里没有这些界面图槽：${unknown.join("、")}`]),
         ].join("；"),
       );
-    const sliced = sliceStep("切分", sheet.result, sheet.placed);
+    const sliced = sliceStep(params.mode === "grid" ? "按格切分" : "切分", sheet.result, sheet.placed);
     const items = mine.map(({ cell, piece }) => {
       const target = params.targets.find((t) => t.target_slot === cell.slot) as z.output<typeof UiTarget>;
       const { top, right, bottom, left } = target.slice;

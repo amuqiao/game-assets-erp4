@@ -2,7 +2,6 @@ import { z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { ModelSkinParams, ModelUiParams } from "../../src/server/model-render.ts";
 import { SkinImageGenerateParams, UiImageGenerateParams } from "../../src/server/skin/index.ts";
-import { SkinPartsGenerateParams } from "../../src/server/skin/parts.ts";
 import {
   AssetSheetGenerateParams,
   AssetSheetSliceParams,
@@ -58,7 +57,6 @@ describe("media production parameter contract", () => {
     for (const params of [
       SkinImageGenerateParams,
       UiImageGenerateParams,
-      SkinPartsGenerateParams,
       AssetSheetGenerateParams,
       AssetSheetSliceParams,
       AssetSheetSliceUiParams,

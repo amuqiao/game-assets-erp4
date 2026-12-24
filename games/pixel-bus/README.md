@@ -187,7 +187,6 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `pixel_bus.skin_image_generate` | 游戏美术图生成（付费）：可只写画面，也可选画风、指定参考或两者同用。指定参考在前，画风参考经 `style.references` 追加；按帧宽高比在三档画布里挑网格（可指定 `grid`），一张图画 N 帧，再网格转横条（`@erp4/sdk/png` `gridToStrip`：透明底按内容框共同缩放、底边居中留白；不透明铺满裁切）；该有内容的格为空即 `PIXEL_BUS_GRID_UNMET`；可选 `key`（键色模式：提示词要求把指定部分画成纯键色，出图后拆成 shade / detail / highlight 按行叠放）、`anchors`（按内容框给）、`assembly`；报告：结论 → 生成 → 网格转横条 → 规整（→ 拆层 → 锚点）（ERP4 ADR-0042 §4、§12） |
 | `pixel_bus.home_image_generate` | 首页图生成（付费）。只填主题即可，按主题创作完整竖版插画。画风和参考图可选。与自由生图共用游戏美术图产品、来源和交付规则。 |
 | `pixel_bus.home_image_focus` | 首页插画取景（免费）。从一张首页插画派生带主体框的新件，原始 PNG 字节不变。 |
-| `pixel_bus.skin_parts_generate` | 零件套生成（付费）：带画风在一张图里按网格画 1–6 个零件（如车身、左门、右门），各按自己的交付尺寸规整成一件单帧游戏美术图，共用 `assembly`；可选 `key` 键色拆层；锚点按内容框给，换算成帧坐标 |
 | `pixel_bus.asset_sheet_generate` | 组图生成（付费）：带画风在一张透明底大图里按网格画 1–16 格（每格目标为游戏美术图或界面图），提示词按分节模板拼（参考的作用、格内容、统一视角与光照、背景、禁止项、键色），上限 2500 字；试切一遍写进报告（件数不符只记录） |
 | `pixel_bus.asset_sheet_slice` | 组图切分到游戏美术图（免费叶子）：按连通域归格（`sliceSheet`），件数不符即 `PIXEL_BUS_SHEET_UNMET`；`scale` 整张一个系数，或 `frame` 统一帧尺寸（`item_frames` 让个别件用自己的尺寸）；组图的格可跨多个位（`span`）；组图带键色时拆层；锚点换算成帧坐标；带套名 |
 | `pixel_bus.asset_sheet_slice_ui` | 组图切分到界面图（免费叶子）：`targets` 给每个界面图槽的交付尺寸与九宫格边距（缺一个或多给都失败） |
@@ -197,7 +196,8 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 **指定参考**（ERP4 ADR-0042 §6）：游戏美术图、界面图、组图、参考图的生成 Job 可以带 `derived_from_reference` / `derived_from_skin`（界面图为 `derived_from_ui`）。各角色合计 1–2 件，排在画风参考之前交给生图，并记为新件的来源。分层的游戏美术图不能作参考。多件对应同一份图片内容时只发送一次。报告按实际送图顺序列出各件号和用途。
 
 **零件与派生怎么选**：
-- **零件套 `skin_parts_generate`，或组图**：一张图里一起画几样东西，画风与比例一致，但各件之间不保证精确对位。适合小人的多个姿态、一关里的一组车或道具。
+- **已付费原图复用**　使用 `asset_sheet_generate`，成套零件填写 `assembly` 和每格目标。试切结果在原件报告中。按产品提交 `asset_sheet_slice` 或 `asset_sheet_slice_ui`，`sliced_from` 填原件 ID。默认按轮廓识别。同一格有多个独立部件时，核对边界后选择「按格切分」即 `mode=grid`，越界会被裁开。不透明底须铺满网格。游戏美术图可在统一尺寸基础上用 `item_frames` 覆盖尺寸、对齐和锚点，`item_classifications` 设置用途与主题。重复切分不调用模型。
+- **成套零件与组图**：一张图里一起画几样东西，画风与比例一致，但各件之间不保证精确对位。适合小人的多个姿态、一关里的一组车或道具。
 - **派生**：先出整图（如整车的参考图，或未分层的游戏美术图），再分别生成各零件（车身不带门、左门、右门），每次都把整图作指定参考，锚点按各零件的内容框给。适合车门这类要和主体严丝合缝的零件。试样里，车身和门在一张图里一起画对不上：门大了约两倍，角度也不对。
 
 ### 游戏美术图的用途与主题

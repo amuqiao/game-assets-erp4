@@ -249,6 +249,51 @@ describe("pixel_bus.asset_sheet_slice", () => {
     expect(perItem).toEqual(centred);
   });
 
+  test("opaque parts cover the target frame without transparent padding", async () => {
+    const image = blankImage(128, 64);
+    image.data.fill(255);
+    const source = sheetItem(encodePng(image), {
+      columns: 2,
+      rows: 1,
+      cells: ["skin_image:bus.left", "skin_image:bus.right"],
+      alpha: false,
+    });
+    const result = await slice(
+      "pixel_bus.asset_sheet_slice",
+      { mode: "grid", frame: { width: 24, height: 48 } },
+      source,
+    );
+    const items = result.output?.items ?? [];
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(decodePng(item.content.bytes).data.every((value) => value === 255)).toBe(true);
+  });
+
+  test("grid recut preserves disconnected parts, rejects empty cells and never repurchases", async () => {
+    const raw = blankImage(128, 64);
+    for (const left of [3, 35, 70])
+      for (let y = 10; y < 50; y++)
+        for (let x = left; x < left + 22; x++) raw.data.set([255, 88, 52, 255], (y * 128 + x) * 4);
+    const source = sheetItem(encodePng(raw), {
+      columns: 2,
+      rows: 1,
+      cells: ["skin_image:bus.left", "skin_image:bus.right"],
+      assembly: "sample",
+    });
+    const before = prompts.length;
+    await expect(slice("pixel_bus.asset_sheet_slice", {}, source)).rejects.toMatchObject({
+      code: "PIXEL_BUS_SHEET_UNMET",
+    });
+    const result = await slice("pixel_bus.asset_sheet_slice", { mode: "grid", padding: 0 }, source);
+    const images = result.output?.items.map((i) => decodePng(i.content.bytes)) ?? [];
+    expect(images.map((i) => i.width)).toEqual([54, 22]);
+    expect(images[0]?.data[30 * 4 + 3]).toBe(0);
+    expect(prompts.length).toBe(before);
+    const empty = sheetItem(encodePng(blankImage(128, 64)), source.attributes);
+    await expect(slice("pixel_bus.asset_sheet_slice", { mode: "grid" }, empty)).rejects.toMatchObject({
+      code: "PIXEL_BUS_SHEET_UNMET",
+    });
+  });
+
   test("an empty cell or an object in a cell that should be empty fails with PIXEL_BUS_SHEET_UNMET", async () => {
     const missing = encodePng(gridSheetPixels(width, height, layout.columns, layout.rows, [1, 3, 4, 5, 6, 7, 8]));
     await expect(slice("pixel_bus.asset_sheet_slice", {}, sheetItem(missing, ATTRS))).rejects.toMatchObject({

@@ -32,7 +32,6 @@ import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { levelRemeasure } from "./src/server/remeasure.ts";
 import { homeImageFocus } from "./src/server/skin/home-focus.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
-import { skinPartsGenerate } from "./src/server/skin/parts.ts";
 import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/selections.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { STUDIOS } from "./src/server/studios.ts";
@@ -65,7 +64,6 @@ const jobs: readonly AnyJobDeclaration[] = [
   ...STYLE_JOBS,
   ...SKIN_JOBS,
   ...SKIN_SELECTION_JOBS,
-  skinPartsGenerate,
   ...SHEET_JOBS,
   ...AUDIO_JOBS,
   audioBatch,

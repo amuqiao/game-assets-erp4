@@ -207,6 +207,8 @@ export function sliceSheet(
     readonly rows: number;
     readonly expected?: number | readonly number[];
     readonly spans?: readonly GridSpan[];
+    /** 显式按格归组，同格的分离部件作为一件。默认严格核对连通域。 */
+    readonly mode?: "components" | "grid";
   },
   options: Partial<SheetOptions> = {},
 ): SheetSliceResult {
@@ -218,7 +220,6 @@ export function sliceSheet(
   const data = cleaned.image.data;
   const solid = new Uint8Array(width * height);
   for (let i = 0; i < solid.length; i++) if ((data[i * 4 + 3] as number) >= o.solid_alpha) solid[i] = 1;
-  const { labels, count } = labelComponents(solid, width, height);
   const [cw, ch] = [width / grid.columns, height / grid.rows];
   const cells = grid.columns * grid.rows;
   // `master[c]`：第 c 格归哪个区域（没有跨格时就是自己）；`extent[c]`：区域左上角那格的跨度。
@@ -247,39 +248,49 @@ export function sliceSheet(
     master[
       Math.min(grid.rows - 1, Math.floor(y / ch)) * grid.columns + Math.min(grid.columns - 1, Math.floor(x / cw))
     ] as number;
-  const groups: number[][] = Array.from({ length: count + 1 }, () => []);
-  for (let p = 0; p < labels.length; p++) if (labels[p] !== 0) groups[labels[p] as number]?.push(p);
   const units: Unit[][] = Array.from({ length: cells }, () => []);
   const noise = new Array<number>(cells).fill(0);
-  for (const pixels of groups.slice(1)) {
-    const byCell = new Map<number, number[]>();
-    for (const p of pixels) {
-      const c = cellAt(p % width, Math.floor(p / width));
-      const list = byCell.get(c) ?? [];
-      list.push(p);
-      byCell.set(c, list);
-    }
-    // 粘连：至少两格各占到最大一格的 `fragment_ratio`（越格一点点的物体不算）。
-    const largest = Math.max(...[...byCell.values()].map((list) => list.length));
-    const heavy = [...byCell.values()].filter((list) => list.length >= o.fragment_ratio * largest);
-    if (heavy.length >= 2) {
-      // 粘连：在格线处劈开，格内重新标号。
-      for (const [c, list] of byCell) {
-        const mask = new Uint8Array(width * height);
-        for (const p of list) mask[p] = 1;
-        const sub = labelComponents(mask, width, height);
-        const parts: number[][] = Array.from({ length: sub.count + 1 }, () => []);
-        for (const p of list) parts[sub.labels[p] as number]?.push(p);
-        for (const part of parts.slice(1))
-          if (part.length < o.min_area) noise[c] = (noise[c] as number) + 1;
-          else units[c]?.push(unitOf(part, width, true));
+  if (grid.mode === "grid") {
+    const grouped: number[][] = Array.from({ length: cells }, () => []);
+    for (let p = 0; p < solid.length; p++) if (solid[p]) grouped[cellAt(p % width, Math.floor(p / width))]?.push(p);
+    grouped.forEach((pixels, c) => {
+      if (pixels.length >= o.min_area) units[c]?.push(unitOf(pixels, width, false));
+      else if (pixels.length) noise[c] = 1;
+    });
+  } else {
+    const { labels, count } = labelComponents(solid, width, height);
+    const groups: number[][] = Array.from({ length: count + 1 }, () => []);
+    for (let p = 0; p < labels.length; p++) if (labels[p] !== 0) groups[labels[p] as number]?.push(p);
+    for (const pixels of groups.slice(1)) {
+      const byCell = new Map<number, number[]>();
+      for (const p of pixels) {
+        const c = cellAt(p % width, Math.floor(p / width));
+        const list = byCell.get(c) ?? [];
+        list.push(p);
+        byCell.set(c, list);
       }
-      continue;
+      // 粘连：至少两格各占到最大一格的 `fragment_ratio`（越格一点点的物体不算）。
+      const largest = Math.max(...[...byCell.values()].map((list) => list.length));
+      const heavy = [...byCell.values()].filter((list) => list.length >= o.fragment_ratio * largest);
+      if (heavy.length >= 2) {
+        // 粘连：在格线处劈开，格内重新标号。
+        for (const [c, list] of byCell) {
+          const mask = new Uint8Array(width * height);
+          for (const p of list) mask[p] = 1;
+          const sub = labelComponents(mask, width, height);
+          const parts: number[][] = Array.from({ length: sub.count + 1 }, () => []);
+          for (const p of list) parts[sub.labels[p] as number]?.push(p);
+          for (const part of parts.slice(1))
+            if (part.length < o.min_area) noise[c] = (noise[c] as number) + 1;
+            else units[c]?.push(unitOf(part, width, true));
+        }
+        continue;
+      }
+      const unit = unitOf(pixels, width, false);
+      const c = cellAt(unit.cx, unit.cy);
+      if (pixels.length < o.min_area) noise[c] = (noise[c] as number) + 1;
+      else units[c]?.push(unit);
     }
-    const unit = unitOf(pixels, width, false);
-    const c = cellAt(unit.cx, unit.cy);
-    if (pixels.length < o.min_area) noise[c] = (noise[c] as number) + 1;
-    else units[c]?.push(unit);
   }
   const problems: string[] = [];
   const kept: Unit[][] = [];
@@ -348,7 +359,13 @@ export function sliceSheet(
         for (let x = 0; x < crop.width; x++) {
           const p = (crop.y + y) * width + crop.x + x;
           // 只留本块与它的抗锯齿边；别的块的实心像素不带进来。
-          if (region[p] === 0 || (owner[p] !== -1 && owner[p] !== c) || (solid[p] === 1 && owner[p] === -1)) continue;
+          if (
+            (grid.mode === "grid" && cellAt(crop.x + x, crop.y + y) !== c) ||
+            region[p] === 0 ||
+            (owner[p] !== -1 && owner[p] !== c) ||
+            (solid[p] === 1 && owner[p] === -1)
+          )
+            continue;
           out.data.set(data.subarray(p * 4, p * 4 + 4), (y * crop.width + x) * 4);
         }
       const [cx0, cy0] = [(c % grid.columns) * cw, Math.floor(c / grid.columns) * ch];

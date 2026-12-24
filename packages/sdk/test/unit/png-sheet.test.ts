@@ -203,3 +203,30 @@ describe("sliceSheet spans", () => {
     ).toThrow(RangeError);
   });
 });
+
+test("grid mode respects a span without copying adjacent ink into the padding", () => {
+  const image = blankImage(120, 40);
+  rect(image, 2, 8, 15, 20, RED);
+  rect(image, 62, 8, 18, 20, RED);
+  rect(image, 80, 8, 20, 20, BLUE);
+  rect(image, 80, 8, 1, 20, [30, 40, 200, 48]);
+  const result = sliceSheet(
+    image,
+    { columns: 3, rows: 1, spans: [{ cell: 0, columns: 2, rows: 1 }], mode: "grid" },
+    OPTIONS,
+  );
+  expect(result.problems).toEqual([]);
+  expect(result.pieces.map((p) => [p.cell, p.content.width])).toEqual([
+    [0, 78],
+    [2, 19],
+  ]);
+  expect(result.pieces[1]?.image.data.some((value, index) => index % 4 === 3 && value === 48)).toBe(true);
+  for (const piece of result.pieces) {
+    const bytes = piece.image.data;
+    for (let i = 0; i < bytes.length; i += 4)
+      if (bytes[i + 3]) expect(bytes[i]).toBe(piece.cell === 0 ? RED[0] : BLUE[0]);
+  }
+  expect(
+    sliceSheet(image, { columns: 3, rows: 1, expected: [1, 0, 1], mode: "grid" }, OPTIONS).problems.join(),
+  ).toMatch(/should be empty/);
+});

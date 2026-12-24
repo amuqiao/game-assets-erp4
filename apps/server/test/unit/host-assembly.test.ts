@@ -143,7 +143,6 @@ describe("assembleHost", () => {
       ["pixel_bus.ui_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.vehicle_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.passenger_skin_compose", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.skin_parts_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       // 组图（ADR-0042 §4、§6）：生成编排一个生图子 Job；两个切分是免费的叶子。
       ["pixel_bus.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],

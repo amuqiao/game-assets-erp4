@@ -333,23 +333,29 @@ test("ui image: three named states, each fitted by the slice, joined into one st
   });
 });
 
-test("skin parts: one sheet makes a body and two doors, each layered with anchors on the frame (M11 2a+)", async () => {
-  const done = await run("pixel_bus.skin_parts_generate", {
+test("saved parts sheet is sliced into a layered body and doors with their own sizes and anchors", async () => {
+  const generated = await run("pixel_bus.asset_sheet_generate", {
+    label: "bus parts",
     assembly: "bus",
     prompt: "a small bus",
     style,
-    parts: [
-      { target_slot: "bus.body", prompt: "the body", frame_width: 96, frame_height: 48, anchors: ["hinge.l@0.2,0.5"] },
-      {
-        target_slot: "bus.door.l",
-        prompt: "the left door",
-        frame_width: 24,
-        frame_height: 32,
-        anchors: ["hinge@0,0.5"],
-      },
-      { target_slot: "bus.door.r", prompt: "the right door", frame_width: 24, frame_height: 32 },
+    grid: { columns: 3, rows: 1 },
+    cells: [
+      { target_slot: "bus.body", prompt: "the body", anchors: ["hinge.l@0.2,0.5"] },
+      { target_slot: "bus.door.l", prompt: "the left door", anchors: ["hinge@0,0.5"] },
+      { target_slot: "bus.door.r", prompt: "the right door" },
     ],
     key: { regions: "the body paint" },
+  });
+  const original = generated.result.items[0].item_id;
+  const done = await run("pixel_bus.asset_sheet_slice", {
+    sliced_from: original,
+    mode: "grid",
+    frame: { width: 96, height: 48 },
+    item_frames: [
+      { target_slot: "bus.door.l", width: 24, height: 32 },
+      { target_slot: "bus.door.r", width: 24, height: 32 },
+    ],
   });
   const items = await Promise.all(
     (done.result.items as Json[]).map(async (i) => (await call("GET", `/items/${i.item_id}`)).body),
@@ -363,13 +369,8 @@ test("skin parts: one sheet makes a body and two doors, each layered with anchor
   ]);
   expect(items[0]?.attributes.layers).toEqual(["shade", "detail", "highlight"]);
   expect(items[1]?.attributes.anchors).toHaveLength(1);
-  const products = (await call("GET", "/products")).body.items as Json[];
-  expect(products.find((p) => p.id === "skin_image")?.media.frames).toEqual({
-    count: "frames",
-    labels: "states",
-    layers: "layers",
-    anchors: "anchors",
-  });
+  for (const item of items) expect(item.sources).toMatchObject([{ role: "sliced_from", item: { id: original } }]);
+  expect((await call("GET", `/items/${original}`)).body.product_id).toBe("asset_sheet");
 });
 
 test("asset sheet: one 2 × 2 sheet, sliced into three skin images and one ui image sourced from it (M11 2a++)", async () => {

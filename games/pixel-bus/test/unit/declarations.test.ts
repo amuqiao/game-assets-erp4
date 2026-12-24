@@ -71,7 +71,6 @@ describe("game", () => {
       "pixel_bus.ui_image_generate",
       "pixel_bus.vehicle_skin_compose",
       "pixel_bus.passenger_skin_compose",
-      "pixel_bus.skin_parts_generate",
       "pixel_bus.asset_sheet_generate",
       "pixel_bus.asset_sheet_slice",
       "pixel_bus.asset_sheet_slice_ui",
@@ -405,7 +404,6 @@ describe("jobs", () => {
         "ui_image_generate",
         "vehicle_skin_compose",
         "passenger_skin_compose",
-        "skin_parts_generate",
         "asset_sheet_generate",
       ].map((key) => {
         const composed = key.endsWith("_compose");
