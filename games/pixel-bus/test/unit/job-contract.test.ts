@@ -13,9 +13,14 @@ import { vi } from "vitest";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { labConvert, labPerfect, labPixelOE } from "../../src/server/art/chains/lab/convert.ts";
+import { labDirect } from "../../src/server/art/chains/lab/direct.ts";
 import { labBead, labSketch } from "../../src/server/art/chains/lab/image.ts";
 import { labInstruct } from "../../src/server/art/chains/lab/instruct.ts";
+import { drawCommands, INSTRUCT_EXAMPLE } from "../../src/server/art/chains/lab/instruct-draw.ts";
 import { artLabMatrix } from "../../src/server/art/chains/lab/matrix.ts";
+import { labReference } from "../../src/server/art/chains/lab/reference.ts";
+import { labRefine } from "../../src/server/art/chains/lab/refine.ts";
+import { labScene } from "../../src/server/art/chains/lab/scene.ts";
 import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
@@ -337,6 +342,41 @@ describeJobContract(pixelBusGame, [
     params: { name: "原图实验", evidence: "ev-1" },
     evidence: [evidence("ev-1", artworkPng(presetGrid("s38x52")))],
   })),
+  { name: labScene.job.title, type: labScene.job.type, params: exampleParams(labScene.job) },
+  {
+    name: labDirect.job.title,
+    type: labDirect.job.type,
+    params: exampleParams(labDirect.job),
+    stubs: { "texts.generate": async () => ({ result: textsResult({ rows: drawCommands(INSTRUCT_EXAMPLE).rows }) }) },
+  },
+  {
+    name: labRefine.job.title,
+    type: labRefine.job.type,
+    params: exampleParams(labRefine.job),
+    stubs: {
+      "texts.generate": async ({ callKey }) => ({
+        result: textsResult(
+          callKey === "drawing-0" ? INSTRUCT_EXAMPLE : { drawing: INSTRUCT_EXAMPLE, critique: "保持大轮廓" },
+        ),
+      }),
+    },
+  },
+  {
+    name: labReference.job.title,
+    type: labReference.job.type,
+    params: { ...exampleParams(labReference.job), reference: REFERENCE.item_id },
+    inputs: { reference: [REFERENCE] },
+    evidence: [
+      evidence(
+        "ev-1",
+        encodePng(
+          renderFakeAi(pixelArtGrid(38, 52, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n })
+            .image,
+        ),
+      ),
+    ],
+    stubs: { "images.generate": images },
+  },
   { name: labInstruct.job.title, type: labInstruct.job.type, params: exampleParams(labInstruct.job) },
   { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },

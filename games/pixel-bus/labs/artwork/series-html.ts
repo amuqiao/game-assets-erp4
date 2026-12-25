@@ -17,6 +17,7 @@ export interface ExperimentRow {
   cost: number | null;
   duration: number | null;
   original: string | null;
+  guide?: string;
   item: null | {
     id: string;
     title: string;
@@ -95,12 +96,13 @@ function sample(row: ExperimentRow): string {
 <div class="sample-heading"><span class="route">${escapeHtml(row.code)} · ${escapeHtml(row.family)}</span><span class="status ${item?.status ?? "EMPTY"}">${escapeHtml(status)}</span></div>
 <h3>${escapeHtml(row.title)}</h3>
 <code title="单击选中完整 Job 类型">${escapeHtml(row.type)}</code>
-<p class="muted">${version(row)} · ${escapeHtml(row.round)} · ${escapeHtml(row.mode)} ${typeof row.params.原图证据 === "string" ? " · " + escapeHtml(row.params.原图证据.slice(-6)) : ""}</p>
+<p class="muted">${version(row)} · ${escapeHtml(row.round)} · ${escapeHtml(row.mode)} ${typeof row.params.原图证据 === "string" ? " · " + escapeHtml(row.params.原图证据.slice(-6)) : typeof row.params.original === "string" ? " · " + escapeHtml(row.params.original.slice(-6)) : ""}</p>
 ${item ? image(item.image, item.title) : '<div class="missing">本次未产出画作</div>'}
 ${row.error ? `<p class="error" role="note">${escapeHtml(row.error)}</p>` : ""}
 ${item ? `<p class="review"><strong>${STATUS[item.status]}</strong>${item.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</p>${item.note ? `<p class="review-note">${escapeHtml(item.note)}</p>` : ""}` : ""}
 <p class="cost">${row.cost === null ? "费用未知" : MONEY.format(row.cost)} · ${row.duration === null ? "耗时未记录" : seconds(row.duration)}</p>
 <div class="links">${item ? `<a href="${escapeHtml(urlFor("items", item.id))}" target="_blank" rel="noopener noreferrer">审核素材</a><a href="${escapeHtml(urlFor("items", item.id))}/report" target="_blank" rel="noopener noreferrer">生产报告</a>` : ""}<a href="${escapeHtml(urlFor("jobs", row.job))}" target="_blank" rel="noopener noreferrer">任务记录</a></div>
+${row.guide ? `<details><summary>查看引导用参考原画</summary>${image(row.guide, "引导用参考原画", true)}</details>` : ""}
 ${row.original ? `<details><summary>查看规整前原图预览</summary>${image(row.original, "规整前原图预览", true)}</details>` : ""}
 ${item ? `<details class="metrics"><summary>查看机器评估</summary><dl><dt>评估版本</dt><dd>${escapeHtml(item.model)}</dd><dt>画面区间</dt><dd>${item.hit ? "命中" : "未命中"}</dd><dt>色数</dt><dd>${item.colors}</dd><dt>行均色数</dt><dd>${item.rowColors.toFixed(2)}</dd><dt>轮廓覆盖</dt><dd>${(item.outline * 100).toFixed(1)}%</dd><dt>画面损失</dt><dd>${item.loss.toFixed(2)}</dd></dl></details>` : ""}
 <details><summary>参考项目与借鉴方式</summary>${referenceList(row.refs)}</details>

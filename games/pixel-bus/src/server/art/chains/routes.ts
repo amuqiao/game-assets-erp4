@@ -33,6 +33,11 @@ const grid: Reference = {
   url: "https://github.com/theamusing/perfectPixel",
   use: "网格还原对照。该 Job 使用自己的格距估计，原版另见 A2。",
 };
+const structured: Reference = {
+  name: "OpenAI Structured Outputs",
+  url: "https://developers.openai.com/api/docs/guides/structured-outputs/",
+  use: "通过平台远端文字子任务请求结构化输出，由游戏再次校验。",
+};
 const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof families}${number}`; refs: Reference[] }> = {
   art_lab_convert: {
     code: "A1",
@@ -70,6 +75,31 @@ const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof famili
       },
     ],
   },
+  art_lab_reference: {
+    code: "B3",
+    refs: [
+      {
+        ...image,
+        url: "https://developers.openai.com/api/docs/guides/image-generation/#edit-images",
+        use: "通过 ERP4 图像子任务传入一件明确选择的参考原画，引导构图。",
+      },
+      grid,
+    ],
+  },
+  art_lab_direct: { code: "C1", refs: [structured] },
+  art_lab_refine: {
+    code: "C3",
+    refs: [
+      structured,
+      shapes,
+      {
+        name: "Self-Refine",
+        url: "https://github.com/madaan/self-refine",
+        use: "借鉴先绘制、观察、再修订的思路，反馈真实格图与画面测量，不运行上游代码。",
+      },
+    ],
+  },
+  art_lab_scene: { code: "E1", refs: [layers, shapes] },
   art_lab_instruct: {
     code: "C2",
     refs: [

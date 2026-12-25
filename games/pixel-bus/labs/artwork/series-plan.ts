@@ -47,3 +47,26 @@ export function newAttempt(route: string, input: Record<string, unknown>) {
     (key === "art_lab_instruct" && typeof p.commands === "string");
   return { entry, params: p, paid: job.paid === true && !replay };
 }
+
+/** 模板只存题意。真实资源在本机显式绑定，最终写入轮次的仍是可独立重放的完整计划。 */
+export function bindMaterials(plan: z.output<typeof planSchema>, raw: unknown) {
+  const entries = z.record(subject, z.uuid()).parse(raw);
+  const used = new Set<string>();
+  const cases = plan.cases.map((c) => {
+    if ("job_id" in c) return c;
+    if (
+      !["A1", "A2", "A3", "B3"].includes(c.route) ||
+      "original" in c.params ||
+      "reference" in c.params ||
+      "evidence" in c.params
+    )
+      return c;
+    const key = c.route === "B3" ? "reference" : "original";
+    const id = entries[c.subject];
+    if (!Object.hasOwn(entries, c.subject) || !id) throw Error(`缺少材料：${c.subject}（${key}）`);
+    used.add(c.subject);
+    return { ...c, params: { ...c.params, [key]: id } };
+  });
+  for (const name of Object.keys(entries)) if (!used.has(name)) throw Error(`材料未使用或已有绑定：${name}`);
+  return { ...plan, cases };
+}

@@ -61,7 +61,7 @@ const name = {
 export const referenceImage = defineProduct({
   id: "reference_image",
   title: "参考图",
-  description: "定画风用的参考：导入的图或生成的图；不进游戏，只作画风的来源",
+  description: "导入或生成的参考原画，用于画风、引导生图及原图转换，不直接交付游戏",
   attributes: [
     name,
     {

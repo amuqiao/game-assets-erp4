@@ -133,6 +133,7 @@ describe("game", () => {
       "PIXEL_BUS_WRITE_FAILED",
       "PIXEL_BUS_WRITE_INVALID",
       "PIXEL_BUS_NO_CANDIDATE",
+      "PIXEL_BUS_SCENE_INVALID",
       "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
       "PIXEL_BUS_ASSET_NOT_ADMITTED",
       "PIXEL_BUS_GRID_UNMET",
@@ -242,8 +243,10 @@ describe("products", () => {
     ]);
     // 卡可空：手填美术设计、导入、合成的没有卡。
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
-    // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
+    // 各工艺按需绑定原图、云端引导、创意卡或分层素材。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
+      ["original", "reference_image", false],
+      ["reference", "reference_image", false],
       ["creative_card", "creative_card", false],
       ["sprite", "sprite", false],
       ["backdrop", "backdrop", false],

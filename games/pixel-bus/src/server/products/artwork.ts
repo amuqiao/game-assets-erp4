@@ -309,6 +309,16 @@ export const artwork = defineProduct({
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
   sources: [
+    // 只有 B3 授权云端生图读取引导图。纯算法的原图来源不触发生图供应商校验。
+    { role: "original", title: "转换原图", product: "reference_image", required: false, production_only: true },
+    {
+      role: "reference",
+      title: "参考原画",
+      product: "reference_image",
+      required: false,
+      production_only: true,
+      reference: true,
+    },
     { role: "creative_card", title: "创意卡", product: "creative_card", required: false, production_only: true },
     { role: "sprite", title: "角色", product: "sprite", required: false },
     { role: "backdrop", title: "背景", product: "backdrop", required: false },

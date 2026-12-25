@@ -28,7 +28,7 @@ function execute(content: Uint8Array = original) {
   if (job.kind !== "PRODUCTION" || job.execution !== "LEAF") throw Error("Expected leaf experiment");
   const p = params();
   return job.execute(
-    createFakeContext({ params: p, evidence: [{ id: p.evidence, content, media_type: "image/png" }] }),
+    createFakeContext({ params: p, evidence: [{ id: "ev-source", content, media_type: "image/png" }] }),
     p,
   );
 }
@@ -51,6 +51,7 @@ test("fixed-grid conversion preserves an enlarged cell drawing and retains origi
 test("conversion requires a source and rejects unsupported sizes, colors and creative inputs", () => {
   for (const change of [
     { evidence: undefined },
+    { original: "ref-1" },
     { size: "s17x18" },
     { colors: 1 },
     { colors: 100 },
@@ -66,4 +67,30 @@ test("invalid PNG and technical rejection stay visible while missing evidence ke
   const p = params();
   if (job.kind !== "PRODUCTION" || job.execution !== "LEAF") throw Error("Expected leaf experiment");
   await expect(job.execute(createFakeContext({ params: p }), p)).rejects.toThrow("EVIDENCE_EXPIRED");
+});
+
+test("an explicitly bound reference can be converted without an image purchase or evidence", async () => {
+  if (job.kind !== "PRODUCTION" || job.execution !== "LEAF") throw Error("Expected leaf");
+  const p = job.params.parse({ name: "自有原画", original: "ref-1" });
+  const result = await job.execute(
+    createFakeContext({
+      params: p,
+      inputs: {
+        original: [
+          {
+            item_id: "ref-1",
+            product: "reference_image",
+            attributes: { name: p.name },
+            content: original,
+            media_type: "image/png",
+          },
+        ],
+      },
+    }),
+    p,
+  );
+  const item = result.items[0];
+  if (!item?.report) throw Error("Expected report");
+  expect(reportProblems(item.report.bytes)).toEqual([]);
+  expect(reportEvidenceIds(JSON.parse(new TextDecoder().decode(item.report.bytes)))).toEqual([]);
 });

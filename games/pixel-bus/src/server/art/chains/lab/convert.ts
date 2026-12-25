@@ -1,5 +1,5 @@
 // 三个原图实验只共用取证、色板映射与准入。上游算法由 Job 身份确定，不能在请求中传入脚本。
-import { defineJob, evidenceRef, z } from "@erp4/sdk";
+import { defineJob, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { ART_TITLE_MAX } from "../../../job-schemas.ts";
@@ -7,23 +7,31 @@ import { processArtwork } from "../../processing.ts";
 import { step } from "../../report-parts.ts";
 import { artSizeByKey, LAB_SIZES } from "../../sizes.ts";
 import { type ChainInfo, finishSingle, sizeParam } from "../kit.ts";
-
 import { type Original, runOriginal } from "./original.ts";
 
 const size = artSizeByKey(LAB_SIZES[0]);
-const params = z.strictObject({
-  size: sizeParam(LAB_SIZES),
-  name: z.string().trim().min(1).max(ART_TITLE_MAX).meta({ title: "画作名称" }),
-  evidence: evidenceRef().meta({
-    title: "原图证据",
-    description: "选择一张已有原图，按已知的 38×52 格数转换，不调用生图模型。",
-    "x-parameter-role": "REPLAY_EVIDENCE",
-  }),
-  colors: z.int().min(size.colors.min).max(size.colors.max).default(16).meta({
-    title: "颜色上限",
-    description: "先映射游戏调色板，再合并相近颜色，最终仍须通过统一画作准入。",
-  }),
-});
+const params = z
+  .strictObject({
+    size: sizeParam(LAB_SIZES),
+    name: z.string().trim().min(1).max(ART_TITLE_MAX).meta({ title: "画作名称" }),
+    original: itemRef("reference_image")
+      .min(1)
+      .optional()
+      .meta({ title: "转换原图", description: "选择已导入的自有 PNG。与原图证据二选一，不调用模型。" }),
+    evidence: evidenceRef().optional().meta({
+      title: "原图证据",
+      description: "选择一张已有原图，按已知的 38×52 格数转换，不调用生图模型。",
+      "x-parameter-role": "REPLAY_EVIDENCE",
+    }),
+    colors: z.int().min(size.colors.min).max(size.colors.max).default(16).meta({
+      title: "颜色上限",
+      description: "先映射游戏调色板，再合并相近颜色，最终仍须通过统一画作准入。",
+    }),
+  })
+  .superRefine((p, c) => {
+    if ((p.original === undefined) === (p.evidence === undefined))
+      c.addIssue({ code: "custom", path: ["original"], message: "请选择转换原图或填写原图证据，二选一" });
+  });
 
 function conversion(key: string, title: string, description: string, method?: Original) {
   const info: ChainInfo = { key, title, version: 1, source_kind: "imported" };
@@ -35,6 +43,7 @@ function conversion(key: string, title: string, description: string, method?: Or
     execution: "LEAF",
     product: "artwork",
     max_items: 1,
+    inputs: ["original"],
     params,
     examples: [
       {
@@ -45,7 +54,7 @@ function conversion(key: string, title: string, description: string, method?: Or
     errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
     timeout_ms: 120_000,
     async execute(ctx, p) {
-      const source = await ctx.readEvidence(p.evidence);
+      const source = p.evidence === undefined ? await ctx.readInput("original") : await ctx.readEvidence(p.evidence);
       let image: RgbaImage;
       try {
         image = decodePng(source.content);
@@ -77,11 +86,13 @@ function conversion(key: string, title: string, description: string, method?: Or
         {
           before: [
             step("原图转换", description, [
-              {
-                kind: "IMAGES",
-                title: "转换前原图",
-                images: [{ label: "原图证据", source: { kind: "EVIDENCE", evidence_id: p.evidence } }],
-              },
+              p.evidence === undefined
+                ? { kind: "LIST", title: "转换原图", entries: [`原件 ${p.original}`] }
+                : {
+                    kind: "IMAGES",
+                    title: "转换前原图",
+                    images: [{ label: "原图证据", source: { kind: "EVIDENCE", evidence_id: p.evidence } }],
+                  },
               {
                 kind: "LIST",
                 title: "转换依据",

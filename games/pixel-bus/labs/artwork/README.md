@@ -8,15 +8,19 @@
 
 | 实验 | Job 类型 | 专用输入 | 处理 |
 |---|---|---|---|
-| A1 · 固定网格转换 | `pixel_bus.art_lab_convert` | 原图证据 `evidence` 和可选颜色上限 `colors` | 固定格数取格内主色，不调用模型 |
+| A1 · 固定网格转换 | `pixel_bus.art_lab_convert` | 原图证据 `evidence` 或原画件 `original` 二选一，可选颜色上限 `colors` | 固定格数取格内主色，不调用模型 |
 | A2 · 网格还原 | `pixel_bus.art_lab_perfect` | 与 A1 相同，原图须不透明 | 直接调用 PerfectPixel，格数偏差拒收 |
 | A3 · 轮廓缩小 | `pixel_bus.art_lab_pixeloe` | 与 A1 相同，原图须不透明 | 直接调用 PixelOE，扩张轮廓再降采样 |
 | B1 · 拼豆原画 | `pixel_bus.art_lab_bead` | `design` 包含 `subject`、`features`、`background` | 画粗格原稿，检测格距并映射 |
 | B2 · 平涂简笔画 | `pixel_bus.art_lab_sketch` | `design` 包含 `silhouette`、`action`、`colors`、`background` | 画大色块，保留轮廓缩小 |
+| B3 · 参考图引导 | `pixel_bus.art_lab_reference` | 有权使用的 `reference_image` 件 ID 填入 `reference`，附 `brief` | 传递原画引导云端生图一次，再测格规整 |
+| C1 · 文字直绘 | `pixel_bus.art_lab_direct` | `brief` | 远端文字模型输出 52 行 38 列的色板矩阵，严格验收 |
 | C2 · 文字绘图指令 | `pixel_bus.art_lab_instruct` | 创作要求 `brief` 或离线 JSON 字符串 `commands`，二选一 | 前者请求一次文字模型，后者免费回放。只解释矩形、椭圆和线段，[格式与示例](../../src/server/art/chains/lab/instruct-draw.ts) |
+| C3 · 观察修订 | `pixel_bus.art_lab_refine` | `brief` 与 `revisions`（默认 1，最多 3） | 初绘加每轮修订各调用一次远端文字模型。观察实际字符栅格与测量值，保留所有轮次和选择依据 |
 | C6 · 原格拼豆 | `pixel_bus.art_lab_matrix` | `rows` 为一个多行字符串，每行 38 个[色板](../../src/shared/core/palette.ts)字母，共 52 行 | 逐格保留，不缩放、不合色 |
+| E1 · 角色配几何背景 | `pixel_bus.art_lab_scene` | `sprite_rows` 透明角色矩阵（句点为空格）、`background_commands` 几何指令、`colors` 颜色上限 | 画背景，叠角色，补轮廓，分配色数，不调用模型 |
 
-两种图像实验在填写完整 `design` 时各调用一次生图，质量 `quality` 默认 `low`，真实生产会产生费用。选择已有原图证据 `evidence` 时不填 `design`，仅回放规整，不能据此判断新提示词的效果。原图在任务报告中可查。通过 API 提交时使用常规 `POST /jobs`，例如下面的回放请求体，替换成自己的原图证据 ID。
+B1 和 B2 在填写完整 `design` 时各调用一次生图，质量 `quality` 默认 `low`，真实生产会产生费用。选择已有原图证据 `evidence` 时不填 `design`，仅回放规整，不能据此判断新提示词的效果。原图在任务报告中可查。通过 API 提交时使用常规 `POST /jobs`，例如下面的回放请求体，替换成自己的原图证据 ID。
 
 ```json
 {"type":"pixel_bus.art_lab_bead","params":{"name":"粗格回放","evidence":"00000000-0000-4000-8000-000000000001"}}
@@ -26,7 +30,7 @@
 
 ## 批量实验与审核报告
 
-要比较宝箱小猪、三明治、小兔看月亮和小龙，直接用[四题实验入参](subjects/README.md)。B1、B2、C2、C6 各自一份计划。先用 `--plan` 预检，确认使用哪条路线后再提交。
+要比较宝箱小猪、三明治、小兔看月亮和小龙，直接用[四题实验入参](subjects/README.md)。每条实验各自一份计划。A1–A3 和 B3 可用 `--materials` 绑定同组自有原画。先用 `--plan` 预检，确认使用哪条路线后再提交。
 
 从仓库根运行。用 `--list` 读可出完整画作的路线、Job 类型、参考项目及 Job 自带的例子。中间角色或背景请先合成。路线号稳定，字母代表家族，数字不表示优先级。只有已注册并可执行的路线可以提交。
 
@@ -41,7 +45,7 @@ ERP4_API_URL=http://127.0.0.1:5401 node "$lab/series.ts" --report chibi-scale-01
 示例固定种子，只改变主体大小。预检只查本地参数结构，不连服务。提交时依次发给 ERP4，由原 Job 执行。未明确开启 `--allow-paid` 时整批拦截可能调用模型的计划。该标志只表示允许提交，不限制预算。付费实验须先授权预算。
 
 - 计划 `round` 使用字母、数字、下划线、短横线，首字符为字母或数字，最多 64 位，保留 `comparison`。一个 `cases` 元素对应一个根任务，限定 38×52、一次至多落一张完整画作。路线上有 `count` 时设为 1。原生产 Job 的其他尺寸不变。
-- 新任务填写 `subject`、`route`、`params`。例如 `{"subject":"小龙","route":"A1","params":{"name":"固定格数","evidence":"原图证据 UUID"}}`。同题只共享分组名，设计参数各给各的。要对比规整，可在 A1、B1、B2 复用同一个证据。C2 的离线输入是 JSON 字符串，不执行脚本。
+- 新任务填写 `subject`、`route`、`params`。例如 `{"subject":"小龙","route":"A1","params":{"name":"固定格数","evidence":"原图证据 UUID"}}`。同题只共享分组名，设计参数各给各的。要对比规整，可在 A1–A3、B1、B2 复用同一个证据。C2 的离线输入是 JSON 字符串，不执行脚本。
 - 已有任务填写 `{"subject":"小龙","job_id":"已有根任务 UUID"}`。计划顶层 `references` 可提供竞品画作件 UUID 数组，仅展示已标为参考的 38×52 画作。
 - 运行清单在 `var/scratch/games/pixel-bus/artwork-series/<round>/jobs.json`。每次受理后立即记录任务、路线和参考链接。中断后按原命令续跑，同轮同位置使用稳定幂等键。已有计划不可改写。终态失败会列入报告，修改参数后另开轮次。
 - 审核时打开同目录 `index.html`，点「审核素材」去 ERP4。人工操作后用 `--report` 重新读取任务、件和审核意见，更新 HTML 与 `results.json`，不会重新提交。重复传入 `--report` 对照多轮，覆盖 `comparison/` 下的汇总页。同一任务只能统计一次。报告本地保存，包含创作输入和预览，请勿对外分发。

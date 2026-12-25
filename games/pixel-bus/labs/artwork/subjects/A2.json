@@ -1,0 +1,37 @@
+{
+  "round": "sample-a2-01",
+  "cases": [
+    {
+      "subject": "宝箱小猪",
+      "route": "A2",
+      "params": {
+        "name": "宝箱小猪 · A2",
+        "colors": 16
+      }
+    },
+    {
+      "subject": "三明治",
+      "route": "A2",
+      "params": {
+        "name": "三明治 · A2",
+        "colors": 16
+      }
+    },
+    {
+      "subject": "小兔看月亮",
+      "route": "A2",
+      "params": {
+        "name": "小兔看月亮 · A2",
+        "colors": 16
+      }
+    },
+    {
+      "subject": "小龙",
+      "route": "A2",
+      "params": {
+        "name": "小龙 · A2",
+        "colors": 16
+      }
+    }
+  ]
+}

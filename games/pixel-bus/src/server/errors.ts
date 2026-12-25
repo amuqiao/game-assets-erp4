@@ -33,6 +33,13 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     retryable: true,
   },
   {
+    code: "PIXEL_BUS_SCENE_INVALID",
+    status: null,
+    title: "几何背景指令无效",
+    hint: "请核对背景 JSON 中的图形、色号及坐标",
+    retryable: false,
+  },
+  {
     code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
     status: null,
     title: "画作不合格",

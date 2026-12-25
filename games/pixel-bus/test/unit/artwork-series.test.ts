@@ -5,7 +5,7 @@ import { encodePng } from "@erp4/sdk/png";
 import { expect, test, vi } from "vitest";
 import { reportSeries, submitSeries } from "../../labs/artwork/series.ts";
 import { jobCost, observe, reference } from "../../labs/artwork/series-data.ts";
-import { newAttempt, planSchema } from "../../labs/artwork/series-plan.ts";
+import { bindMaterials, newAttempt, planSchema } from "../../labs/artwork/series-plan.ts";
 import { Job } from "../../scripts/api.ts";
 
 const id = "11111111-0000-4000-8000-000000000001",
@@ -155,4 +155,41 @@ test("a failed import with a broken PNG still appears in comparison with the ori
   expect(row.error).toContain("原图读取失败");
   expect(row.original).toBeNull();
   expect(row.params).not.toHaveProperty("image");
+});
+
+test("material templates bind by subject without enabling paid submissions or overwriting inputs", async () => {
+  const params = { name: "测试", brief: "圆形小熊" };
+  const template = planSchema.parse({ round: "template", cases: [{ subject: "熊", route: "B3", params }] });
+  const plan = bindMaterials(template, { 熊: id });
+  expect(plan.cases[0]).toMatchObject({ params: { reference: id } });
+  expect(params).not.toHaveProperty("reference");
+  expect(() => bindMaterials(template, {})).toThrow("缺少材料");
+  expect(() => bindMaterials(plan, { 熊: id })).toThrow("已有绑定");
+  await expect(submitSeries("", plan, false)).rejects.toThrow("付费");
+  for (const route of ["A1", "A2", "A3"]) {
+    const next = bindMaterials(
+      planSchema.parse({ round: "raw", cases: [{ subject: "熊", route, params: { name: "网格" } }] }),
+      { 熊: id },
+    );
+    expect(next.cases[0]).toMatchObject({ params: { original: id } });
+  }
+});
+
+test("conversion and guidance keep the explicitly chosen reference distinct from generated evidence", async () => {
+  for (const [type, slot] of [
+    ["pixel_bus.art_lab_perfect", "original"],
+    ["pixel_bus.art_lab_reference", "guide"],
+  ] as const) {
+    const r = read();
+    r.getJob.mockResolvedValueOnce({
+      ...run,
+      state: "FAILED",
+      type,
+      params: { size: "s38x52", [slot === "guide" ? "reference" : "original"]: itemId },
+    });
+    const row = await observe("trial", "熊", id, r);
+    expect(r.itemContent).toHaveBeenCalledWith(itemId);
+    expect(row[slot]).toMatch(/^data:image\/png/);
+    if (slot === "guide") expect(row.original).toBeNull();
+  }
 });

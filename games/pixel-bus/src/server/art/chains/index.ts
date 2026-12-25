@@ -8,9 +8,13 @@ import { artIcon, ICON } from "./icon/index.ts";
 import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { labConvert, labPerfect, labPixelOE } from "./lab/convert.ts";
+import { labDirect } from "./lab/direct.ts";
 import { labBead, labSketch } from "./lab/image.ts";
 import { labInstruct } from "./lab/instruct.ts";
 import { artLabMatrix, MATRIX } from "./lab/matrix.ts";
+import { labReference } from "./lab/reference.ts";
+import { labRefine } from "./lab/refine.ts";
+import { labScene } from "./lab/scene.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
 
 /** 每条链路：身份与 Job（Job 接入用例在 `job-contract.test.ts`）。 */
@@ -18,6 +22,10 @@ const labs = [
   labConvert,
   labPerfect,
   labPixelOE,
+  labReference,
+  labDirect,
+  labRefine,
+  labScene,
   labInstruct,
   labBead,
   labSketch,

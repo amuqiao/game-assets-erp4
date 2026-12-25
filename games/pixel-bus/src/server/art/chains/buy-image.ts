@@ -14,6 +14,7 @@ const IMAGE_KEY = "image";
 export interface ImageAsk {
   readonly prompt: string;
   readonly background: "opaque" | "transparent";
+  readonly references?: readonly { readonly sha256: string }[];
 }
 
 /** 一个可选的 `images.generate` 子 Job；买不到时按失败码失败（花费不明或熔断不可重试）。 */
@@ -27,7 +28,13 @@ export async function buyImage<P>(
   await ctx.submitChild(
     IMAGE_KEY,
     IMAGES_GENERATE,
-    { prompt: ask.prompt, size: size.canvas, quality: params.quality, background: ask.background },
+    {
+      prompt: ask.prompt,
+      size: size.canvas,
+      quality: params.quality,
+      background: ask.background,
+      ...(ask.references === undefined ? {} : { references: ask.references }),
+    },
     { required: false },
   );
   const child = (await ctx.awaitChildren([IMAGE_KEY])).children[IMAGE_KEY];

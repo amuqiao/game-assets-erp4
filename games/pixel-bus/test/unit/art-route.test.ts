@@ -28,3 +28,20 @@ test("every registered art method has a unique route and usable reference notes"
   expect(codes.size).toBe(Object.keys(ART_CRAFT_SIZES).length);
   expect(() => routeInfo("other")).toThrow();
 });
+
+test("only guided generation grants its source image to a model", () => {
+  const artwork = pixelBusGame.products.find((p) => p.id === "artwork");
+  for (const [name, role, grant] of [
+    ["convert", "original", false],
+    ["perfect", "original", false],
+    ["pixeloe", "original", false],
+    ["reference", "reference", true],
+  ] as const) {
+    const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.art_lab_${name}`);
+    if (job?.kind !== "PRODUCTION") throw Error("Missing production declaration");
+    expect(job.inputs).toEqual([role]);
+    const source = artwork?.sources?.find((s) => s.role === role);
+    expect(source?.product).toBe("reference_image");
+    expect(source?.reference === true).toBe(grant);
+  }
+});

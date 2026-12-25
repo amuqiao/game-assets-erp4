@@ -8,7 +8,7 @@ import { z } from "@erp4/sdk";
 import { submitJob, waitJob } from "../../scripts/api.ts";
 import { observe, reference } from "./series-data.ts";
 import { type ExperimentRow, seriesHtml } from "./series-html.ts";
-import { newAttempt, planSchema, roundName, routes } from "./series-plan.ts";
+import { bindMaterials, newAttempt, planSchema, roundName, routes } from "./series-plan.ts";
 
 const snapshot = z.strictObject({
   job_id: z.uuid(),
@@ -99,7 +99,7 @@ export async function reportSeries(root: string, names: string[], reader = { obs
   write(
     join(folder, "results.json"),
     JSON.stringify(
-      rows.map(({ original, item, ...rest }) => {
+      rows.map(({ original, guide, item, ...rest }) => {
         if (!item) return { ...rest, item: null };
         const { image, ...details } = item;
         return { ...rest, item: details };
@@ -111,12 +111,14 @@ export async function reportSeries(root: string, names: string[], reader = { obs
   write(html, seriesHtml(rows, pictures));
   return { html, attempts: rows.length, produced: rows.filter((r) => r.item !== null).length };
 }
-const help = "--list | --plan 文件 [--submit [--allow-paid]] | --report 轮次 [--report 轮次...]";
+const help =
+  "--list | --plan 文件 [--materials 题材与原料ID文件] [--submit [--allow-paid]] | --report 轮次 [--report 轮次...]";
 if (import.meta.main) {
   const { values: v } = parseArgs({
     options: {
       list: { type: "boolean" },
       plan: { type: "string" },
+      materials: { type: "string" },
       submit: { type: "boolean" },
       "allow-paid": { type: "boolean" },
       report: { type: "string", multiple: true },
@@ -126,7 +128,7 @@ if (import.meta.main) {
   if (v.help) console.log(help);
   else if (
     [v.list, v.plan, v.report].filter(Boolean).length !== 1 ||
-    (v.submit && !v.plan) ||
+    ((v.submit || v.materials) && !v.plan) ||
     (v["allow-paid"] && !v.submit)
   )
     throw Error(help);
@@ -144,7 +146,8 @@ if (import.meta.main) {
     mkdirSync(root, { recursive: true });
     if (!realpathSync(root).startsWith(repo + sep)) throw Error("实验输出目录不可链接到仓库外");
     if (v.plan) {
-      const plan = planSchema.parse(read(v.plan));
+      const template = planSchema.parse(read(v.plan));
+      const plan = v.materials ? bindMaterials(template, read(v.materials)) : template;
       if (v.submit) {
         await submitSeries(root, plan, !!v["allow-paid"]);
         console.log(await reportSeries(root, [plan.round]));

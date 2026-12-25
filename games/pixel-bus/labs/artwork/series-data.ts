@@ -64,7 +64,11 @@ export async function reference(id: string, read = api) {
   return { title: item.title, image: png(await read.itemContent(id), true) };
 }
 function inputMode(params: Record<string, unknown>, route: (typeof routes)[number]) {
-  if (typeof params.evidence === "string") return "原图转换";
+  if (route.code === "B3") return "参考图引导";
+  if (route.code === "C3") return "观察修订";
+  if (route.code === "C1") return "文字直绘";
+  if (route.code === "E1") return "角色与几何背景";
+  if (typeof params.evidence === "string" || typeof params.original === "string") return "原图转换";
   if (typeof params.commands === "string") return "离线指令";
   if (typeof params.rows === "string") return "矩阵输入";
   if (typeof params.image === "string") return "图片导入";
@@ -101,9 +105,9 @@ export async function observe(round: string, subject: string, id: string, read =
     item: null,
   };
   // 原图只是预览依据。坏图本身就可能是技术拒收原因，不能让它抹去整轮失败记录。
-  const preview = async (readBytes: () => Promise<Uint8Array>) => {
+  const preview = async (readBytes: () => Promise<Uint8Array>, slot: "original" | "guide" = "original") => {
     try {
-      row.original = png(await readBytes());
+      row[slot] = png(await readBytes());
     } catch (error) {
       row.error = [row.error, "原图读取失败：" + String(error)].filter(Boolean).join(" · ");
     }
@@ -143,6 +147,10 @@ export async function observe(round: string, subject: string, id: string, read =
       outline: a.outline_coverage,
       loss: a.picture_loss,
     };
+  }
+  const referenceId = route.code === "B3" ? job.params.reference : job.params.original;
+  if (typeof referenceId === "string" && ["A1", "A2", "A3", "B3"].includes(route.code)) {
+    await preview(() => read.itemContent(z.uuid().parse(referenceId)), route.code === "B3" ? "guide" : "original");
   }
   let source = job.params.evidence;
   if (!split && raw.child_count) {
