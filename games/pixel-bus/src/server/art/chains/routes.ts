@@ -34,6 +34,32 @@ const grid: Reference = {
   use: "网格还原对照。该 Job 使用自己的格距估计，原版仅用于离线对比。",
 };
 const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof families}${number}`; refs: Reference[] }> = {
+  art_lab_convert: {
+    code: "A1",
+    refs: [
+      {
+        name: "pin-dou",
+        url: "https://github.com/kuizuo/pin-dou",
+        use: "借鉴固定网格和限色流程。复用游戏内像素稿处理器，不加载上游程序。",
+      },
+      {
+        name: "PinDou Editor",
+        url: "https://github.com/Light-Yjl/PinDou-Editor",
+        use: "颜色映射流程对照。使用游戏色板，不使用实物豆色表。",
+      },
+    ],
+  },
+  art_lab_instruct: {
+    code: "C2",
+    refs: [
+      {
+        name: "OpenAI Structured Outputs",
+        url: "https://developers.openai.com/api/docs/guides/structured-outputs/",
+        use: "接口文档。创作要求分支提交结构化文字生成，离线指令不调用模型。",
+      },
+      shapes,
+    ],
+  },
   art_import: { code: "A7", refs: [png, pixelOE] },
   art_lab_bead: {
     code: "B1",

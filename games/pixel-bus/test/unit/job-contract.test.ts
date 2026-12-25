@@ -11,7 +11,9 @@ import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
+import { labConvert } from "../../src/server/art/chains/lab/convert.ts";
 import { labBead, labSketch } from "../../src/server/art/chains/lab/image.ts";
+import { labInstruct } from "../../src/server/art/chains/lab/instruct.ts";
 import { artLabMatrix } from "../../src/server/art/chains/lab/matrix.ts";
 import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
@@ -323,6 +325,13 @@ describeJobContract(pixelBusGame, [
     ],
     stubs: { "images.generate": images },
   })),
+  {
+    name: labConvert.job.title,
+    type: labConvert.job.type,
+    params: { name: "格内投票", evidence: "ev-1" },
+    evidence: [evidence("ev-1", artworkPng(presetGrid("s38x52")))],
+  },
+  { name: labInstruct.job.title, type: labInstruct.job.type, params: exampleParams(labInstruct.job) },
   { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },

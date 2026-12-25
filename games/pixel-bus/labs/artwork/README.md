@@ -2,12 +2,14 @@
 
 ## 工作台实验 Job
 
-在「新建生产 → 画作 → 实验与标定」选择实验。每次制作一张 38×52 的候选画作。填写 `name` 和该实验的输入即可，`size` 固定为 `s38x52`。三个 Job 都不读取创意卡。
+在「新建生产 → 画作 → 实验与标定」选择实验。每次制作一张 38×52 的候选画作。填写 `name` 和该实验的输入即可，`size` 固定为 `s38x52`。这些 Job 都不读取创意卡。每条路线的编号、公开链接和具体借鉴点见[生产路线登记](../../src/server/art/chains/routes.ts)，成图报告的「生效配置」随任务保留依据。
 
 | 实验 | Job 类型 | 专用输入 | 处理 |
 |---|---|---|---|
+| 固定网格转换 | `pixel_bus.art_lab_convert` | 原图证据 `evidence` 和可选颜色上限 `colors` | 固定格数取格内主色，不调用模型 |
 | 拼豆原画 | `pixel_bus.art_lab_bead` | `design` 包含 `subject`、`features`、`background` | 画粗格原稿，检测格距并映射 |
 | 平涂简笔画 | `pixel_bus.art_lab_sketch` | `design` 包含 `silhouette`、`action`、`colors`、`background` | 画大色块，保留轮廓缩小 |
+| 文字绘图指令 | `pixel_bus.art_lab_instruct` | 创作要求 `brief` 或离线 JSON 字符串 `commands`，二选一 | 前者请求一次文字模型，后者免费回放。只解释矩形、椭圆和线段，[格式与示例](../../src/server/art/chains/lab/instruct-draw.ts) |
 | 原格拼豆 | `pixel_bus.art_lab_matrix` | `rows` 为一个多行字符串，每行 38 个[色板](../../src/shared/core/palette.ts)字母，共 52 行 | 逐格保留，不缩放、不合色 |
 
 两种图像实验在填写完整 `design` 时各调用一次生图，质量 `quality` 默认 `low`，真实生产会产生费用。选择已有原图证据 `evidence` 时不填 `design`，仅回放规整，不能据此判断新提示词的效果。原图在任务报告中可查。通过 API 提交时使用常规 `POST /jobs`，例如下面的回放请求体，替换成自己的原图证据 ID。
