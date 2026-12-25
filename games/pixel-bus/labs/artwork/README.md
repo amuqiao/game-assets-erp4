@@ -57,6 +57,14 @@ node games/pixel-bus/labs/artwork/cli.ts \
 
 第一步只读任务、子任务和原图证据，保存实际提示词、创意卡引用（如有）、冻结指纹与历史根任务费用。任务没有可用原图时保留失败行并返回非零退出码，仍可用生成的计划回放。第二步离线运行，两个步骤都不新建生产、不入库、不产生模型费用。原图、提示词、计划和报告留在本机。
 
+## 怎样读同卡报告
+
+打开轮次目录的 `index.html`。先看同一创意卡下的原图、规整图，再展开来源与结果。按创意卡 UUID 分组，未登记或只有一次尝试时保留逐图记录。不要用同名题材冒充同卡，或将相同创意卡当作相同原图。比较规整方法时看同一行样本的原图摘要。
+
+- 来源按策略和冻结版本汇总，每个整图样本只计一次费用。竞品参考、单独的角色和背景不计入候选整图汇总。
+- 规整按来源版本、规整器及其版本拆开统计。尺寸吻合、技术通过的分母都是规整尝试数。画面命中只统计有评估结果的样本，分母为零显示未评估。
+- 画面命中是机器读数。查看逐图记录，核对眼睛、动作、轮廓和前后层，再决定是否送审。
+
 ## 规整器与可比较的条件
 
 | 规整器 | 输入与行为 | 结果 |
@@ -115,7 +123,7 @@ node --env-file=.env games/pixel-bus/labs/artwork/submit.ts \
 
 ```sh
 pnpm exec tsc -p games/pixel-bus/labs/artwork/tsconfig.json
-pnpm exec vitest run --project unit games/pixel-bus/test/unit/artwork-lab.test.ts
+pnpm exec vitest run --project unit games/pixel-bus/test/unit/artwork-{lab,collect,comparison}.test.ts
 ```
 
 测试覆盖重复样本、非法目录、未知策略、原件保留、尺寸拒收、来源失败、环境缺失、报告转义与消费者合同。真实第三方算法应另做本机配对回放，记录全部通过和拒收，不能用公开项目的宣传指标替代本游戏数据。
