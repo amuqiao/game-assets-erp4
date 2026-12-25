@@ -6,6 +6,8 @@
 
 ## 游戏研究
 
+[实验路线和项目出处](../src/server/art/chains/routes.ts) · [画作实验操作](../labs/artwork/README.md)
+
 出画时先看[制作入口与选片](../README.md#出画与选片)。遇到质量问题时，按最早出现差异的环节查证。
 
 | 问题 | 研究与证据 |

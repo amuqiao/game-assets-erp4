@@ -1,5 +1,6 @@
 // 素材链路（角色、背景，B2-0017 §2–§4）的落件：单张素材评估 → 合格即落一件，不合格以 `PIXEL_BUS_ASSET_NOT_ADMITTED`
 // 失败（写明越界的读数）。多张的比较交给批量（按偏好打推荐）。哪种素材由 `AssetKind` 给：读数列、评估与属性。
+
 import type { AttributeValues, GameContext, ProducedItem, ProductionOutput, ReportBlock } from "@erp4/sdk";
 import { percent } from "../../../make/report-format.ts";
 import { artworkPng, PNG_MEDIA_TYPE } from "../../artwork-file.ts";
@@ -9,6 +10,7 @@ import { reportFile } from "../../report.ts";
 import { conclusionTable, configSection, numberSteps, step } from "../../report-parts.ts";
 import { type ArtSize, artSizeByKey } from "../../sizes.ts";
 import type { ChainCandidate, ChainInfo, ChainReport, SingleCommon } from "../kit.ts";
+import { routeRows } from "../routes.ts";
 import type { Landing } from "./orchestrate.ts";
 
 /** 一种素材：名称（报告用）、名称长度上限、读数列（键、列名、是否按百分比显示）、评估与属性。 */
@@ -116,6 +118,7 @@ function assetReport<K extends string>(
     ]),
     ...(extra.after ?? []),
     configSection([
+      ...routeRows(chain.key),
       { label: "生成工艺", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
       { label: `${kind.title}评估模型`, value: `${kind.model.key}@${kind.model.version}` },
       { label: "尺寸", value: size.title },

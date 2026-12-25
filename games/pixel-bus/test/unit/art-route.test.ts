@@ -1,0 +1,25 @@
+import { expect, test } from "vitest";
+import { pixelBusGame } from "../../module.ts";
+import { routeInfo, routeRows } from "../../src/server/art/chains/routes.ts";
+import { ART_CRAFT_SIZES } from "../../src/server/art/sizes.ts";
+
+test("every registered art method has a unique route and usable reference notes", () => {
+  const codes = new Set<string>();
+  for (const method of pixelBusGame.production_methods ?? []) {
+    if (method.axis?.key !== "artwork_size") continue;
+    const key = method.type.slice(method.type.indexOf(".") + 1);
+    const info = routeInfo(key);
+    expect(info.code).toMatch(/^[A-E][1-9]\d*$/);
+    expect(info.family.length).toBeGreaterThan(0);
+    expect(codes.has(info.code)).toBe(false);
+    codes.add(info.code);
+    expect(info.refs.length).toBeGreaterThan(0);
+    for (const ref of info.refs) {
+      expect(new URL(ref.url).protocol).toBe("https:");
+      expect(ref.use.trim()).not.toBe("");
+      expect(routeRows(key).some((r) => r.value.includes(ref.url))).toBe(true);
+    }
+  }
+  expect(codes.size).toBe(Object.keys(ART_CRAFT_SIZES).length);
+  expect(() => routeInfo("other")).toThrow();
+});

@@ -43,6 +43,7 @@ import {
   layerPalette,
   resolveArtSize,
 } from "../sizes.ts";
+import { routeRows } from "./routes.ts";
 
 export type { ChainCandidate, ChainInfo } from "../candidate.ts";
 
@@ -293,6 +294,7 @@ function chainReport(
     evaluation,
     ...(extra.after ?? []),
     configSection([
+      ...routeRows(chain.key),
       { label: "生成工艺", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
       { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
       ...(single

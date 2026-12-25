@@ -18,6 +18,7 @@ import { percent } from "../../make/report-format.ts";
 import { artworkPng } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import { type ChainInfo, candidateItem, type Evaluated, inspectCandidate } from "../candidate.ts";
+import { routeRows } from "../chains/routes.ts";
 
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
@@ -247,6 +248,7 @@ export function proceduralReport(
       ),
     ]),
     configSection([
+      ...routeRows(PROCEDURAL.key),
       { label: "生成工艺", value: `${PROCEDURAL.title}（${PROCEDURAL.key}，版本 ${PROCEDURAL.version}）` },
       { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
       { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
