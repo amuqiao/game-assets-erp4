@@ -12,6 +12,7 @@
 | --- | --- |
 | 新题材该整图生成、分层合成还是直接画格子 | [选择生产方式与设计题材](research/notes/pixel-art-generation.md) |
 | 原图清楚，切格后眼睛或轮廓断了 | [格距判定与 36 张合成图配对实验](research/notes/pixel-grid-restoration.md) |
+| 主体大小、逐行颜色和描边怎样对标 | [112 张参考画与 208 张首试成图](research/notes/pixel-art-benchmarks.md) |
 | 格子还原准确，缩到手机上还是看不清 | [构图、局部反差与小画幅可读性](research/notes/picture-readability.md) |
 | 挑中的几张很好，整批是否值得继续生产 | [候选命中、人工采用、出关与费用](research/notes/artwork-quality-control.md) |
 
