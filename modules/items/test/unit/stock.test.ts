@@ -45,10 +45,10 @@ describe("countStock", () => {
   test("returns the count read for the product, the grade handed to the read", async () => {
     const all = count({ product_id: "card" });
     expect(await all.result).toBe(7);
-    expect(all.asked).toEqual([["cards", "card", undefined]]);
+    expect(all.asked).toEqual([["cards", "card", undefined, false]]);
     const graded = count({ product_id: "card", grade: "rare" }, facts({ stock: 2 }));
     expect(await graded.result).toBe(2);
-    expect(graded.asked).toEqual([["cards", "card", "rare"]]);
+    expect(graded.asked).toEqual([["cards", "card", "rare", false]]);
   });
 
   test("an unknown product is PRODUCT_NOT_FOUND, one that left the code PRODUCT_FROZEN", async () => {

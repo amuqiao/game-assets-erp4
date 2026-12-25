@@ -4,7 +4,7 @@
 // item (I8) or a batch (I9, 207 per item), and the original-file ZIP of a selection (I10, a Job whose files J12 serves).
 import type { components } from "@erp4/api-types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, expectEmpty, unwrap } from "../client.ts";
+import { api, errorTitle, expectEmpty, unwrap } from "../client.ts";
 
 type Schemas = components["schemas"];
 export type ItemQuery = Schemas["ItemQuery"];
@@ -234,6 +234,48 @@ export function useImportItem(gameId: string) {
     onSuccess: () =>
       Promise.all(
         ["items", "item-counts"].map((resource) => client.invalidateQueries({ queryKey: [gameId, resource] })),
+      ),
+  });
+}
+
+/** 人工选片逐项提交各自的版本，保留部分成功和并发修改的明确结果。 */
+export function useReviewItems(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      items,
+      status,
+      note,
+    }: {
+      readonly items: readonly ItemRow[];
+      readonly status: Exclude<NonNullable<ItemRow["review"]>["status"], "PENDING">;
+      readonly note: string;
+    }) => {
+      const results: { id: string; title: string; error?: string }[] = [];
+      for (const item of items) {
+        if (!item.review || !item.actions.review?.allowed) {
+          results.push({ id: item.id, title: item.title, error: item.actions.review?.reason ?? "这件素材不能审核" });
+          continue;
+        }
+        try {
+          expectEmpty(
+            await api.PUT("/api/games/{game_id}/items/{item_id}/review", {
+              params: { path: { game_id: gameId, item_id: item.id }, header: CLIENT },
+              body: { status, revision: item.review.revision, ...(note.trim() ? { note: note.trim() } : {}) },
+            }),
+          );
+          results.push({ id: item.id, title: item.title });
+        } catch (error) {
+          results.push({ id: item.id, title: item.title, error: errorTitle(error) });
+        }
+      }
+      return results;
+    },
+    onSettled: () =>
+      Promise.all(
+        ["items", "item", "item-counts", "items-by-id", "album-candidates"].map((resource) =>
+          client.invalidateQueries({ queryKey: [gameId, resource] }),
+        ),
       ),
   });
 }

@@ -212,7 +212,7 @@ test("small-frame theme backgrounds are native full grids within their frame bud
     }
 });
 
-test.each(ART_SIZES)("free jobs emit $key and reject incompatible explicit knobs", async (size) => {
+test.each(ART_SIZES)("abstract jobs emit $key and reject incompatible explicit knobs", async (size) => {
   const out = await runLeaf(artProcedural, { size: size.key, candidates: 8, count: 1, seed: 7 });
   expect(out.items).toHaveLength(1);
   for (const item of out.items) {
@@ -220,15 +220,19 @@ test.each(ART_SIZES)("free jobs emit $key and reject incompatible explicit knobs
     expect(item.attributes.transparent).toBe(false);
     expect(validateArtworkContent(item.content.bytes, item.attributes)).toEqual([]);
   }
-  for (const theme of Object.keys(BACKDROP_THEMES)) {
+  expect(ArtProceduralParams.safeParse({ size: size.key, colors: size.colors.max + 1 }).success).toBe(false);
+});
+
+test.each(ART_SIZES.flatMap((size) => Object.keys(BACKDROP_THEMES).map((theme) => ({ size, theme }))))(
+  "procedural backdrop $theme emits $size.key",
+  async ({ size, theme }) => {
     const background = await runLeaf(backdropProcedural, { size: size.key, theme, seed: 7 });
     expect(background.items[0]?.attributes.size).toBe(size.key);
     expect(background.items[0]?.attributes.colors).toBeLessThanOrEqual(size.colors.max);
     for (const item of background.items)
       expect(validateBackdropContent(item.content.bytes, item.attributes)).toEqual([]);
-  }
-  expect(ArtProceduralParams.safeParse({ size: size.key, colors: size.colors.max + 1 }).success).toBe(false);
-});
+  },
+);
 test("odd-width frames reject region counts larger than their mirrored half", () => {
   expect(ArtProceduralParams.safeParse({ size: "s17x18", regions: 163, symmetry: "mirror" }).success).toBe(false);
   expect(ArtProceduralParams.safeParse({ size: "s17x18", regions: 163 }).success).toBe(false);

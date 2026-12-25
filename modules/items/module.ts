@@ -60,6 +60,7 @@ import {
   selectCandidates,
   snapshotItems,
 } from "./application/queries.ts";
+import { requireApproved, reviewItem, unapproved } from "./application/review.ts";
 import { countStock } from "./application/stock.ts";
 import { itemsUpgradeContract } from "./application/upgrade-contract.ts";
 import { summariesOf } from "./application/views.ts";
@@ -173,6 +174,8 @@ export function itemsParts(options: ItemsPartsOptions) {
       });
     },
     readBlob: (file) => readObject(blobKey(file.sha256)),
+    requireApproved: (tx, gameId, ids) => requireApproved(tx, { catalogs: catalog, items }, gameId, ids),
+    unapproved: (tx, gameId, ids) => unapproved(tx, { catalogs: catalog, items }, gameId, ids),
     lockAlive: (tx, gameId, ids) => items.lockAlive(tx, gameId, ids),
     lockForRanking: (tx, gameId, ids) => items.lockForRanking(tx, gameId, ids),
     markRecommended: (tx, gameId, ids) => items.markRecommended(tx, gameId, ids),
@@ -206,6 +209,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     regradeProduct: (tx, gameId, productId) => regradeProduct(tx, deps, gameId, productId),
   };
   const useCases: ItemsUseCases = {
+    review: (tx, gameId, itemId, input) => reviewItem(tx, deps, gameId, itemId, input),
     requireGame: (gameId) => void catalog.game(gameId),
     search: (tx, gameId, query) => searchItems(tx, queries, gameId, query),
     count: (tx, gameId, query) => countItems(tx, queries, gameId, query),

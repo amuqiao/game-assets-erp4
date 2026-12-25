@@ -58,6 +58,7 @@ export async function attachInputs(
   const alive = new Set((await deps.items.lockAlive(tx, gameId, ids)).map((a) => a.id));
   const gone = ids.filter((id) => !alive.has(id));
   if (gone.length > 0) throw new AppError("ITEM_DELETED", { detail: gone.join(", ") });
+  await deps.items.requireApproved(tx, gameId, ids);
   const facts = new Map((await deps.items.facts(tx, gameId, ids)).map((f) => [f.id, f]));
   // The reference channel sends PNG files only (ADR-0042 §6): other attached items (a sound style's reference audio) are
   // locked and recorded as inputs but neither granted nor counted against the image model.

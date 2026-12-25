@@ -37,6 +37,7 @@ export function ItemRefWidget(props: WidgetProps) {
     gameId,
     {
       product_id: productId,
+      review_status: "INVENTORY",
       ...(query.q ? { q: query.q } : {}),
       ...(query.grade ? { grade: [query.grade] } : {}),
       page: query.page,

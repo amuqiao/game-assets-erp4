@@ -14,6 +14,7 @@ import type { Catalogs } from "./catalog.ts";
 import { gradingOf } from "./ladders.ts";
 import type { BlobLedger, ItemStore, LadderStore, NewItemRow } from "./ports.ts";
 import { issuesError } from "./problems.ts";
+import { requireApproved } from "./review.ts";
 
 export interface CreateDeps {
   readonly catalogs: Catalogs;
@@ -81,6 +82,9 @@ export async function createItemsIn(
   const catalog = await deps.catalogs.load(tx, input.game_id);
   const product = activeProduct(catalog, input.product_id);
   await deps.catalogs.lockProducts(tx, input.game_id, [input.product_id]);
+
+  const sourcesToCheck = input.items.flatMap((item) => item.sources.map((s) => s.item_id));
+  await requireApproved(tx, deps, input.game_id, sourcesToCheck);
 
   // 1. The rules in effect, locked against a concurrent save / start-up regrade until this transaction ends.
   let grading: readonly ResolvedGrade[] = [];

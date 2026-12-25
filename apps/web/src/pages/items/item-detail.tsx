@@ -60,6 +60,8 @@ import { ModelRenders } from "./model-renders.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
+import { ReviewActions, ReviewTag } from "./review-actions.tsx";
+
 type Product = components["schemas"]["Product"];
 type ContentField = NonNullable<Product["media"]["fields"]>[number];
 
@@ -490,6 +492,7 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
         <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={96} preview />
         <Flex vertical gap="small" style={{ flex: 1, minWidth: 0 }}>
           <Flex gap={4} align="center" wrap>
+            <ReviewTag review={item.review} />
             {hasGradeLadder(ladder.data) ? <GradeTag grade={item.grade} ladder={ladder.data} /> : null}
             {item.recommended ? (
               <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
@@ -533,6 +536,14 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
         </Flex>
       </Flex>
       <KeyAttributes item={item} product={product} />
+      {item.review ? (
+        <Flex vertical gap="small">
+          {item.review.note ? (
+            <Typography.Paragraph type="secondary">审核备注 · {item.review.note}</Typography.Paragraph>
+          ) : null}
+          <ReviewActions key={item.id} gameId={gameId} items={[item]} />
+        </Flex>
+      ) : null}
       {actionJobs.length === 0 ? null : (
         <Flex gap="small" wrap role="group" aria-label="素材操作">
           {actionJobs.map((job) => (

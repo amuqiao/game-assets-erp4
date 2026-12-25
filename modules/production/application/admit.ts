@@ -64,6 +64,7 @@ export async function lockItemRefs(
   // Deleted between reading and locking (the deletion committed while we waited for the row).
   const gone = ids.filter((id) => !alive.has(id));
   if (gone.length > 0) throw new AppError("ITEM_DELETED", { detail: gone.join(", ") });
+  await deps.items.requireApproved(tx, gameId, ids);
   return items.map((r) => ({ role: r.key, ref_kind: "ITEM", ref_id: r.id }));
 }
 

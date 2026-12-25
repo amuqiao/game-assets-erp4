@@ -20,6 +20,9 @@ const text = (s: string) => new TextEncoder().encode(s);
 function record(id: string, bytes: Uint8Array, mediaType: string, size = bytes.byteLength): ItemRecord {
   return {
     id,
+    review_status: "PENDING",
+    review_revision: 0,
+    review_note: null,
     game_id: "g",
     product_id: "card",
     attributes: {},
@@ -86,6 +89,9 @@ function setup(
   const run = (params: ExportParams, zip: ExportIo["zip"] = async (entries) => deterministicZip(entries)) =>
     execute(
       {
+        review_status: "PENDING",
+        review_revision: 0,
+        review_note: null,
         game_id: "g",
         signal: controller.signal,
         compute: (task: unknown, input: ZipTaskInput) => {

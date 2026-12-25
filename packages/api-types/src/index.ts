@@ -517,6 +517,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/items/{item_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 人工采用、退修或淘汰一个候选 */
+        put: operations["reviewItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/items:search": {
         parameters: {
             query?: never;
@@ -1496,7 +1513,7 @@ export interface components {
         /** @enum {string} */
         AudioProvider: "GEMINI" | "FAKE";
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "AUDIO_WORKSPACE_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY" | "GAME_RETIRED" | "GAME_UPGRADE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_REVIEW" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "MODEL_BAKE_IMPORT" | "MODEL_RENDER_COVER_SET" | "RENDER_PRESETS_SAVE" | "AUDIO_WORKSPACE_SAVE" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_MIGRATE_EXPORTER" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY" | "GAME_RETIRED" | "GAME_UPGRADE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1524,7 +1541,16 @@ export interface components {
         };
         /** @enum {string} */
         TextProvider: "OPENAI" | "FAKE";
+        ItemReviewDecision: {
+            /** @enum {string} */
+            status: "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+            /** Format: int64 */
+            revision: number;
+            note?: string;
+        };
         ItemQuery: {
+            /** @enum {string} */
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1608,6 +1634,8 @@ export interface components {
         /** @enum {string} */
         SortOrder: "ASC" | "DESC";
         ItemCountQuery: {
+            /** @enum {string} */
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1830,6 +1858,8 @@ export interface components {
             quality: number;
         };
         AlbumCandidateQuery: {
+            /** @enum {string} */
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id: string;
             grade?: string[];
@@ -2322,6 +2352,7 @@ export interface components {
                 };
             } | null;
             importable: boolean;
+            review_required?: boolean;
             appearance: {
                 icon: components["schemas"]["AppearanceIcon"] | null;
                 color: components["schemas"]["AppearanceColor"] | null;
@@ -2635,6 +2666,7 @@ export interface components {
             deleted_at: string | null;
             /** @constant */
             purged: false;
+            review?: components["schemas"]["ItemReview"];
             attributes: {
                 [key: string]: components["schemas"]["AttributeValue"];
             };
@@ -2645,7 +2677,15 @@ export interface components {
             actions: {
                 delete: components["schemas"]["ActionState"];
                 play: components["schemas"]["ActionState"];
+                review?: components["schemas"]["ActionState"];
             };
+        };
+        ItemReview: {
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+            /** Format: int64 */
+            revision: number;
+            note: string | null;
         };
         ItemCounts: {
             groups: {
@@ -2669,6 +2709,7 @@ export interface components {
             deleted_at: string | null;
             /** @constant */
             purged: false;
+            review?: components["schemas"]["ItemReview"];
             attributes: {
                 [key: string]: components["schemas"]["AttributeValue"];
             };
@@ -2679,6 +2720,7 @@ export interface components {
             actions: {
                 delete: components["schemas"]["ActionState"];
                 play: components["schemas"]["ActionState"];
+                review?: components["schemas"]["ActionState"];
             };
             content: {
                 sha256: string;
@@ -5782,6 +5824,78 @@ export interface operations {
             };
             /** @description 缺少 If-Match */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviewItem: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description 已记录审核决定 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -80,6 +80,7 @@ export async function lockReview(tx: Tx, deps: AlbumsDeps, gameId: string, revie
   await deps.games.lockProducts(tx, gameId, [...new Set(review.productIds)].sort());
   const ids = [...new Set(review.itemIds)].sort();
   const locked = new Set((await deps.items.lockAlive(tx, gameId, ids)).map((item) => item.id));
+  await deps.items.requireApproved(tx, gameId, ids);
   const missing = ids.filter((id) => !locked.has(id));
   if (missing.length > 0)
     throw new AppError("ITEM_CONTENT_MISSING", { detail: `审核依赖已删除或不存在：${missing.join("、")}` });

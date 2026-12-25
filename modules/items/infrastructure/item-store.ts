@@ -26,7 +26,7 @@ const I: JudgedItem = { id: sql.raw("i.id"), attributes: sql.raw("i.attributes")
 
 const COLUMNS = sql.raw(
   "i.id, i.game_id, i.product_id, i.attributes, i.content_sha256, i.content_size_bytes, i.media_type, i.report_sha256, " +
-    "i.report_size_bytes, i.report_media_type, i.grade, i.recommended, i.producer_job_id, i.import_key, " +
+    "i.report_size_bytes, i.report_media_type, i.grade, i.recommended, i.producer_job_id, i.import_key, i.review_status, i.review_revision, i.review_note, " +
     // ISO 8601 text: raw queries get timestamps as text, and this form parses everywhere.
     "to_json(i.created_at) #>> '{}' AS created_at, to_json(i.deleted_at) #>> '{}' AS deleted_at",
 );
@@ -36,6 +36,9 @@ type Row = Record<string, unknown>;
 function recordOf(row: Row): ItemRecord {
   return {
     id: row.id as string,
+    review_status: row.review_status as NonNullable<ItemRecord["review_status"]>,
+    review_revision: Number(row.review_revision),
+    review_note: row.review_note as string | null,
     game_id: row.game_id as string,
     product_id: row.product_id as string,
     attributes: row.attributes as Record<string, unknown>,
@@ -74,6 +77,19 @@ function whereOf(filter: ItemFilter): SQL {
   if (filter.ids !== undefined) {
     const ids = wellFormed(filter.ids);
     parts.push(ids.length === 0 ? sql`false` : sql`i.id = ANY(${arrayOf(ids, "uuid")})`);
+  }
+  if (filter.review !== undefined) {
+    const required = filter.review.required_products;
+    if (filter.review.status === "INVENTORY") {
+      if (required.length)
+        parts.push(sql`(NOT (i.product_id = ANY(${arrayOf(required, "text")})) OR i.review_status = 'APPROVED')`);
+    } else {
+      parts.push(
+        required.length
+          ? sql`i.product_id = ANY(${arrayOf(required, "text")}) AND i.review_status = ${filter.review.status}`
+          : sql`false`,
+      );
+    }
   }
   if (filter.product_id !== undefined) parts.push(sql`i.product_id = ${filter.product_id}`);
   if (filter.grades !== undefined) parts.push(sql`i.grade = ANY(${arrayOf(filter.grades, "text")})`);
@@ -151,6 +167,18 @@ function orderOf(order: readonly OrderKey[]): SQL {
 export function itemStore(): ItemStore {
   return {
     ...modelRenderStore(),
+    async lockForReview(tx, gameId, id) {
+      const found = await rows(
+        tx,
+        sql`SELECT ${COLUMNS} FROM items.items i WHERE i.game_id = ${gameId} AND i.id = ${id}::uuid FOR UPDATE`,
+      );
+      return found[0] === undefined ? undefined : recordOf(found[0]);
+    },
+    async saveReview(tx, gameId, id, review) {
+      await connOf(tx).db.execute(
+        sql`UPDATE items.items SET review_status = ${review.status}, review_revision = ${review.revision}, review_note = ${review.note} WHERE game_id = ${gameId} AND id = ${id}::uuid`,
+      );
+    },
     async findLive(tx, gameId, ids) {
       const wanted = wellFormed(ids);
       if (wanted.length === 0) return new Map();

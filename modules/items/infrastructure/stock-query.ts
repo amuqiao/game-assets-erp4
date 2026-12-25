@@ -6,7 +6,7 @@ import type { StockReader } from "../application/ports.ts";
 
 export function stockQuery(): StockReader {
   return {
-    async read(tx, gameId, productId, grade) {
+    async read(tx, gameId, productId, grade, reviewRequired = false) {
       const result = await connOf(tx).client.query<{
         grades: { id: string }[] | null;
         invalid: boolean | null;
@@ -16,11 +16,11 @@ export function stockQuery(): StockReader {
         `SELECT l.grades, l.invalid,
            (SELECT count(*)::int FROM items.items i
              WHERE i.game_id = $1 AND i.product_id = $2 AND i.deleted_at IS NULL
-               AND ($3::text IS NULL OR i.grade = $3)) AS stock,
+               AND ($3::text IS NULL OR i.grade = $3) AND (NOT $4::boolean OR i.review_status = 'APPROVED')) AS stock,
            EXISTS (SELECT 1 FROM items.items i
-             WHERE i.game_id = $1 AND i.product_id = $2 AND i.deleted_at IS NULL AND i.grade = 'PENDING') AS pending
+             WHERE i.game_id = $1 AND i.product_id = $2 AND i.deleted_at IS NULL AND i.grade = 'PENDING' AND (NOT $4::boolean OR i.review_status = 'APPROVED')) AS pending
          FROM (SELECT 1) one LEFT JOIN items.grade_ladders l ON l.game_id = $1 AND l.product_id = $2`,
-        [gameId, productId, grade ?? null],
+        [gameId, productId, grade ?? null, reviewRequired],
       );
       const [row] = result.rows;
       if (row === undefined) throw new Error("The stock read returned no row");

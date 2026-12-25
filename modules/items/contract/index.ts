@@ -313,6 +313,9 @@ export interface ItemsService {
   readBlob(file: BlobRef): Promise<Uint8Array | null>;
   /** Locks the live (not deleted) items among `ids` FOR SHARE, in id order, and returns them; others are left out. */
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly AliveItem[]>;
+  /** Existing candidates awaiting approval, required before downstream consumption. */
+  unapproved(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly string[]>;
+  requireApproved(tx: Tx, gameId: string, ids: readonly string[]): Promise<void>;
   /**
    * A ranking batch's commit (ADR-0015 §7): locks the live items among `ids` FOR NO KEY UPDATE in id order (the order
    * deletion locks them in; never FOR SHARE first, which would upgrade) and returns them with their attributes, in id

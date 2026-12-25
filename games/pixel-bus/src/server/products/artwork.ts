@@ -19,6 +19,7 @@ const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
   id: "artwork",
+  review_required: true,
   title: "画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [

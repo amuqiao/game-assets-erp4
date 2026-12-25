@@ -60,6 +60,11 @@ test("imported artwork → level_make on jobs.compute → readback wins → play
   const item = (await json("GET", `/items/${artwork}`)).body;
   expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", source_kind: "imported" } });
 
+  expect(item.review.status).toBe("PENDING");
+  expect(
+    (await api.call("PUT", `/items/${artwork}/review`, { status: "APPROVED", revision: item.review.revision })).status,
+  ).toBe(204);
+
   // 出关：编排根的 level_build / level_measure 子 Job 是内部 Job，类型登记在 `jobs.compute` 队列。
   const jobTypes = (await json("GET", "/job-types?page_size=200")).body.items as Json[];
   const queueOf = (type: string) => jobTypes.find((t) => t.type === type)?.queue;

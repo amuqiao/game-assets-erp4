@@ -1,12 +1,5 @@
-// 素材库（ADR-0036）：左侧可见产品目录和件数，右侧按产品摘要比较素材。工具栏保留名称
-// search, grade filter, attribute conditions, sort, table / card view — the applied-filter chips, and the items of the
-// product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
-// card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
-// Rows and cards can be selected across pages: the batch bar compares 2–4 of them, exports their attribute sheet as
-// CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 picks the
-// attribute columns (the product's summary attributes until the user chooses), kept in this browser; 「常用视图」 keeps
-// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows and Space plays the highlighted audio item (ADR-0034 §5). An `importable` product
-// has 「导入」 in the header (ADR-0042 §12), which opens the new item's detail once imported.
+// 素材库用产品目录组织全部原件。需审核的产品默认看图选片，可按人工决定筛选。
+// 审核后才可作为正式原料，详情保留原图缩放、机器读数、报告和生产来源。
 import { UploadOutlined } from "@ant-design/icons";
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
@@ -46,10 +39,12 @@ import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { audioCoverOf } from "../../lib/audio.ts";
 import { conditionFields } from "../../lib/conditions.ts";
-import { formatAbsolute, formatRelative } from "../../lib/format.ts";
+import { formatAbsolute, formatRelative, shortCode } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, gradeChoices, SortSelect } from "./filters.tsx";
 import { CardPlayButton } from "./play.tsx";
+import { ReviewActions, ReviewTag } from "./review-actions.tsx";
+import { ReviewFilter } from "./review-controls.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/items");
@@ -86,6 +81,8 @@ export function ItemsPage() {
   const products = useProducts(gameId);
   const active = products.data?.items.filter((p) => p.pending === null) ?? [];
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
+  const reviewing = product?.review_required === true;
+  const invalidReview = search.review !== undefined && !reviewing;
   const ladder = useGradeLadder(gameId, product?.id);
   const graded = hasGradeLadder(ladder.data);
   const gradeRequested = search.grade !== undefined || search.sort?.endsWith("grade") === true;
@@ -93,6 +90,7 @@ export function ItemsPage() {
     gradeRequested &&
     (!graded || search.grade?.some((id) => !gradeChoices(ladder.data).some((choice) => choice.id === id)));
   const filters = {
+    ...(reviewing ? { review_status: search.review ?? "ALL" } : {}),
     ...(graded && search.grade ? { grade: search.grade } : {}),
     ...(search.conditions ? { conditions: search.conditions } : {}),
     ...(search.q ? { q: search.q } : {}),
@@ -105,9 +103,14 @@ export function ItemsPage() {
     sort: [search.sort ?? DEFAULT_SORT],
     ...(search.sort_attribute ? { sort_attribute: search.sort_attribute } : {}),
   };
-  const items = useItemSearch(gameId, query, product !== undefined && !invalidGrade);
+  const items = useItemSearch(gameId, query, product !== undefined && !invalidGrade && !invalidReview);
   const visibleItems = invalidGrade || items.isPlaceholderData ? undefined : items.data;
-  const productCounts = useItemCounts(gameId, { group_by: "PRODUCT", ...(search.q ? { q: search.q } : {}) });
+  const productCounts = useItemCounts(gameId, {
+    group_by: "PRODUCT",
+    ...(search.q ? { q: search.q } : {}),
+    // 产品目录始终显示全部件数，当前产品的状态过滤不能把其他产品归零。
+    ...(products.data?.items.some((p) => p.review_required) ? { review_status: "ALL" } : {}),
+  });
   const { grade: _grade, ...gradeFilters } = filters;
   const gradeCounts = useItemCounts(
     gameId,
@@ -118,7 +121,11 @@ export function ItemsPage() {
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
-  const selection = useSelection<ItemRow>(`${product?.id}`, visibleItems?.items ?? [], (row) => row.id);
+  const selection = useSelection<ItemRow>(
+    `${gameId}:${product?.id}:${search.review ?? "ALL"}`,
+    visibleItems?.items ?? [],
+    (row) => row.id,
+  );
   const listed = product === undefined ? { attributes: [], defaults: [] } : listAttributes(product);
   const [shown, setShown, resetShown, removedColumns] = useShownColumns(
     `${gameId}:items:${product?.id ?? ""}`,
@@ -172,6 +179,9 @@ export function ItemsPage() {
   const now = Date.now();
   const sorted = (key: string) => ({ sorter: true, sortOrder: orderOf(search, key) });
   const columns: ListColumn<ItemRow>[] = [
+    ...(product.review_required
+      ? [{ key: "review", title: "人工审核", render: (_: unknown, row: ItemRow) => <ReviewTag review={row.review} /> }]
+      : []),
     {
       key: "title",
       title: "预览与名称",
@@ -245,12 +255,20 @@ export function ItemsPage() {
     pageSize: PAGE_SIZE,
     onChange: (next: number) => set({ page: next }, false),
   };
-  const view = search.view ?? "table";
+  const view = search.view ?? (reviewing ? "card" : "table");
   const rows = visibleItems?.items ?? [];
   const filtered = chips.length > 0;
 
   let body: ReactNode;
-  if (gradeRequested && ladder.isPending) body = <Skeleton active />;
+  if (invalidReview)
+    body = (
+      <Result
+        status="warning"
+        title="这个产品不需要人工审核"
+        extra={<Button onClick={() => set({ review: undefined })}>清除审核条件</Button>}
+      />
+    );
+  else if (gradeRequested && ladder.isPending) body = <Skeleton active />;
   else if (gradeRequested && ladder.isError) body = <Alert type="error" showIcon title={errorTitle(ladder.error)} />;
   else if (invalidGrade)
     body = (
@@ -273,11 +291,14 @@ export function ItemsPage() {
         <Button onClick={() => set({ q: undefined, grade: undefined, conditions: undefined })}>清除筛选</Button>
       </Empty>
     ) : (
-      <Empty description={`还没有${product.title}：用「新建生产」产出后会出现在这里`} />
+      <Empty
+        description={reviewing ? "这个审核状态下没有素材" : `还没有${product.title}：用「新建生产」产出后会出现在这里`}
+      />
     );
   else if (view === "card")
     body = (
       <CardGrid<ItemRow>
+        minCardWidth={reviewing ? 230 : undefined}
         dataSource={rows}
         total={visibleItems?.total ?? 0}
         loading={items.isFetching}
@@ -293,14 +314,28 @@ export function ItemsPage() {
           />
         )}
         title={(row) => row.title}
-        meta={(row) => cardKeyAttributes(product, row.attributes).line}
+        meta={(row) =>
+          [
+            cardKeyAttributes(product, row.attributes).line,
+            reviewing ? (row.producer_job_id ? `生产 Job ${shortCode(row.producer_job_id)}` : "外部导入") : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        }
         status={(row) => (
           <>
+            <ReviewTag review={row.review} />
             {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
             {cardKeyAttributes(product, row.attributes).tags}
           </>
         )}
-        action={(row) => <CardPlayButton gameId={gameId} row={row} />}
+        action={(row) =>
+          reviewing ? (
+            <ReviewActions gameId={gameId} items={[row]} compact />
+          ) : (
+            <CardPlayButton gameId={gameId} row={row} />
+          )
+        }
         onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
         activeKey={cursor}
         page={page}
@@ -368,6 +403,13 @@ export function ItemsPage() {
       }
     >
       <Flex vertical gap="small">
+        {reviewing ? (
+          <Alert
+            type="info"
+            showIcon
+            title="历史原件与新候选统一展示。人工采用后才能作为正式原料，机器评分用于辅助比较。"
+          />
+        ) : null}
         {productCounts.isError && <Alert type="error" showIcon title={errorTitle(productCounts.error)} />}
         {ladder.isError && !gradeRequested && <Alert type="error" showIcon title={errorTitle(ladder.error)} />}
         <Toolbar
@@ -378,6 +420,12 @@ export function ItemsPage() {
           }}
           filters={
             <>
+              {reviewing && !invalidReview ? (
+                <ReviewFilter
+                  value={search.review ?? "ALL"}
+                  onChange={(review) => set({ review: review === "ALL" ? undefined : review })}
+                />
+              ) : null}
               {graded ? (
                 <GradeFilter
                   ladder={ladder.data}
@@ -394,7 +442,10 @@ export function ItemsPage() {
             </>
           }
           sort={<SortSelect product={product} graded={graded} search={search} onChange={(patch) => set(patch)} />}
-          view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
+          view={{
+            value: view,
+            onChange: (next) => set({ view: next === (reviewing ? "card" : "table") ? undefined : next }, false),
+          }}
           columns={
             <ColumnSetting
               columns={listed.attributes.map((attr) => ({ key: attr.name, title: attr.title }))}
@@ -438,6 +489,14 @@ export function ItemsPage() {
         {body}
       </Flex>
       <BatchBar count={selection.keys.length} onClear={selection.clear}>
+        {reviewing ? (
+          <ReviewActions
+            key={`${gameId}:${product.id}:${search.review}`}
+            gameId={gameId}
+            items={selection.rows}
+            onComplete={selection.onChange}
+          />
+        ) : null}
         <ItemBatchActions gameId={gameId} selection={selection} product={product} ladder={ladder.data} />
       </BatchBar>
       <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />

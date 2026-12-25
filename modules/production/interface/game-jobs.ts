@@ -321,6 +321,7 @@ const PRODUCTION_CODES = [
   "MEDIA_TYPE_NOT_ALLOWED",
   "ITEM_CONTENT_MISSING",
   "ITEM_DELETED",
+  "ITEM_NOT_APPROVED",
 ];
 
 const unique = (codes: readonly string[]) => [...new Set(codes)];

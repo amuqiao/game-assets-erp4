@@ -28,6 +28,7 @@ import type { Catalog } from "../domain/products.ts";
 import type { Catalogs } from "./catalog.ts";
 import type { ItemFilter, ItemRecord, ItemStore, OrderKey } from "./ports.ts";
 import { isItemId, issuesError } from "./problems.ts";
+import { inventoryReview } from "./review.ts";
 import { rowsOf, summariesOf, summaryOf, thumbnailsOf, titleOf } from "./views.ts";
 
 export interface QueryDeps {
@@ -40,6 +41,7 @@ export interface QueryDeps {
 
 type Filters = Pick<
   ItemQuery,
+  | "review_status"
   | "id"
   | "product_id"
   | "grade"
@@ -86,6 +88,11 @@ function filterOf(
 
   const q = query.q?.trim();
   const titled = product === undefined ? catalog.products : [product];
+  const reviewStatus =
+    query.review_status ??
+    (query.id !== undefined || query.producer_job_id !== undefined || query.source_item_id !== undefined
+      ? "ALL"
+      : "INVENTORY");
   return {
     game_id: catalog.game_id,
     ...(query.id === undefined ? {} : { ids: query.id.filter(isItemId).map((id) => id.toLowerCase()) }),
@@ -110,6 +117,7 @@ function filterOf(
     ...(query.created_at_from === undefined ? {} : { created_from: new Date(query.created_at_from) }),
     ...(query.created_at_to === undefined ? {} : { created_to: new Date(query.created_at_to) }),
     include_deleted: query.id !== undefined,
+    ...(reviewStatus === "ALL" ? {} : { review: { ...inventoryReview(catalog), status: reviewStatus } }),
   };
 }
 
@@ -278,7 +286,12 @@ export async function searchCandidates(
 ): Promise<Page<ItemRow>> {
   const game = deps.catalogs.game(gameId);
   const catalog = await deps.catalogs.load(tx, gameId);
-  const filter: ItemFilter = { ...filterOf(catalog, query, null), include_deleted: false, exclude };
+  const filter: ItemFilter = {
+    ...filterOf(catalog, query, null),
+    review: inventoryReview(catalog),
+    include_deleted: false,
+    exclude,
+  };
   const order: OrderKey[] = [
     ...(prefer === undefined ? [] : [{ kind: "match" as const, ...prefer, desc: true as const }]),
     ...orderOf(catalog, query),
@@ -375,6 +388,7 @@ export async function selectCandidates(
       continue;
     }
     filters.push({
+      review: inventoryReview(catalog),
       game_id: gameId,
       product_id: product.id,
       ...(selector.grade === undefined ? {} : { grades: [selector.grade] }),

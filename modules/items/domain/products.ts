@@ -34,6 +34,7 @@ export interface SourceSpec {
 }
 
 export interface ProductSpec {
+  readonly review_required?: boolean;
   readonly id: string;
   /** False once the product left the code: its items stay readable, no new ones. */
   readonly active: boolean;

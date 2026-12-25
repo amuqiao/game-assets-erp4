@@ -74,15 +74,32 @@ export const ItemSummary = z
   ])
   .meta({ id: "ItemSummary", description: "purged 为 true 时件已永久清除，只剩 id" });
 
+export const ItemReviewStatus = z.enum(["PENDING", "APPROVED", "REJECTED", "REWORK", "REFERENCE"]);
+export const ItemReview = z
+  .strictObject({
+    status: ItemReviewStatus,
+    revision: z.int().min(0),
+    note: z.string().nullable(),
+  })
+  .meta({ id: "ItemReview" });
+export const ItemReviewDecision = z
+  .strictObject({
+    status: z.enum(["APPROVED", "REJECTED", "REWORK", "REFERENCE"]),
+    revision: z.int().min(0),
+    note: z.string().trim().max(2000).optional(),
+  })
+  .meta({ id: "ItemReviewDecision" });
+
 /** A row of an item list: the summary plus attributes, media type, producer and `actions`. */
 export const ItemRow = z
   .strictObject({
     ...liveSummary,
+    review: ItemReview.optional(),
     attributes: z.record(z.string(), AttributeValue),
     media_type: z.string(),
     producer_job_id: z.string().nullable(),
     created_at: z.iso.datetime(),
-    actions: z.strictObject({ delete: ActionState, play: ActionState }),
+    actions: z.strictObject({ delete: ActionState, play: ActionState, review: ActionState.optional() }),
   })
   .meta({ id: "ItemRow" });
 
@@ -100,6 +117,7 @@ const ItemSort = z
 
 /** The filters of an item query, shared by `:search` and `:count`. */
 export const itemFilters = {
+  review_status: z.enum(["PENDING", "APPROVED", "REJECTED", "REWORK", "REFERENCE", "INVENTORY", "ALL"]).optional(),
   /** Read these items by id (at most 200). */
   id: z.array(z.string()).min(1).max(PAGE_SIZE_MAX).optional(),
   product_id: z.string().optional(),

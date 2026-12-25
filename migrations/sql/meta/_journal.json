@@ -253,6 +253,13 @@
       "when": 1798049087074,
       "tag": "0035_modern_quicksilver",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798167845173,
+      "tag": "0036_item_review",
+      "breakpoints": true
     }
   ]
 }

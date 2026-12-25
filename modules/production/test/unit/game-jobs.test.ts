@@ -261,6 +261,7 @@ describe("game Job types", () => {
       "MEDIA_TYPE_NOT_ALLOWED",
       "ITEM_CONTENT_MISSING",
       "ITEM_DELETED",
+      "ITEM_NOT_APPROVED",
       "EVIDENCE_EXPIRED",
     ]);
     expect(all.get("card_lab.card_draw_many")?.errors).toContain("JOB_BATCH_ENTRY_FAILED");

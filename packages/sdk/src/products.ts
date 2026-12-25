@@ -224,6 +224,8 @@ export type DeliveryMapping = (
 export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
 export interface ProductDeclaration {
+  /** Candidates need a human decision before downstream consumption. */
+  readonly review_required?: boolean;
   /** snake_case, unique within the game. */
   readonly id: string;
   /**

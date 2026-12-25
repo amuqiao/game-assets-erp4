@@ -121,6 +121,7 @@ export const Product = z
     slot_spec: z.strictObject({ schema: z.record(z.string(), z.unknown()) }).nullable(),
     /** The workbench offers an import entry (ADR-0042 §12); the import endpoint itself takes any product. */
     importable: z.boolean(),
+    review_required: z.boolean().optional(),
     appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),
     /** A change waits for confirmation (the product is frozen); null: none. Registered products the code dropped carry one. */
     pending: ProductPending.nullable(),

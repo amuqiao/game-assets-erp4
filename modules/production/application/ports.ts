@@ -17,6 +17,7 @@ export type ItemsPort = Pick<
   | "registerBlob"
   | "putBlob"
   | "lockAlive"
+  | "requireApproved"
   | "lockForRanking"
   | "markRecommended"
   | "facts"

@@ -494,7 +494,7 @@ test("a one-off schedule runs seven days later on a whole minute", () => {
 });
 
 /** pixel-bus 看到的 api：批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
-function pixelBusApi() {
+function pixelBusApi(approved = true) {
   const state = { created: [] as unknown[], allocate: [] as unknown[], published: false, revision: 0 };
   const base = "/api/games/pixel-bus";
   const head = () =>
@@ -512,6 +512,12 @@ function pixelBusApi() {
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.slice(base.length)}`;
       switch (route) {
+        case "POST /items:search": {
+          const body = (await request.clone().json()) as { id?: string[]; review_status?: string };
+          if (!body.id) return undefined;
+          expect(body.review_status).toBe("APPROVED");
+          return HttpResponse.json({ items: approved ? body.id.map((id) => ({ id })) : [] });
+        }
         case "GET /albums": {
           const items = state.created.length > 0 ? [{ id: "album-2", name: PIXEL_BUS_ALBUM }] : [];
           return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
@@ -555,7 +561,7 @@ function pixelBusApi() {
           );
         }
         default:
-          if (route.startsWith("GET /jobs/") || route === "POST /items:search") return undefined;
+          if (route.startsWith("GET /jobs/")) return undefined;
           throw new Error(`unexpected ${route}`);
       }
     }),
@@ -608,4 +614,10 @@ test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a 
   expect(state.created).toHaveLength(1);
   expect(state.allocate).toHaveLength(1);
   expect(log.slice(-1)).toEqual([`  pixel-bus 册「${PIXEL_BUS_ALBUM}」已发布，跳过分配`]);
+});
+
+test("pixel-bus seed stops before level production until the user adopts the pictures", async () => {
+  pixelBusApi(false);
+  await expect(seedPixelBus(client([]))).rejects.toThrow("审核并采用种子画作");
+  expect(submissions.map((s) => s.type)).toEqual(Array(3).fill("pixel_bus.art_import"));
 });

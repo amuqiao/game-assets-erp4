@@ -26,6 +26,7 @@ export interface AlbumsDeps {
   readonly items: Pick<
     ItemsService,
     | "lockAlive"
+    | "requireApproved"
     | "facts"
     | "summaries"
     | "searchCandidates"

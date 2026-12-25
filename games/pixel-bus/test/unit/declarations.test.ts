@@ -167,6 +167,7 @@ describe("game", () => {
 
 describe("products", () => {
   test("artwork (B2-0005 §6): a palette PNG with its picture, source kind, preset size and measured counts", () => {
+    expect(artwork.review_required).toBe(true);
     expect(attributeNames(artwork)).toEqual([
       "source_kind",
       "title",

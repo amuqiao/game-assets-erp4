@@ -214,6 +214,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   JOB_SET_HANDLED: neutral("标记 Job 已处理"),
   ITEM_CREATE: neutral("产出件"),
   ITEM_IMPORT: neutral("导入件"),
+  ITEM_REVIEW: neutral("人工审核"),
   ITEM_DELETE: neutral("删除件"),
   ITEM_RESTORE: neutral("恢复件"),
   ITEM_PURGE: neutral("永久清除件"),
@@ -320,6 +321,15 @@ export const RESERVED_GRADES: Readonly<Record<string, DictEntry>> = {
   UNGRADED: { title: "未分级", tone: { kind: "grade", graded: false } },
   PENDING: { title: "待判定", tone: { kind: "grade", graded: false } },
 };
+
+/** 人工审核只描述采用决定，机器评分仍看产品属性。 */
+export const ITEM_REVIEW = {
+  PENDING: { title: "待审核", tone: { kind: "attention", color: "processing" } },
+  APPROVED: { title: "已采用", tone: { kind: "settled", dot: "success" } },
+  REWORK: { title: "待修改", tone: { kind: "attention", color: "warning" } },
+  REFERENCE: { title: "竞品参考", tone: { kind: "mark" } },
+  REJECTED: { title: "已淘汰", tone: { kind: "settled", dot: "default" } },
+} as const;
 
 /** An item's marks and states that are not enums of the contract (ADR-0035 §2). */
 export const ITEM_MARKS = {

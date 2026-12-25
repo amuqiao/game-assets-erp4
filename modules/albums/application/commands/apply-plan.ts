@@ -55,6 +55,7 @@ export async function applyPlan(
   const writing = writingEntries(plan.assignments);
   const placing = [...new Set(writing.flatMap((e) => (e.item_id === null ? [] : [e.item_id])))];
   const alive = new Map((await deps.items.lockAlive(tx, gameId, placing)).map((i) => [i.id, i.product_id]));
+  await deps.items.requireApproved(tx, gameId, placing);
 
   const album = await lockForWrite(tx, deps, gameId, albumId, input.ifMatch, { optional: input.validateOnly });
   const refusal = editRefusal({ state: album.state, deleted: false });

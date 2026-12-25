@@ -83,6 +83,7 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
     slot_attribute: product.slot_attribute ?? null,
     slot_spec: product.slot_spec ? { schema: asJson(jsonSchemaOf(product.slot_spec.schema, "input")) } : null,
     importable: product.importable ?? false,
+    ...(product.review_required ? { review_required: true } : {}),
     appearance: product.appearance
       ? { icon: product.appearance.icon ?? null, color: product.appearance.color ?? null }
       : null,

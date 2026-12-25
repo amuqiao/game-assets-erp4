@@ -51,6 +51,7 @@ async function copyOnce(
   if (seenRefusal !== null) throw refusalError(seenRefusal);
   const seenItems = new Set(await deps.store.itemIds(tx, seen.id));
   const alive = new Set((await deps.items.lockAlive(tx, gameId, [...seenItems])).map((i) => i.id));
+  await deps.items.requireApproved(tx, gameId, [...alive]);
 
   const source = await deps.store.lock(tx, gameId, albumId, "SHARE");
   if (source === undefined) throw notFound(albumId);

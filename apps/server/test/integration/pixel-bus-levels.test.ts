@@ -103,7 +103,25 @@ async function importPictures(): Promise<string[]> {
       seed: 1,
     });
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
-    artworks.push(done.result.items[0].item_id);
+    const id = done.result.items[0].item_id;
+    const initial = await itemOf(id);
+    expect(initial.review).toEqual({ status: "PENDING", revision: 0, note: null });
+    const params = { artwork: id, spec: "starter" };
+    for (const [type, input] of [
+      ["pixel_bus.level_make", params],
+      ["pixel_bus.levels_make", { entries: [params], seed: 5, candidates: 2 }],
+    ] as const) {
+      const blocked = await call("POST", "/jobs", { type, params: input });
+      expect(blocked.status, JSON.stringify(blocked.body)).toBe(422);
+      expect(blocked.body.code).toBe("ITEM_NOT_APPROVED");
+    }
+    const path = `/items/${id}/review`;
+    const sha = await shaOf([id]);
+    const decided = await call("PUT", path, { status: "APPROVED", revision: initial.review.revision });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(204);
+    expect((await itemOf(id)).review.status).toBe("APPROVED");
+    expect(await shaOf([id])).toEqual(sha);
+    artworks.push(id);
   }
   return artworks;
 }

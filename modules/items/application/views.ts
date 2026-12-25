@@ -9,6 +9,7 @@ import { roleIndex } from "../domain/products.ts";
 import { type ImageCandidate, pickThumbnail } from "../domain/thumbnail.ts";
 import type { ItemRecord, ItemStore } from "./ports.ts";
 import { referenceHolders } from "./reference-holders.ts";
+import { reviewOf } from "./review.ts";
 
 type LiveSummary = Extract<ItemSummary, { purged: false }>;
 
@@ -117,10 +118,21 @@ export function actionsOf(
   record: ItemRecord,
   held: boolean,
 ): ItemRow["actions"] {
+  const review = game.products.find((p) => p.id === record.product_id)?.review_required
+    ? {
+        review:
+          record.deleted_at !== null
+            ? refused(errors, "ITEM_DELETED")
+            : record.review_status === "APPROVED" || record.review_status === "REFERENCE"
+              ? refused(errors, "ITEM_REVIEW_FINAL")
+              : { allowed: true as const },
+      }
+    : {};
   if (record.deleted_at !== null)
-    return { delete: refused(errors, "ITEM_DELETED"), play: refused(errors, "ITEM_DELETED") };
+    return { ...review, delete: refused(errors, "ITEM_DELETED"), play: refused(errors, "ITEM_DELETED") };
   const playable = (game.players ?? []).some((p) => p.uses.includes("PLAY") && p.products.includes(record.product_id));
   return {
+    ...review,
     delete: held ? refused(errors, "ITEM_HAS_HOLDERS") : { allowed: true },
     play: playable ? { allowed: true } : refused(errors, "PRODUCT_HAS_NO_PLAYER"),
   };
@@ -138,10 +150,16 @@ export async function rowsOf(
   const [thumbnails, held] = [await thumbnailsOf(tx, deps.items, catalog, ids), await heldIds(tx, deps, ids)];
   return records.map((record) => ({
     ...summaryOf(catalog, record, thumbnails.get(record.id) ?? null),
+    ...(catalog.product(record.product_id)?.review_required ? { review: reviewOf(record) } : {}),
     attributes: record.attributes as ItemRow["attributes"],
     media_type: record.content.media_type,
     producer_job_id: record.producer_job_id,
     created_at: record.created_at.toISOString(),
-    actions: actionsOf(deps.errors, game, record, held.has(record.id)),
+    actions: {
+      ...actionsOf(deps.errors, game, record, held.has(record.id)),
+      ...(catalog.product(record.product_id)?.review_required && !catalog.product(record.product_id)?.active
+        ? { review: refused(deps.errors, "PRODUCT_FROZEN") }
+        : {}),
+    },
   }));
 }

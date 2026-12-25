@@ -6,6 +6,12 @@
 
 件、档位、导入、导出、删除与回收站由本模块提供。`items.reclaim_blobs` 通过系统定时按引用与保留期回收原件。册的候选、快照与来源读取通过本模块合同完成。
 
+## 候选审核
+
+产品声明 `review_required` 后，历史与新件从待审核开始。同一个件保留原件、报告和来源，审核只更新决定、意见与版本并写审计。参考件和已采用件不能改判。未开启审核的产品不显示状态。查询见 [queries.ts](application/queries.ts)，判定见 [review.ts](application/review.ts)。
+
+素材库显式查询 `ALL`，选料器用 `INVENTORY`。按件、来源和任务追踪默认能看到未采用件。候选分配、正式库存计数及下游原料校验只认已采用件。发布归档内容不随审核变动。
+
 ## 音频矩阵与选型
 
 V5、V6 的 `/audio-workspace` 保存游戏的设计方向、按用途关联的候选、共享收藏、混搭组合和试听意见。源文件分别在 [严格输入](contract/audio-workspace.ts)、[用例](application/audio-workspace.ts)、[仓储](infrastructure/audio-workspace-store.ts)。GET 从当前游戏声明返回设计与激活摘要，依正式音频产品的册位条件实时求可选件。

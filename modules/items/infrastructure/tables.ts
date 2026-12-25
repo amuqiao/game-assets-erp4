@@ -41,6 +41,9 @@ export const items = itemsSchema.table(
     /** A grade id of the product's ladder, or the reserved UNGRADED / PENDING. */
     grade: text("grade").notNull(),
     recommended: boolean("recommended").notNull(),
+    review_status: text("review_status").notNull().default("PENDING"),
+    review_revision: integer("review_revision").notNull().default(0),
+    review_note: text("review_note"),
     producer_job_id: uuid("producer_job_id"),
     /** Business key of `items:import` (ADR-0009): unique per game. */
     import_key: text("import_key"),
@@ -59,6 +62,8 @@ export const items = itemsSchema.table(
       sql`(${t.report_sha256} IS NULL) = (${t.report_size_bytes} IS NULL) AND (${t.report_sha256} IS NULL) = (${t.report_media_type} IS NULL)`,
     ),
     check("items_report_sha256", sql`${t.report_sha256} IS NULL OR ${t.report_sha256} ~ '^[0-9a-f]{64}$'`),
+    check("items_review_status", sql`${t.review_status} IN ('PENDING', 'APPROVED', 'REJECTED', 'REWORK', 'REFERENCE')`),
+    check("items_review_revision", sql`${t.review_revision} >= 0`),
     check("items_deletion_generation", sql`${t.deletion_generation} >= 0`),
     // `grade` is deliberately in no index: a regrade then rewrites rows as heap-only (HOT) updates, with the table's
     // fillfactor 50 (migration 0004) leaving room on each page — half the time of updating every index entry.

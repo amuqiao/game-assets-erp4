@@ -35,7 +35,7 @@ import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { z } from "zod";
 import type { ImportRequest, PreparedImport } from "../application/import-item.ts";
 import type { ItemDetail } from "../application/queries.ts";
-import { ItemQuery, ItemRow } from "../contract/schemas.ts";
+import { ItemQuery, ItemReviewDecision, ItemRow } from "../contract/schemas.ts";
 import { contentDisposition, downloadName } from "../domain/file-name.ts";
 import {
   Binary,
@@ -82,6 +82,7 @@ const partial = { 206: { description: partialDescription, content: { "*/*": { sc
 export interface ItemsUseCases {
   /** Throws GAME_NOT_FOUND before any transaction is opened. */
   requireGame(gameId: string): void;
+  review(tx: Tx, gameId: string, itemId: string, input: z.output<typeof ItemReviewDecision>): Promise<void>;
   search(tx: Tx, gameId: string, query: z.output<typeof ItemQuery>): Promise<Page<ItemRow>>;
   count(tx: Tx, gameId: string, query: z.output<typeof ItemCountQuery>): Promise<z.output<typeof ItemCounts>>;
   get(tx: Tx, gameId: string, itemId: string): Promise<ItemDetail>;
@@ -240,6 +241,26 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
     return request.params;
   };
   return [
+    defineRoute({
+      method: "PUT",
+      url: `${ITEMS}/:item_id/review`,
+      schema: {
+        operationId: "reviewItem",
+        tags: [TAG],
+        summary: "人工采用、退修或淘汰一个候选",
+        params: itemParams,
+        headers: clientHeaders,
+        body: ItemReviewDecision,
+        response: { 204: { description: "已记录审核决定" }, ...problemResponses(404, 409, 422) },
+      },
+      handler: async (request, reply) => {
+        useCases.requireGame(request.params.game_id);
+        await database.transaction((tx) =>
+          useCases.review(tx, request.params.game_id, request.params.item_id, request.body),
+        );
+        return reply.code(204).send();
+      },
+    }),
     defineRoute({
       method: "POST",
       url: collectionMethodPath(ITEMS, "search"),

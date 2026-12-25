@@ -84,6 +84,7 @@ const detail: ItemDetail = {
 
 const imports: ImportRequest[] = [];
 const useCases: ItemsUseCases = {
+  review: async () => undefined,
   requireGame: (gameId) => {
     if (gameId !== "example") throw new AppError("GAME_NOT_FOUND", { detail: gameId });
   },
@@ -519,4 +520,20 @@ test("D1 passes the holders' refusal through as 409 with holders[]", async () =>
     code: "ITEM_HAS_HOLDERS",
     holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }],
   });
+});
+
+test("I18 accepts explicit decisions and rejects fabricated states and stale revision shapes", async () => {
+  const send = (body: Record<string, unknown>, client = true) =>
+    app.inject({
+      method: "PUT",
+      url: `/api/games/example/items/${ID}/review`,
+      headers: { ...HOST, ...(client ? { "x-client": "WORKBENCH" } : {}) },
+      payload: body,
+    });
+  expect((await send({ status: "APPROVED", revision: 0, note: "轮廓清楚" })).statusCode).toBe(204);
+  expect((await send({ status: "PENDING", revision: 0 })).statusCode).toBe(400);
+  expect((await send({ status: "APPROVED", revision: -1 })).statusCode).toBe(400);
+  expect((await send({ status: "APPROVED" })).statusCode).toBe(400);
+  expect((await send({ status: "APPROVED", revision: 0, note: "x".repeat(2001) })).statusCode).toBe(400);
+  expect((await send({ status: "APPROVED", revision: 0 }, false)).statusCode).toBe(400);
 });

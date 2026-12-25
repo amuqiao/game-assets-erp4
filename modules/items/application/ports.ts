@@ -8,6 +8,9 @@ import type { StoredLink } from "../domain/sources.ts";
 
 /** An item row as the application reads it. */
 export interface ItemRecord {
+  readonly review_status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+  readonly review_revision: number;
+  readonly review_note: string | null;
   readonly id: string;
   readonly game_id: string;
   readonly product_id: string;
@@ -54,6 +57,10 @@ export type OrderKey =
 
 /** The filters of an item list or count, validated and resolved. */
 export interface ItemFilter {
+  readonly review?: {
+    readonly required_products: readonly string[];
+    readonly status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY";
+  };
   readonly game_id: string;
   /** Read these ids (deleted items included); already narrowed to well-formed ids. */
   readonly ids?: readonly string[];
@@ -91,6 +98,13 @@ export interface ImageCandidateRow {
 }
 
 export interface ItemStore extends ModelRenderStore {
+  lockForReview(tx: Tx, gameId: string, id: string): Promise<ItemRecord | undefined>;
+  saveReview(
+    tx: Tx,
+    gameId: string,
+    id: string,
+    review: { status: "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE"; revision: number; note: string | null },
+  ): Promise<void>;
   /** Live (not deleted) items among `ids` in the game, without locking. */
   findLive(tx: Tx, gameId: string, ids: readonly string[]): Promise<ReadonlyMap<string, { product_id: string }>>;
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<AliveItem[]>;
@@ -249,7 +263,13 @@ export interface StockFacts {
 }
 
 export interface StockReader {
-  read(tx: Tx, gameId: string, productId: string, grade: string | undefined): Promise<StockFacts>;
+  read(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    grade: string | undefined,
+    reviewRequired?: boolean,
+  ): Promise<StockFacts>;
 }
 
 /** One ZIP entry before packing. */

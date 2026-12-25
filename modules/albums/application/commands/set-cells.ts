@@ -31,6 +31,7 @@ export async function setCells(
   const game = requireGame(deps, gameId);
   const placing = [...new Set(changes.flatMap((c) => (c.item_id === null ? [] : [c.item_id])))];
   const alive = new Map((await deps.items.lockAlive(tx, gameId, placing)).map((i) => [i.id, i.product_id]));
+  await deps.items.requireApproved(tx, gameId, placing);
 
   const album = await deps.store.lock(tx, gameId, albumId, "UPDATE");
   if (album === undefined) throw notFound(albumId);

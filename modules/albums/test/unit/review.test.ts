@@ -93,6 +93,7 @@ function fixture() {
     items: {
       directSources: async () => sources,
       snapshotItems: async (_tx: Tx, _game: string, ids: string[]) => ids.flatMap((id) => items.get(id) ?? []),
+      requireApproved: async () => {},
       lockAlive: async (_tx: Tx, _game: string, ids: string[]) => {
         locks.push({ kind: "items", ids });
         return ids.flatMap((id) => {

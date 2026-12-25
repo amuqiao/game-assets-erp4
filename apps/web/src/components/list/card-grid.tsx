@@ -5,6 +5,7 @@ import { Card, Checkbox, Empty, Flex, Pagination, Skeleton, Typography, theme } 
 import type { ReactNode } from "react";
 
 export interface CardGridProps<T> {
+  readonly minCardWidth?: number | undefined;
   readonly dataSource: readonly T[];
   readonly total: number;
   readonly loading: boolean;
@@ -27,6 +28,7 @@ export interface CardGridProps<T> {
 export const CARD_MIN_WIDTH = 168;
 
 export function CardGrid<T>({
+  minCardWidth = CARD_MIN_WIDTH,
   dataSource,
   total,
   loading,
@@ -50,7 +52,7 @@ export function CardGrid<T>({
         aria-label="卡片视图"
         style={{
           display: "grid",
-          gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_MIN_WIDTH}px, 1fr))`,
+          gridTemplateColumns: `repeat(auto-fill, minmax(${minCardWidth}px, 1fr))`,
           gap: token.marginSM,
           opacity: loading ? 0.6 : 1,
         }}

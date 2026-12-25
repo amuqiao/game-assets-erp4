@@ -7,7 +7,7 @@ export const PIXEL_BUS_ALBUM = "种子册·Pixel Bus";
 
 /**
  * pixel-bus 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
- * 确定地入库，不依赖生图供应商。
+ * 确定地进入素材库待审核，不依赖生图供应商。
  */
 const PIXEL_BUS_PICTURES = [
   { key: "cat", title: "小猫" },
@@ -19,7 +19,7 @@ const seedPng = (key: string) =>
   readFileSync(new URL(`./seed-assets/pixel-bus-${key}-17x18.png`, import.meta.url)).toString("base64");
 
 /**
- * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `starter` 一次批量出关（显式批量种子）、
+ * pixel-bus：三张设计包画作 → 每张导入成一张 17×18 画作 → 人工采用后重跑 → 三张画作按规格预设 `starter` 一次批量出关（显式批量种子）、
  * 热气球再按 `regular` 单关出关 → 一册一关按 17×18 规格分配、应用、发布。出关按规格 + 种子
  * 生产，按册位条件挑选（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
@@ -35,6 +35,15 @@ export async function seedPixelBus(client: SeedClient): Promise<void> {
       seed: 1,
     });
     artworks.set(p.key, at(await client.outputs(game, art), 0, `${p.title}的画作`));
+  }
+  const ids = [...artworks.values()];
+  const response = await client.request(game, "POST", "/items:search", { id: ids, review_status: "APPROVED" });
+  const approved = new Set((response.body as { items: { id: string }[] }).items.map((item) => item.id));
+  const missing = PIXEL_BUS_PICTURES.filter((p) => !approved.has(artworks.get(p.key) as string));
+  if (missing.length) {
+    throw new Error(
+      `请先在素材库审核并采用种子画作，再运行同一命令继续出关：${missing.map((p) => p.title).join("、")}`,
+    );
   }
   const artworkOf = (key: string) => {
     const id = artworks.get(key);
