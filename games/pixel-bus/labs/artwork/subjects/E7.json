@@ -1,0 +1,73 @@
+{
+  "round": "sample-e7-01",
+  "cases": [
+    {
+      "subject": "宝箱小猪",
+      "route": "E7",
+      "params": {
+        "size": "s38x52",
+        "quality": "low",
+        "design": {
+          "title": "宝箱小猪",
+          "focus": "pig in treasure chest",
+          "subject": "Large pink pig leaning from an open wooden treasure chest, both little front hooves clearly overlapping the rim. Wide face, pointed ears, round snout and two nostrils, two dot eyes, outlined in deep berry. Chest takes lower half with a big square gold lock.",
+          "background": "Cyan sky framed by two large tree silhouettes, just a sliver of grass.",
+          "palette": "pink, rose, deep berry, gold, brown, dark violet, cyan, green",
+          "design_zh": "小猪趴在打开的木宝箱上，两只前蹄搭着箱沿。"
+        },
+        "seed": 71407
+      }
+    },
+    {
+      "subject": "三明治",
+      "route": "E7",
+      "params": {
+        "size": "s38x52",
+        "quality": "low",
+        "design": {
+          "title": "三明治",
+          "focus": "smiling sandwich",
+          "subject": "One large triangular smiling sandwich on a shallow white plate. Pale golden bread with a caramel outline, black dot eyes, tiny curved smile. Separate broad tomato, yellow cheese and green lettuce bands. No limbs or forks. Nine tenths of the width.",
+          "background": "Broad diagonal pink and purple stripes, one or two large highlights.",
+          "palette": "cream, gold, caramel, tomato red, lettuce green, purple, pink, white, black",
+          "design_zh": "一枚正面朝向观众、微笑的三角三明治，安静放在浅盘中。"
+        },
+        "seed": 71408
+      }
+    },
+    {
+      "subject": "小兔看月亮",
+      "route": "E7",
+      "params": {
+        "size": "s38x52",
+        "quality": "low",
+        "design": {
+          "title": "小兔看月亮",
+          "focus": "rabbit looking at moon",
+          "subject": "One white long-eared rabbit seated at bottom right looking up to the left. Large white cheeks, a tiny nose, a dark dot eye and distinct ears with pink centers. Deep purple outline, few lavender shadows.",
+          "background": "Large golden moon in upper left, two stars, quiet violet night sky and rolling grass hill at bottom. Leave space around the moon.",
+          "palette": "white, lavender, pink, yellow, purple, dark violet, green",
+          "design_zh": "一只长耳白兔坐在草坡上，微仰脸望向左上方的满月。"
+        },
+        "seed": 71409
+      }
+    },
+    {
+      "subject": "小龙",
+      "route": "E7",
+      "params": {
+        "size": "s38x52",
+        "quality": "low",
+        "design": {
+          "title": "小龙",
+          "focus": "small flying dragon",
+          "subject": "Small orange dragon flying up to the right, two broad separate purple wings with indigo bones, short horns, one dark dot eye, clear snout, curled tail and apricot belly. Deep purple outline, half frame height.",
+          "background": "Very broad concentric diamond bands around a large light cyan center. Grass green corners and minimal bright sparkle accents.",
+          "palette": "orange, apricot, purple, indigo, cyan, white, green, yellow",
+          "design_zh": "一条橙色小龙展开双翼，侧身向右上方飞起。"
+        },
+        "seed": 71410
+      }
+    }
+  ]
+}

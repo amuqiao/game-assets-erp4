@@ -193,3 +193,25 @@ test("conversion and guidance keep the explicitly chosen reference distinct from
     if (slot === "guide") expect(row.original).toBeNull();
   }
 });
+
+test("whole and split trials use the same four art directions without random cards", () => {
+  const plans = ["B8", "E7"].map((code) => {
+    const file = new URL(`../../labs/artwork/subjects/${code}.json`, import.meta.url);
+    const plan = planSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+    const designs = new Map<string, unknown>();
+    for (const c of plan.cases) {
+      if ("job_id" in c) throw Error("Expected a new production case");
+      expect(c.route).toBe(code);
+      const { params, paid } = newAttempt(c.route, c.params);
+      expect(paid).toBe(true);
+      expect(params.design).toMatchObject({ title: c.subject });
+      expect(params.creative_card).toBeUndefined();
+      expect(params.brief).toBeUndefined();
+      expect(designs.has(c.subject)).toBe(false);
+      designs.set(c.subject, [params.design, params.quality, params.seed]);
+    }
+    expect(designs.size).toBe(4);
+    return designs;
+  });
+  expect(plans[0]).toEqual(plans[1]);
+});
