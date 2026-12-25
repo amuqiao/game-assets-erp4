@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "run_id": "chibi-baseline-01",
+  "size": "s38x52",
+  "colors": 16,
+  "processors": ["native"],
+  "samples": [
+    {
+      "kind": "chibi",
+      "id": "chibi-1739",
+      "title": "程序画作基线",
+      "seed": 1739,
+      "source": {
+        "usage": "candidate",
+        "strategy": "erp4-chibi",
+        "version": "4",
+        "description": "用现有程序链路验证实验到标准候选的完整路径",
+        "cost_usd": 0
+      }
+    }
+  ]
+}

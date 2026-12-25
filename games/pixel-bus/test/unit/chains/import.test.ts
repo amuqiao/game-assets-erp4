@@ -164,3 +164,18 @@ test("an exact pixel enlargement preserves transparent margins and isolated dots
   const enlarged = await run(artworkPng(expanded), { size: "s17x18" });
   expect(gridOf(enlarged.items[0]?.content.bytes)).toEqual(gridOf(direct.items[0]?.content.bytes));
 });
+
+test("native import refuses resizing, approximate colors and palette changes", async () => {
+  const native = { kind: "native" };
+  await expect(run(artworkPng(presetGrid("s17x18")), native)).rejects.toMatchObject({
+    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
+  });
+  const data = new Uint8Array(38 * 52 * 4).fill(255);
+  data.set([1, 2, 3, 128]);
+  await expect(run(encodePng({ width: 38, height: 52, data }), native)).rejects.toMatchObject({
+    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
+  });
+  expect(
+    artImport.params.safeParse({ ...native, title: "测试", source: "测试", image: "AAAA", colors: 16 }).success,
+  ).toBe(false);
+});

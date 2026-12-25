@@ -32,6 +32,26 @@ export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { reado
   return { restored, tidied, fidelity, box };
 }
 
+/** 正式生产和离线回放共享取景、测距、规整与拒收规则。 */
+export function restoreWholeImage(image: RgbaImage, size: ArtSize, colors: number) {
+  const subject = size.composition === "SUBJECT" ? spriteLabels(image) : null;
+  if (subject && !subject.ok) return subject;
+  const frame = aspectCrop(
+    subject ? { x: 0, y: 0, w: image.width, h: image.height } : trimBorders(image),
+    size.width,
+    size.height,
+  );
+  return restoreOnGrid(
+    image,
+    subject ? subject.labels : sceneLabels(image),
+    frame,
+    subject ? subject.box : frame,
+    size,
+    colors,
+    "whole",
+  );
+}
+
 const spec: PaidChainSpec<P> = {
   chain: PIXEL_OPENAI,
   description: "17×18 生成透明单主体，其余画幅一次生成主体和场景，按所选尺寸还原为关卡画作。",
@@ -42,22 +62,7 @@ const spec: PaidChainSpec<P> = {
   what: "画作",
   image: "whole",
   restore(image, size, _params, drafted) {
-    const subject = size.composition === "SUBJECT" ? spriteLabels(image) : null;
-    if (subject && !subject.ok) return subject;
-    const frame = aspectCrop(
-      subject ? { x: 0, y: 0, w: image.width, h: image.height } : trimBorders(image),
-      size.width,
-      size.height,
-    );
-    const r = restoreOnGrid(
-      image,
-      subject ? subject.labels : sceneLabels(image),
-      frame,
-      subject ? subject.box : frame,
-      size,
-      drafted.colors,
-      "whole",
-    );
+    const r = restoreWholeImage(image, size, drafted.colors);
     if (!r.ok) return r;
     return {
       ok: true,

@@ -15,10 +15,10 @@ import { SplitMix64, splitMix64 } from "../../../shared/core/random.ts";
 import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { ArtProceduralParams } from "../../job-schemas.ts";
 import { percent } from "../../make/report-format.ts";
-import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../artwork-file.ts";
+import { artworkPng } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
-import type { ChainInfo } from "../chains/kit.ts";
-import { type Evaluation, evaluate } from "../evaluate.ts";
+import { type ChainInfo, candidateItem, type Evaluated, inspectCandidate } from "../candidate.ts";
+
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
@@ -49,12 +49,10 @@ export const PROCEDURAL: ChainInfo = {
 };
 
 /** 一个候选：种子、旋钮、出图、评估与准入问题（评估器的准入 + 颜色数须等于旋钮）。 */
-export interface ProceduralCandidate {
+export interface ProceduralCandidate extends Evaluated {
   readonly seed: bigint;
   readonly knobs: Knobs;
   readonly generated: Generated;
-  readonly evaluation: Evaluation;
-  readonly problems: readonly string[];
 }
 
 /** 第 i 个候选（与候选总数无关）。 */
@@ -62,14 +60,19 @@ export function proceduralCandidate(params: Params, size: ArtSize, seed: bigint)
   const [knobStream, drawStream] = splitMix64(seed, 2) as [bigint, bigint];
   const knobs = resolveKnobs(params, new SplitMix64(knobStream), size);
   const generated = generate(size.width, size.height, knobs, drawStream);
-  const evaluation = evaluate(generated.grid, size, null);
-  const problems = [
-    ...evaluation.problems,
-    ...(generated.colors === knobs.colors
-      ? []
-      : [`描边吃掉了颜色：实有 ${generated.colors} 色，旋钮 ${knobs.colors} 色`]),
-  ];
-  return { seed, knobs, generated, evaluation, problems };
+  const inspected = inspectCandidate(
+    {
+      grid: generated.grid,
+      fidelity: null,
+      detail: "程序绘制",
+      problems:
+        generated.colors === knobs.colors
+          ? []
+          : [`描边吃掉了颜色：实有 ${generated.colors} 色，旋钮 ${knobs.colors} 色`],
+    },
+    size,
+  );
+  return { seed, knobs, generated, ...inspected };
 }
 
 /** 全部候选。 */
@@ -116,21 +119,14 @@ export async function executeArtProcedural(
   const report = reportFile({ blocks: proceduralReport(params, seed, candidates, result) });
   const items: ProducedItem[] = result.picked.map((index) => {
     const c = candidates[index] as ProceduralCandidate;
-    return {
-      attributes: {
-        ...artworkAttributes(
-          { title: proceduralTitle(seed, index), size, source_kind: "procedural" },
-          c.generated.grid,
-          null,
-          c.evaluation.picture,
-        ),
-        chain: PROCEDURAL.key,
-        chain_version: PROCEDURAL.version,
-        ...knobAttributes(c.knobs, params.pick_craft),
-      },
-      content: { bytes: artworkPng(c.generated.grid), media_type: PNG_MEDIA_TYPE },
+    return candidateItem(
+      PROCEDURAL,
+      size,
+      proceduralTitle(seed, index),
+      c,
       report,
-    };
+      knobAttributes(c.knobs, params.pick_craft),
+    );
   });
   return { items };
 }

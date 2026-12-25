@@ -14,9 +14,9 @@ import {
 import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { DEFAULT_SIZE } from "../../../shared/sizes.ts";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
-import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
+import { artworkPng } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
-import { type Evaluation, evaluate } from "../evaluate.ts";
+import { type ChainCandidate, type ChainInfo, candidateItem, type Evaluated, inspectCandidate } from "../candidate.ts";
 import type { Grid } from "../image.ts";
 import { mergeToN } from "../merge.ts";
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
@@ -44,25 +44,7 @@ import {
   resolveArtSize,
 } from "../sizes.ts";
 
-/** 链路的身份：Job 类型是 `pixel_bus.<key>`，画作属性 `chain` 记 key、`chain_version` 记版本（改生成算法即 +1）。 */
-export interface ChainInfo {
-  readonly key: string;
-  readonly title: string;
-  readonly version: number;
-  readonly source_kind: SourceKind;
-}
-
-/** 链路出的一个候选：网格、保真分（没有原图可比为 null）、简短说明（旋钮或来源）与链路自己的拒收原因。 */
-export interface ChainCandidate {
-  readonly grid: Grid;
-  readonly fidelity: number | null;
-  readonly detail: string;
-  readonly problems?: readonly string[];
-  /** 候选自带的名称（如按题材生图）；不给用「链路名 #种子-序号」。 */
-  readonly title?: string;
-  /** 候选自带的属性（如抽卡的取景），落件时并进件的属性。 */
-  readonly attributes?: Readonly<Record<string, string | number>>;
-}
+export type { ChainCandidate, ChainInfo } from "../candidate.ts";
 
 /**
  * 链路自己的报告（ADR-0023 §2）：`before` 是评估之前的步骤（按链路顺序，顶层收起的节）；`rows` 是结论里另加的行；
@@ -157,12 +139,6 @@ export interface ChainCommon {
   readonly pick_craft: string;
 }
 
-interface Evaluated {
-  readonly candidate: ChainCandidate;
-  readonly evaluation: Evaluation;
-  readonly problems: readonly string[];
-}
-
 /**
  * 规范化 → 评估 → 挑选 → 报告 → 落件。规范化同出画管线第 4 步：按色差 × 边界惩罚合并到该尺寸的颜色上限，并消掉同图
  * 近似色对（`mergeToN`）。都不准入时以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败，详情逐个写明。
@@ -178,11 +154,7 @@ export function finishChain(
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
   const size = artSizeByKey(params.size);
-  const evaluated: Evaluated[] = candidates.map((raw) => {
-    const candidate = { ...raw, grid: mergeToN(raw.grid, size.colors.max).grid };
-    const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
-    return { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
-  });
+  const evaluated = candidates.map((raw) => inspectForLanding(raw, size));
   const result = pickArtworks(
     params.pick_craft,
     evaluated.map((e) => ({
@@ -206,35 +178,26 @@ export function finishChain(
   });
   const items: ProducedItem[] = result.picked.map((index) => {
     const e = evaluated[index] as Evaluated;
-    return {
-      attributes: {
-        ...artworkAttributes(
-          { title: titleOf(index), size, source_kind: chain.source_kind },
-          e.candidate.grid,
-          e.candidate.fidelity,
-          e.evaluation.picture,
-        ),
-        chain: chain.key,
-        chain_version: chain.version,
-        pick_craft: params.pick_craft,
-        pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
-        ...extraAttributes,
-        ...e.candidate.attributes,
-      },
-      content: { bytes: artworkPng(e.candidate.grid), media_type: PNG_MEDIA_TYPE },
-      report,
-    };
+    return candidateItem(chain, size, titleOf(index), e, report, {
+      pick_craft: params.pick_craft,
+      pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
+      ...extraAttributes,
+    });
   });
   return { items };
+}
+
+/** 落件前的规范化：合并到尺寸的颜色上限（评估与可读性评审都量它）。 */
+export const landingGrid = (grid: Grid, size: ArtSize): Grid => mergeToN(grid, size.colors.max).grid;
+
+function inspectForLanding(raw: ChainCandidate, size: ArtSize) {
+  return inspectCandidate(raw.exact ? raw : { ...raw, grid: landingGrid(raw.grid, size) }, size);
 }
 
 /**
  * 单张落件（B2-0017 §4）：规范化 → 评估 → 合格即落一件、不合格以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败。没有挑选，
  * 不记挑选规则；多张的比较交给批量（按偏好打推荐）。
  */
-/** 落件前的规范化：合并到尺寸的颜色上限（评估与可读性评审都量它）。 */
-export const landingGrid = (grid: Grid, size: ArtSize): Grid => mergeToN(grid, size.colors.max).grid;
-
 export function finishSingle(
   ctx: Pick<GameContext<unknown>, "fail">,
   chain: ChainInfo,
@@ -245,35 +208,15 @@ export function finishSingle(
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
   const size = resolveArtSize(params.size, params.composition);
-  const candidate = { ...raw, grid: landingGrid(raw.grid, size) };
-  const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
-  const e: Evaluated = { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
+  const e = inspectForLanding(raw, size);
+  const { candidate } = e;
   if (e.problems.length > 0) return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", e.problems.join("；"));
   const title = (candidate.title ?? `${chain.title} #${seed}`).slice(0, ART_TITLE_MAX);
   const result: PickResult = { rule: "", picked: [0], duplicateOf: [null] };
   const report = reportFile({
     blocks: chainReport(chain, null, size, seed, [e], result, () => title, extraReport),
   });
-  return {
-    items: [
-      {
-        attributes: {
-          ...artworkAttributes(
-            { title, size, source_kind: chain.source_kind },
-            candidate.grid,
-            candidate.fidelity,
-            evaluation.picture,
-          ),
-          chain: chain.key,
-          chain_version: chain.version,
-          ...extraAttributes,
-          ...candidate.attributes,
-        },
-        content: { bytes: artworkPng(candidate.grid), media_type: PNG_MEDIA_TYPE },
-        report,
-      },
-    ],
-  };
+  return { items: [candidateItem(chain, size, title, e, report, extraAttributes)] };
 }
 
 const verdict = (e: Evaluated, i: number, result: PickResult) => {

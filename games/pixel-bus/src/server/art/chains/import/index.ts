@@ -1,6 +1,6 @@
 // 外部画作导入（B2-0005 §1「外部画作导入」、R23）：把一张外部原图（人工绘制、开放授权素材、竞品画作作校准用）走画作阶段
 // 同一套规整——还原成预设尺寸的格子、映射到调色板、合并到颜色上限与同图色差——再过共用评估器的准入，落成来源为「外部
-// 导入」的画作件。原图三种：
+// 导入」的画作件。标准网格只做逐格验收。其他原图分三种：
 // - 一格一像素（宽高正好是预设尺寸）：逐像素取最近的调色板色，透明为空格；
 // - 放大过的像素画（任意大小）：同 OpenAI 像素画的还原（按已知格数找格界、每格取众数）；
 // - 插画或照片（`kind = illustration`，须不透明）：保轮廓的像素化（`pixelize.ts`：PixelOE 轮廓扩张 + 对比度感知降采样，
@@ -11,6 +11,8 @@ import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
+import { creativeRef } from "../../../card/params.ts";
+import { readArtworkPng } from "../../artwork-file.ts";
 import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";
@@ -23,7 +25,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "导入外部画作",
-  version: 5,
+  version: 6,
   source_kind: "imported",
 };
 
@@ -32,6 +34,7 @@ export const IMPORT_PNG_MAX = 512 * 1024;
 const BASE64_MAX = Math.ceil(IMPORT_PNG_MAX / 3) * 4;
 
 const KINDS = {
+  native: "标准网格：保留原格和调色板，不缩放或合色",
   pixel_art: "像素画：一格一像素或放大过的像素画，按格还原",
   illustration: "插画或照片：保轮廓的像素化（不透明）",
 } as const;
@@ -41,6 +44,7 @@ const ILLUSTRATION = { method: "hybrid", patch: 8, thickness: 2, line_lightness:
 
 const Params = singleParams(
   {
+    creative_card: creativeRef,
     composition: choice(IMPORT_COMPOSITION)
       .default("PRESET")
       .meta({ title: "构图", description: "像素画可选留空或铺满。插画和照片的原图必须不透明。" }),
@@ -57,9 +61,9 @@ const Params = singleParams(
       }),
     kind: choice(KINDS)
       .default("pixel_art")
-      .meta({ title: "原图类型", description: "像素画按格还原；插画或照片按保轮廓的像素化缩成格子" }),
+      .meta({ title: "原图类型", description: "标准网格只验收原格，像素画按格还原，插画或照片保留轮廓缩成格子" }),
     title: z.string().min(1).max(40).meta({ title: "名称", description: "画作名" }),
-    source: z.string().min(1).max(200).meta({ title: "来源与授权", description: "原图从哪来、能怎么用（写进报告）" }),
+    source: z.string().min(1).max(30000).meta({ title: "来源与授权", description: "原图从哪来、能怎么用（写进报告）" }),
     colors: z
       .int()
       .min(Math.min(...ART_SIZES.map((s) => s.colors.min)))
@@ -70,6 +74,8 @@ const Params = singleParams(
   ART_CRAFT_SIZES.art_import,
 ).superRefine((params, ctx) => {
   const size = resolveArtSize(params.size, params.composition);
+  if (params.kind === "native" && params.colors !== undefined)
+    ctx.addIssue({ code: "custom", path: ["colors"], message: "标准网格不进行合色，请留空颜色上限" });
   if (params.colors !== undefined && (params.colors < size.colors.min || params.colors > size.colors.max))
     ctx.addIssue({
       code: "custom",
@@ -151,6 +157,24 @@ export function importCandidate(image: RgbaImage, size: ArtSize, colors: number)
   };
 }
 
+function readImport(bytes: Uint8Array, size: ArtSize, kind: P["kind"], colors: number): ChainCandidate | string {
+  if (bytes.length > IMPORT_PNG_MAX) return "原图超过 512 KB";
+  if (kind === "native") {
+    const read = readArtworkPng(bytes);
+    if ("problems" in read) return read.problems.join("；");
+    if (read.grid.width !== size.width || read.grid.height !== size.height) return `标准网格尺寸必须为 ${size.title}`;
+    return { grid: read.grid, fidelity: null, detail: "保留逐格原始颜色，按当前规则重新验收", exact: true };
+  }
+  let image: RgbaImage;
+  try {
+    image = decodePng(bytes);
+  } catch (error) {
+    if (error instanceof PngError) return `原图不是可读的 PNG（${error.code}）：${error.message}`;
+    throw error;
+  }
+  return kind === "illustration" ? illustrationCandidate(image, size, colors) : importCandidate(image, size, colors);
+}
+
 export const artImport = defineJob({
   type: `${JOB_NAMESPACE}.${IMPORT.key}`,
   title: IMPORT.title,
@@ -158,6 +182,7 @@ export const artImport = defineJob({
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",
+  inputs: ["creative_card"],
   max_items: 1,
   errors: ["PIXEL_BUS_ARTWORK_NOT_ADMITTED"],
   params: Params,
@@ -165,17 +190,8 @@ export const artImport = defineJob({
   execute: async (ctx: GameContext<P>, p: P) => {
     const seed = p.seed ?? ctx.seed();
     const size = resolveArtSize(p.size, p.composition);
-    let image: RgbaImage;
-    try {
-      image = decodePng(Uint8Array.from(Buffer.from(p.image, "base64")));
-    } catch (error) {
-      if (error instanceof PngError)
-        return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", `原图不是可读的 PNG（${error.code}）：${error.message}`);
-      throw error;
-    }
-    const colors = p.colors ?? size.colors.max;
-    const made =
-      p.kind === "illustration" ? illustrationCandidate(image, size, colors) : importCandidate(image, size, colors);
+    const bytes = Uint8Array.from(Buffer.from(p.image, "base64"));
+    const made = readImport(bytes, size, p.kind, p.colors ?? size.colors.max);
     if (typeof made === "string") return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", made);
     const candidate = { ...made, title: p.title };
     // 评估器要至少一颗珠子才能量画面；整张透明的原图在这里就拒收。
@@ -184,7 +200,7 @@ export const artImport = defineJob({
     return finishSingle(ctx, IMPORT, p, seed, candidate, {
       before: [
         step("导入", `${KINDS[p.kind].split("：")[0]}；${candidate.detail}`, [
-          { kind: "LIST", title: "来源与授权", entries: [p.source] },
+          { kind: "LIST", title: "来源与授权", entries: p.source.split("\n") },
         ]),
       ],
     });
