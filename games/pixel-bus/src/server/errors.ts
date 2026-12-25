@@ -22,7 +22,7 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     code: "PIXEL_BUS_WRITE_INVALID",
     status: null,
     title: "创意卡或美术设计不合格",
-    hint: "按详情核对主体、必含与排除短语、字段长度和语言。本次未购买图片",
+    hint: "按详情核对文字设计的主体、短语与语言，或绘图指令的图形、色号与坐标。本次未购买图片",
     retryable: false,
   },
   {

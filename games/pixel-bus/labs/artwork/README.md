@@ -20,6 +20,34 @@
 
 技术合格后到「素材库 → 画作」按名称查找，查看原格及同一评估器的结果，人工选择采用或淘汰。机器评分不替代人工审核。比较新图时保持题意一致，比较规整时固定同一原图。
 
+## 批量实验与审核报告
+
+从仓库根运行。用 `--list` 读可出完整画作的路线、Job 类型、参考项目及 Job 自带的例子。中间角色或背景请先合成。路线号稳定，字母代表家族，数字不表示优先级。只有已注册并可执行的路线可以提交。
+
+```sh
+lab=games/pixel-bus/labs/artwork
+node "$lab/series.ts" --list
+node "$lab/series.ts" --plan "$lab/series-example.json"
+ERP4_API_URL=http://127.0.0.1:5401 node "$lab/series.ts" --plan "$lab/series-example.json" --submit
+ERP4_API_URL=http://127.0.0.1:5401 node "$lab/series.ts" --report chibi-scale-01
+```
+
+示例固定种子，只改变主体大小。预检只查本地参数结构，不连服务。提交时依次发给 ERP4，由原 Job 执行。未明确开启 `--allow-paid` 时整批拦截可能调用模型的计划。该标志只表示允许提交，不限制预算。付费实验须先授权预算。
+
+- 计划 `round` 使用字母、数字、下划线、短横线，首字符为字母或数字，最多 64 位，保留 `comparison`。一个 `cases` 元素对应一个根任务，限定 38×52、一次至多落一张完整画作。路线上有 `count` 时设为 1。原生产 Job 的其他尺寸不变。
+- 新任务填写 `subject`、`route`、`params`。例如 `{"subject":"小龙","route":"A1","params":{"name":"固定格数","evidence":"原图证据 UUID"}}`。同题只共享分组名，设计参数各给各的。要对比规整，可在 A1、B1、B2 复用同一个证据。C2 的离线输入是 JSON 字符串，不执行脚本。
+- 已有任务填写 `{"subject":"小龙","job_id":"已有根任务 UUID"}`。计划顶层 `references` 可提供竞品画作件 UUID 数组，仅展示已标为参考的 38×52 画作。
+- 运行清单在 `var/scratch/games/pixel-bus/artwork-series/<round>/jobs.json`。每次受理后立即记录任务、路线和参考链接。中断后按原命令续跑，同轮同位置使用稳定幂等键。已有计划不可改写。终态失败会列入报告，修改参数后另开轮次。
+- 审核时打开同目录 `index.html`，点「审核素材」去 ERP4。人工操作后用 `--report` 重新读取任务、件和审核意见，更新 HTML 与 `results.json`，不会重新提交。重复传入 `--report` 对照多轮，覆盖 `comparison/` 下的汇总页。同一任务只能统计一次。报告本地保存，包含创作输入和预览，请勿对外分发。
+
+画作版本取落件属性，分层父任务与未落件任务显示执行指纹，合成版本单独列出。分开统计模型生成和原图转换、不同评估版本、未评估失败和待审核件。原图预览最长边 512 像素，画作使用原格。图片转换费用不含历史购图成本。
+
+### 增加一条实验
+
+1. 在游戏的 [chains](../../src/server/art/chains/index.ts) 内写一个独立 Job 和参数合同。算法只影响本路线时单独维护。使用现有评估、落件与审核；修改生产算法递增工艺版本。为正常、失败、回放和调用次数写测试。
+2. 登记 [画幅](../../src/server/art/sizes.ts) 和 [路线](../../src/server/art/chains/routes.ts)。逐个链接注明项目、公开文档、用在哪个环节、实际调用或仅作对照。直接调用第三方实现时另记版本、许可和运行要求。禁止将计划里的未实现项目写成已接入。
+3. 执行 `--list` 检查注册和参考，免费样本实跑后核对 HTML、原图、生产报告和人工审核。决定常驻前看跨题材的人工采用、失败和成本，不用单次命中替代选片。
+
 ## 离线文件对比
 
 先在文件中比较原画与规整结果，再把值得选片的技术合格图交给 ERP4。来源可以是第三方 Skill、远端模型、本地工具给出的 PNG，也可以是标准像素矩阵或现有程序生成器。外部工具先完成绘制，实验室接它的输出文件，不启动任意命令。
@@ -145,7 +173,7 @@ node --env-file=.env games/pixel-bus/labs/artwork/submit.ts \
 
 ```sh
 pnpm exec tsc -p games/pixel-bus/labs/artwork/tsconfig.json
-pnpm exec vitest run --project unit games/pixel-bus/test/unit/artwork-{lab,collect,comparison}.test.ts
+pnpm exec vitest run --project unit games/pixel-bus/test/unit/artwork-{lab,collect,comparison,series,series-html}.test.ts
 ```
 
 测试覆盖重复样本、非法目录、未知策略、原件保留、尺寸拒收、来源失败、环境缺失、报告转义与消费者合同。真实第三方算法应另做本机配对回放，记录全部通过和拒收，不能用公开项目的宣传指标替代本游戏数据。
