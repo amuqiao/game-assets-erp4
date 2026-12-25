@@ -166,7 +166,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 - **能力**：需求 §3 的能力编号 `C-<领域>-<序号>`。
 - **准入**：成立所依据的 ADR-0041 §3 硬判据代码——`AGG`（需全量数据或一致性）、`SAME`（必须与执行同一实现，如权威校验 `validate_only`）、`BYTES`（产出文件字节）、`JUDGE`（业务判定）、`SERVER`（只有服务端知道的值，含游戏注册的事实），或 `STATE`（读写持久业务资源本身）。准入第 3 条（不含展示信息）与第 4 条（对 CLI 同样有意义）是全体端点的共同约束，由规则测试与评审检查，不逐行写。
-- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 Pixel Bus（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I17）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
+- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 Pixel Bus（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）、M14 模型渲染与按需导出（I10、I12–I17）、M17 人工选片（I18）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
@@ -297,6 +297,7 @@ M14 离线烘焙扩展（2026-12-20 用户确认）　I12、I17 共用记录。�
 | I15 | GET | `/render-presets` | 本游戏共享渲染预设 | — | `{ presets } + ETag` | — | 参数集合 | C-items-03 | STATE | M14 |
 | I16 | PUT | `/render-presets` | 整体替换预设 | `If-Match`、`{ presets: [{ name, recipe }] }` | 更新后集合与 ETag | `PRECONDITION_*`、`VALIDATION_FAILED` | 名称唯一，旧结果不变 | C-items-03 | STATE | M14 |
 | I17 | POST | `/items/{item_id}/renders` | 登记离线烘焙 | multipart，metadata 含名称、工序、收据和可选原图件 ID，content 为 PNG | 200 模型出图记录 | `VALIDATION_FAILED`、`ITEM_DELETED`、`NOT_FOUND` | 校验游戏、模型和图片摘要，同一输出重复登记返回原记录 | C-items-03 | STATE | M14 |
+| I18 | PUT | `/items/{item_id}/review` | 人工选片，采用、退修或淘汰一个候选 | `{ status, revision, note? }` | 204 | `NOT_FOUND` 404、`VALIDATION_FAILED` 422、版本冲突 409 | 版本与决策同事务更新，已采用不可变，写审计。I2/I3 按 review_status 过滤，I2/I4 返回 review 与 actions.review | C-items-10 | STATE、JUDGE | M17 |
 | L1 | GET | `/grade-ladders` | 产品列表的档位来源列 | `product_id[]`、`source[]` | `Page<GradeLadder>` | — | 固定按 `product_id` 升序；逐产品读 L2 是 N+1 | C-products-04 | STATE | M5 |
 | L2 | GET | `/grade-ladders/{product_id}` | 阶梯编辑、档位选择 | — | `GradeLadder` + `ETag` | — | 无阶梯返回 `source = NONE`，非 404 | C-products-04 | STATE | M2 |
 | L3 | PUT | `/grade-ladders/{product_id}` | 保存（整体覆盖，同事务重判全部件含已删） | `If-Match`（取自 L2 的 `ETag`，无阶梯时同样有）；`{ grades: Grade[] }` | `200` + `GradeLadder` + 新 `ETag` | `PRECONDITION_*`、`GRADE_LADDER_INVALID` 422（`errors[]` 如 `/grades/2/groups/0/1/attribute`）、`GRADE_ID_TOMBSTONED` 422、`GRADE_ID_RESERVED` 422、`GRADE_LIMIT_EXCEEDED` 422、`GRADE_REFERENCED_BY_CURVE` 422（缺少曲线引用的档位）、`PRODUCT_FROZEN` 422 | 0023 §4；重判为单条 SQL | C-products-04 | STATE、JUDGE | M5 |
