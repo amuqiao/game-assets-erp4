@@ -2,7 +2,6 @@ import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
-import { ALBUM_ID, albumHead, cellId, slotId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import {
   CARD,
@@ -94,28 +93,6 @@ beforeEach(() => {
     }),
   );
 });
-
-const PLACED = {
-  album: { kind: "ALBUM", id: ALBUM_ID, name: "第一章" },
-  album_state: "PUBLISHED",
-  slot_id: slotId(0),
-  slot_index: 0,
-  cell_id: cellId(0, 0),
-} as const;
-
-const publishedAlbum = (withdrawals: (string | null)[], refuse = false) => {
-  const head = albumHead(1, { name: "第一章", state: "PUBLISHED" });
-  const published = { ...head, actions: { ...head.actions, withdraw: { allowed: true } } };
-  return [
-    http.get(`/api/games/card-lab/albums/${ALBUM_ID}`, () =>
-      HttpResponse.json(published, { headers: { ETag: '"rev-4"' } }),
-    ),
-    http.post(new RegExp(`/albums/${ALBUM_ID}:withdraw$`), ({ request }) => {
-      withdrawals.push(request.headers.get("if-match"));
-      return refuse ? problem(412, "PRECONDITION_FAILED", "册已被修改") : HttpResponse.json(head);
-    }),
-  ];
-};
 
 async function pickReview(title: string) {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "审核状态" }));
@@ -297,22 +274,6 @@ test("batch decisions exclude read-only originals before submitting", async () =
 test("a decided card keeps one button that opens the drawer, where the decision can be reversed", async () => {
   const first = rows[0] as Row;
   rows = [{ ...first, review: { status: "APPROVED", revision: 5, note: "主体完整", tags: ["轮廓清晰"] } }];
-  const made = { ...(CARD_ROWS[2] as Row), title: "望月兔关卡" };
-  const held = { ...made, actions: { ...made.actions, delete: { allowed: false, reason: "仍被引用" } } };
-  const placements: string[] = [];
-  const withdrawals: (string | null)[] = [];
-  server.use(
-    http.post(SEARCH, async ({ request }) => {
-      const body = (await request.json()) as Record<string, unknown>;
-      return HttpResponse.json({ ...page(body.source_item_id ? [held] : rows), page_size: 50 });
-    }),
-    http.get("/api/games/card-lab/album-placements", ({ request }) => {
-      const id = new URL(request.url).searchParams.get("item_id") ?? "";
-      placements.push(id);
-      return HttpResponse.json(page([{ ...PLACED, item_id: id }]));
-    }),
-    ...publishedAlbum(withdrawals),
-  );
   renderApp("/games/card-lab/items");
   const grid = within(await screen.findByRole("region", { name: "卡片视图" }));
   const adopted = await grid.findByRole("button", { name: "采用" });
@@ -329,13 +290,9 @@ test("a decided card keeps one button that opens the drawer, where the decision 
 
   fireEvent.click(review.getByRole("button", { name: "淘汰" }));
   const confirm = await screen.findByRole("button", { name: "确认淘汰" });
-  const usage = within(await screen.findByRole("region", { name: "受影响的册" }));
-  expect(usage.getByText("第一章")).toBeDefined();
-  expect((usage.getByRole("checkbox", { name: /撤回为草稿/ }) as HTMLInputElement).checked).toBe(true);
-  await waitFor(() => expect(placements).toContain(held.id));
+  expect(screen.getByText("已有的册和生产记录不变。引用它的册需处理后才能再次发布。")).toBeDefined();
   fireEvent.click(confirm);
   await waitFor(() => expect(reviews.at(-1)?.body).toEqual({ status: "REJECTED", revision: 5, tags: [] }));
-  await waitFor(() => expect(withdrawals).toEqual(['"rev-4"']));
   expect(await grid.findByRole("button", { name: "淘汰" })).toBeDefined();
   expect(grid.queryByRole("button", { name: "采用" })).toBeNull();
 });
@@ -350,51 +307,4 @@ test("a batch decision submits only the items it changes", async () => {
   expect(dialog.getByText("已跳过 1 件决定相同的素材。")).toBeDefined();
   fireEvent.click(dialog.getByRole("button", { name: "确认淘汰" }));
   await waitFor(() => expect(reviews.map((r) => r.id)).toEqual([rows[0]?.id]));
-});
-
-test("a batch rejection can leave the published album, and a refused withdrawal is reported after the decision", async () => {
-  const withdrawals: (string | null)[] = [];
-  rows = rows.map((row) => ({
-    ...row,
-    review: { status: "APPROVED" as const, revision: 1, note: null, tags: [] },
-    actions: { ...row.actions, delete: { allowed: false, reason: "仍被引用" } },
-  }));
-  server.use(
-    http.post(SEARCH, async ({ request }) => {
-      const body = (await request.json()) as Record<string, unknown>;
-      return HttpResponse.json({ ...page(body.source_item_id ? [] : rows), page_size: 50 });
-    }),
-    http.get("/api/games/card-lab/album-placements", ({ request }) =>
-      HttpResponse.json(page([{ ...PLACED, item_id: new URL(request.url).searchParams.get("item_id") ?? "" }])),
-    ),
-    ...publishedAlbum(withdrawals, true),
-  );
-  const router = renderApp("/games/card-lab/items");
-  const rejectBoth = async () => {
-    for (const title of ["望月兔", "小水獭"]) {
-      const box = await screen.findByRole("checkbox", { name: `选择「${title}」` });
-      if (!(box as HTMLInputElement).checked) fireEvent.click(box);
-    }
-    fireEvent.click(within(screen.getByRole("region", { name: "批量操作" })).getByRole("button", { name: "淘汰" }));
-    return within(await screen.findByRole("region", { name: "受影响的册" }));
-  };
-  const usage = await rejectBoth();
-  fireEvent.click(usage.getByRole("checkbox", { name: /撤回为草稿/ }));
-  expect(usage.getByText(/册保持发布/)).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
-  await waitFor(() => expect(reviews).toHaveLength(2));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "确认淘汰" })).toBeNull());
-  expect(withdrawals).toEqual([]);
-
-  rows = rows.map((row) => ({ ...row, review: { status: "APPROVED" as const, revision: 9, note: null, tags: [] } }));
-  await pickReview("已采用");
-  // 切换筛选会清空选择，等新的一页就位再勾选。
-  await waitFor(() => expect(router.state.location.search.review).toBe("APPROVED"));
-  await rejectBoth();
-  fireEvent.click(screen.getByRole("button", { name: "确认淘汰" }));
-  expect((await screen.findAllByText("素材已改判，部分册未能撤回")).length).toBeGreaterThan(0);
-  expect(screen.getByText("册已被修改")).toBeDefined();
-  // 两件都在同一本册里，只撤回一次。
-  expect(withdrawals).toEqual(['"rev-4"']);
-  expect(reviews).toHaveLength(4);
 });
