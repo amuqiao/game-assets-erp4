@@ -166,3 +166,34 @@ test("a poster uses its own tested palette cap unless production supplies one", 
       expect(promptBudget("whole", size, seed, limit)).toBe(limit);
   }
 });
+
+test("whole prompts distinguish target cells from the image canvas without prescribing another icon size", () => {
+  const whole = PAID_CHAINS.find((chain) => chain.info.key === "art_pixel_openai");
+  if (!whole) throw Error("Missing whole craft");
+  for (const size of ART_SIZES) {
+    const { ask } = whole.draft.draft({ size: size.key, design: PIXEL_DESIGN }, 7);
+    expect(ask?.prompt).toContain(`Final artwork grid: ${size.width} columns by ${size.height} rows`);
+    expect(ask?.prompt).toContain(`Source image canvas: ${size.canvas.replace("x", " by ")}`);
+    expect(ask?.prompt).not.toMatch(/16 by 16 tile|#[0-9a-f]{6}/i);
+  }
+});
+
+test("whole art direction preserves the designed scale and visual relationships instead of forcing a portrait", () => {
+  const size = ART_SIZES.find((s) => s.key === "s38x52");
+  const whole = PAID_CHAINS.find((chain) => chain.info.key === "art_pixel_openai");
+  if (!size || !whole) throw Error("Missing whole craft or size");
+  const design = {
+    ...PIXEL_DESIGN,
+    subject: "A small white rabbit at bottom right looks toward a large moon at upper left.",
+    background: "Quiet violet sky behind the face, one curved green hill.",
+  };
+  const { ask } = whole.draft.draft({ size: size.key, design }, 7);
+  expect(ask?.prompt).toContain(design.subject);
+  expect(ask?.prompt).toContain("Preserve the supplied placement, relative scale and negative space");
+  expect(ask?.prompt).toContain("dark outline in a related hue");
+  expect(ask?.prompt).not.toMatch(/MASSIVE|two thirds|three depths|Center the complete subject/);
+  const ingredients = drawIngredients(8, { subject: "rabbit" });
+  const request = artDirection(size, "whole", { ingredients, concept: PIXEL_CONCEPT, model: "test" }, 16);
+  expect(request.messages[0]?.content).toContain("Add a prop only when the story requires it");
+  expect(request.messages[0]?.content).not.toMatch(/close-up round head|one readable interaction with a large prop/);
+});

@@ -82,7 +82,7 @@ describe("sprite_openai", () => {
     expect(messages.map((m) => m.content).join("\n")).toContain('"subject":"fox"');
     expect(submitted.find((c) => c.callKey === "image")?.params).toMatchObject({
       background: "transparent",
-      prompt: expect.stringMatching(/surfing on a slice of pizza[\s\S]*38 pixels wide and 57 pixels tall/),
+      prompt: expect.stringMatching(/surfing on a slice of pizza[\s\S]*logical grid of 38 columns by 57 rows/),
     });
     expect(
       (submitted.find((c) => c.callKey === "image")?.params as { prompt: string } | undefined)?.prompt,

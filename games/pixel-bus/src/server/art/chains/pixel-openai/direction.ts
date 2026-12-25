@@ -28,7 +28,7 @@ interface Recipe {
 }
 export const RECIPES = {
   s17x18: {
-    version: 6,
+    version: 7,
     keepSceneInk: false,
     extraIdeas: 0,
     compact: true,
@@ -73,15 +73,15 @@ export const RECIPES = {
     landscape: "Balance large side silhouettes with an uninterrupted horizon. Reserve a quiet center.",
   },
   s38x52: {
-    version: 20,
+    version: 21,
     keepSceneInk: true,
     extraIdeas: 1,
     poster: {
       colors: 16,
       design:
-        "Art-direct ONE unmistakable pose for a chunky pixel puzzle. Describe only what is visible. Subject: exact noun plus one signature shape, one bold marking and one readable interaction with a large prop. At most 26 words. Animals: close-up round head, both eyes, shoulders and paws where anatomically appropriate, preserve the species silhouette. Objects and vehicles: broad iconic profile, make personification explicit only when intended. Keep REQUIRED terms. Background: 14 words maximum, a bright distant opening, overlapping side scenery, a near corner curling inward. Palette: contrast the hero against its setting, light and shadow in different hues.",
+        "Art-direct one readable composition for a chunky pixel puzzle. Preserve the story's subject placement, relative scale, view and negative space. Choose the view that keeps its signature silhouette and two defining marks visible. Add a prop only when the story requires it; keep the contact clear. Do not impose a close-up portrait or an unrequested costume. Describe the visible subject and action concisely, then only the background shapes needed to explain the setting. Animals may be small within a scene when that spatial relationship matters. Make personification explicit only when intended. Keep REQUIRED terms. Assign color roles for subject, outline and background, with separate base, shadow or highlight regions where form needs them. Avoid miniature details.",
       render:
-        "Colorful bead puzzle cover, only 38 chunky squares across. Clean big stepped shapes. One tile of clear space around the subject. Make the hero MASSIVE, two thirds of the picture area. Do not add faces to ordinary objects unless explicitly personified. Keep signature markings and required details. One-bead midnight-purple outer contour, light edge on the shaded side. Within each shape, nest a large highlight, warm midtone and cool colored shadow like layers of cut paper. Contrasting scenery fills the gaps in asymmetric curves at three depths. Keep ink out of scenery. No texture, confetti or empty strips.",
+        "Colorful low-resolution bead puzzle artwork. Preserve the supplied placement, relative scale and negative space. Use clean stepped silhouettes, a connected near-black or dark outline in a related hue, and clear eyes or other defining marks. Build broad contiguous color clusters. Keep separate light, base and shadow regions only where they explain the form, like layered cut paper; never add continuous shading or extra colors just to meet a count. Support the requested setting with quiet contrasting masses and intentional overlaps. Keep the face and action free of background clutter. Do not add props, faces, scenery layers or decorations that the supplied design does not request. No texture, confetti or accidental empty strips.",
     },
     compact: false,
     direction:

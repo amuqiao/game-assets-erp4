@@ -12,7 +12,7 @@ import { ARTWORK_LANDING, definePaidChain, PAID_SHAPE, type PaidChainSpec, type 
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "AI 整图生成",
-  version: 37,
+  version: 38,
   source_kind: "generated",
 };
 

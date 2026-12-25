@@ -53,7 +53,7 @@ export function gridSentence(size: ArtSize, image: ImageKey): string {
       : image === "backdrop"
         ? recipe.landscape
         : recipe.foreground;
-  return `The whole picture is only ${cols} pixels wide and ${rows} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut} ${detail}`;
+  return `Final artwork grid: ${size.width} columns by ${size.height} rows. Source image canvas: ${size.canvas.replace("x", " by ")} image pixels. The whole source picture uses a logical grid of ${cols} columns by ${rows} rows: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut} ${detail}`;
 }
 
 export type OnGrid =

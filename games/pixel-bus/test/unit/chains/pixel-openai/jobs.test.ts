@@ -85,7 +85,7 @@ describe("art_pixel_openai", () => {
     expect(submitted[1]?.params).toMatchObject({ output: { kind: "JSON", name: "bead_design_pixel" } });
     expect(submitted.find((c) => c.callKey === "image")?.params).toEqual({
       prompt: expect.stringMatching(
-        /^Very low-resolution pixel art for a bead puzzle game[\s\S]*38 pixels wide and 57 pixels tall/,
+        /^Very low-resolution pixel art for a bead puzzle game[\s\S]*logical grid of 38 columns by 57 rows/,
       ),
       size: "1024x1536",
       quality: "low",
@@ -96,7 +96,7 @@ describe("art_pixel_openai", () => {
       (submitted.find((c) => c.callKey === "image")?.params as { prompt: string } | undefined)?.prompt ?? "";
     expect(prompt).toContain(PIXEL_DESIGN.subject);
     expect(prompt).toContain(PIXEL_DESIGN.background);
-    expect(prompt).toMatch(/about (\d+) colors in total/);
+    expect(prompt).toMatch(/about (\d+) flat colors as a complexity budget/);
   });
 
   test("the restored grid lands as one artwork with its card, the readability review and the report", async () => {
