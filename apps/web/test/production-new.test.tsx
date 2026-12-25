@@ -753,3 +753,51 @@ test("related directory links lead to the actual product and never count as dire
   fireEvent.click(list.getByRole("button", { name: /组合 · 组合两张卡/ }));
   await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo", type: COMBO_MAKE.type }));
 });
+
+test("registered routes expose copyable Job types without changing the selected method", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const entry = {
+    ...DRAW,
+    production_method: {
+      entry_type: DRAW.type,
+      batch_type: null,
+      primary_product_id: "card",
+      purpose: "CALIBRATION",
+      route: { code: "A3", family: "网格转换" },
+      axis: {
+        key: "element",
+        title: "元素",
+        parameter: "element",
+        values: [{ value: "water", title: "水" }],
+      },
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([entry]))));
+  try {
+    const router = renderApp("/games/card-lab/production/new?product=card");
+    const list = within(await screen.findByRole("region", { name: "生产方式" }));
+    expect(list.getByText("A3 · 网格转换")).toBeDefined();
+    fireEvent.click(list.getByText(DRAW.type));
+    expect(router.state.location.search).toEqual({ product: "card" });
+    const copy = list.getByRole("button", { name: "复制类型键" });
+    expect(copy.closest("button")?.parentElement?.closest("button")).toBeNull();
+    fireEvent.click(copy);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(DRAW.type));
+    expect(router.state.location.search).toEqual({ product: "card" });
+    expect(submits()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "生产能力" }));
+    const capabilities = within(await screen.findByRole("dialog"));
+    expect(capabilities.getByText("A3 · 网格转换")).toBeDefined();
+    expect(capabilities.getByText(DRAW.type)).toBeDefined();
+    fireEvent.click(capabilities.getByRole("button", { name: "抽卡 · 水" }));
+    const rail = within(await screen.findByRole("navigation", { name: "生产方式目录" }));
+    expect(rail.getByRole("button", { name: "A3 · 网格转换 · 抽卡" }).getAttribute("aria-current")).toBe("step");
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ product: "card", type: DRAW.type }));
+    expect(submits()).toHaveLength(0);
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});

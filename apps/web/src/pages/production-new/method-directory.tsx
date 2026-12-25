@@ -41,7 +41,15 @@ export function MethodDirectory({
       {selected ? <RightOutlined aria-hidden /> : null}
     </button>
   );
-  const row = (j: JobType) => button(j.type, j.title, !preset && entry === j.type, () => onChoose(j));
+  const row = (j: JobType) => {
+    const route = j.production_method?.route;
+    return button(
+      j.type,
+      route ? `${route.code} · ${route.family} · ${j.title}` : j.title,
+      !preset && entry === j.type,
+      () => onChoose(j),
+    );
+  };
   return (
     <nav className="production-methods directory-list" aria-label="生产方式目录">
       <h3>生产方式</h3>

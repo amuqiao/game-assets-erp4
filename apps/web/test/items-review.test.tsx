@@ -2,7 +2,7 @@ import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
-import { page } from "./fixtures.ts";
+import { jobType, page } from "./fixtures.ts";
 import {
   CARD,
   CARD_ITEM,
@@ -132,6 +132,36 @@ test("library shows all historical originals and candidates with visible review 
   await pickReview("全部审核状态");
   await waitFor(() => expect(router.state.location.search.review).toBeUndefined());
   expect(await screen.findByRole("checkbox", { name: "选择「历史原件」" })).toBeDefined();
+});
+
+test("review cards display the registered method and copyable entry type only for matching outputs", async () => {
+  const type = "lab.ink";
+  const method = {
+    entry_type: type,
+    batch_type: null,
+    primary_product_id: "card",
+    purpose: "CALIBRATION" as const,
+    route: { code: "K3", family: "绘制", output: { attribute: "element", value: "fire" } },
+  };
+  server.use(
+    http.get("/api/games/card-lab/job-types", () =>
+      HttpResponse.json(
+        page([
+          jobType("lab.batch", "批量", { production_method: method }),
+          jobType(type, "水墨", { production_method: method }),
+        ]),
+      ),
+    ),
+  );
+  const router = renderApp("/games/card-lab/items");
+  await router.load();
+  const grid = within(await screen.findByRole("region", { name: "卡片视图" }));
+  const key = await grid.findByText(type);
+  expect(grid.getByText("K3 · 绘制")).toBeDefined();
+  expect(grid.queryByText("lab.batch")).toBeNull();
+  expect(grid.getByText("火")).toBeDefined();
+  fireEvent.click(key);
+  expect(router.state.location.search.open).toBeUndefined();
 });
 
 test("adoption is confirmed with the inspected revision and refreshes inventory", async () => {

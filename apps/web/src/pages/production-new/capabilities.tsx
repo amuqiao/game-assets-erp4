@@ -2,6 +2,8 @@ import { CheckOutlined, TableOutlined } from "@ant-design/icons";
 import { Button, Flex, Modal, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import type { JobType, Product } from "../../api/queries/games.ts";
+import { JobTypeKey } from "../../components/production/job-reference.tsx";
+import { byRoute } from "./methods.ts";
 
 interface Props {
   readonly all: readonly JobType[];
@@ -45,7 +47,9 @@ export function Capabilities({ all, products, selected, choose }: Props) {
         </Typography.Paragraph>
         {[...axes].map(([key, title]) => {
           const order = { PREFERRED: 0, STANDARD: 1, CALIBRATION: 2 };
-          const group = rows.filter((r) => r.axis.key === key).sort((a, b) => order[a.purpose] - order[b.purpose]);
+          const group = rows
+            .filter((r) => r.axis.key === key)
+            .sort((a, b) => order[a.purpose] - order[b.purpose] || byRoute(a.entry, b.entry));
           const columns = new Map(group.flatMap((r) => r.axis.values.map((v) => [v.value, v.title] as const)));
           return (
             <section key={key} aria-label={title}>
@@ -62,10 +66,18 @@ export function Capabilities({ all, products, selected, choose }: Props) {
                     key: "method",
                     fixed: "start",
                     render: (_, row) => (
-                      <Flex gap="small" align="center">
-                        <Typography.Text strong>{row.entry.title}</Typography.Text>
-                        {row.entry.paid ? <Tag color="gold">按需付费</Tag> : null}
-                        {row.purpose === "CALIBRATION" ? <Tag>实验</Tag> : null}
+                      <Flex vertical gap={4} style={{ maxWidth: "min(40vw, 310px)" }}>
+                        <Flex gap="small" align="center" wrap>
+                          {row.entry.production_method?.route ? (
+                            <Tag color="blue">
+                              {row.entry.production_method.route.code} · {row.entry.production_method.route.family}
+                            </Tag>
+                          ) : null}
+                          <Typography.Text strong>{row.entry.title}</Typography.Text>
+                          {row.entry.paid ? <Tag color="gold">按需付费</Tag> : null}
+                          {row.purpose === "CALIBRATION" ? <Tag>实验</Tag> : null}
+                        </Flex>
+                        {row.entry.production_method?.route ? <JobTypeKey type={row.entry.type} /> : null}
                       </Flex>
                     ),
                   },

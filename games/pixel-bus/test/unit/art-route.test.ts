@@ -9,6 +9,11 @@ test("every registered art method has a unique route and usable reference notes"
     if (method.axis?.key !== "artwork_size") continue;
     const key = method.type.slice(method.type.indexOf(".") + 1);
     const info = routeInfo(key);
+    expect(method.route).toEqual({
+      code: info.code,
+      family: info.family,
+      ...(key === "art_split_openai" ? {} : { output: { attribute: "chain", value: key } }),
+    });
     expect(info.code).toMatch(/^[A-E][1-9]\d*$/);
     expect(info.family.length).toBeGreaterThan(0);
     expect(codes.has(info.code)).toBe(false);

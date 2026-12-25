@@ -21,7 +21,14 @@ export function methodGroups(types: readonly JobType[], product: string) {
   const order = (job: JobType) =>
     job.production_method?.purpose === "PREFERRED" ? 0 : job.product_ids.length > 1 ? 1 : job.inputs.length ? 2 : 3;
   if (standard.some((j) => j.production_method?.purpose === "PREFERRED")) standard.sort((a, b) => order(a) - order(b));
+  if (calibration.every((j) => j.production_method?.route)) calibration.sort(byRoute);
   return { standard, calibration, related };
+}
+
+export function byRoute(a: JobType, b: JobType) {
+  return (a.production_method?.route?.code ?? "").localeCompare(b.production_method?.route?.code ?? "", "en", {
+    numeric: true,
+  });
 }
 
 export function methodDetails(job: JobType) {

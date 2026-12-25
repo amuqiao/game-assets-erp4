@@ -62,6 +62,14 @@ test("same subjects compare independently versioned Jobs and retain failed attem
   dom.window.close();
 });
 
+test("route family and selectable job key are visible without opening any details", () => {
+  const dom = page([row()]);
+  const doc = dom.window.document;
+  expect(doc.querySelector("article .route")?.textContent).toContain("B1 · AI 整图生成");
+  expect(doc.querySelector("article > code")?.textContent).toBe("pixel_bus.art_lab_bead");
+  dom.window.close();
+});
+
 test("pending reviews and unknown costs remain explicit and do not count as rejection or free", () => {
   const dom = page([
     row({ cost: 0.1, item: { ...item, status: "APPROVED" } }),

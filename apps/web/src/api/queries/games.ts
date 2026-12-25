@@ -28,8 +28,9 @@ export const useProducts = (gameId: string) =>
   });
 
 /** G3: the game's and the platform's Job types, with their parameter schemas. */
-export const useJobTypes = (gameId: string) =>
+export const useJobTypes = (gameId: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: [gameId, "job-types", WHOLE],
     queryFn: async () =>
       unwrap(await api.GET("/api/games/{game_id}/job-types", { params: { path: { game_id: gameId }, query: WHOLE } })),

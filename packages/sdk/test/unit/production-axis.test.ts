@@ -61,3 +61,36 @@ test("shared capability dimensions reject conflicting titles across methods", ()
     /Conflicting production axis value/,
   );
 });
+
+test("route codes are unique and a product enum can identify only one production entry", () => {
+  const other = { ...production, type: "lab.second" };
+  const define = (code: string, value: string) =>
+    defineGame({
+      id: "lab",
+      title: "测试",
+      products: [
+        {
+          id: "art",
+          title: "画作",
+          title_attribute: "name",
+          media: { content: ["image/png"] },
+          attributes: [
+            { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN" },
+            { name: "source", title: "来源", type: "ENUM", required: true, source: "GIVEN", enum_values: axis.values },
+          ],
+        },
+      ],
+      jobs: [production, other],
+      production_methods: [
+        {
+          type: production.type,
+          route: { code: "R1", family: "绘制", output: { attribute: "source", value: "small" } },
+        },
+        { type: other.type, route: { code, family: "绘制", output: { attribute: "source", value } } },
+      ],
+    });
+  expect(define("R2", "large").production_methods).toHaveLength(2);
+  expect(() => define("R1", "large")).toThrow(/Invalid production route/);
+  expect(() => define("R2", "small")).toThrow(/route marker/);
+  expect(() => define("R2", "other")).toThrow(/route marker/);
+});

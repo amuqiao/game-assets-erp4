@@ -5,7 +5,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
-import { useProducts } from "../../api/queries/games.ts";
+import { useJobTypes, useProducts } from "../../api/queries/games.ts";
 import {
   type ItemQuery,
   type ItemRow,
@@ -35,6 +35,7 @@ import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable, type SortOrder } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
+import { JobTypeKey } from "../../components/production/job-reference.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { audioCoverOf } from "../../lib/audio.ts";
@@ -82,6 +83,8 @@ export function ItemsPage() {
   const active = products.data?.items.filter((p) => p.pending === null) ?? [];
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
   const reviewing = product?.review_required === true;
+  const view = search.view ?? (reviewing ? "card" : "table");
+  const jobTypes = useJobTypes(gameId, view === "card");
   const invalidReview = search.review !== undefined && !reviewing;
   const ladder = useGradeLadder(gameId, product?.id);
   const graded = hasGradeLadder(ladder.data);
@@ -255,7 +258,16 @@ export function ItemsPage() {
     pageSize: PAGE_SIZE,
     onChange: (next: number) => set({ page: next }, false),
   };
-  const view = search.view ?? (reviewing ? "card" : "table");
+  // 只读一次生产目录，用落件枚举匹配入口。批量别名与编排父任务不替代直接工艺。
+  const routes = (jobTypes.data?.items ?? []).flatMap((job) => {
+    const method = job.production_method;
+    const marker = method?.route?.output;
+    if (!marker || !method?.route || method.primary_product_id !== product.id || method.entry_type !== job.type)
+      return [];
+    return [{ ...marker, type: job.type, label: `${method.route.code} · ${method.route.family}` }];
+  });
+  const sourceOf = (row: ItemRow) =>
+    row.producer_job_id ? routes.find((r) => row.attributes[r.attribute] === r.value) : undefined;
   const rows = visibleItems?.items ?? [];
   const filtered = chips.length > 0;
 
@@ -317,17 +329,32 @@ export function ItemsPage() {
         meta={(row) =>
           [
             cardKeyAttributes(product, row.attributes).line,
-            reviewing ? (row.producer_job_id ? `生产 Job ${shortCode(row.producer_job_id)}` : "外部导入") : "",
+            !sourceOf(row) && reviewing
+              ? row.producer_job_id
+                ? `生产 Job ${shortCode(row.producer_job_id)}`
+                : "外部导入"
+              : "",
           ]
             .filter(Boolean)
             .join(" · ")
         }
-        status={(row) => (
-          <>
-            {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
-            {cardKeyAttributes(product, row.attributes).tags}
-          </>
-        )}
+        status={(row) => {
+          const source = sourceOf(row);
+          return (
+            <>
+              {source ? (
+                <Flex vertical style={{ width: "100%", minWidth: 0 }}>
+                  <Typography.Text strong style={{ fontSize: 12 }}>
+                    {source.label}
+                  </Typography.Text>
+                  <JobTypeKey type={source.type} />
+                </Flex>
+              ) : null}
+              {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
+              {cardKeyAttributes(product, row.attributes).tags}
+            </>
+          );
+        }}
         action={(row) =>
           reviewing ? (
             <CardReview

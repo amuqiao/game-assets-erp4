@@ -8,6 +8,7 @@ import {
 } from "@ant-design/icons";
 import { Button, Flex, Grid, Tag, Typography, theme } from "antd";
 import type { JobType, Product } from "../../api/queries/games.ts";
+import { JobTypeKey } from "../../components/production/job-reference.tsx";
 import { methodDetails, type methodGroups } from "./methods.ts";
 export function Choice({
   title,
@@ -27,6 +28,7 @@ export function Choice({
   const { token } = theme.useToken();
   const details = entry?.production_method ? methodDetails(entry) : null;
   const compact = Grid.useBreakpoint().xs && details !== null;
+  const route = entry?.production_method?.route;
   const fee = paid ? (
     <Typography.Text type="warning" style={{ flex: "none", fontSize: token.fontSizeSM }}>
       {details ? "按需付费" : "涉及付费"}
@@ -46,6 +48,84 @@ export function Choice({
           : paid
             ? CloudOutlined
             : ExperimentOutlined;
+  const content = (
+    <>
+      {/* 类型键独立于配置按钮，复制时不进入配置页。 */}
+      {compact ? null : (
+        <Icon
+          style={{
+            background: token.colorPrimaryBg,
+            color: token.colorPrimaryText,
+            fontSize: 19,
+            padding: 10,
+            borderRadius: 8,
+            flexShrink: 0,
+          }}
+        />
+      )}
+      <Flex vertical gap={2} style={{ flex: 1, minWidth: 0 }}>
+        <Flex align="center" gap="small" wrap>
+          {route ? (
+            <Tag color="blue">
+              {route.code} · {route.family}
+            </Tag>
+          ) : null}
+          <Typography.Text strong>{title}</Typography.Text>
+          {entry?.production_method?.purpose === "PREFERRED" ? <Tag color="blue">推荐</Tag> : null}
+          {compact ? fee : null}
+          {details?.mode ? (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {details.mode}
+            </Typography.Text>
+          ) : null}
+        </Flex>
+        <Typography.Paragraph
+          type="secondary"
+          ellipsis={details ? false : { rows: 1, tooltip: description }}
+          style={{
+            margin: 0,
+            fontWeight: "normal",
+            fontSize: 13,
+            maxWidth: details ? "100%" : "52ch",
+            whiteSpace: "normal",
+          }}
+        >
+          {description}
+        </Typography.Paragraph>
+        {details?.sizes ? (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {details.sizes}
+          </Typography.Text>
+        ) : null}
+        {route && entry ? (
+          <span className="production-route-type">
+            <JobTypeKey type={entry.type} />
+          </span>
+        ) : null}
+      </Flex>
+      {compact ? null : fee}
+    </>
+  );
+  if (route)
+    return (
+      <Flex
+        className="production-route"
+        gap="middle"
+        align="center"
+        style={{ padding: "11px 8px", borderBottom: `1px solid ${token.colorBorderSecondary}` }}
+      >
+        {content}
+        <Button
+          className="production-route-config"
+          type="link"
+          aria-label={title}
+          onClick={onClick}
+          style={{ flexShrink: 0 }}
+        >
+          配置 <RightOutlined />
+        </Button>
+      </Flex>
+    );
   return (
     <Button
       type="text"
@@ -63,49 +143,7 @@ export function Choice({
       }}
     >
       <Flex align="center" gap="middle" style={{ width: "100%", minWidth: 0 }}>
-        {compact ? null : (
-          <Icon
-            style={{
-              background: token.colorPrimaryBg,
-              color: token.colorPrimaryText,
-              fontSize: 19,
-              padding: 10,
-              borderRadius: 8,
-              flexShrink: 0,
-            }}
-          />
-        )}
-        <Flex vertical gap={2} style={{ flex: 1, minWidth: 0 }}>
-          <Flex align="center" gap="small" wrap>
-            <Typography.Text strong>{title}</Typography.Text>
-            {entry?.production_method?.purpose === "PREFERRED" ? <Tag color="blue">推荐</Tag> : null}
-            {compact ? fee : null}
-            {details?.mode ? (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {details.mode}
-              </Typography.Text>
-            ) : null}
-          </Flex>
-          <Typography.Paragraph
-            type="secondary"
-            ellipsis={details ? false : { rows: 1, tooltip: description }}
-            style={{
-              margin: 0,
-              fontWeight: "normal",
-              fontSize: 13,
-              maxWidth: details ? "100%" : "52ch",
-              whiteSpace: "normal",
-            }}
-          >
-            {description}
-          </Typography.Paragraph>
-          {details?.sizes ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {details.sizes}
-            </Typography.Text>
-          ) : null}
-        </Flex>
-        {compact ? null : fee}
+        {content}
         <Typography.Text style={{ color: token.colorLink, whiteSpace: "nowrap" }}>
           {compact ? null : "配置 "}
           <RightOutlined />

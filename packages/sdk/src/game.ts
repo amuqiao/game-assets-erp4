@@ -45,9 +45,17 @@ export interface ProductionMethod {
   readonly related_product_ids?: readonly string[];
   readonly purpose?: "STANDARD" | "PREFERRED" | "CALIBRATION";
   readonly axis?: ProductionAxis;
+  /** 游戏内唯一编号。若有直接产出的枚举标记，素材卡可据此定位生产方式。 */
+  readonly route?: {
+    readonly code: string;
+    readonly family: string;
+    readonly output?: { readonly attribute: string; readonly value: string };
+  };
 }
 
 function checkProductionMethods(game: GameDeclaration): void {
+  const codes = new Set<string>();
+  const markers = new Map<string, { attribute: string; values: Set<string> }>();
   const types = new Set<string>();
   const preferred = new Set<string>();
   const axes = new Map<string, { title: string; values: Map<string, string> }>();
@@ -73,6 +81,25 @@ function checkProductionMethods(game: GameDeclaration): void {
     const products = jobProductIds(game, entry);
     const primary = method.primary_product_id ?? (products.length === 1 ? products[0] : undefined);
     if (!primary || !products.includes(primary)) throw Error(`Invalid primary product: ${entry.type}`);
+    if (method.route) {
+      const { code, family, output } = method.route;
+      if (!code.trim() || !family.trim() || codes.has(code)) throw Error(`Invalid production route: ${entry.type}`);
+      codes.add(code);
+      if (output) {
+        const product = game.products.find((p) => p.id === primary);
+        const field = product?.attributes.find((a) => a.name === output.attribute);
+        const marker = markers.get(primary) ?? { attribute: output.attribute, values: new Set<string>() };
+        if (
+          field?.type !== "ENUM" ||
+          !field.enum_values?.some((v) => v.value === output.value) ||
+          marker.attribute !== output.attribute ||
+          marker.values.has(output.value)
+        )
+          throw Error(`Invalid production route marker: ${entry.type}`);
+        marker.values.add(output.value);
+        markers.set(primary, marker);
+      }
+    }
     const related = method.related_product_ids ?? [];
     if (
       new Set(related).size !== related.length ||

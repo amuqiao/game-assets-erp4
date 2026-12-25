@@ -2436,6 +2436,14 @@ export interface components {
                 /** @enum {string} */
                 purpose: "STANDARD" | "PREFERRED" | "CALIBRATION";
                 axis?: components["schemas"]["ProductionAxis"];
+                route?: {
+                    code: string;
+                    family: string;
+                    output?: {
+                        attribute: string;
+                        value: string;
+                    };
+                };
             } | null;
             inputs: {
                 role: string;

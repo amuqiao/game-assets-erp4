@@ -148,6 +148,28 @@ body,
   color: #586679;
   font-variant-numeric: tabular-nums;
 }
+/* 整行打开配置，类型键在点击范围上方，允许选择和复制。 */
+.production-route {
+  position: relative;
+  isolation: isolate;
+}
+.production-route:hover {
+  background: #f4f7fa;
+}
+.production-route button.production-route-config {
+  position: static;
+}
+.production-route-config::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.production-route-type {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  z-index: 1;
+}
 .production-methods {
   flex: 0 0 clamp(184px, 15vw, 230px);
   border-right: 1px solid #e6eaf0;

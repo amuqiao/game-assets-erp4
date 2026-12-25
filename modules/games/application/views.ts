@@ -60,6 +60,13 @@ export const JobType = z
         related_product_ids: z.array(z.string()).optional(),
         purpose: z.enum(["STANDARD", "PREFERRED", "CALIBRATION"]),
         axis: ProductionAxisSchema.optional(),
+        route: z
+          .strictObject({
+            code: z.string().min(1),
+            family: z.string().min(1),
+            output: z.strictObject({ attribute: z.string(), value: z.string() }).optional(),
+          })
+          .optional(),
       })
       .nullable(),
     inputs: z.array(z.strictObject({ role: z.string(), product_id: z.string() })),

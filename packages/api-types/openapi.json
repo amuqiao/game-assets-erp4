@@ -4522,6 +4522,40 @@
                   },
                   "axis": {
                     "$ref": "#/components/schemas/ProductionAxis"
+                  },
+                  "route": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "family": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "output": {
+                        "type": "object",
+                        "properties": {
+                          "attribute": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "attribute",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "family"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

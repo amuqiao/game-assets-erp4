@@ -4,6 +4,7 @@
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
 import { LAB_TYPES } from "./src/server/art/chains/index.ts";
+import { routeInfo } from "./src/server/art/chains/routes.ts";
 import { ART_CRAFT_SIZES, artSizeByKey } from "./src/server/art/sizes.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
@@ -87,6 +88,12 @@ const jobs: readonly AnyJobDeclaration[] = [
   homeImageFocus,
 ];
 
+// 分层编排由合成子任务落件，只有直接产出的工艺才绑定画作的 chain。
+function artRoute(key: string, type: string) {
+  const { code, family } = routeInfo(key);
+  return type === artSplitOpenai.type ? { code, family } : { code, family, output: { attribute: "chain", value: key } };
+}
+
 // 按公开产物建入口，批量关系直接读执行合同。只在这里指定用途和多产物的主产品。
 const productionMethods: ProductionMethod[] = jobs
   .filter((j) => (j.kind === "PRODUCTION" || j.kind === "COMPOSITE") && j.visibility !== "INTERNAL")
@@ -99,6 +106,7 @@ const productionMethods: ProductionMethod[] = jobs
       type,
       ...(sizes
         ? {
+            route: artRoute(craft, type),
             axis: {
               key: "artwork_size",
               title: "画作尺寸",
