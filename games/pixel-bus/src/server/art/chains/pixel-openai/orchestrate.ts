@@ -32,6 +32,7 @@ import {
 import { decodeCreativeCard } from "../../../products/creative-card.ts";
 import type { Grid } from "../../image.ts";
 import { IMAGES_GENERATE, TEXTS_GENERATE, type TextsGenerateRequest, TextsResult } from "../../jobs.ts";
+import type { RestoreOutcome } from "../../processing.ts";
 import { type ConclusionRow, step } from "../../report-parts.ts";
 import {
   IMAGES_MATCH,
@@ -194,11 +195,6 @@ export interface PaidCommon extends SingleCommon {
   readonly colors?: number | undefined;
   readonly quality: "low" | "medium" | "high";
 }
-
-/** 一张图的还原：候选（或做不了的原因）与报告行。 */
-export type RestoreOutcome =
-  | { readonly ok: true; readonly candidate: ChainCandidate; readonly notes: Readonly<Record<string, string | number>> }
-  | { readonly ok: false; readonly problem: string };
 
 /** 要买的图：提示词与生图背景。 */
 export interface ImageAsk {

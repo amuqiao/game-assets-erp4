@@ -1,5 +1,6 @@
 // 实验室只处理文件与评估。候选是否采用由 ERP4 的人工审核决定。
 import { z } from "@erp4/sdk";
+import { PROCESSORS } from "../../src/server/art/processing.ts";
 import { SIZE_KEYS, SIZE_PRESETS } from "../../src/shared/sizes.ts";
 
 const Id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
@@ -20,7 +21,7 @@ export const LabInput = z.discriminatedUnion("kind", [
   z.strictObject({ ...common, kind: z.literal("grid"), file: z.string().min(1) }),
   z.strictObject({ ...common, kind: z.literal("chibi"), seed: z.int().min(0).max(0xffffffff) }),
 ]);
-export const PROCESSOR_IDS = ["native", "erp4", "perfect_pixel"] as const;
+export const PROCESSOR_IDS = [...PROCESSORS, "perfect_pixel"] as const;
 export const LabPlan = z
   .strictObject({
     version: z.literal(1),

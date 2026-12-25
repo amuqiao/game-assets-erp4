@@ -147,3 +147,31 @@ test("a selected result reaches the ordinary import job with its exact grid and 
   await writeFile(png, Buffer.of(0));
   await expect(prepareImport(file, "original", "native")).rejects.toThrow("摘要");
 });
+
+test("non-palette model pixels use the import processor and preserve the target grid", async () => {
+  const p = await prepare({
+    ...plan([{ kind: "file", id: "animal", title: "小熊", source, file: "animal.png" }]),
+    processors: ["native", "pixel_art"],
+  });
+  const copy = await prepare(plan([{ kind: "chibi", id: "base", title: "小熊", seed: 12, source }]));
+  const original = await runLab(copy.file, { repository: copy.repository });
+  const pixels = decodePng(await readFile(join(original.directory, "base.original.png")));
+  const at = pixels.data.findIndex((value, i) => i % 4 === 3 && value === 255);
+  expect(at).toBeGreaterThan(0);
+  pixels.data[at - 1] = (pixels.data[at - 1] as number) ^ 1;
+  const input = encodePng(pixels);
+  await writeFile(join(p.repository, "animal.png"), input);
+  const { directory, manifest } = await runLab(p.file, { repository: p.repository });
+  expect(manifest.samples[0]?.results.map((r) => r.status)).toEqual(["REJECTED", "READY"]);
+  const output = await runLeaf(artImport, {
+    kind: "pixel_art",
+    size: "s17x18",
+    title: "小熊",
+    source: "测试原图",
+    image: Buffer.from(input).toString("base64"),
+    seed: 0,
+  });
+  expect(Buffer.from(output.items[0]?.content?.bytes ?? [])).toEqual(
+    await readFile(join(directory, "animal.pixel_art.png")),
+  );
+});

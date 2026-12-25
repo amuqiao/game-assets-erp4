@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "@erp4/sdk";
 import { decodePng, encodePng, type RgbaImage } from "@erp4/sdk/png";
-import { artworkPng, readArtworkPng } from "../../src/server/art/artwork-file.ts";
+import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CHIBI_DEFAULT, generateChibi } from "../../src/server/art/chains/chibi/generate.ts";
 import { recipeId } from "../../src/server/art/chains/pixel-openai/direction.ts";
 import { sceneLabels, tidy } from "../../src/server/art/chains/pixel-openai/pixel.ts";
-import { restoreWholeImage } from "../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { aspectCrop, trimBorders } from "../../src/server/art/chains/pixel-openai/restore.ts";
 import type { Grid } from "../../src/server/art/image.ts";
+import { PROCESSORS, type Processor, processArtwork } from "../../src/server/art/processing.ts";
 import type { ArtSize } from "../../src/server/art/sizes.ts";
 import { EMPTY_CELL, PALETTE } from "../../src/shared/core/palette.ts";
 import { PRODUCT_GRID_LIMITS } from "../../src/shared/sizes.ts";
@@ -98,42 +98,39 @@ export interface ProcessorContext {
   readonly perfectPixelRoot?: string;
 }
 export interface ProcessorStrategy {
-  readonly id: "native" | "erp4" | "perfect_pixel";
+  readonly id: Processor | "perfect_pixel";
   version(size: ArtSize): string;
   process(image: RgbaImage, ctx: ProcessorContext): Promise<Processed>;
 }
-const native: ProcessorStrategy = {
-  id: "native",
-  version: () => "1",
-  async process(image) {
-    const read = readArtworkPng(encodePng(image));
-    if ("problems" in read) throw new CandidateRejected(read.problems.join("；"));
-    return { image, grid: read.grid, fidelity: null };
-  },
-};
-const erp4: ProcessorStrategy = {
-  id: "erp4",
-  version: (size) =>
-    `${recipeId(size)}:${hash(
-      Buffer.concat(
-        [
-          "../../src/server/art/chains/pixel-openai/grid.ts",
-          "../../src/server/art/chains/pixel-openai/pixel-art.ts",
-          "../../src/server/art/chains/pixel-openai/restore.ts",
-          "../../src/server/art/chains/pixel-openai/pixel.ts",
-          "../../src/server/art/merge.ts",
-          "../../src/server/art/color.ts",
-          "../../src/shared/core/palette.ts",
-        ].map((path) => readFileSync(new URL(path, import.meta.url))),
-      ),
-    ).slice(0, 16)}`,
+const shared = PROCESSORS.map(
+  (id): ProcessorStrategy => ({
+    id,
+    version: (size) =>
+      `${recipeId(size)}:${hash(
+        Buffer.concat(
+          [
+            "../../src/server/art/chains/pixel-openai/grid.ts",
+            "../../src/server/art/processing.ts",
+            "../../src/server/art/artwork-file.ts",
+            "../../src/server/art/pixelize.ts",
+            "../../src/server/art/chains/pixel-openai/restore.ts",
+            "../../src/server/art/chains/pixel-openai/pixel.ts",
+            "../../src/server/art/merge.ts",
+            "../../src/server/art/color.ts",
+            "../../src/shared/core/palette.ts",
+          ].map((path) => readFileSync(new URL(path, import.meta.url))),
+        ),
+      ).slice(0, 16)}`,
 
-  async process(image, ctx) {
-    const result = restoreWholeImage(image, ctx.size, ctx.colors);
-    if (!result.ok) throw new CandidateRejected(result.problem);
-    return { image: decodePng(artworkPng(result.grid)), grid: result.grid, fidelity: result.fidelity };
-  },
-};
+    async process(image, ctx) {
+      const result = processArtwork(id, image, ctx.size, ctx.colors);
+      if (!result.ok && result.wrongSize) return { image, fidelity: null };
+      if (!result.ok) throw new CandidateRejected(result.problem);
+      const { grid, fidelity } = result.candidate;
+      return { image: decodePng(artworkPng(grid)), grid, fidelity };
+    },
+  }),
+);
 const external: ProcessorStrategy = {
   id: "perfect_pixel",
   version: () => PERFECT_PIXEL.revision,
@@ -172,4 +169,4 @@ const external: ProcessorStrategy = {
     return { image: decodePng(artworkPng(grid)), grid, fidelity: null };
   },
 };
-export const PROCESSOR_STRATEGIES: readonly ProcessorStrategy[] = [native, erp4, external];
+export const PROCESSOR_STRATEGIES: readonly ProcessorStrategy[] = [...shared, external];

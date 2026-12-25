@@ -39,6 +39,10 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
     if (error instanceof PngError) return { problems: [`PNG 无法读取（${error.code}）：${error.message}`] };
     throw error;
   }
+  return readArtworkImage(image);
+}
+
+export function readArtworkImage(image: ReturnType<typeof decodePng>): { grid: Grid } | { problems: string[] } {
   const rows: string[] = [];
   const bad: string[] = [];
   let badCount = 0;
