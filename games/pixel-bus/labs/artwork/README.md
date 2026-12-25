@@ -9,6 +9,8 @@
 | 实验 | Job 类型 | 专用输入 | 处理 |
 |---|---|---|---|
 | A1 · 固定网格转换 | `pixel_bus.art_lab_convert` | 原图证据 `evidence` 和可选颜色上限 `colors` | 固定格数取格内主色，不调用模型 |
+| A2 · 网格还原 | `pixel_bus.art_lab_perfect` | 与 A1 相同，原图须不透明 | 直接调用 PerfectPixel，格数偏差拒收 |
+| A3 · 轮廓缩小 | `pixel_bus.art_lab_pixeloe` | 与 A1 相同，原图须不透明 | 直接调用 PixelOE，扩张轮廓再降采样 |
 | B1 · 拼豆原画 | `pixel_bus.art_lab_bead` | `design` 包含 `subject`、`features`、`background` | 画粗格原稿，检测格距并映射 |
 | B2 · 平涂简笔画 | `pixel_bus.art_lab_sketch` | `design` 包含 `silhouette`、`action`、`colors`、`background` | 画大色块，保留轮廓缩小 |
 | C2 · 文字绘图指令 | `pixel_bus.art_lab_instruct` | 创作要求 `brief` 或离线 JSON 字符串 `commands`，二选一 | 前者请求一次文字模型，后者免费回放。只解释矩形、椭圆和线段，[格式与示例](../../src/server/art/chains/lab/instruct-draw.ts) |
@@ -134,6 +136,21 @@ node games/pixel-bus/labs/artwork/cli.ts \
 每个结果包含 `processor`、`version` 与状态。`READY` 只表示技术准入通过，软性画面分数未命中仍可进入候选。`REJECTED` 保存技术不合格原因，`FAILED` 保存环境或执行失败。来源失败单列 `sample.error`，不会换用其他来源补齐。CLI 遇到来源或执行失败退出码为 1，已有结果仍保留；仅有技术拒收时退出码为 0。
 
 候选输入合同在 `contracts.ts` 的 `LabManifest`。只有带 PNG、sha256 和合格评估的 `READY` 结果可被 ERP4 候选导入器消费。转入前核对原件与结果文件摘要、完整画作用途及唯一身份。导入任务按标准网格重新验收，颜色不合格直接拒绝，保留创意卡引用和实验来源记录。实验原画和对照报告只保存在本机轮次目录，请保留需要复盘的轮次。ERP4 保存最终网格、两份摘要、来源说明和重新计算的报告。人工审核与采用在 ERP4 完成，本地报告无自动入库与采用能力。
+
+## A2、A3 独立算法环境
+
+在仓库根目录执行一次。仅在实验任务执行期间启动 Python，不安装模型或常驻服务。工具位置固定，启动前按[登记](../../src/server/art/chains/lab/original.ts)校验上游源码 SHA-256。API、工作台及其他 Job 不依赖此目录。清理前先结束相关任务。
+
+```sh
+tools=var/scratch/games/pixel-bus/artwork-lab-tools
+mkdir -p "$tools/perfect-pixel/src/perfect_pixel"
+uv venv --python 3.12 "$tools/venv"
+uv pip install --python "$tools/venv/bin/python" numpy==2.0.2 pillow==11.3.0 opencv-python-headless==4.11.0.86
+curl -fLsS https://raw.githubusercontent.com/theamusing/perfectPixel/72096de5cf1bff9102687c4f89af6f62c4273a86/src/perfect_pixel/perfect_pixel_noCV2.py -o "$tools/perfect-pixel/src/perfect_pixel/perfect_pixel_noCV2.py"
+curl -fLsS https://files.pythonhosted.org/packages/3a/7f/3c233b98c3b06db629a4e6a6ec68155a9dd806baca2a8eb9d4caa8580f4d/pixeloe-0.0.2.tar.gz -o "$tools/pixeloe-0.0.2.tar.gz"
+```
+
+A2 与 A3 按画幅居中取景，保留同宽高比图片的完整边缘。A2 用多数色采样，格线修正半径为格距的 12%。A3 使用 [PixelOE 0.0.2](https://pypi.org/project/pixeloe/0.0.2/)（Apache-2.0）的 NumPy / OpenCV 算法，按 8 倍工作分辨率、2 像素扩张运行。两者只接受精确的 38×52 结果，再映射游戏色板和合色。环境、原图或返回尺寸不符均明确失败，不改用其他算法。文件对比 CLI 下述 PerfectPixel 设置独立于工作台配方。
 
 ## PerfectPixel 的固定来源
 

@@ -9,6 +9,7 @@ import { z } from "@erp4/sdk";
 import { decodePng, encodePng, type RgbaImage } from "@erp4/sdk/png";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CHIBI_DEFAULT, generateChibi } from "../../src/server/art/chains/chibi/generate.ts";
+import { PERFECT_PIXEL } from "../../src/server/art/chains/lab/original.ts";
 import { recipeId } from "../../src/server/art/chains/pixel-openai/direction.ts";
 import { sceneLabels, tidy } from "../../src/server/art/chains/pixel-openai/pixel.ts";
 import { aspectCrop, trimBorders } from "../../src/server/art/chains/pixel-openai/restore.ts";
@@ -19,12 +20,8 @@ import { EMPTY_CELL, PALETTE } from "../../src/shared/core/palette.ts";
 import { PRODUCT_GRID_LIMITS } from "../../src/shared/sizes.ts";
 import type { Input } from "./contracts.ts";
 
+export { PERFECT_PIXEL };
 export const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-export const PERFECT_PIXEL = {
-  revision: "72096de5cf1bff9102687c4f89af6f62c4273a86",
-  file: "src/perfect_pixel/perfect_pixel_noCV2.py",
-  sha256: "99cbd4e0a9febae704a9637aeba79c68d3e0731e494db17424533c4ef1642522",
-} as const;
 export class CandidateRejected extends Error {}
 
 export interface SourceStrategy {

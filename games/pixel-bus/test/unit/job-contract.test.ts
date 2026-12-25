@@ -9,9 +9,10 @@ import { makeLevel } from "./support/built-level.ts";
 import { encodeWav } from "@erp4/sdk/audio";
 import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
+import { vi } from "vitest";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
-import { labConvert } from "../../src/server/art/chains/lab/convert.ts";
+import { labConvert, labPerfect, labPixelOE } from "../../src/server/art/chains/lab/convert.ts";
 import { labBead, labSketch } from "../../src/server/art/chains/lab/image.ts";
 import { labInstruct } from "../../src/server/art/chains/lab/instruct.ts";
 import { artLabMatrix } from "../../src/server/art/chains/lab/matrix.ts";
@@ -55,6 +56,11 @@ const SHEET_ITEM = {
   ),
   media_type: "image/png",
 };
+
+// 合同用例用已知格图隔离可选 Python 环境，真实上游用实验室四题回放验收。
+vi.mock("../../src/server/art/chains/lab/original.ts", () => ({
+  runOriginal: async (method: string, cells: unknown) => ({ cells, detail: method }),
+}));
 
 const art = artworkInput("s17x18", "猫");
 const sourceColors = art.attributes.colors;
@@ -325,12 +331,12 @@ describeJobContract(pixelBusGame, [
     ],
     stubs: { "images.generate": images },
   })),
-  {
-    name: labConvert.job.title,
-    type: labConvert.job.type,
-    params: { name: "格内投票", evidence: "ev-1" },
+  ...[labConvert.job, labPerfect.job, labPixelOE.job].map((job) => ({
+    name: job.title,
+    type: job.type,
+    params: { name: "原图实验", evidence: "ev-1" },
     evidence: [evidence("ev-1", artworkPng(presetGrid("s38x52")))],
-  },
+  })),
   { name: labInstruct.job.title, type: labInstruct.job.type, params: exampleParams(labInstruct.job) },
   { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },

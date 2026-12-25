@@ -31,7 +31,7 @@ const png: Reference = {
 const grid: Reference = {
   name: "PerfectPixel",
   url: "https://github.com/theamusing/perfectPixel",
-  use: "网格还原对照。该 Job 使用自己的格距估计，原版仅用于离线对比。",
+  use: "网格还原对照。该 Job 使用自己的格距估计，原版另见 A2。",
 };
 const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof families}${number}`; refs: Reference[] }> = {
   art_lab_convert: {
@@ -46,6 +46,27 @@ const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof famili
         name: "PinDou Editor",
         url: "https://github.com/Light-Yjl/PinDou-Editor",
         use: "颜色映射流程对照。使用游戏色板，不使用实物豆色表。",
+      },
+    ],
+  },
+  art_lab_perfect: {
+    code: "A2",
+    refs: [
+      {
+        ...grid,
+        url: "https://github.com/theamusing/perfectPixel/tree/72096de5cf1bff9102687c4f89af6f62c4273a86",
+        use: "直接调用 NumPy 版 get_perfect_pixel，给定目标格数并以众数取样。",
+      },
+    ],
+  },
+  art_lab_pixeloe: {
+    code: "A3",
+    refs: [
+      { ...pixelOE, use: "直接调用上游 pixelize，轮廓扩张后按区域降采样。" },
+      {
+        name: "PixelOE 0.0.2",
+        url: "https://pypi.org/project/pixeloe/0.0.2/",
+        use: "固定使用 NumPy 与 OpenCV 版本，不需要权重或推理框架。",
       },
     ],
   },

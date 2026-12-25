@@ -88,6 +88,8 @@ export const LAB_SIZES = ["s38x52"] as const;
 /** 所有工艺按登记的完整宽高组合生产，表单和能力矩阵共用。 */
 export const ART_CRAFT_SIZES = {
   art_lab_convert: LAB_SIZES,
+  art_lab_perfect: LAB_SIZES,
+  art_lab_pixeloe: LAB_SIZES,
   art_lab_instruct: LAB_SIZES,
   art_lab_bead: LAB_SIZES,
   art_lab_sketch: LAB_SIZES,
