@@ -20,6 +20,10 @@ const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as
 export const artwork = defineProduct({
   id: "artwork",
   review_required: true,
+  review_tags: {
+    approved: ["主体鲜明", "轮廓清晰", "层次分明", "配色协调", "细节完整", "适合出关"],
+    rejected: ["主体难辨", "轮廓断裂", "层次混乱", "配色不佳", "细节过密", "规整失真"],
+  },
   title: "画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [

@@ -35,6 +35,7 @@ export interface SourceSpec {
 
 export interface ProductSpec {
   readonly review_required?: boolean;
+  readonly review_tags?: Readonly<Record<"approved" | "rejected", readonly string[]>> | undefined;
   readonly id: string;
   /** False once the product left the code: its items stay readable, no new ones. */
   readonly active: boolean;

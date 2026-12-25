@@ -214,6 +214,7 @@ const PRODUCT_LOSSLESS = [
   "importable",
   // 只切换候选资格，不改原件。未采用的旧件也要审核。
   "review_required",
+  "review_tags",
   "appearance",
   "summary_attributes",
   "default_grades",

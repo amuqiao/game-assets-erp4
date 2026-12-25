@@ -122,6 +122,12 @@ export const Product = z
     /** The workbench offers an import entry (ADR-0042 §12); the import endpoint itself takes any product. */
     importable: z.boolean(),
     review_required: z.boolean().optional(),
+    review_tags: z
+      .strictObject({
+        approved: z.array(z.string().min(1).max(32)).max(12),
+        rejected: z.array(z.string().min(1).max(32)).max(12),
+      })
+      .optional(),
     appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),
     /** A change waits for confirmation (the product is frozen); null: none. Registered products the code dropped carry one. */
     pending: ProductPending.nullable(),

@@ -58,6 +58,7 @@ export interface ProductSyncReport {
  */
 export interface LeftProduct {
   readonly review_required?: boolean | undefined;
+  readonly review_tags?: Readonly<Record<"approved" | "rejected", readonly string[]>> | undefined;
   readonly default_grades: readonly unknown[] | null;
   readonly id: string;
   readonly title_attribute: string;

@@ -25,7 +25,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "导入外部画作",
-  version: 6,
+  version: 7,
   source_kind: "imported",
 };
 
@@ -44,6 +44,10 @@ const ILLUSTRATION = { method: "hybrid", patch: 8, thickness: 2, line_lightness:
 
 const Params = singleParams(
   {
+    usage: choice({ candidate: "待审核画作", reference: "竞品参考（仅供对照）" }).default("candidate").meta({
+      title: "导入用途",
+      description: "竞品参考仅用于校准和对照，导入后不能采用或出关。",
+    }),
     creative_card: creativeRef,
     composition: choice(IMPORT_COMPOSITION)
       .default("PRESET")
@@ -193,15 +197,21 @@ export const artImport = defineJob({
     const bytes = Uint8Array.from(Buffer.from(p.image, "base64"));
     const made = readImport(bytes, size, p.kind, p.colors ?? size.colors.max);
     if (typeof made === "string") return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", made);
-    const candidate = { ...made, title: p.title };
+    const candidate = {
+      ...made,
+      title: p.title,
+      ...(p.usage === "reference" ? { reference_only: true as const } : {}),
+    };
     // 评估器要至少一颗珠子才能量画面；整张透明的原图在这里就拒收。
     if (candidate.grid.rows.every((row) => row.replaceAll(EMPTY_CELL, "") === ""))
       return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", "原图还原后没有一颗珠子（整张透明）");
     return finishSingle(ctx, IMPORT, p, seed, candidate, {
       before: [
-        step("导入", `${KINDS[p.kind].split("：")[0]}；${candidate.detail}`, [
-          { kind: "LIST", title: "来源与授权", entries: p.source.split("\n") },
-        ]),
+        step(
+          "导入",
+          `${p.usage === "reference" ? "竞品参考，仅供对照" : "待审核画作"}；${KINDS[p.kind].split("：")[0]}；${candidate.detail}`,
+          [{ kind: "LIST", title: "来源与授权", entries: p.source.split("\n") }],
+        ),
       ],
     });
   },

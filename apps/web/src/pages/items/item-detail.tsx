@@ -60,7 +60,7 @@ import { ModelRenders } from "./model-renders.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
-import { ReviewActions, ReviewTag } from "./review-actions.tsx";
+import { ReviewActions, ReviewLabels, ReviewTag } from "./review-actions.tsx";
 
 type Product = components["schemas"]["Product"];
 type ContentField = NonNullable<Product["media"]["fields"]>[number];
@@ -538,10 +538,11 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       <KeyAttributes item={item} product={product} />
       {item.review ? (
         <Flex vertical gap="small">
+          <ReviewLabels review={item.review} />
           {item.review.note ? (
             <Typography.Paragraph type="secondary">审核备注 · {item.review.note}</Typography.Paragraph>
           ) : null}
-          <ReviewActions key={item.id} gameId={gameId} items={[item]} />
+          <ReviewActions key={item.id} gameId={gameId} items={[item]} reviewTags={product?.review_tags} />
         </Flex>
       ) : null}
       {actionJobs.length === 0 ? null : (

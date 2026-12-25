@@ -324,9 +324,8 @@ export const RESERVED_GRADES: Readonly<Record<string, DictEntry>> = {
 
 /** 人工审核只描述采用决定，机器评分仍看产品属性。 */
 export const ITEM_REVIEW = {
-  PENDING: { title: "待审核", tone: { kind: "attention", color: "processing" } },
+  PENDING: { title: "待审核", tone: { kind: "attention", color: "warning" } },
   APPROVED: { title: "已采用", tone: { kind: "settled", dot: "success" } },
-  REWORK: { title: "待修改", tone: { kind: "attention", color: "warning" } },
   REFERENCE: { title: "竞品参考", tone: { kind: "mark" } },
   REJECTED: { title: "已淘汰", tone: { kind: "settled", dot: "default" } },
 } as const;

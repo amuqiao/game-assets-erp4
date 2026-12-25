@@ -525,7 +525,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 人工采用、退修或淘汰一个候选 */
+        /** 人工采用或淘汰一个候选 */
         put: operations["reviewItem"];
         post?: never;
         delete?: never;
@@ -1543,14 +1543,15 @@ export interface components {
         TextProvider: "OPENAI" | "FAKE";
         ItemReviewDecision: {
             /** @enum {string} */
-            status: "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+            status: "APPROVED" | "REJECTED";
             /** Format: int64 */
             revision: number;
             note?: string;
+            tags?: string[];
         };
         ItemQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1635,7 +1636,7 @@ export interface components {
         SortOrder: "ASC" | "DESC";
         ItemCountQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1859,7 +1860,7 @@ export interface components {
         };
         AlbumCandidateQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
             id?: string[];
             product_id: string;
             grade?: string[];
@@ -2353,6 +2354,10 @@ export interface components {
             } | null;
             importable: boolean;
             review_required?: boolean;
+            review_tags?: {
+                approved: string[];
+                rejected: string[];
+            };
             appearance: {
                 icon: components["schemas"]["AppearanceIcon"] | null;
                 color: components["schemas"]["AppearanceColor"] | null;
@@ -2682,10 +2687,11 @@ export interface components {
         };
         ItemReview: {
             /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+            status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE";
             /** Format: int64 */
             revision: number;
             note: string | null;
+            tags: string[];
         };
         ItemCounts: {
             groups: {

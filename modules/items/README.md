@@ -8,7 +8,7 @@
 
 ## 候选审核
 
-产品声明 `review_required` 后，历史与新件从待审核开始。同一个件保留原件、报告和来源，审核只更新决定、意见与版本并写审计。参考件和已采用件不能改判。未开启审核的产品不显示状态。查询见 [queries.ts](application/queries.ts)，判定见 [review.ts](application/review.ts)。
+产品声明 `review_required` 后，普通件从待审核开始。生产任务可在创建时用 `reference_only` 声明竞品参考，其他入口不能修改成参考。同一个件保留原件、报告和来源，人工决定只有采用和淘汰，可从产品声明的 `review_tags` 选择对应理由，审核一起保存标签、意见与版本并写审计。参考件和已采用件不能改判。未开启审核的产品不显示状态。查询见 [queries.ts](application/queries.ts)，判定见 [review.ts](application/review.ts)。
 
 素材库显式查询 `ALL`，选料器用 `INVENTORY`。按件、来源和任务追踪默认能看到未采用件。候选分配、正式库存计数及下游原料校验只认已采用件。发布归档内容不随审核变动。
 

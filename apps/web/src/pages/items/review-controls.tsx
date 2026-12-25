@@ -16,7 +16,6 @@ export function ReviewFilter({
       options={[
         { value: "ALL", label: "全部审核状态" },
         { value: "PENDING", label: "待审核" },
-        { value: "REWORK", label: "待修改" },
         { value: "REJECTED", label: "已淘汰" },
         { value: "REFERENCE", label: "竞品参考" },
         { value: "APPROVED", label: "已采用" },

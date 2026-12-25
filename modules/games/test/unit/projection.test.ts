@@ -72,9 +72,11 @@ test("content products publish their limit, import entry and restore rule (ADR-0
     media: { ...album.media, max_bytes: 1024, frames: { count: "pages" } },
     importable: true,
     review_required: true,
+    review_tags: { approved: ["构图完整"], rejected: ["细节过密"] },
     sources: (album.sources ?? []).map((s) => ({ ...s, required_on_restore: true })),
   });
   expect(view.review_required).toBe(true);
+  expect(view.review_tags).toEqual({ approved: ["构图完整"], rejected: ["细节过密"] });
   expect([view.media.max_bytes, view.importable, view.sources[0]?.required_on_restore]).toEqual([1024, true, true]);
   // Undeclared `labels`, `layers` and `anchors` publish as null.
   expect(view.media.frames).toEqual({ count: "pages", labels: null, layers: null, anchors: null });

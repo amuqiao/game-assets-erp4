@@ -17,6 +17,8 @@ export interface ChainInfo {
 export interface ChainCandidate {
   /** 原生网格只验收，不得二次合色。 */
   readonly exact?: boolean;
+  /** 导入参考图时即固定用途，不参与人工选片。 */
+  readonly reference_only?: true;
   readonly grid: Grid;
   readonly fidelity: number | null;
   readonly detail: string;
@@ -49,6 +51,7 @@ export function candidateItem(
   const { candidate, evaluation, problems } = inspected;
   if (problems.length) throw new Error(`拒收的候选不能落件：${problems.join("；")}`);
   return {
+    ...(candidate.reference_only ? { reference_only: true as const } : {}),
     attributes: {
       ...extra,
       ...candidate.attributes,

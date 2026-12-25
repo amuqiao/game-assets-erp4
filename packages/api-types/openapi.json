@@ -457,9 +457,7 @@
             "type": "string",
             "enum": [
               "APPROVED",
-              "REJECTED",
-              "REWORK",
-              "REFERENCE"
+              "REJECTED"
             ]
           },
           "revision": {
@@ -470,6 +468,15 @@
           "note": {
             "type": "string",
             "maxLength": 2000
+          },
+          "tags": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
           }
         },
         "required": [
@@ -487,7 +494,6 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "REWORK",
               "REFERENCE",
               "INVENTORY",
               "ALL"
@@ -881,7 +887,6 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "REWORK",
               "REFERENCE",
               "INVENTORY",
               "ALL"
@@ -1904,7 +1909,6 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "REWORK",
               "REFERENCE",
               "INVENTORY",
               "ALL"
@@ -4112,6 +4116,34 @@
           "review_required": {
             "type": "boolean"
           },
+          "review_tags": {
+            "type": "object",
+            "properties": {
+              "approved": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              },
+              "rejected": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            },
+            "required": [
+              "approved",
+              "rejected"
+            ],
+            "additionalProperties": false
+          },
           "appearance": {
             "anyOf": [
               {
@@ -5605,7 +5637,6 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "REWORK",
               "REFERENCE"
             ]
           },
@@ -5619,12 +5650,19 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "status",
           "revision",
-          "note"
+          "note",
+          "tags"
         ],
         "additionalProperties": false
       },
@@ -13456,7 +13494,7 @@
     "/api/games/{game_id}/items/{item_id}/review": {
       "put": {
         "operationId": "reviewItem",
-        "summary": "人工采用、退修或淘汰一个候选",
+        "summary": "人工采用或淘汰一个候选",
         "tags": [
           "items"
         ],

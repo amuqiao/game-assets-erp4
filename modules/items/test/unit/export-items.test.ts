@@ -23,6 +23,7 @@ function record(id: string, bytes: Uint8Array, mediaType: string, size = bytes.b
     review_status: "PENDING",
     review_revision: 0,
     review_note: null,
+    review_tags: [],
     game_id: "g",
     product_id: "card",
     attributes: {},
@@ -92,6 +93,7 @@ function setup(
         review_status: "PENDING",
         review_revision: 0,
         review_note: null,
+        review_tags: [],
         game_id: "g",
         signal: controller.signal,
         compute: (task: unknown, input: ZipTaskInput) => {

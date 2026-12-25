@@ -264,6 +264,7 @@ export async function insertRaw(
   mediaType = "image/png",
 ): Promise<string> {
   const row: NewItemRow = {
+    review_status: "PENDING",
     id: newId(),
     game_id: GAME,
     product_id: productId,

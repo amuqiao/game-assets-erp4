@@ -226,6 +226,8 @@ export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 export interface ProductDeclaration {
   /** Candidates need a human decision before downstream consumption. */
   readonly review_required?: boolean;
+  /** 按人工决定列出的可选原因。保存当时的文字，调整词表不改历史记录。 */
+  readonly review_tags?: Readonly<Record<"approved" | "rejected", readonly string[]>>;
   /** snake_case, unique within the game. */
   readonly id: string;
   /**

@@ -169,6 +169,27 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("review tags require a reviewable product and unique nonblank reasons within each decision", () => {
+    const game = validGame();
+    const [card] = productsOf(game);
+    const review = (enabled: boolean, approved: string[]) =>
+      collect(
+        input([
+          {
+            ...game,
+            products: [
+              { ...card, review_required: enabled, review_tags: { approved, rejected: ["失真"] } },
+              ...game.products.slice(1),
+            ],
+          },
+        ]),
+      );
+    expect(() => review(true, ["协调"])).not.toThrow();
+    expect(() => review(false, ["协调"])).toThrow(/review_tags requires/);
+    expect(() => review(true, ["协调", "协调"])).toThrow(/duplicate review_tags/);
+    expect(() => review(true, [" "])).toThrow(/review_tags.approved/);
+  });
+
   test("summary attributes must be declared attributes other than the title, listed once", () => {
     const game = validGame();
     const [card] = productsOf(game);

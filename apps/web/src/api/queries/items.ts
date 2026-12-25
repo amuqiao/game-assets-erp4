@@ -246,9 +246,11 @@ export function useReviewItems(gameId: string) {
       items,
       status,
       note,
+      tags,
     }: {
       readonly items: readonly ItemRow[];
-      readonly status: Exclude<NonNullable<ItemRow["review"]>["status"], "PENDING">;
+      readonly status: "APPROVED" | "REJECTED";
+      readonly tags: readonly string[];
       readonly note: string;
     }) => {
       const results: { id: string; title: string; error?: string }[] = [];
@@ -261,7 +263,12 @@ export function useReviewItems(gameId: string) {
           expectEmpty(
             await api.PUT("/api/games/{game_id}/items/{item_id}/review", {
               params: { path: { game_id: gameId, item_id: item.id }, header: CLIENT },
-              body: { status, revision: item.review.revision, ...(note.trim() ? { note: note.trim() } : {}) },
+              body: {
+                status,
+                tags: [...tags],
+                revision: item.review.revision,
+                ...(note.trim() ? { note: note.trim() } : {}),
+              },
             }),
           );
           results.push({ id: item.id, title: item.title });

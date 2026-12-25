@@ -37,6 +37,8 @@ export interface ItemSourceInput {
 
 /** One item to create. Files are already in object storage and registered in the ledger (`registerBlob`). */
 export interface NewItem {
+  /** 仅生产任务可在创建时将原件声明为参考。 */
+  readonly reference_only?: true;
   /** Values by the product's declaration; an optional attribute without a value is left out (never null). */
   readonly attributes: Readonly<Record<string, unknown>>;
   readonly content: BlobRef;

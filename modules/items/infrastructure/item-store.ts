@@ -26,7 +26,7 @@ const I: JudgedItem = { id: sql.raw("i.id"), attributes: sql.raw("i.attributes")
 
 const COLUMNS = sql.raw(
   "i.id, i.game_id, i.product_id, i.attributes, i.content_sha256, i.content_size_bytes, i.media_type, i.report_sha256, " +
-    "i.report_size_bytes, i.report_media_type, i.grade, i.recommended, i.producer_job_id, i.import_key, i.review_status, i.review_revision, i.review_note, " +
+    "i.report_size_bytes, i.report_media_type, i.grade, i.recommended, i.producer_job_id, i.import_key, i.review_status, i.review_revision, i.review_note, i.review_tags, " +
     // ISO 8601 text: raw queries get timestamps as text, and this form parses everywhere.
     "to_json(i.created_at) #>> '{}' AS created_at, to_json(i.deleted_at) #>> '{}' AS deleted_at",
 );
@@ -39,6 +39,7 @@ function recordOf(row: Row): ItemRecord {
     review_status: row.review_status as NonNullable<ItemRecord["review_status"]>,
     review_revision: Number(row.review_revision),
     review_note: row.review_note as string | null,
+    review_tags: row.review_tags as string[],
     game_id: row.game_id as string,
     product_id: row.product_id as string,
     attributes: row.attributes as Record<string, unknown>,
@@ -176,7 +177,7 @@ export function itemStore(): ItemStore {
     },
     async saveReview(tx, gameId, id, review) {
       await connOf(tx).db.execute(
-        sql`UPDATE items.items SET review_status = ${review.status}, review_revision = ${review.revision}, review_note = ${review.note} WHERE game_id = ${gameId} AND id = ${id}::uuid`,
+        sql`UPDATE items.items SET review_status = ${review.status}, review_revision = ${review.revision}, review_note = ${review.note}, review_tags = ${JSON.stringify(review.tags)}::jsonb WHERE game_id = ${gameId} AND id = ${id}::uuid`,
       );
     },
     async findLive(tx, gameId, ids) {
@@ -241,6 +242,7 @@ export function itemStore(): ItemStore {
           report_media_type: row.report?.media_type ?? null,
           grade: UNGRADED,
           recommended: row.recommended,
+          review_status: row.review_status,
           producer_job_id: row.producer_job_id,
           import_key: row.import_key,
           created_at: sql`now()`,

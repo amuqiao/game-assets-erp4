@@ -532,6 +532,8 @@ test("I18 accepts explicit decisions and rejects fabricated states and stale rev
     });
   expect((await send({ status: "APPROVED", revision: 0, note: "轮廓清楚" })).statusCode).toBe(204);
   expect((await send({ status: "PENDING", revision: 0 })).statusCode).toBe(400);
+  expect((await send({ status: "REFERENCE", revision: 0 })).statusCode).toBe(400);
+  expect((await send({ status: "REJECTED", revision: 0, tags: ["重复", "重复"] })).statusCode).toBe(400);
   expect((await send({ status: "APPROVED", revision: -1 })).statusCode).toBe(400);
   expect((await send({ status: "APPROVED" })).statusCode).toBe(400);
   expect((await send({ status: "APPROVED", revision: 0, note: "x".repeat(2001) })).statusCode).toBe(400);

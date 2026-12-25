@@ -392,6 +392,16 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
       if (describing === product.title_attribute) problems.add(at, "description_attribute is the title attribute");
     }
 
+    if (product.review_tags) {
+      if (!product.review_required) problems.add(at, "review_tags requires review_required");
+      for (const decision of ["approved", "rejected"] as const) {
+        const tags = product.review_tags[decision];
+        problems.duplicates(at, `review_tags.${decision}`, tags, (tag) => tag);
+        if (tags.length > 12 || tags.some((tag) => !tag || tag.trim() !== tag || tag.length > 32))
+          problems.add(at, `review_tags.${decision} expects up to 12 trimmed tags of 1–32 characters`);
+      }
+    }
+
     const summary = product.summary_attributes ?? [];
     problems.duplicates(at, "summary attribute", summary, (name) => name);
     for (const name of new Set(summary)) {

@@ -29,13 +29,21 @@ beforeEach(() => {
     title: ["望月兔", "小水獭"][i] ?? "角色",
     media_type: "image/png",
     thumbnail: { item_id: row.id },
-    review: { status: "PENDING", revision: 3, note: null },
+    review: { status: "PENDING", revision: 3, note: null, tags: [] },
     actions: { ...row.actions, review: { allowed: true } },
   }));
   server.use(
     http.get("/api/games/card-lab/products", () =>
       HttpResponse.json(
-        page([{ ...CARD, review_required: true, media: { ...CARD.media, content: ["image/png"] } }, COMBO]),
+        page([
+          {
+            ...CARD,
+            review_required: true,
+            review_tags: { approved: ["轮廓清晰", "配色协调"], rejected: ["轮廓断裂", "规整失真"] },
+            media: { ...CARD.media, content: ["image/png"] },
+          },
+          COMBO,
+        ]),
       ),
     ),
     http.post(SEARCH, async ({ request }) => {
@@ -62,6 +70,7 @@ beforeEach(() => {
           status: body.status as NonNullable<Row["review"]>["status"],
           revision: row.review.revision + 1,
           note: String(body.note ?? ""),
+          tags: body.tags as string[],
         },
         actions: { ...row.actions, review: { allowed: body.status !== "APPROVED" && body.status !== "REFERENCE" } },
       };
@@ -85,7 +94,7 @@ test("library shows all historical originals and candidates with visible review 
   rows.push({
     ...source,
     title: "历史原件",
-    review: { status: "APPROVED", revision: 1, note: null },
+    review: { status: "APPROVED", revision: 1, note: null, tags: [] },
     actions: { ...source.actions, review: { allowed: false } },
   });
   const router = renderApp("/games/card-lab/items");
@@ -96,7 +105,11 @@ test("library shows all historical originals and candidates with visible review 
   expect(searches.at(-1)).toMatchObject({ product_id: "card", review_status: "ALL" });
   expect(screen.getByRole("region", { name: "卡片视图" })).toBeDefined();
   expect(screen.getByAltText("望月兔").style.imageRendering).toBe("pixelated");
-  expect(screen.getAllByText(/生产 Job/)).toHaveLength(3);
+  const grid = within(screen.getByRole("region", { name: "卡片视图" }));
+  expect(grid.getByText("火")).toBeDefined();
+  expect(grid.getByText("史诗")).toBeDefined();
+  expect(grid.getByText(/费用 3.*攻击 17.*生产 Job/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
   await pickReview("待审核");
   await waitFor(() => expect(router.state.location.search.review).toBe("PENDING"));
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "选择「历史原件」" })).toBeNull());
@@ -111,12 +124,17 @@ test("adoption is confirmed with the inspected revision and refreshes inventory"
   await screen.findByRole("checkbox", { name: "选择「望月兔」" });
   fireEvent.click(screen.getAllByRole("button", { name: "采用" })[0] as HTMLElement);
   const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByAltText("望月兔")).toBeDefined();
   expect(within(dialog).getByText("采用后成为正式原料，不能撤回。")).toBeDefined();
   expect(reviews).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "轮廓清晰" }));
   fireEvent.change(within(dialog).getByRole("textbox", { name: "审核备注" }), { target: { value: "  轮廓清晰  " } });
   fireEvent.click(within(dialog).getByRole("button", { name: "确认采用" }));
   await waitFor(() => expect(reviews).toHaveLength(1));
-  expect(reviews[0]).toEqual({ id: CARD_ROWS[0]?.id, body: { status: "APPROVED", revision: 3, note: "轮廓清晰" } });
+  expect(reviews[0]).toEqual({
+    id: CARD_ROWS[0]?.id,
+    body: { status: "APPROVED", revision: 3, tags: ["轮廓清晰"], note: "轮廓清晰" },
+  });
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "选择「望月兔」" })).toBeNull());
   await pickReview("全部审核状态");
   await waitFor(() => expect(router.state.location.search.review).toBeUndefined());
@@ -129,11 +147,11 @@ test("batch review preserves only failed selections and surfaces stale revision 
       const body = (await request.json()) as Record<string, unknown>;
       reviews.push({ id: String(params.id), body });
       if (params.id === rows[1]?.id) {
-        rows[1] = { ...(rows[1] as Row), review: { status: "PENDING", revision: 4, note: null } };
+        rows[1] = { ...(rows[1] as Row), review: { status: "PENDING", revision: 4, note: null, tags: [] } };
         return problem(409, "ITEM_REVIEW_CONFLICT", "这件素材已被其他人修改，请刷新后重试");
       }
       const row = rows[0] as Row;
-      rows[0] = { ...row, review: { status: "APPROVED", revision: 4, note: null } };
+      rows[0] = { ...row, review: { status: "APPROVED", revision: 4, note: null, tags: [] } };
       return new HttpResponse(null, { status: 204 });
     }),
   );
@@ -149,10 +167,10 @@ test("batch review preserves only failed selections and surfaces stale revision 
   expect((screen.getByRole("checkbox", { name: "选择「小水獭」" }) as HTMLInputElement).checked).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "知道了" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  const reworkButton = within(screen.getByRole("region", { name: "批量操作" })).getByRole("button", { name: "待修改" });
-  await waitFor(() => expect(reworkButton).toHaveProperty("disabled", false));
-  fireEvent.click(reworkButton);
-  fireEvent.click(await screen.findByRole("button", { name: "确认待修改" }));
+  const rejectButton = within(screen.getByRole("region", { name: "批量操作" })).getByRole("button", { name: "淘汰" });
+  await waitFor(() => expect(rejectButton).toHaveProperty("disabled", false));
+  fireEvent.click(rejectButton);
+  fireEvent.click(await screen.findByRole("button", { name: "确认淘汰" }));
   await waitFor(() => expect(reviews).toHaveLength(3));
   expect(reviews[2]?.body.revision).toBe(4);
 });
@@ -167,21 +185,63 @@ test("products without review requirements do not expose review and invalid URLs
   await waitFor(() => expect(searches.length).toBeGreaterThan(0));
 });
 
-test("competitor references remain visible and require an explicit final decision", async () => {
-  renderApp("/games/card-lab/items");
-  await screen.findByRole("checkbox", { name: "选择「望月兔」" });
-  fireEvent.click(screen.getAllByRole("button", { name: "更多" })[0] as HTMLElement);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "标为竞品参考" }));
-  const confirm = await screen.findByRole("button", { name: "确认标为竞品参考" });
-  expect(screen.getByText("只作竞品参考，不能用于出关，确认后不能改判。")).toBeDefined();
-  expect(reviews).toHaveLength(0);
-  fireEvent.click(confirm);
-  await waitFor(() => expect(reviews).toHaveLength(1));
-  expect(reviews[0]?.body).toEqual({ status: "REFERENCE", revision: 3 });
-  await pickReview("竞品参考");
-  await waitFor(() => expect(searches.at(-1)?.review_status).toBe("REFERENCE"));
+test("competitor references have a read-only state and cannot be selected as a review decision", async () => {
+  const first = rows[0] as Row;
+  rows[0] = {
+    ...first,
+    review: { status: "REFERENCE", revision: 0, note: null, tags: [] },
+    actions: {
+      ...first.actions,
+      review: { allowed: false, reason: "参考素材不能审核", reason_code: "ITEM_REVIEW_FINAL" },
+    },
+  };
+  renderApp("/games/card-lab/items?review=REFERENCE");
   expect(await screen.findByRole("checkbox", { name: "选择「望月兔」" })).toBeDefined();
-  expect(screen.queryByRole("checkbox", { name: "选择「小水獭」" })).toBeNull();
-  expect(await screen.findByText("仅供对照，不能用于出关")).toBeDefined();
+  expect(screen.getByText("仅供对照，不能用于出关")).toBeDefined();
   expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
+  expect(reviews).toHaveLength(0);
+});
+
+test("rejected pictures preserve reasons while a new decision starts with its own tags", async () => {
+  const first = rows[0] as Row;
+  rows[0] = { ...first, review: { status: "REJECTED", revision: 2, note: "眼睛丢失", tags: ["规整失真"] } };
+  renderApp("/games/card-lab/items?review=REJECTED");
+  await screen.findByRole("checkbox", { name: "选择「望月兔」" });
+  expect(screen.getByText("规整失真")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "淘汰" }));
+  let dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("checkbox", { name: "规整失真" }).getAttribute("aria-checked")).toBe("true");
+  expect((within(dialog).getByRole("textbox", { name: "审核备注" }) as HTMLTextAreaElement).value).toBe("眼睛丢失");
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "采用" }));
+  dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryByRole("checkbox", { name: "规整失真" })).toBeNull();
+  const tag = within(dialog).getByRole("checkbox", { name: "轮廓清晰" });
+  expect(tag.getAttribute("aria-checked")).toBe("false");
+  fireEvent.keyDown(tag, { key: " " });
+  expect(tag.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认采用" }));
+  await waitFor(() => expect(reviews).toHaveLength(1));
+  expect(reviews[0]?.body).toEqual({ status: "APPROVED", revision: 2, tags: ["轮廓清晰"] });
+});
+
+test("batch decisions exclude read-only originals before submitting", async () => {
+  const source = rows[1] as Row;
+  rows[1] = {
+    ...source,
+    review: { status: "REFERENCE", revision: 0, note: null, tags: [] },
+    actions: { ...source.actions, review: { allowed: false } },
+  };
+  renderApp("/games/card-lab/items");
+  fireEvent.click(await screen.findByRole("checkbox", { name: "选择「望月兔」" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择「小水獭」" }));
+  fireEvent.click(within(screen.getByRole("region", { name: "批量操作" })).getByRole("button", { name: "淘汰" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("已排除 1 件当前不可审核的素材。")).toBeDefined();
+  expect(within(dialog).queryByText("小水獭")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认淘汰" }));
+  await waitFor(() => expect(reviews).toHaveLength(1));
+  expect(reviews[0]?.id).toBe(rows[0]?.id);
 });

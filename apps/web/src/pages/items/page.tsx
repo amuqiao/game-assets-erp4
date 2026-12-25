@@ -43,7 +43,7 @@ import { formatAbsolute, formatRelative, shortCode } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, gradeChoices, SortSelect } from "./filters.tsx";
 import { CardPlayButton } from "./play.tsx";
-import { ReviewActions, ReviewTag } from "./review-actions.tsx";
+import { ReviewActions, ReviewLabels, ReviewTag } from "./review-actions.tsx";
 import { ReviewFilter } from "./review-controls.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
@@ -324,14 +324,17 @@ export function ItemsPage() {
         }
         status={(row) => (
           <>
-            <ReviewTag review={row.review} />
             {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
             {cardKeyAttributes(product, row.attributes).tags}
+            {reviewing ? <ReviewLabels review={row.review} /> : null}
           </>
         )}
         action={(row) =>
           reviewing ? (
-            <ReviewActions gameId={gameId} items={[row]} compact />
+            <Flex align="center" gap="small">
+              <ReviewTag review={row.review} />
+              <ReviewActions gameId={gameId} items={[row]} compact reviewTags={product.review_tags} />
+            </Flex>
           ) : (
             <CardPlayButton gameId={gameId} row={row} />
           )
@@ -493,6 +496,7 @@ export function ItemsPage() {
           <ReviewActions
             key={`${gameId}:${product.id}:${search.review}`}
             gameId={gameId}
+            reviewTags={product.review_tags}
             items={selection.rows}
             onComplete={selection.onChange}
           />

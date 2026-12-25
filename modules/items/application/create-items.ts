@@ -64,6 +64,7 @@ function auditSnapshot(row: NewItemRow, grade: string, links: readonly StoredLin
     attributes: row.attributes,
     grade,
     recommended: row.recommended,
+    review_status: row.review_status,
     producer_job_id: row.producer_job_id,
     content: row.content,
     report: row.report,
@@ -105,6 +106,16 @@ export async function createItemsIn(
   );
   const prepared = input.items.map((item, index) => {
     const at = options.at(index);
+    if (
+      item.reference_only !== undefined &&
+      (item.reference_only !== true ||
+        !product.review_required ||
+        input.producer_job_id === null ||
+        options.action !== "ITEM_CREATE")
+    )
+      throw issuesError("VALIDATION_FAILED", [
+        issue([...at, "reference_only"], "NOT_ALLOWED", "仅要求审核的产品可通过生产任务创建参考件"),
+      ]);
     const attributes = checkAttributes(product, item.attributes);
     attributeIssues.push(...under([...at, "attributes"], attributes.issues));
     mediaIssues.push(...under(at, checkMedia(product, item)));
@@ -112,6 +123,7 @@ export async function createItemsIn(
     sourceIssues.push(...under([...at, "sources"], sources.issues));
     const row: NewItemRow = {
       id: newId(),
+      review_status: item.reference_only ? "REFERENCE" : "PENDING",
       game_id: input.game_id,
       product_id: input.product_id,
       attributes: attributes.values,

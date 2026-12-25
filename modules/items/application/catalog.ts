@@ -11,6 +11,7 @@ export function declaredSpec(product: ProductDeclaration): ProductSpec {
     active: true,
     grading: hasProductGrades(product),
     review_required: product.review_required === true,
+    review_tags: product.review_tags,
     title_attribute: product.title_attribute,
     attributes: product.attributes.map((a) => ({
       name: a.name,
@@ -37,6 +38,7 @@ function deactivatedSpec(product: LeftProduct): ProductSpec {
     active: false,
     grading: hasProductGrades(product),
     review_required: product.review_required === true,
+    review_tags: product.review_tags,
     title_attribute: product.title_attribute,
     attributes: product.attributes.map((a) => ({
       name: a.name,

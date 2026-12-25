@@ -8,9 +8,10 @@ import type { StoredLink } from "../domain/sources.ts";
 
 /** An item row as the application reads it. */
 export interface ItemRecord {
-  readonly review_status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE";
+  readonly review_status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE";
   readonly review_revision: number;
   readonly review_note: string | null;
+  readonly review_tags: readonly string[];
   readonly id: string;
   readonly game_id: string;
   readonly product_id: string;
@@ -34,6 +35,7 @@ export interface SourceRecord {
 
 /** An item to insert; its grade is computed in the same transaction right after. */
 export interface NewItemRow {
+  readonly review_status: "PENDING" | "REFERENCE";
   readonly id: string;
   readonly game_id: string;
   readonly product_id: string;
@@ -59,7 +61,7 @@ export type OrderKey =
 export interface ItemFilter {
   readonly review?: {
     readonly required_products: readonly string[];
-    readonly status: "PENDING" | "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE" | "INVENTORY";
+    readonly status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY";
   };
   readonly game_id: string;
   /** Read these ids (deleted items included); already narrowed to well-formed ids. */
@@ -103,7 +105,7 @@ export interface ItemStore extends ModelRenderStore {
     tx: Tx,
     gameId: string,
     id: string,
-    review: { status: "APPROVED" | "REJECTED" | "REWORK" | "REFERENCE"; revision: number; note: string | null },
+    review: { status: "APPROVED" | "REJECTED"; revision: number; note: string | null; tags: readonly string[] },
   ): Promise<void>;
   /** Live (not deleted) items among `ids` in the game, without locking. */
   findLive(tx: Tx, gameId: string, ids: readonly string[]): Promise<ReadonlyMap<string, { product_id: string }>>;

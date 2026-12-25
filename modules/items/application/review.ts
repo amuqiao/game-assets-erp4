@@ -1,16 +1,17 @@
 import { AppError, type Audit, type Tx } from "@erp4/platform";
 import type { z } from "zod";
-import type { ItemReviewDecision } from "../contract/schemas.ts";
+import { ItemReviewDecision } from "../contract/schemas.ts";
 import type { Catalog } from "../domain/products.ts";
 import type { Catalogs } from "./catalog.ts";
 import type { ItemRecord, ItemStore } from "./ports.ts";
-import { isItemId } from "./problems.ts";
+import { isItemId, issuesError } from "./problems.ts";
 
 export function reviewOf(record: ItemRecord) {
   return {
     status: record.review_status,
     revision: record.review_revision,
     note: record.review_note,
+    tags: [...record.review_tags],
   };
 }
 
@@ -53,6 +54,17 @@ export async function reviewItem(
   itemId: string,
   input: z.output<typeof ItemReviewDecision>,
 ): Promise<void> {
+  const checked = ItemReviewDecision.safeParse(input);
+  if (!checked.success)
+    throw issuesError(
+      "VALIDATION_FAILED",
+      checked.error.issues.map((i) => ({
+        path: i.path.filter((p): p is string | number => typeof p === "string" || typeof p === "number"),
+        code: "NOT_ALLOWED",
+        message: i.message,
+      })),
+    );
+  input = checked.data;
   const catalog = await deps.catalogs.load(tx, gameId);
   if (!isItemId(itemId)) throw new AppError("NOT_FOUND");
   const [head] = await deps.items.records(tx, gameId, [itemId.toLowerCase()]);
@@ -64,10 +76,18 @@ export async function reviewItem(
   const product = catalog.product(row.product_id);
   if (!product?.review_required) throw new AppError("ITEM_REVIEW_NOT_REQUIRED");
   if (!product.active) throw new AppError("PRODUCT_FROZEN");
+  const tags = input.tags ?? [];
+  const allowed = product.review_tags?.[input.status === "APPROVED" ? "approved" : "rejected"] ?? [];
+  const invalid = tags.flatMap((tag, index) =>
+    allowed.includes(tag)
+      ? []
+      : [{ path: ["tags", index], code: "NOT_ALLOWED" as const, message: `当前决定不允许标签：${tag}` }],
+  );
+  if (invalid.length) throw issuesError("VALIDATION_FAILED", invalid);
   const before = reviewOf(row);
   if (before.revision !== input.revision) throw new AppError("ITEM_REVIEW_CONFLICT");
   if (before.status === "APPROVED" || before.status === "REFERENCE") throw new AppError("ITEM_REVIEW_FINAL");
-  const after = { status: input.status, revision: before.revision + 1, note: input.note ?? null };
+  const after = { status: input.status, revision: before.revision + 1, note: input.note ?? null, tags };
   await deps.items.saveReview(tx, gameId, row.id, after);
   const title = row.attributes[product.title_attribute];
   await deps.audit.record(tx, {

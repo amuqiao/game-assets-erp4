@@ -92,6 +92,31 @@ const PICTURES = [
   ["热气球", "pixel-bus-balloon-17x18.png"],
 ] as const;
 const fixturePng = (file: string) => readFileSync(new URL(`../fixtures/${file}`, import.meta.url)).toString("base64");
+test("an imported reference is never reviewable or usable as level artwork", async () => {
+  const [title, file] = PICTURES[0];
+  const done = await run("pixel_bus.art_import", {
+    size: "s17x18",
+    image: fixturePng(file),
+    title,
+    usage: "reference",
+    source: "对照夹具",
+    seed: 1,
+  });
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  const id = done.result.items[0].item_id;
+  const item = await itemOf(id);
+  expect(item.review).toMatchObject({ status: "REFERENCE", revision: 0, tags: [] });
+  expect(item.actions.review.allowed).toBe(false);
+  expect((await call("PUT", `/items/${id}/review`, { status: "APPROVED", revision: 0 })).body.code).toBe(
+    "ITEM_REVIEW_FINAL",
+  );
+  const response = await call("POST", "/jobs", {
+    type: "pixel_bus.level_make",
+    params: { artwork: id, spec: "starter" },
+  });
+  expect(response.body.code).toBe("ITEM_NOT_APPROVED");
+});
+
 async function importPictures(): Promise<string[]> {
   const artworks: string[] = [];
   for (const [title, file] of PICTURES) {
@@ -105,7 +130,7 @@ async function importPictures(): Promise<string[]> {
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
     const id = done.result.items[0].item_id;
     const initial = await itemOf(id);
-    expect(initial.review).toEqual({ status: "PENDING", revision: 0, note: null });
+    expect(initial.review).toEqual({ status: "PENDING", revision: 0, note: null, tags: [] });
     const params = { artwork: id, spec: "starter" };
     for (const [type, input] of [
       ["pixel_bus.level_make", params],

@@ -247,7 +247,7 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "reviewItem",
         tags: [TAG],
-        summary: "人工采用、退修或淘汰一个候选",
+        summary: "人工采用或淘汰一个候选",
         params: itemParams,
         headers: clientHeaders,
         body: ItemReviewDecision,
