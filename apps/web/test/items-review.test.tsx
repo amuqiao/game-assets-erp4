@@ -3,7 +3,16 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
-import { CARD, CARD_LAB_PRODUCTS, CARD_LADDER, CARD_ROWS, COMBO, EMPTY_LADDER } from "./item-fixtures.ts";
+import {
+  CARD,
+  CARD_ITEM,
+  CARD_LAB_PRODUCTS,
+  CARD_LADDER,
+  CARD_LINEAGE,
+  CARD_ROWS,
+  COMBO,
+  EMPTY_LADDER,
+} from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
@@ -58,6 +67,12 @@ beforeEach(() => {
     http.get("/api/games/card-lab/grade-ladders/:id", ({ params }) =>
       HttpResponse.json(params.id === "card" ? CARD_LADDER : EMPTY_LADDER(String(params.id))),
     ),
+    http.get("/api/games/card-lab/items/:id", () =>
+      HttpResponse.json({ ...CARD_ITEM, ...rows[0], purged: false, thumbnail: null, media_type: "text/plain" }),
+    ),
+    http.get("/api/games/card-lab/items/:id/lineage", () => HttpResponse.json(CARD_LINEAGE)),
+    http.get("/api/games/card-lab/items/:id/content", () => new HttpResponse("content")),
+    http.get("/api/games/card-lab/album-placements", () => HttpResponse.json(page([]))),
     http.put("/api/games/card-lab/items/:id/review", async ({ params, request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       reviews.push({ id: String(params.id), body });
@@ -72,7 +87,7 @@ beforeEach(() => {
           note: String(body.note ?? ""),
           tags: body.tags as string[],
         },
-        actions: { ...row.actions, review: { allowed: body.status !== "APPROVED" && body.status !== "REFERENCE" } },
+        actions: { ...row.actions, review: { allowed: true } },
       };
       return new HttpResponse(null, { status: 204 });
     }),
@@ -125,7 +140,7 @@ test("adoption is confirmed with the inspected revision and refreshes inventory"
   fireEvent.click(screen.getAllByRole("button", { name: "采用" })[0] as HTMLElement);
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByAltText("望月兔")).toBeDefined();
-  expect(within(dialog).getByText("采用后成为正式原料，不能撤回。")).toBeDefined();
+  expect(within(dialog).getByText("采用后进入正式原料库，可随时改判。")).toBeDefined();
   expect(reviews).toHaveLength(0);
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "轮廓清晰" }));
   fireEvent.change(within(dialog).getByRole("textbox", { name: "审核备注" }), { target: { value: "  轮廓清晰  " } });
@@ -197,26 +212,36 @@ test("competitor references have a read-only state and cannot be selected as a r
   };
   renderApp("/games/card-lab/items?review=REFERENCE");
   expect(await screen.findByRole("checkbox", { name: "选择「望月兔」" })).toBeDefined();
-  expect(screen.getByText("仅供对照，不能用于出关")).toBeDefined();
+  const grid = within(screen.getByRole("region", { name: "卡片视图" }));
+  expect(grid.getByText("竞品参考")).toBeDefined();
+  expect(grid.queryByText("仅供对照，不能用于出关")).toBeNull();
   expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
   expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
   expect(reviews).toHaveLength(0);
 });
+
+/** 抽屉也是对话框，按确认按钮找到弹窗本身。 */
+async function confirmDialog(button: string): Promise<HTMLElement> {
+  return (await screen.findByRole("button", { name: button })).closest('[role="dialog"]') as HTMLElement;
+}
 
 test("rejected pictures preserve reasons while a new decision starts with its own tags", async () => {
   const first = rows[0] as Row;
   rows[0] = { ...first, review: { status: "REJECTED", revision: 2, note: "眼睛丢失", tags: ["规整失真"] } };
   renderApp("/games/card-lab/items?review=REJECTED");
   await screen.findByRole("checkbox", { name: "选择「望月兔」" });
-  expect(screen.getByText("规整失真")).toBeDefined();
+  expect(screen.queryByText("规整失真")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "淘汰" }));
-  let dialog = await screen.findByRole("dialog");
+  const review = within(await screen.findByRole("region", { name: "人工审核" }));
+  expect(review.getByText("规整失真")).toBeDefined();
+  fireEvent.click(review.getByRole("button", { name: "淘汰" }));
+  let dialog = await confirmDialog("确认淘汰");
   expect(within(dialog).getByRole("checkbox", { name: "规整失真" }).getAttribute("aria-checked")).toBe("true");
   expect((within(dialog).getByRole("textbox", { name: "审核备注" }) as HTMLTextAreaElement).value).toBe("眼睛丢失");
   fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: "采用" }));
-  dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认淘汰" })).toBeNull());
+  fireEvent.click(review.getByRole("button", { name: "采用" }));
+  dialog = await confirmDialog("确认采用");
   expect(within(dialog).queryByRole("checkbox", { name: "规整失真" })).toBeNull();
   const tag = within(dialog).getByRole("checkbox", { name: "轮廓清晰" });
   expect(tag.getAttribute("aria-checked")).toBe("false");
@@ -244,4 +269,57 @@ test("batch decisions exclude read-only originals before submitting", async () =
   fireEvent.click(within(dialog).getByRole("button", { name: "确认淘汰" }));
   await waitFor(() => expect(reviews).toHaveLength(1));
   expect(reviews[0]?.id).toBe(rows[0]?.id);
+});
+
+test("a decided card keeps one button that opens the drawer, where the decision can be reversed", async () => {
+  const first = rows[0] as Row;
+  rows = [{ ...first, review: { status: "APPROVED", revision: 5, note: "主体完整", tags: ["轮廓清晰"] } }];
+  const made = { ...(CARD_ROWS[2] as Row), title: "望月兔关卡" };
+  const held = { ...made, actions: { ...made.actions, delete: { allowed: false, reason: "仍被引用" } } };
+  const placements: string[] = [];
+  server.use(
+    http.post(SEARCH, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ ...page(body.source_item_id ? [held] : rows), page_size: 50 });
+    }),
+    http.get("/api/games/card-lab/album-placements", ({ request }) => {
+      placements.push(new URL(request.url).searchParams.get("item_id") ?? "");
+      return HttpResponse.json(page([]));
+    }),
+  );
+  renderApp("/games/card-lab/items");
+  const grid = within(await screen.findByRole("region", { name: "卡片视图" }));
+  const adopted = await grid.findByRole("button", { name: "采用" });
+  expect(grid.queryByRole("button", { name: "淘汰" })).toBeNull();
+  for (const text of ["待审核", "已采用", "已进入正式原料库", "轮廓清晰"]) expect(grid.queryByText(text)).toBeNull();
+
+  fireEvent.click(adopted);
+  const review = within(await screen.findByRole("region", { name: "人工审核" }));
+  expect(review.getByText("已进入正式原料库")).toBeDefined();
+  expect(review.getByText("轮廓清晰")).toBeDefined();
+  expect(review.getByText("审核备注 · 主体完整")).toBeDefined();
+  expect(review.getByRole("button", { name: "采用" }).getAttribute("aria-pressed")).toBe("true");
+  expect(reviews).toHaveLength(0);
+
+  fireEvent.click(review.getByRole("button", { name: "淘汰" }));
+  const confirm = await screen.findByRole("button", { name: "确认淘汰" });
+  const usage = within(await screen.findByRole("region", { name: "使用情况" }));
+  expect(await usage.findByText("望月兔关卡")).toBeDefined();
+  await waitFor(() => expect(placements).toContain(held.id));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(reviews.at(-1)?.body).toEqual({ status: "REJECTED", revision: 5, tags: [] }));
+  expect(await grid.findByRole("button", { name: "淘汰" })).toBeDefined();
+  expect(grid.queryByRole("button", { name: "采用" })).toBeNull();
+});
+
+test("a batch decision submits only the items it changes", async () => {
+  rows[1] = { ...(rows[1] as Row), review: { status: "REJECTED", revision: 7, note: null, tags: [] } };
+  renderApp("/games/card-lab/items");
+  fireEvent.click(await screen.findByRole("checkbox", { name: "选择「望月兔」" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择「小水獭」" }));
+  fireEvent.click(within(screen.getByRole("region", { name: "批量操作" })).getByRole("button", { name: "淘汰" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("已跳过 1 件决定相同的素材。")).toBeDefined();
+  fireEvent.click(dialog.getByRole("button", { name: "确认淘汰" }));
+  await waitFor(() => expect(reviews.map((r) => r.id)).toEqual([rows[0]?.id]));
 });

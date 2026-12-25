@@ -154,6 +154,7 @@ export function albumsJobTypes({ deps, database, zip, encodeImage, storage }: Al
       "ALBUM_NOT_FULL",
       "ALBUM_SLOTS_STALE",
       "ALBUM_SPEC_UNMET",
+      "ALBUM_ITEMS_NOT_APPROVED",
       "ALBUM_DELIVERY_UNMET",
       "PRODUCT_NOT_FOUND",
       "PRODUCT_FROZEN",

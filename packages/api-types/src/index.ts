@@ -3260,7 +3260,7 @@ export interface components {
             /** Format: int32 */
             slot_index?: number;
             cell_id?: string;
-            /** @description SLOT_STALE、CELL_SPEC_MISMATCH，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL） */
+            /** @description SLOT_STALE、CELL_SPEC_MISMATCH、ITEM_NOT_APPROVED，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL） */
             code: string;
             message: string;
         };

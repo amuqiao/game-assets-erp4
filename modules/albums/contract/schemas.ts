@@ -125,9 +125,10 @@ export const AlbumCellProblem = z
   .strictObject({
     slot_index: z.int32().min(0).optional(),
     cell_id: z.string().optional(),
-    code: z
-      .string()
-      .meta({ description: "SLOT_STALE、CELL_SPEC_MISMATCH，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL）" }),
+    code: z.string().meta({
+      description:
+        "SLOT_STALE、CELL_SPEC_MISMATCH、ITEM_NOT_APPROVED，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL）",
+    }),
     message: z.string(),
   })
   .meta({ id: "AlbumCellProblem" });

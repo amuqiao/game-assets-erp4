@@ -70,18 +70,26 @@ export interface PublishChecks {
   readonly stale: readonly { readonly slot_index: number; readonly name: string }[];
   /** Cells whose item does not satisfy its slot's conditions. */
   readonly unmet: readonly { readonly slot_index: number; readonly cell_id: string; readonly slot_name: string }[];
+  /** 格内的件或它的直接来源需要人工审核，而当前未被采用。 */
+  readonly unapproved: readonly LocatedProblem[];
   /** Problems the delivery exporter's mappings report for the filled cells (ADR-0044 §7), located to slot and cell. */
   readonly delivery: readonly LocatedProblem[];
   /** The album's delivery exporter is no longer declared. */
   readonly exporter_missing: boolean;
 }
 
-export const NO_PUBLISH_CHECKS: PublishChecks = { stale: [], unmet: [], delivery: [], exporter_missing: false };
+export const NO_PUBLISH_CHECKS: PublishChecks = {
+  stale: [],
+  unmet: [],
+  unapproved: [],
+  delivery: [],
+  exporter_missing: false,
+};
 
 /**
  * Only a full draft is published, in this order: filled → no stale slot (ALBUM_SLOTS_STALE) → every item meets its
- * slot's conditions (ALBUM_SPEC_UNMET) → the delivery mappings accept every item (ALBUM_DELIVERY_UNMET) → the delivery
- * exporter still exists (EXPORTER_NOT_FOUND).
+ * slot's conditions (ALBUM_SPEC_UNMET) → every item and direct source is approved (ALBUM_ITEMS_NOT_APPROVED) → the
+ * delivery mappings accept every item (ALBUM_DELIVERY_UNMET) → the delivery exporter still exists (EXPORTER_NOT_FOUND).
  */
 export function publishRefusal(
   album: AlbumFacts,
@@ -114,6 +122,8 @@ export function publishRefusal(
         message: `册位「${c.slot_name}」的格里的件不满足条件`,
       })),
     );
+  if (checks.unapproved.length > 0)
+    return refuse("ALBUM_ITEMS_NOT_APPROVED", `${checks.unapproved.length} 格含未采用的素材`, checks.unapproved);
   if (checks.delivery.length > 0)
     return refuse("ALBUM_DELIVERY_UNMET", `${checks.delivery.length} 处交付问题`, checks.delivery);
   return checks.exporter_missing ? refuse("EXPORTER_NOT_FOUND", "册上的导出格式已不存在") : null;

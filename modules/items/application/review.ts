@@ -22,7 +22,7 @@ export function inventoryReview(catalog: Catalog) {
   };
 }
 
-/** 采用不可撤回，因此检查正式原料不需要在后续事务中追踪可变资格。 */
+/** 只判定当前资格。采用可以改判，之后的使用、审核与发布各自重新检查，已有册和生产记录不随改判移除。 */
 export async function unapproved(
   tx: Tx,
   deps: { catalogs: Catalogs; items: ItemStore },
@@ -86,7 +86,7 @@ export async function reviewItem(
   if (invalid.length) throw issuesError("VALIDATION_FAILED", invalid);
   const before = reviewOf(row);
   if (before.revision !== input.revision) throw new AppError("ITEM_REVIEW_CONFLICT");
-  if (before.status === "APPROVED" || before.status === "REFERENCE") throw new AppError("ITEM_REVIEW_FINAL");
+  if (before.status === "REFERENCE") throw new AppError("ITEM_REVIEW_FINAL");
   const after = { status: input.status, revision: before.revision + 1, note: input.note ?? null, tags };
   await deps.items.saveReview(tx, gameId, row.id, after);
   const title = row.attributes[product.title_attribute];

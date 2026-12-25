@@ -280,7 +280,7 @@ export function useReviewItems(gameId: string) {
     },
     onSettled: () =>
       Promise.all(
-        ["items", "item", "item-counts", "items-by-id", "album-candidates"].map((resource) =>
+        ["items", "item", "item-counts", "items-by-id", "albums", "album-candidates", "audit-records"].map((resource) =>
           client.invalidateQueries({ queryKey: [gameId, resource] }),
         ),
       ),

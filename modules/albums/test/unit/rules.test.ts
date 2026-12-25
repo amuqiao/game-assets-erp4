@@ -10,6 +10,7 @@ import {
   editRefusal,
   exportRefusal,
   isFull,
+  NO_PUBLISH_CHECKS,
   publishRefusal,
   withdrawRefusal,
 } from "../../domain/rules.ts";
@@ -57,11 +58,12 @@ describe("album rules", () => {
     expect(publishRefusal(published, filled)?.code).toBe("ALBUM_PUBLISHED");
   });
 
-  test("publishing refuses in order: filled, stale slots, unmet conditions, delivery problems, missing exporter; with located problems", () => {
+  test("publishing refuses in order: filled, stale slots, unmet conditions, unapproved items, delivery problems, missing exporter; with located problems", () => {
     const stale = [{ slot_index: 1, name: "旧" }];
     const unmet = [{ slot_index: 0, cell_id: "c9", slot_name: "新" }];
+    const unapproved = [{ slot_index: 0, cell_id: "c8", code: "ITEM_NOT_APPROVED", message: "未采用" }];
     const delivery = [{ slot_index: 2, cell_id: "c7", code: "GRID_MISMATCH", message: "宽不对" }];
-    const all = { stale, unmet, delivery, exporter_missing: true };
+    const all = { stale, unmet, unapproved, delivery, exporter_missing: true };
     expect(publishRefusal(draft, partial, all)?.code).toBe("ALBUM_NOT_FULL");
     const staleRefusal = publishRefusal(draft, filled, all);
     expect(staleRefusal?.code).toBe("ALBUM_SLOTS_STALE");
@@ -69,10 +71,13 @@ describe("album rules", () => {
     const unmetRefusal = publishRefusal(draft, filled, { ...all, stale: [] });
     expect(unmetRefusal?.code).toBe("ALBUM_SPEC_UNMET");
     expect(unmetRefusal?.problems).toEqual([expect.objectContaining({ slot_index: 0, cell_id: "c9" })]);
-    const deliveryRefusal = publishRefusal(draft, filled, { ...all, stale: [], unmet: [] });
+    const unapprovedRefusal = publishRefusal(draft, filled, { ...all, stale: [], unmet: [] });
+    expect(unapprovedRefusal?.code).toBe("ALBUM_ITEMS_NOT_APPROVED");
+    expect(unapprovedRefusal?.problems).toEqual(unapproved);
+    const deliveryRefusal = publishRefusal(draft, filled, { ...all, stale: [], unmet: [], unapproved: [] });
     expect(deliveryRefusal?.code).toBe("ALBUM_DELIVERY_UNMET");
     expect(deliveryRefusal?.problems).toEqual(delivery);
-    expect(publishRefusal(draft, filled, { stale: [], unmet: [], delivery: [], exporter_missing: true })?.code).toBe(
+    expect(publishRefusal(draft, filled, { ...NO_PUBLISH_CHECKS, exporter_missing: true })?.code).toBe(
       "EXPORTER_NOT_FOUND",
     );
   });

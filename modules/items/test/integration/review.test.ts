@@ -70,7 +70,7 @@ test("candidates remain outside inventory and downstream sources until manual ap
   await expect(decide(id, "APPROVED", 0)).rejects.toMatchObject({ code: "ITEM_REVIEW_CONFLICT" });
   await decide(id, "APPROVED", 1);
   expect((await read(id)).review).toEqual({ status: "APPROVED", revision: 2, note: "检查主体轮廓", tags: [] });
-  expect((await read(id)).actions.review?.allowed).toBe(false);
+  expect((await read(id)).actions.review?.allowed).toBe(true);
   expect((await search()).items.map((r) => r.id)).toContain(id);
   expect(await h.database.transaction((tx) => parts.service.countStock(tx, GAME, { product_id: "card" }))).toBe(
     before + 1,
@@ -79,12 +79,19 @@ test("candidates remain outside inventory and downstream sources until manual ap
   await create(h, parts, "deck", [
     { attributes: { name: "accepted" }, sources: [{ role: "lead", position: null, item_id: id }] },
   ]);
-  await expect(decide(id, "REJECTED", 2)).rejects.toMatchObject({ code: "ITEM_REVIEW_FINAL" });
+  await decide(id, "REJECTED", 2);
+  expect((await read(id)).review).toMatchObject({ status: "REJECTED", revision: 3 });
+  expect((await search()).items.map((r) => r.id)).not.toContain(id);
+  await expect(h.database.transaction((tx) => parts.service.requireApproved(tx, GAME, [id]))).rejects.toMatchObject({
+    code: "ITEM_NOT_APPROVED",
+  });
+  await decide(id, "APPROVED", 3);
+  await expect(h.database.transaction((tx) => parts.service.requireApproved(tx, GAME, [id]))).resolves.toBeUndefined();
   const audit = await h.database.pool.query(
     "SELECT action FROM audit.records WHERE object_id = $1 AND action = 'ITEM_REVIEW'",
     [id],
   );
-  expect(audit.rowCount).toBe(2);
+  expect(audit.rowCount).toBe(4);
 });
 
 test("concurrent decisions serialize on revision", async () => {

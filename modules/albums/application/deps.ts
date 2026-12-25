@@ -27,6 +27,7 @@ export interface AlbumsDeps {
     ItemsService,
     | "lockAlive"
     | "requireApproved"
+    | "unapproved"
     | "facts"
     | "summaries"
     | "searchCandidates"

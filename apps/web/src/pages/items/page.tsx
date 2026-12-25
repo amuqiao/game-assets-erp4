@@ -43,7 +43,7 @@ import { formatAbsolute, formatRelative, shortCode } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, gradeChoices, SortSelect } from "./filters.tsx";
 import { CardPlayButton } from "./play.tsx";
-import { ReviewActions, ReviewLabels, ReviewTag } from "./review-actions.tsx";
+import { CardReview, ReviewActions, ReviewTag } from "./review-actions.tsx";
 import { ReviewFilter } from "./review-controls.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
@@ -326,15 +326,16 @@ export function ItemsPage() {
           <>
             {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
             {cardKeyAttributes(product, row.attributes).tags}
-            {reviewing ? <ReviewLabels review={row.review} /> : null}
           </>
         )}
         action={(row) =>
           reviewing ? (
-            <Flex align="center" gap="small">
-              <ReviewTag review={row.review} />
-              <ReviewActions gameId={gameId} items={[row]} compact reviewTags={product.review_tags} />
-            </Flex>
+            <CardReview
+              gameId={gameId}
+              item={row}
+              reviewTags={product.review_tags}
+              onOpen={() => drawer.openFromList(`item:${row.id}`)}
+            />
           ) : (
             <CardPlayButton gameId={gameId} row={row} />
           )

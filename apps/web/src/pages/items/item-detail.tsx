@@ -537,13 +537,18 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       </Flex>
       <KeyAttributes item={item} product={product} />
       {item.review ? (
-        <Flex vertical gap="small">
-          <ReviewLabels review={item.review} />
-          {item.review.note ? (
-            <Typography.Paragraph type="secondary">审核备注 · {item.review.note}</Typography.Paragraph>
-          ) : null}
-          <ReviewActions key={item.id} gameId={gameId} items={[item]} reviewTags={product?.review_tags} />
-        </Flex>
+        <Section title="人工审核">
+          <Flex vertical gap="small">
+            <ReviewActions key={item.id} gameId={gameId} items={[item]} reviewTags={product?.review_tags} />
+            {item.review.status === "APPROVED" ? (
+              <Typography.Text type="secondary">已进入正式原料库</Typography.Text>
+            ) : null}
+            <ReviewLabels review={item.review} />
+            {item.review.note ? (
+              <Typography.Text type="secondary">审核备注 · {item.review.note}</Typography.Text>
+            ) : null}
+          </Flex>
+        </Section>
       ) : null}
       {actionJobs.length === 0 ? null : (
         <Flex gap="small" wrap role="group" aria-label="素材操作">

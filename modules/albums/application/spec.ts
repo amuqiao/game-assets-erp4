@@ -74,6 +74,29 @@ export async function unmetCells(
   return unmet;
 }
 
+/** 含未采用素材的格。关卡等成品引用的画作是直接来源，与格内的件一起核对。 */
+async function unapprovedCells(
+  tx: Tx,
+  deps: Pick<AlbumsDeps, "items">,
+  gameId: string,
+  cells: readonly CellRecord[],
+): Promise<ReadonlyMap<string, "ITEM" | "SOURCE">> {
+  const placed = [...new Set(cells.flatMap((c) => (c.item_id === null ? [] : [c.item_id])))];
+  if (placed.length === 0) return new Map();
+  const sources = await deps.items.directSources(tx, gameId, placed);
+  const blocked = new Set(
+    await deps.items.unapproved(tx, gameId, [...new Set([...placed, ...sources.map((s) => s.source_item_id)])]),
+  );
+  const derived = new Set(sources.filter((s) => blocked.has(s.source_item_id)).map((s) => s.item_id));
+  return new Map(
+    cells.flatMap((c): [string, "ITEM" | "SOURCE"][] => {
+      if (c.item_id === null) return [];
+      if (blocked.has(c.item_id)) return [[c.id, "ITEM"]];
+      return derived.has(c.item_id) ? [[c.id, "SOURCE"]] : [];
+    }),
+  );
+}
+
 /** What publishing checks besides the filling, read for the album's slots and cells in their order (ADR-0042 §9). */
 export async function publishChecks(
   tx: Tx,
@@ -93,6 +116,7 @@ export async function publishChecks(
       c.item_id === null ? [] : [{ cell_id: c.id, slot_id: c.slot_id, product_id: c.product_id, item_id: c.item_id }],
     ),
   );
+  const unapproved = await unapprovedCells(tx, deps, album.game_id, cells);
   return {
     stale: slots.flatMap((s, i) => (s.state === "STALE" ? [{ slot_index: i, name: s.name }] : [])),
     unmet: cells.flatMap((c) =>
@@ -106,6 +130,19 @@ export async function publishChecks(
           ]
         : [],
     ),
+    unapproved: cells.flatMap((c) => {
+      const kind = unapproved.get(c.id);
+      return kind === undefined
+        ? []
+        : [
+            {
+              slot_index: index.get(c.slot_id) as number,
+              cell_id: c.id,
+              code: "ITEM_NOT_APPROVED",
+              message: kind === "ITEM" ? "格里的素材未采用" : "格里的件引用了未采用的素材",
+            },
+          ];
+    }),
     delivery: (await deliveryProblems(tx, deps, game, album, slots, cells)).map((p) => ({
       ...(p.slot_index === undefined ? {} : { slot_index: p.slot_index }),
       ...(p.cell_id === undefined ? {} : { cell_id: p.cell_id }),

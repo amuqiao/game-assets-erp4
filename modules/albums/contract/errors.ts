@@ -58,6 +58,13 @@ export const ALBUMS_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "ALBUM_ITEMS_NOT_APPROVED",
+    status: 409,
+    title: "册里有未采用的素材",
+    hint: "按 problems 列出的格移除、换件，或在素材库采用后再发布",
+    retryable: false,
+  },
+  {
     code: "ALBUM_DELIVERY_UNMET",
     status: 409,
     title: "有格的件交付不了",

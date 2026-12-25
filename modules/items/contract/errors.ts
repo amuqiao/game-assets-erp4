@@ -4,7 +4,7 @@ import { defineErrors } from "@erp4/platform";
 
 export const ITEMS_ERRORS = defineErrors([
   { code: "ITEM_REVIEW_CONFLICT", status: 409, title: "审核记录已变化，请刷新后重试", retryable: false },
-  { code: "ITEM_REVIEW_FINAL", status: 409, title: "已采用的素材和竞品参考不能重新审核", retryable: false },
+  { code: "ITEM_REVIEW_FINAL", status: 409, title: "竞品参考仅供对照，不能审核", retryable: false },
   { code: "ITEM_REVIEW_NOT_REQUIRED", status: 422, title: "这个产品不需要人工审核", retryable: false },
   { code: "ITEM_NOT_APPROVED", status: 422, title: "原料尚未经过人工采用", retryable: false },
   { code: "PRODUCT_NOT_FOUND", status: 422, title: "产品不存在", retryable: false },

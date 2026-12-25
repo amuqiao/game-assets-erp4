@@ -128,7 +128,7 @@ export async function albumCellsView(tx: Tx, deps: AlbumsDeps, album: AlbumRecor
         code: "CELL_SPEC_MISMATCH" as const,
         message: `册位「${c.slot_name}」的格里的件不满足条件`,
       })),
-      ...checks.delivery.map((p) => ({
+      ...[...checks.unapproved, ...checks.delivery].map((p) => ({
         ...(p.slot_index === undefined ? {} : { slot_index: p.slot_index }),
         ...(p.cell_id === undefined ? {} : { cell_id: p.cell_id }),
         code: p.code,

@@ -48,7 +48,7 @@ export const PROBLEM_EXTENSIONS: readonly ProblemExtension[] = [
   // A publish refusal locates its problems to the slot or cell (ADR-0040 A8, M12).
   {
     member: "problems",
-    codes: ["ALBUM_SPEC_UNMET", "ALBUM_SLOTS_STALE", "ALBUM_DELIVERY_UNMET"],
+    codes: ["ALBUM_SPEC_UNMET", "ALBUM_SLOTS_STALE", "ALBUM_ITEMS_NOT_APPROVED", "ALBUM_DELIVERY_UNMET"],
     schema: z.array(ExportProblem),
     in: "PROBLEM",
   },

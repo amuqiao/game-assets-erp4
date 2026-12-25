@@ -123,7 +123,7 @@ export function actionsOf(
         review:
           record.deleted_at !== null
             ? refused(errors, "ITEM_DELETED")
-            : record.review_status === "APPROVED" || record.review_status === "REFERENCE"
+            : record.review_status === "REFERENCE"
               ? refused(errors, "ITEM_REVIEW_FINAL")
               : { allowed: true as const },
       }
