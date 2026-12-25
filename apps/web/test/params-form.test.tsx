@@ -358,3 +358,14 @@ test("a declared base64 PNG field uploads through the file widget and submits on
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() => expect(submitted).toHaveBeenCalledWith({ image: "AQID" }));
 });
+
+test("multiline parameters preserve line breaks in one control", async () => {
+  const submit = vi.fn();
+  const lines = { type: "string", title: "多行内容", "x-widget": "multiline" } as const;
+  render(<StatefulForm schema={{ type: "object", properties: { lines } }} submit={submit} />);
+  const field = screen.getByRole("textbox", { name: "多行内容" });
+  expect(field.tagName).toBe("TEXTAREA");
+  fireEvent.change(field, { target: { value: "abc\ndef" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ lines: "abc\ndef" }));
+});

@@ -82,8 +82,14 @@ export function layerPalette(size: ArtSize) {
   };
 }
 
+/** 本轮实验只验证主力画幅。 */
+export const LAB_SIZES = ["s38x52"] as const;
+
 /** 所有工艺按登记的完整宽高组合生产，表单和能力矩阵共用。 */
 export const ART_CRAFT_SIZES = {
+  art_lab_bead: LAB_SIZES,
+  art_lab_sketch: LAB_SIZES,
+  art_lab_matrix: LAB_SIZES,
   art_import: SIZE_KEYS,
   art_pixel_openai: SIZE_KEYS,
   art_chibi: SIZE_KEYS,

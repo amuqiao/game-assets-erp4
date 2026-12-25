@@ -11,6 +11,8 @@ import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
+import { labBead, labSketch } from "../../src/server/art/chains/lab/image.ts";
+import { artLabMatrix } from "../../src/server/art/chains/lab/matrix.ts";
 import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
@@ -182,6 +184,12 @@ const selectionCase = (product: string) => {
     inputs,
   };
 };
+function exampleParams(job: (typeof pixelBusGame.jobs)[number]) {
+  const first = job.examples?.[0];
+  if (!first) throw Error(`Missing example for ${job.type}`);
+  return first.params;
+}
+
 describeJobContract(pixelBusGame, [
   {
     name: "组图生成切分",
@@ -300,6 +308,22 @@ describeJobContract(pixelBusGame, [
     type: "pixel_bus.art_procedural",
     params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
+  ...[labBead.job, labSketch.job].map((job) => ({
+    name: job.title,
+    type: job.type,
+    params: exampleParams(job),
+    evidence: [
+      evidence(
+        "ev-1",
+        encodePng(
+          renderFakeAi(pixelArtGrid(38, 52, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n })
+            .image,
+        ),
+      ),
+    ],
+    stubs: { "images.generate": images },
+  })),
+  { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。

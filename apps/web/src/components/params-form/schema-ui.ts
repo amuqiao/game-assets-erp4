@@ -103,6 +103,10 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps
   if (titles !== undefined && Array.isArray(schema.enum))
     ui["ui:enumNames"] = schema.enum.map((value) => titles[String(value)] ?? String(value));
   if (schema.type === "boolean" && schema["x-widget"] === "optional-boolean") ui["ui:widget"] = "optionalBoolean";
+  if (schema.type === "string" && schema["x-widget"] === "multiline") {
+    ui["ui:widget"] = "textarea";
+    ui["ui:options"] = { rows: 8 };
+  }
   const items = asSchema(schema.items);
   if (items !== undefined) ui.items = uiOf(items, undefined, props);
   for (const [key, child] of Object.entries(schema.properties ?? {})) {

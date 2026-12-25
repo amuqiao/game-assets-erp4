@@ -21,7 +21,7 @@ test("artwork capabilities use the same supported sizes as production parameters
   }
 });
 
-test("every registered artwork method covers the exact receiver sizes", () => {
+test("production supports all receiver sizes and lab trials expose only their target canvas", () => {
   for (const [key, sizes] of Object.entries(ART_CRAFT_SIZES))
-    expect([...sizes].sort(), key).toEqual([...SIZE_KEYS].sort());
+    expect([...sizes].sort(), key).toEqual(key.startsWith("art_lab_") ? ["s38x52"] : [...SIZE_KEYS].sort());
 });

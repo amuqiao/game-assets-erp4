@@ -3,6 +3,7 @@
 // 设计见 `docs/`。
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
+import { LAB_TYPES } from "./src/server/art/chains/index.ts";
 import { ART_CRAFT_SIZES, artSizeByKey } from "./src/server/art/sizes.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
@@ -118,7 +119,8 @@ const productionMethods: ProductionMethod[] = jobs
         : {}),
       ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
       ...(type === artSplitOpenai.type ? { primary_product_id: artwork.id } : {}),
-      purpose: type === artProcedural.type ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
+      purpose:
+        type === artProcedural.type || LAB_TYPES.has(type) ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
     };
   });
 

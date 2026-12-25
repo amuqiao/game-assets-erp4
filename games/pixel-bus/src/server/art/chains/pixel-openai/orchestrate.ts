@@ -42,6 +42,7 @@ import {
   readableAttribute,
 } from "../../review/readability.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
+import { buyImage, type ImageAsk } from "../buy-image.ts";
 import {
   type ChainCandidate,
   type ChainInfo,
@@ -112,11 +113,6 @@ export const ARTWORK_LANDING: Landing = {
   finish: finishSingle,
   review: READABILITY_REVIEW,
 };
-
-/** 花费不明或熔断：失败不可重试（ADR-0019 §4）。 */
-const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
-/** `images.generate` 的结果：证据与实际调用的模型；形状不对是平台违约。 */
-const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
 /** 只描述可见的典型路径。手填设计时，直接用输入拼提示词。 */
 function generationExamples(image: ImageKey, landing: Landing) {
@@ -196,13 +192,8 @@ export interface PaidCommon extends SingleCommon {
   readonly quality: "low" | "medium" | "high";
 }
 
-/** 要买的图：提示词与生图背景。 */
-export interface ImageAsk {
-  readonly prompt: string;
-  readonly background: "opaque" | "transparent";
-}
-
 /** 抽到的：卡与颜色数（提示词色数 P）。 */
+/** 抽到的卡与颜色数。 */
 export interface Drafted {
   readonly ingredients: Ingredients | null;
   readonly colors: number;
@@ -309,9 +300,6 @@ export const PAID_ERRORS = [
   "PIXEL_BUS_WRITE_FAILED",
   "PIXEL_BUS_WRITE_INVALID",
 ] as const;
-/** 生图子 Job 的调用键。 */
-export const IMAGE_KEY = "image";
-
 /** 设计：写成的字段、或没写成的原因（子 Job 失败 / 不合格）。 */
 export type DesignOutcome =
   | { readonly ok: true; readonly fields: Record<string, string>; readonly model: string | null }
@@ -488,31 +476,6 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
 
 /** 重放时原图的「生图模型」列：原图是别的 Job 买的。 */
 const REPLAYED = "已买原图（重放）";
-
-/** 一个可选的 `images.generate` 子 Job；买不到时按失败码失败（花费不明或熔断不可重试）。 */
-async function buyImage<P extends PaidCommon>(
-  ctx: OrchestrationContext<P>,
-  params: P,
-  size: ArtSize,
-  ask: ImageAsk | null,
-): Promise<{ id: string; model: string }> {
-  if (ask === null) throw new Error("an image is bought only with a prompt");
-  await ctx.submitChild(
-    IMAGE_KEY,
-    IMAGES_GENERATE,
-    { prompt: ask.prompt, size: size.canvas, quality: params.quality, background: ask.background },
-    { required: false },
-  );
-  const child = (await ctx.awaitChildren([IMAGE_KEY])).children[IMAGE_KEY];
-  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${IMAGE_KEY}`);
-  if (child.state !== "SUCCEEDED")
-    return ctx.fail(
-      PURCHASE_STOPPERS.has(child.code) ? "IMAGE_PURCHASE_HALTED" : "PIXEL_BUS_NO_CANDIDATE",
-      `生图失败（${child.code}）`,
-    );
-  const { evidence_id, model } = ImagesResult.parse(child.result);
-  return { id: evidence_id, model };
-}
 
 /** 链路自己的前三步（ADR-0023 §2，按链路顺序）：抽卡与美术设计 → 生图 → 还原。 */
 function paidSteps<P extends PaidCommon>(
