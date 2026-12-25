@@ -44,6 +44,19 @@ node games/pixel-bus/labs/artwork/cli.ts --plan games/pixel-bus/labs/artwork/exa
 }
 ```
 
+## 从已有整图任务取回原图
+
+在仓库根目录用本地 API 读取已结束的 `pixel_bus.art_pixel_openai` 任务。每份清单是形如 `[{"job_id":"整图根任务 UUID"}]` 的数组。可重复传 `--jobs` 合并批次，每次实验用新的名称。同一任务或同一购买证据不得重复计算，画幅必须统一。
+
+```sh
+node --env-file=.env games/pixel-bus/labs/artwork/collect.ts \
+  --jobs batch-a.json --jobs batch-b.json --run replay-01 --size s38x52 --processors erp4,pixel_art --colors 16
+node games/pixel-bus/labs/artwork/cli.ts \
+  --plan var/scratch/games/pixel-bus/artwork-sources/replay-01/plan.json
+```
+
+第一步只读任务、子任务和原图证据，保存实际提示词、创意卡引用（如有）、冻结指纹与历史根任务费用。任务没有可用原图时保留失败行并返回非零退出码，仍可用生成的计划回放。第二步离线运行，两个步骤都不新建生产、不入库、不产生模型费用。原图、提示词、计划和报告留在本机。
+
 ## 规整器与可比较的条件
 
 | 规整器 | 输入与行为 | 结果 |

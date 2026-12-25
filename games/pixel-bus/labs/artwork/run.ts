@@ -50,6 +50,11 @@ export async function runLab(
   for (const input of plan.samples) {
     const sample: Manifest["samples"][number] = { id: input.id, title: input.title, source: input.source, results: [] };
     manifest.samples.push(sample);
+    if (input.kind === "unavailable") {
+      sample.error = input.error;
+      await save();
+      continue;
+    }
     let bytes: Uint8Array;
     try {
       const source = SOURCE_STRATEGIES.find((s) => s.id === input.kind);

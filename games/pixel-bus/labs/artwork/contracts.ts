@@ -17,32 +17,33 @@ export const LabSource = z.strictObject({
 });
 const common = { id: Id, title: z.string().min(1).max(40), source: LabSource };
 export const LabInput = z.discriminatedUnion("kind", [
+  z.strictObject({ ...common, kind: z.literal("unavailable"), error: z.string().min(1) }),
   z.strictObject({ ...common, kind: z.literal("file"), file: z.string().min(1) }),
   z.strictObject({ ...common, kind: z.literal("grid"), file: z.string().min(1) }),
   z.strictObject({ ...common, kind: z.literal("chibi"), seed: z.int().min(0).max(0xffffffff) }),
 ]);
 export const PROCESSOR_IDS = [...PROCESSORS, "perfect_pixel"] as const;
-export const LabPlan = z
-  .strictObject({
-    version: z.literal(1),
-    run_id: Id,
-    size: z.enum(SIZE_KEYS),
-    colors: z
-      .int()
-      .min(Math.min(...SIZE_PRESETS.map((s) => s.colors.min)))
-      .max(Math.max(...SIZE_PRESETS.map((s) => s.colors.max)))
-      .optional(),
-    transparent: z.boolean().optional(),
-    samples: z.array(LabInput).min(1).max(500),
-    processors: z
-      .array(z.enum(PROCESSOR_IDS))
-      .min(1)
-      .refine((a) => new Set(a).size === a.length, "规整器重复"),
-  })
-  .superRefine((p, ctx) => {
-    if (new Set(p.samples.map((s) => s.id)).size !== p.samples.length)
-      ctx.addIssue({ code: "custom", path: ["samples"], message: "样本编号重复" });
-  });
+export const LabOptions = z.strictObject({
+  run_id: Id,
+  size: z.enum(SIZE_KEYS),
+  colors: z
+    .int()
+    .min(Math.min(...SIZE_PRESETS.map((s) => s.colors.min)))
+    .max(Math.max(...SIZE_PRESETS.map((s) => s.colors.max)))
+    .optional(),
+  processors: z
+    .array(z.enum(PROCESSOR_IDS))
+    .min(1)
+    .refine((a) => new Set(a).size === a.length, "规整器重复"),
+});
+export const LabPlan = LabOptions.extend({
+  version: z.literal(1),
+  transparent: z.boolean().optional(),
+  samples: z.array(LabInput).min(1).max(500),
+}).superRefine((p, ctx) => {
+  if (new Set(p.samples.map((s) => s.id)).size !== p.samples.length)
+    ctx.addIssue({ code: "custom", path: ["samples"], message: "样本编号重复" });
+});
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 // 输出文件路径均相对于当前 run，不能越出报告目录。
 const File = z.string().regex(/^[a-z0-9][a-z0-9_.-]*\.png$/);
