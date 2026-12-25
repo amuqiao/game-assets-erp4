@@ -17,6 +17,11 @@ export interface LocatedProblem {
   readonly message: string;
 }
 
+/** 含未采用素材的格，以及具体是哪些素材。 */
+export interface UnapprovedProblem extends LocatedProblem {
+  readonly unapproved_item_ids: readonly string[];
+}
+
 /** A refusal: a registered code, a specific reason when the code's title is not enough, and located problems. */
 export interface Refusal {
   readonly code: string;
@@ -71,7 +76,7 @@ export interface PublishChecks {
   /** Cells whose item does not satisfy its slot's conditions. */
   readonly unmet: readonly { readonly slot_index: number; readonly cell_id: string; readonly slot_name: string }[];
   /** 格内的件或它的直接来源需要人工审核，而当前未被采用。 */
-  readonly unapproved: readonly LocatedProblem[];
+  readonly unapproved: readonly UnapprovedProblem[];
   /** Problems the delivery exporter's mappings report for the filled cells (ADR-0044 §7), located to slot and cell. */
   readonly delivery: readonly LocatedProblem[];
   /** The album's delivery exporter is no longer declared. */
@@ -123,7 +128,11 @@ export function publishRefusal(
       })),
     );
   if (checks.unapproved.length > 0)
-    return refuse("ALBUM_ITEMS_NOT_APPROVED", `${checks.unapproved.length} 格含未采用的素材`, checks.unapproved);
+    return refuse(
+      "ALBUM_ITEMS_NOT_APPROVED",
+      `${checks.unapproved.length} 格含未采用的素材`,
+      checks.unapproved.map(({ unapproved_item_ids: _, ...problem }) => problem),
+    );
   if (checks.delivery.length > 0)
     return refuse("ALBUM_DELIVERY_UNMET", `${checks.delivery.length} 处交付问题`, checks.delivery);
   return checks.exporter_missing ? refuse("EXPORTER_NOT_FOUND", "册上的导出格式已不存在") : null;

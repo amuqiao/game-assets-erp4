@@ -8186,6 +8186,14 @@
           },
           "message": {
             "type": "string"
+          },
+          "unapproved_item_ids": {
+            "description": "仅 ITEM_NOT_APPROVED：这一格未采用的素材，即格内的件或它的直接来源",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

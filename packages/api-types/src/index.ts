@@ -3263,6 +3263,8 @@ export interface components {
             /** @description SLOT_STALE、CELL_SPEC_MISMATCH、ITEM_NOT_APPROVED，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL） */
             code: string;
             message: string;
+            /** @description 仅 ITEM_NOT_APPROVED：这一格未采用的素材，即格内的件或它的直接来源 */
+            unapproved_item_ids?: string[];
         };
         ChangedCells: {
             cells: components["schemas"]["Cell"][];

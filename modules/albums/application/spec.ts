@@ -74,25 +74,23 @@ export async function unmetCells(
   return unmet;
 }
 
-/** 含未采用素材的格。关卡等成品引用的画作是直接来源，与格内的件一起核对。 */
+/** 含未采用素材的格与那些素材。关卡等成品引用的画作是直接来源，与格内的件一起核对。 */
 async function unapprovedCells(
   tx: Tx,
   deps: Pick<AlbumsDeps, "items">,
   gameId: string,
   cells: readonly CellRecord[],
-): Promise<ReadonlyMap<string, "ITEM" | "SOURCE">> {
+): Promise<ReadonlyMap<string, readonly string[]>> {
   const placed = [...new Set(cells.flatMap((c) => (c.item_id === null ? [] : [c.item_id])))];
   if (placed.length === 0) return new Map();
-  const sources = await deps.items.directSources(tx, gameId, placed);
-  const blocked = new Set(
-    await deps.items.unapproved(tx, gameId, [...new Set([...placed, ...sources.map((s) => s.source_item_id)])]),
-  );
-  const derived = new Set(sources.filter((s) => blocked.has(s.source_item_id)).map((s) => s.item_id));
+  const used = new Map(placed.map((id) => [id, new Set([id])]));
+  for (const s of await deps.items.directSources(tx, gameId, placed)) used.get(s.item_id)?.add(s.source_item_id);
+  const all = [...new Set([...used.values()].flatMap((ids) => [...ids]))];
+  const blocked = new Set(await deps.items.unapproved(tx, gameId, all));
   return new Map(
-    cells.flatMap((c): [string, "ITEM" | "SOURCE"][] => {
-      if (c.item_id === null) return [];
-      if (blocked.has(c.item_id)) return [[c.id, "ITEM"]];
-      return derived.has(c.item_id) ? [[c.id, "SOURCE"]] : [];
+    cells.flatMap((c): [string, string[]][] => {
+      const found = c.item_id === null ? [] : [...(used.get(c.item_id) ?? [])].filter((id) => blocked.has(id));
+      return found.length === 0 ? [] : [[c.id, found]];
     }),
   );
 }
@@ -131,15 +129,17 @@ export async function publishChecks(
         : [],
     ),
     unapproved: cells.flatMap((c) => {
-      const kind = unapproved.get(c.id);
-      return kind === undefined
+      const found = unapproved.get(c.id);
+      return found === undefined
         ? []
         : [
             {
               slot_index: index.get(c.slot_id) as number,
               cell_id: c.id,
               code: "ITEM_NOT_APPROVED",
-              message: kind === "ITEM" ? "格里的素材未采用" : "格里的件引用了未采用的素材",
+              message:
+                c.item_id !== null && found.includes(c.item_id) ? "格里的素材未采用" : "格里的件引用了未采用的素材",
+              unapproved_item_ids: found,
             },
           ];
     }),

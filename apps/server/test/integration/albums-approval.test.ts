@@ -74,6 +74,10 @@ test("a rejected picture blocks publishing directly or through a level, and leav
   const view = await call(h, "GET", `/albums/${album.id}/cells`);
   expect(view.body.actions.publish).toMatchObject({ allowed: false, reason_code: "ALBUM_ITEMS_NOT_APPROVED" });
   expect(view.body.problems).toEqual(located);
+  expect(view.body.problems.map((p: { unapproved_item_ids: string[] }) => p.unapproved_item_ids)).toEqual([
+    [picture],
+    [picture],
+  ]);
   const refused = await publish(album.id);
   expect(refused).toMatchObject({ status: 409, body: { code: "ALBUM_ITEMS_NOT_APPROVED" } });
   expect(refused.body.problems).toEqual(located);
@@ -83,4 +87,22 @@ test("a rejected picture blocks publishing directly or through a level, and leav
   await decide(picture, "REJECTED");
   expect((await call(h, "GET", `/albums/${album.id}`)).body.state).toBe("PUBLISHED");
   expect((await cellsOf(h, album.id)).map((c) => c.item?.id)).toEqual([picture, made]);
+  const marked = await call(h, "GET", `/albums/${album.id}/cells`);
+  expect(marked.body.problems).toEqual(located);
+
+  // 撤回后清空涉及的格，草稿不再被未采用的素材拦住，只剩未填满。
+  const withdrawn = await call(h, "POST", `/albums/${album.id}:withdraw`, { ifMatch: await etagOf(h, album.id) });
+  expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(200);
+  const cleared = await call(h, "POST", `/albums/${album.id}:set-cells`, {
+    body: {
+      changes: [
+        { cell_id: cells[0]?.id, expected_item_id: picture, item_id: null },
+        { cell_id: cells[1]?.id, expected_item_id: made, item_id: null },
+      ],
+    },
+  });
+  expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+  const emptied = await call(h, "GET", `/albums/${album.id}/cells`);
+  expect(emptied.body.problems).toEqual([]);
+  expect(emptied.body.actions.publish.reason_code).toBe("ALBUM_NOT_FULL");
 });

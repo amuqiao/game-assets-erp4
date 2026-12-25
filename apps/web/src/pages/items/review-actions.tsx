@@ -2,14 +2,14 @@
 
 import { CheckOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
-import { Alert, App, Button, Flex, Input, Modal, Skeleton, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Flex, Input, Modal, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
-import { errorTitle } from "../../api/client.ts";
-import { type ItemRow, useItemSearch, useReviewItems } from "../../api/queries/items.ts";
+import { type ItemRow, useReviewItems } from "../../api/queries/items.ts";
+import { useReviewUsage, useWithdrawAffected } from "../../api/queries/review-usage.ts";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_REVIEW } from "../../dicts/index.ts";
-import { Placements } from "./placements.tsx";
+import { canWithdraw, ReviewUsage } from "./review-usage.tsx";
 
 type Decision = "APPROVED" | "REJECTED";
 type ReviewTags = components["schemas"]["Product"]["review_tags"];
@@ -31,31 +31,6 @@ export function ReviewLabels({ review }: { readonly review: ItemRow["review"] })
       {review.tags.map((tag) => (
         <Tag key={tag}>{tag}</Tag>
       ))}
-    </Flex>
-  );
-}
-
-/** 改判前看它用在哪里：画作通常先做成关卡再入册，所以连同直接由它做成、仍被引用的件一起列出。 */
-function ReviewUsage({ gameId, item }: { readonly gameId: string; readonly item: ItemRow }) {
-  const derived = useItemSearch(gameId, { source_item_id: item.id, review_status: "ALL", page: 1, page_size: 200 });
-  if (derived.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
-  if (derived.isError) return <Alert type="error" showIcon title={errorTitle(derived.error)} />;
-  // 不能删除表示仍被册、任务或其他件引用，其余的不可能在册里。
-  const held = derived.data.items.filter((row) => !row.actions.delete.allowed);
-  return (
-    <Flex vertical gap="small" role="region" aria-label="使用情况" style={{ maxHeight: 240, overflow: "auto" }}>
-      <Typography.Text>所在册位</Typography.Text>
-      <Placements gameId={gameId} itemId={item.id} />
-      {derived.data.total > 0 ? <Typography.Text>由它做成的件（{derived.data.total}）</Typography.Text> : null}
-      {held.map((row) => (
-        <div key={row.id}>
-          <Typography.Text strong>{row.title}</Typography.Text>
-          <Placements gameId={gameId} itemId={row.id} />
-        </div>
-      ))}
-      {derived.data.total > derived.data.items.length ? (
-        <Typography.Text type="secondary">只核对了最近 {derived.data.items.length} 件</Typography.Text>
-      ) : null}
     </Flex>
   );
 }
@@ -99,11 +74,16 @@ export function ReviewActions({
   readonly reviewTags?: ReviewTags | undefined;
 }) {
   const save = useReviewItems(gameId);
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [draft, setDraft] = useState<{ status: Decision; items: readonly ItemRow[] } | null>(null);
   const [note, setNote] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [failed, setFailed] = useState<{ id: string; title: string; error: string }[]>([]);
+  const [withdraw, setWithdraw] = useState(true);
+  const withdrawal = useWithdrawAffected(gameId);
+  const revoked = draft?.status === "REJECTED" ? draft.items.filter((item) => item.review?.status === "APPROVED") : [];
+  const usage = useReviewUsage(gameId, revoked);
+  const saving = save.isPending || withdrawal.isPending;
   const one = items.length === 1 ? items[0] : undefined;
   if (one?.review?.status === "REFERENCE")
     return <Typography.Text type="secondary">仅供对照，不能用于出关</Typography.Text>;
@@ -118,16 +98,36 @@ export function ReviewActions({
   const single = draft?.items.length === 1 ? draft.items[0] : undefined;
   const excluded = draft ? items.length - reviewable.length : 0;
   const unchanged = draft ? reviewable.length - draft.items.length : 0;
-  const revoked =
-    draft?.status === "REJECTED" ? draft.items.filter((item) => item.review?.status === "APPROVED").length : 0;
   const submit = async () => {
     if (!draft) return;
+    const affected = withdraw && revoked.length ? (usage.data ?? []).filter(canWithdraw) : [];
     const result = await save.mutateAsync({ ...draft, note, tags });
     const failures = result.filter((entry): entry is typeof entry & { error: string } => entry.error !== undefined);
+    // 只撤回受已保存的改判影响的册，没改成的素材不牵连它所在的册。
+    const saved = new Set(result.flatMap((entry) => (entry.error === undefined ? [entry.id] : [])));
+    const albums = affected.filter((album) => album.origins.some((id) => saved.has(id)));
+    const kept = albums.length ? await withdrawal.mutateAsync(albums) : [];
     setFailed(failures);
     setDraft(null);
     onComplete?.(failures.map((entry) => entry.id));
-    if (!failures.length) void message.success(`${ITEM_REVIEW[draft.status].title} ${result.length} 件`);
+    // 全部改判成功会清空选择并卸载批量栏，册的失败要用应用级弹窗才不会一起消失。
+    if (kept.length)
+      modal.warning({
+        title: "素材已改判，部分册未能撤回",
+        content: (
+          <Flex vertical gap="small">
+            <Typography.Text>以下册仍是已发布，请到册编辑页查看后再撤回。</Typography.Text>
+            {kept.map((album) => (
+              <Alert key={album.id} type="error" title={album.title} description={album.error} />
+            ))}
+          </Flex>
+        ),
+        okText: "知道了",
+      });
+    if (!failures.length && !kept.length)
+      void message.success(
+        `${ITEM_REVIEW[draft.status].title} ${result.length} 件${albums.length ? `，撤回 ${albums.length} 本册` : ""}`,
+      );
   };
   return (
     <>
@@ -151,9 +151,10 @@ export function ReviewActions({
                   aria-label={title}
                   {...(one ? { "aria-pressed": current !== undefined } : {})}
                   size={compact ? "small" : "middle"}
-                  disabled={!chosen.length || save.isPending}
+                  disabled={!chosen.length || saving}
                   onClick={() => {
                     setDraft({ status, items: chosen });
+                    setWithdraw(true);
                     setNote(current?.note ?? "");
                     setTags(current ? current.tags.filter((tag) => reviewTags?.[key].includes(tag)) : []);
                   }}
@@ -169,29 +170,35 @@ export function ReviewActions({
         open={draft !== null}
         title={`确认${action?.title ?? "审核"} ${draft?.items.length ?? 0} 件素材？`}
         okText={`确认${action?.title ?? "审核"}`}
-        okButtonProps={{ danger: draft?.status === "REJECTED" }}
-        confirmLoading={save.isPending}
-        cancelButtonProps={{ disabled: save.isPending }}
-        closable={!save.isPending}
-        mask={{ closable: !save.isPending }}
-        keyboard={!save.isPending}
+        okButtonProps={{
+          danger: draft?.status === "REJECTED",
+          // 没查出受影响的册就不能确认，否则会漏掉默认要撤回的册。
+          disabled: revoked.length > 0 && !usage.isSuccess,
+        }}
+        confirmLoading={saving}
+        cancelButtonProps={{ disabled: saving }}
+        closable={!saving}
+        mask={{ closable: !saving }}
+        keyboard={!saving}
         onCancel={() => setDraft(null)}
         onOk={() => void submit()}
         destroyOnHidden
       >
         <Flex vertical gap="middle">
           <Alert
-            type={revoked > 0 ? "warning" : "info"}
+            type={revoked.length > 0 ? "warning" : "info"}
             showIcon
             title={
-              revoked > 0
-                ? `其中 ${revoked} 件已采用，改判后不能再选用。`
+              revoked.length > 0
+                ? `其中 ${revoked.length} 件已采用，改判后不能再选用。`
                 : draft?.status === "APPROVED"
                   ? "采用后进入正式原料库，可随时改判。"
                   : "保留原件和生产记录，可随时改判。"
             }
             description={
-              revoked > 0 ? "已有的册和生产记录不会移除，已发布的内容不变。引用它的草稿册要先换件才能发布。" : undefined
+              revoked.length > 0
+                ? "册里的件和生产记录不会移除。引用它的册要先移除、换件或重新采用才能发布。"
+                : undefined
             }
           />
           {excluded > 0 ? (
@@ -221,7 +228,9 @@ export function ReviewActions({
               ))}
             </ul>
           )}
-          {single && revoked > 0 ? <ReviewUsage gameId={gameId} item={single} /> : null}
+          {revoked.length > 0 ? (
+            <ReviewUsage gameId={gameId} usage={usage} withdraw={withdraw} disabled={saving} onWithdraw={setWithdraw} />
+          ) : null}
           {options?.length ? (
             <div>
               <Typography.Paragraph style={{ marginBottom: 8 }}>审核标签（选填，可多选）</Typography.Paragraph>
@@ -230,7 +239,7 @@ export function ReviewActions({
                   <Tag.CheckableTag
                     key={tag}
                     checked={tags.includes(tag)}
-                    disabled={save.isPending}
+                    disabled={saving}
                     onChange={(checked) =>
                       setTags((current) => (checked ? [...current, tag] : current.filter((value) => value !== tag)))
                     }
@@ -249,7 +258,7 @@ export function ReviewActions({
               maxLength={2000}
               rows={3}
               onChange={(e) => setNote(e.target.value)}
-              disabled={save.isPending}
+              disabled={saving}
             />
           </div>
         </Flex>
@@ -267,8 +276,8 @@ export function ReviewActions({
             : "请查看素材的最新状态与以下原因后再决定。"}
         </Typography.Paragraph>
         <Flex vertical gap="small">
-          {failed.map((item) => (
-            <Alert key={item.id} type="error" title={item.title} description={item.error} />
+          {failed.map((entry) => (
+            <Alert key={entry.id} type="error" title={entry.title} description={entry.error} />
           ))}
         </Flex>
       </Modal>

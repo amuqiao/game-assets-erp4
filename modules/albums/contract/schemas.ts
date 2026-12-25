@@ -130,6 +130,11 @@ export const AlbumCellProblem = z
         "SLOT_STALE、CELL_SPEC_MISMATCH、ITEM_NOT_APPROVED，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL）",
     }),
     message: z.string(),
+    unapproved_item_ids: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .meta({ description: "仅 ITEM_NOT_APPROVED：这一格未采用的素材，即格内的件或它的直接来源" }),
   })
   .meta({ id: "AlbumCellProblem" });
 

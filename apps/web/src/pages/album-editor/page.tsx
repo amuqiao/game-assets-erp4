@@ -26,6 +26,7 @@ import type { AlbumEditorSearch } from "./search.ts";
 import { SlotMap } from "./slot-map.tsx";
 import { SlotRows, type SlotRowsHandle } from "./slot-rows.tsx";
 import { conditionLine, SlotSpec, UnsatisfiedList, unsatisfiedPlaces } from "./spec-panel.tsx";
+import { UnapprovedNotice } from "./unapproved-notice.tsx";
 
 const route = getRouteApi("/games/$gameId/albums/$albumId");
 
@@ -160,6 +161,7 @@ export function AlbumEditorPage() {
           description="旧发布没有固定归档。可复制为草稿，重新审核并发布后导出。已替代的旧册可移入回收站，恢复后为草稿。"
         />
       ) : null}
+      <UnapprovedNotice gameId={gameId} album={album} cells={cells.data} products={productById} />
       <ReviewNotes cells={cells.data} />
       <div
         style={{
