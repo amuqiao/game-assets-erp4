@@ -1,6 +1,7 @@
 import { activation } from "../../src/server/audio/batch.ts";
 import { bakePlan } from "../../src/server/bake-plan.ts";
 import { levelJson, sizePreset } from "../../src/shared/index.ts";
+import { beadExample } from "./support/bead.ts";
 import { makeLevel } from "./support/built-level.ts";
 // Job 接入测试（ADR-0027 §7）：pixel-bus 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
@@ -137,12 +138,6 @@ const texts = async ({ callKey }: { callKey: string }) => ({
       : { ...PIXEL_DESIGN, background: "fox shaped dune near the sea" },
   ),
 });
-// 平台子 Job `images.match` 的替身：真题材排第 1（认得出）。
-const match = async (call: { params: unknown }) => {
-  const { labels } = call.params as { labels: string[] };
-  return { result: { model: "fake-clip", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.01)) } };
-};
-
 const renderPng = encodePng({ width: 4, height: 3, data: new Uint8Array(4 * 3 * 4).fill(255) });
 const readModelRender = async () => ({ png: renderPng, image_id: `sha256:${"a".repeat(64)}`, width: 4, height: 3 });
 const renderInputs = {
@@ -380,6 +375,7 @@ describeJobContract(pixelBusGame, [
   { name: labInstruct.job.title, type: labInstruct.job.type, params: exampleParams(labInstruct.job) },
   { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
+  { name: "art_bead_import", ...beadExample() },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {
@@ -406,13 +402,6 @@ describeJobContract(pixelBusGame, [
   },
   // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
   {
-    name: "art_pixel_openai",
-    type: "pixel_bus.art_pixel_openai",
-    params: { brief: { subject: "fox" }, seed: 7, size: "s24x28" },
-    evidence: [evidence("ev-1", pixelArt)],
-    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
-  },
-  {
     name: "sprite_openai",
     type: "pixel_bus.sprite_openai",
     params: { brief: { subject: "fox" }, seed: 7 },
@@ -434,13 +423,6 @@ describeJobContract(pixelBusGame, [
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   // 付费出图的批量：只跑 plan（条目参数过单张的参数解析）与第 1 条（单张）。
-  {
-    name: "art_pixel_openai_batch",
-    type: "pixel_bus.art_pixel_openai_batch",
-    params: { brief: { subject: "fox" }, seed: 7, n: 2, size: "s24x28" },
-    evidence: [evidence("ev-1", pixelArt)],
-    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
-  },
   {
     name: "sprite_openai_batch",
     type: "pixel_bus.sprite_openai_batch",
@@ -587,6 +569,20 @@ describeJobContract(pixelBusGame, [
         audio_evidence: [{ id: "ea-1", media_type: "audio/wav", content: AUDIO_REFERENCE.content }],
       }),
     },
+  },
+  {
+    name: "source_artwork_generate (independent original)",
+    type: "pixel_bus.source_artwork_generate",
+    params: { name: "卡通原画", prompt: "a fox, flat cartoon illustration", color_hint: 24 },
+    evidence: [evidence("ev-1", pixelArt)],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "source_artwork_generate_batch (two originals)",
+    type: "pixel_bus.source_artwork_generate_batch",
+    params: { name: "卡通原画", prompt: "a fox, flat cartoon illustration", n: 2 },
+    evidence: [evidence("ev-1", pixelArt)],
+    stubs: { "images.generate": images },
   },
   {
     name: "reference_image_generate (with a style)",

@@ -7,7 +7,7 @@ const GAME_OWN = "^games/$1/(module\\.ts$|src/(shared|server)/)";
 const GAME_CLIENT = "^games/[^/]+/(src/shared|player)/";
 const SDK = "^packages/sdk/";
 // `erp4 png` and its test: the only CLI code allowed to use @erp4/sdk/png (ADR-0038 §3).
-const CLI_PNG = "^apps/cli/(src/png/|test/unit/png\\.test\\.ts$)";
+const CLI_PNG = "^apps/cli/(src/png/|test/unit/png(-handoff)?\\.test\\.ts$)";
 // `erp4 audio` and its test: the only CLI code allowed to use @erp4/sdk/audio (ADR-0038 §3).
 const CLI_AUDIO = "^apps/cli/(src/audio/|test/unit/audio\\.test\\.ts$)";
 // `erp4 dev new-game` derives a new game's names like the platform does, only through @erp4/sdk/naming.
@@ -79,7 +79,7 @@ module.exports = {
       { path: "^apps/web/", pathNot: CONFIG },
       {
         path: WS,
-        pathNot: ["^apps/web/", "^packages/(api-types|sdk/src/play)/"],
+        pathNot: ["^apps/web/", "^packages/(api-types|sdk/src/play)/", "^packages/sdk/src/png/trace[.]ts$"],
       },
     ),
     rule(

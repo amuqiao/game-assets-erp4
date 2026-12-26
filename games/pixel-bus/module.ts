@@ -30,6 +30,7 @@ import { artworkPlayer, levelPlayer, levelPreviewPlayer, motionPlayer } from "./
 import { artwork } from "./src/server/products/artwork.ts";
 import { backdrop } from "./src/server/products/backdrop.ts";
 import { level } from "./src/server/products/level.ts";
+import { sourceArtwork } from "./src/server/products/source-artwork.ts";
 import { sprite } from "./src/server/products/sprite.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { levelRemeasure } from "./src/server/remeasure.ts";
@@ -41,6 +42,7 @@ import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { sheetCompose } from "./src/server/skin/sheet-compose.ts";
 import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
+import { sourceArtworkGenerate, sourceArtworkGenerateBatch } from "./src/server/style/source-artwork.ts";
 import { homeTitleJob } from "./src/server/title-job.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import { GAME_ID } from "./src/shared/game.ts";
@@ -72,6 +74,8 @@ const jobs: readonly AnyJobDeclaration[] = [
   levelMeasure,
   levelsMake,
   ...STYLE_JOBS,
+  sourceArtworkGenerate,
+  sourceArtworkGenerateBatch,
   ...SKIN_JOBS,
   ...SKIN_SELECTION_JOBS,
   ...SHEET_JOBS,
@@ -136,6 +140,7 @@ export const pixelBusGame = defineGame({
   id: GAME_ID,
   title: "Pixel Bus",
   products: [
+    sourceArtwork,
     artwork,
     creativeCard,
     sprite,

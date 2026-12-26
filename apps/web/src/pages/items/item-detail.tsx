@@ -6,6 +6,7 @@
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
+import { sourcePng } from "@erp4/sdk/png/trace";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Alert,
@@ -28,6 +29,7 @@ import { ApiError, errorTitle } from "../../api/client.ts";
 import { useJobTypes, useProducts } from "../../api/queries/games.ts";
 import {
   type Item,
+  itemPng,
   useDeleteItem,
   useGradeLadder,
   useItem,
@@ -47,6 +49,7 @@ import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { defaultLoop, descriptionOf, isAudio, waveformOf } from "../../lib/audio.ts";
+import { downloadBlob } from "../../lib/csv.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
 import { itemAction } from "../../lib/item-action.ts";
@@ -476,6 +479,13 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const ladder = useGradeLadder(gameId, item.product_id);
   const description = descriptionOf(product, item.attributes);
   const jobTypes = useJobTypes(gameId);
+  const { message } = App.useApp();
+  const hasPngHandoff =
+    item.deleted_at === null &&
+    item.content.media_type === "image/png" &&
+    jobTypes.data?.items.some(
+      (job) => job.visibility === "PUBLIC" && job.params_schema["x-png-source-product"] === item.product_id,
+    );
   const actionJobs =
     item.deleted_at === null
       ? (jobTypes.data?.items ?? []).filter((job) => itemAction(job)?.product === item.product_id)
@@ -580,6 +590,30 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       ) : (
         <Section title="原件">
           <Flex vertical gap="middle">
+            {hasPngHandoff ? (
+              <Flex gap="small" align="center" wrap>
+                <Button
+                  icon={<DownloadOutlined />}
+                  onClick={async () => {
+                    try {
+                      const png = await sourcePng(await itemPng(gameId, item.id), item.id, item.content.sha256);
+                      downloadBlob(new Blob([png], { type: "image/png" }), item.title + "-source.png");
+                    } catch (error) {
+                      void message.error(
+                        error instanceof ApiError
+                          ? error.title
+                          : error instanceof Error
+                            ? error.message
+                            : "交接文件生成失败",
+                      );
+                    }
+                  }}
+                >
+                  下载带来源 PNG
+                </Button>
+                <Typography.Text type="secondary">用于外部加工。采用原件后可回传成品，单独审核。</Typography.Text>
+              </Flex>
+            ) : null}
             <ContentPreview gameId={gameId} item={item} product={product} />
             <SourceImageWall gameId={gameId} item={item} products={products} />
           </Flex>

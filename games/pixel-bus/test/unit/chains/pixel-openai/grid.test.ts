@@ -80,14 +80,6 @@ describe("restoreOnGrid", () => {
   });
 });
 
-test("a small scene never commissions more colours than can land", async () => {
-  const { PIXEL_OPENAI_CHAIN } = await import("../../../../src/server/art/chains/pixel-openai/pixel-art.ts");
-  const small = artSizeByKey("s24x28");
-  expect(() => PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key, colors: S38.colors.max }, 5)).toThrow(/颜色上限/);
-  const { drafted } = PIXEL_OPENAI_CHAIN.draft.draft({ size: small.key }, 5);
-  expect(drafted.colors).toBeLessThanOrEqual(small.colors.max);
-});
-
 test("a double-density drawing with a clear majority in each bead keeps its outline", () => {
   const source = pixelArtGrid(38, 52, 17n);
   // 两倍格距的格子中，少数格的四分之一是明暗细节。只可取原格有证据的颜色。

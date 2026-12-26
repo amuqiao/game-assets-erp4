@@ -37,7 +37,6 @@ export async function prepareImport(file: string, sampleId: string, processor: s
     ...(s.prompt ? [`提示词：${s.prompt}`] : []),
   ].join("\n");
   const params = artImport.params.parse({
-    kind: "native",
     size: manifest.size,
     composition: manifest.transparent ? "SUBJECT" : "SCENE",
     title: sample.title,

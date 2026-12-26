@@ -24,7 +24,7 @@ export const artwork = defineProduct({
     approved: ["主体鲜明", "轮廓清晰", "层次分明", "配色协调", "细节完整", "适合出关"],
     rejected: ["主体难辨", "轮廓断裂", "层次混乱", "配色不佳", "细节过密", "规整失真"],
   },
-  title: "画作",
+  title: "关卡画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
     // 身份：名称、尺寸与怎么来的（B2-0005 §6）。
@@ -72,7 +72,11 @@ export const artwork = defineProduct({
       name: "chain",
       title: "生成工艺",
       type: "ENUM",
-      enum_values: CHAIN_INFOS.map((c) => ({ value: c.key, title: c.title })),
+      enum_values: [
+        ...CHAIN_INFOS.map((c) => ({ value: c.key, title: c.title })),
+        // 只用于解释库存件的生成记录。删除已有枚举会冻结整类关卡画作，不能再审核或出关。
+        { value: "art_pixel_openai", title: "历史整图生成" },
+      ],
       required: false,
       source: "GIVEN",
       key: true,
@@ -307,8 +311,16 @@ export const artwork = defineProduct({
   title_attribute: "title",
   summary_attributes: ["size", "colors", "source_kind", "picture_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
+  // 加工件保留来源画作，合成件保留实际使用的图层。
   sources: [
+    {
+      role: "painting",
+      title: "来源画作",
+      product: "source_artwork",
+      required: false,
+      production_only: true,
+      required_on_restore: true,
+    },
     // 只有 B3 授权云端生图读取引导图。纯算法的原图来源不触发生图供应商校验。
     { role: "original", title: "转换原图", product: "reference_image", required: false, production_only: true },
     {

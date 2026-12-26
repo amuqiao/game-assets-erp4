@@ -50,7 +50,7 @@ export const productionCapabilitiesTool = defineTool({
         return {
           key,
           supported,
-          composition_selectable: supported && key === "art_import",
+          composition_selectable: supported && (key === "art_import" || key === "art_bead_import"),
           reason: supported ? "已支持此规格" : "该工艺尚未验证此规格",
         };
       }),

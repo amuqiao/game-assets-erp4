@@ -801,3 +801,34 @@ test("registered routes expose copyable Job types without changing the selected 
     else Reflect.deleteProperty(navigator, "clipboard");
   }
 });
+
+test("a server issue on a derived hidden input is explained above submission", async () => {
+  const props = DRAW.params_schema.properties as Record<string, unknown>;
+  const derived = {
+    ...DRAW,
+    params_schema: {
+      ...DRAW.params_schema,
+      properties: { ...props, origin: { type: "string", readOnly: true, title: "来源件" } },
+    },
+  };
+  server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([derived]))));
+  checkAnswer = () =>
+    HttpResponse.json(
+      {
+        type: "about:blank",
+        title: "参数不成立",
+        status: 422,
+        code: "VALIDATION_FAILED",
+        request_id: "r",
+        errors: [{ pointer: "/params/origin", code: "REF_NOT_FOUND", message: "图片来源不存在" }],
+      },
+      { status: 422, headers: { "Content-Type": "application/problem+json" } },
+    );
+  renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
+  const seed = await screen.findByLabelText("种子");
+  fireEvent.change(seed, { target: { value: "7" } });
+  await passCheckDelay();
+  expect(await screen.findByText("图片来源不存在")).toBeDefined();
+  expect(screen.queryByText("参数有问题，见标出的字段")).toBeNull();
+  expect(screen.queryByLabelText("来源件")).toBeNull();
+});

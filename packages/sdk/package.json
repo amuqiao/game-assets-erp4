@@ -9,6 +9,7 @@
     "./audio": "./src/audio/index.ts",
     "./naming": "./src/naming.ts",
     "./play": "./src/play/index.ts",
+    "./png/trace": "./src/png/trace.ts",
     "./png": "./src/png/index.ts",
     "./seed": "./src/seed.ts",
     "./testing": "./src/testing/index.ts"

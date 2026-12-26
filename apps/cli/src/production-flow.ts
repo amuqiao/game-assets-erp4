@@ -23,6 +23,8 @@ async function pages<T>(url: string, filters: Record<string, string> = {}): Prom
   }
 }
 
+export const registeredJobTypes = (gameUrl: string) => pages<JobType>(gameUrl + "/job-types");
+
 export const productionPlan: Command = {
   name: "production plan",
   usage: "production plan <游戏> [Job类型] [--json]",
@@ -32,7 +34,7 @@ export const productionPlan: Command = {
     const [game, type, ...extra] = call.positionals;
     if (!game || extra.length) throw new UsageError(productionPlan.usage);
     const base = `${apiUrl(call.io.env)}/api/games/${encodeURIComponent(game)}`;
-    const types = await pages<JobType>(`${base}/job-types`);
+    const types = await registeredJobTypes(base);
     const methods = types
       .filter(
         (j) =>

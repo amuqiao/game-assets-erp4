@@ -635,3 +635,30 @@ test("a stale grade never silently opens a broader result set", async () => {
   fireEvent.click(clear);
   await waitFor(() => expect(lastSearch()).toMatchObject({ product_id: "combo" }));
 });
+
+test("a declared PNG handoff adds a separate source copy without changing the download link", async () => {
+  server.use(
+    http.post(SEARCH, () => HttpResponse.json({ ...page([{ ...CARD_ROWS[0], ...COMBO_ITEM }]), page_size: 50 })),
+    http.get("/api/games/card-lab/job-types", () =>
+      HttpResponse.json(
+        page([
+          {
+            type: "g.import",
+            visibility: "PUBLIC",
+            params_schema: { "x-png-source-product": "combo" },
+          },
+        ]),
+      ),
+    ),
+    http.get("/api/games/card-lab/items/:id", () =>
+      HttpResponse.json({ ...COMBO_ITEM, content: { ...COMBO_ITEM.content, media_type: "image/png" } }),
+    ),
+  );
+  renderApp("/games/card-lab/items?product=%22combo%22");
+  fireEvent.click(await screen.findByText("烈焰潮汐"));
+  const detail = await drawer();
+  expect(await detail.findByRole("button", { name: /下载带来源 PNG/ })).toBeDefined();
+  expect(detail.getByRole("link", { name: /下载原件/ }).getAttribute("href")).toBe(
+    `/api/games/card-lab/items/${itemId(10)}/content`,
+  );
+});

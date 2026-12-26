@@ -5,6 +5,7 @@ import { artProcedural, PROCEDURAL } from "../procedural/index.ts";
 import { artChibi, CHIBI } from "./chibi/index.ts";
 import { artCompose, COMPOSE } from "./compose/index.ts";
 import { artIcon, ICON } from "./icon/index.ts";
+import { artBeadImport, BEAD } from "./import/bead.ts";
 import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { labConvert, labPerfect, labPixelOE } from "./lab/convert.ts";
@@ -15,7 +16,6 @@ import { artLabMatrix, MATRIX } from "./lab/matrix.ts";
 import { labReference } from "./lab/reference.ts";
 import { labRefine } from "./lab/refine.ts";
 import { labScene } from "./lab/scene.ts";
-import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
 
 /** 每条链路：身份与 Job（Job 接入用例在 `job-contract.test.ts`）。 */
 const labs = [
@@ -35,10 +35,10 @@ export const LAB_TYPES = new Set(labs.map((c) => c.job.type));
 const CHAINS = [
   // 程序生图：标定「画面结构 → 可达难度」的工具，有自己的参数与报告（B2-0016 §5）。
   { info: PROCEDURAL, job: artProcedural },
-  { info: PIXEL_OPENAI, job: artPixelOpenai },
   // 免费对照：程序 Q 版，不花钱、同种子同图（B2-0016 §7）。
   { info: CHIBI, job: artChibi },
   { info: ICON, job: artIcon },
+  { info: BEAD, job: artBeadImport },
   { info: IMPORT, job: artImport },
   { info: COMPOSE, job: artCompose },
   ...labs,

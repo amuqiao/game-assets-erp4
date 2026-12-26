@@ -111,7 +111,8 @@ const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof famili
       shapes,
     ],
   },
-  art_import: { code: "A7", refs: [png, pixelOE] },
+  art_bead_import: { code: "A8", refs: [png] },
+  art_import: { code: "A7", refs: [png] },
   art_lab_bead: {
     code: "B1",
     refs: [
@@ -125,7 +126,6 @@ const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof famili
     ],
   },
   art_lab_sketch: { code: "B2", refs: [image, pixelOE] },
-  art_pixel_openai: { code: "B8", refs: [image, grid] },
   art_lab_matrix: {
     code: "C6",
     refs: [

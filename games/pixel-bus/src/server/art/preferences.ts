@@ -34,13 +34,6 @@ function byLoss(loss: string) {
       .map((c) => c.index);
 }
 
-export const PICTURE_LOSS = definePreference({
-  id: "picture_loss",
-  title: "画面结构优先",
-  description: "画作按画面损失从小到大排，同损失保真分高的在前，再同保持条目顺序。",
-  rank: byLoss("picture_loss"),
-});
-
 export const SPRITE_LOSS = definePreference({
   id: "sprite_loss",
   title: "角色质量优先",
@@ -55,4 +48,4 @@ export const BACKDROP_LOSS = definePreference({
   rank: byLoss("backdrop_loss"),
 });
 
-export const ART_PREFERENCES = [PICTURE_LOSS, SPRITE_LOSS, BACKDROP_LOSS] as const;
+export const ART_PREFERENCES = [SPRITE_LOSS, BACKDROP_LOSS] as const;

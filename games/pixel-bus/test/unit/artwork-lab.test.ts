@@ -118,7 +118,7 @@ test("a selected result reaches the ordinary import job with its exact grid and 
   const html = await readFile(join(directory, "index.html"), "utf8");
   expect(html).toContain("--sample original --processor native");
   const prepared = await prepareImport(file, "original", "native");
-  expect(prepared.params).toMatchObject({ size: "s38x52", kind: "native", title: "原画" });
+  expect(prepared.params).toMatchObject({ size: "s38x52", title: "原画" });
   expect(prepared.params).not.toHaveProperty("review");
   expect(prepared.key).toEqual((await prepareImport(file, "original", "native")).key);
   const item = (await runLeaf(artImport, prepared.params)).items[0];
@@ -148,7 +148,7 @@ test("a selected result reaches the ordinary import job with its exact grid and 
   await expect(prepareImport(file, "original", "native")).rejects.toThrow("摘要");
 });
 
-test("non-palette model pixels use the import processor and preserve the target grid", async () => {
+test("the lab can prepare palette pixels while native import requires exact colors", async () => {
   const p = await prepare({
     ...plan([{ kind: "file", id: "animal", title: "小熊", source, file: "animal.png" }]),
     processors: ["native", "pixel_art"],
@@ -163,15 +163,11 @@ test("non-palette model pixels use the import processor and preserve the target 
   await writeFile(join(p.repository, "animal.png"), input);
   const { directory, manifest } = await runLab(p.file, { repository: p.repository });
   expect(manifest.samples[0]?.results.map((r) => r.status)).toEqual(["REJECTED", "READY"]);
-  const output = await runLeaf(artImport, {
-    kind: "pixel_art",
-    size: "s17x18",
-    title: "小熊",
-    source: "测试原图",
-    image: Buffer.from(input).toString("base64"),
-    seed: 0,
+  const params = { size: "s17x18", title: "小熊", source: "测试原图", seed: 0 };
+  await expect(runLeaf(artImport, { ...params, image: Buffer.from(input).toString("base64") })).rejects.toMatchObject({
+    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
   });
-  expect(Buffer.from(output.items[0]?.content?.bytes ?? [])).toEqual(
-    await readFile(join(directory, "animal.pixel_art.png")),
-  );
+  const grid = await readFile(join(directory, "animal.pixel_art.png"));
+  const output = await runLeaf(artImport, { ...params, image: grid.toString("base64") });
+  expect(Buffer.from(output.items[0]?.content?.bytes ?? [])).toEqual(grid);
 });

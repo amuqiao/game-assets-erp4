@@ -1,10 +1,9 @@
 // 付费出图批量的偏好（ADR-0025 §1、§5，B2-0017 §4）：损失升序 → 保真分降序 → 条目顺序；读落件时记的属性，缺了或不是数就报错。
 import type { RankedCandidate } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { ART_PREFERENCES, BACKDROP_LOSS, PICTURE_LOSS, SPRITE_LOSS } from "../../src/server/art/preferences.ts";
+import { ART_PREFERENCES, BACKDROP_LOSS, SPRITE_LOSS } from "../../src/server/art/preferences.ts";
 
 const cases = [
-  [PICTURE_LOSS, "picture_loss"],
   [SPRITE_LOSS, "sprite_loss"],
   [BACKDROP_LOSS, "backdrop_loss"],
 ] as const;
@@ -12,7 +11,7 @@ const cases = [
 const candidates = (loss: string, rows: readonly (readonly [number, number])[]): RankedCandidate[] =>
   rows.map(([l, fidelity], index) => ({ index, attributes: { [loss]: l, fidelity } }));
 
-test("the three preferences are registered under their ids", () => {
+test("the asset preferences are registered under their ids", () => {
   expect(ART_PREFERENCES.map((p) => p.id)).toEqual(cases.map(([, loss]) => loss));
 });
 

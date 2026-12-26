@@ -75,7 +75,7 @@ test("bake identity follows the selected craft and layer versions", () => {
   expect(bakeIdentity(type, 4, {}, "v1")).not.toEqual(bakeIdentity(type, 4, {}, "v2"));
 });
 
-test.each(["art_pixel_openai", "sprite_openai", "backdrop_openai", "art_split_openai"])(
+test.each(["sprite_openai", "backdrop_openai", "art_split_openai"])(
   "bake %s tracks the selected size recipe",
   (type) => {
     const small = bakeVersion(type, { size: "s17x18" });

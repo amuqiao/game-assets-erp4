@@ -75,6 +75,7 @@ export function textExample(schema: RJSFSchema): string | undefined {
 }
 
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
+  if (schema.readOnly === true) return { "ui:widget": "hidden" };
   const ui: UiSchema = {};
   if (["ART_BRIEF", "CREATIVE_BRIEF"].includes(String(schema["x-parameter-role"]))) ui["ui:field"] = "artBrief";
   if (schema["x-parameter-role"] === "CONTRACT_ACTIVATION") ui["ui:widget"] = "contractActivation";
@@ -164,6 +165,7 @@ export function dependentParams(schema: RJSFSchema, before: Record<string, unkno
   // 背景来源只能由来源选择器切换。清空子字段保留无效值，防止缺项变成购买 AI 背景。
   const next: Record<string, unknown> = { ...values };
   for (const [key, node] of Object.entries(schema.properties ?? {})) {
+    if (asSchema(node)?.readOnly === true) delete next[key];
     const role = asSchema(node)?.["x-parameter-role"];
     const model = asSchema(node)?.["x-model-field"];
     if (role === "MODEL_RENDER" && typeof model === "string" && next[model] !== before[model]) delete next[key];

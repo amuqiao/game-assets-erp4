@@ -54,8 +54,9 @@ const filesExporter: ExporterDeclaration = {
 };
 const game = { id: GAME, exporters: [filesExporter] } as unknown as GameDeclaration;
 
-/** ITEM_CONTENT_MISSING is the items module's code; its registry is not reachable from here, so it is restated. */
+/** 测试宿主只装配册模块，补齐发布与导出所用的外部产品和审核错误。 */
 const ITEM_ERRORS = defineErrors([
+  { code: "ITEM_NOT_APPROVED", status: 422, title: "原料尚未经过人工采用", retryable: false },
   { code: "PRODUCT_NOT_FOUND", status: 422, title: "产品不存在", retryable: false },
   { code: "PRODUCT_FROZEN", status: 422, title: "产品已冻结", retryable: false },
   { code: "ITEM_CONTENT_MISSING", status: 404, title: "原件不存在", retryable: false },

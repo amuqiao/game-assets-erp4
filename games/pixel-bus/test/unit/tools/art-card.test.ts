@@ -2,7 +2,6 @@
 import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { backdropOpenai } from "../../../src/server/art/chains/pixel-openai/backdrop.ts";
-import { artPixelOpenai } from "../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { spriteOpenai } from "../../../src/server/art/chains/pixel-openai/sprite-openai.ts";
 import type { Ingredients } from "../../../src/server/card/draw.ts";
 import { artCardTool } from "../../../src/server/tools/art-card.ts";
@@ -42,7 +41,6 @@ describe("art_card", () => {
   });
 
   test.each([
-    ["art_pixel_openai", artPixelOpenai],
     ["sprite_openai", spriteOpenai],
     ["backdrop_openai", backdropOpenai],
   ] as const)("given a design, %s previews exactly the purchased image prompt", async (chain, job) => {
@@ -55,7 +53,7 @@ describe("art_card", () => {
   });
 
   test("the same seed and brief reproduce the same ingredients across illustration sizes", () => {
-    const input = { chain: "art_pixel_openai", seed: 11, params: {} };
+    const input = { chain: "sprite_openai", seed: 11, params: {} };
     const a = preview(input);
     expect(preview(input)).toEqual(a);
     expect(preview({ ...input, seed: 12 }).ingredients).not.toEqual(a.ingredients);
@@ -77,7 +75,7 @@ describe("art_card", () => {
   test("complete designs and creative briefs cannot both define the picture", () => {
     expect(
       invokeTool(artCardTool, {
-        chain: "art_pixel_openai",
+        chain: "sprite_openai",
         seed: 7,
         params: { design: PIXEL_DESIGN, brief: { subject: "fox" } },
       }).kind,
@@ -87,7 +85,7 @@ describe("art_card", () => {
   test("an unusable given design fails loudly instead of previewing a prompt", () => {
     expect(() =>
       preview({
-        chain: "art_pixel_openai",
+        chain: "sprite_openai",
         seed: 1,
         params: {
           design: { ...PIXEL_DESIGN, subject: "猫" },

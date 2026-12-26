@@ -30,27 +30,13 @@ import {
   templateMaxLength,
 } from "../../../card/index.ts";
 import { decodeCreativeCard } from "../../../products/creative-card.ts";
-import type { Grid } from "../../image.ts";
 import { IMAGES_GENERATE, TEXTS_GENERATE, type TextsGenerateRequest, TextsResult } from "../../jobs.ts";
 import type { RestoreOutcome } from "../../processing.ts";
-import { type ConclusionRow, step } from "../../report-parts.ts";
-import {
-  IMAGES_MATCH,
-  measureReadability,
-  readabilityRow,
-  readabilityStep,
-  readableAttribute,
-} from "../../review/readability.ts";
+import { step } from "../../report-parts.ts";
+
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { buyImage, type ImageAsk } from "../buy-image.ts";
-import {
-  type ChainCandidate,
-  type ChainInfo,
-  finishSingle,
-  landingGrid,
-  type SingleCommon,
-  singleParams,
-} from "../kit.ts";
+import { type ChainCandidate, type ChainInfo, type finishSingle, type SingleCommon, singleParams } from "../kit.ts";
 import { paidBatch } from "./batch.ts";
 import {
   artDirection,
@@ -65,62 +51,25 @@ import { gridSentence } from "./grid.ts";
 import { paidPaletteIssue } from "./palette.ts";
 
 // 加载时校验：每个生图模板的最长可能长度不超过上限，付费前不会因长度失败（B2-0005 §1.5）。
-for (const image of ["whole", "sprite", "backdrop"] as const) {
+for (const image of ["sprite", "backdrop"] as const) {
   const grid = Math.max(...ART_SIZES.map((s) => gridSentence(s, image).length));
   const max = templateMaxLength(CARDS, image, { colors: 2, grid });
   if (max > PROMPT_MAX) throw new Error(`image template ${image} can reach ${max} characters, over ${PROMPT_MAX}`);
 }
 
-/** 落件前的评审：要提交的子 Job 类型、评审本身（报告块与只记录的属性）。 */
-export interface Review {
-  readonly childTypes: readonly string[];
-  run(
-    ctx: Pick<OrchestrationContext<unknown>, "submitChild" | "awaitChildren">,
-    subject: string,
-    grid: Grid,
-  ): Promise<{
-    readonly row: ConclusionRow;
-    readonly step: ReportBlock;
-    readonly attributes: Readonly<Record<string, string>>;
-  }>;
-}
-
-/** 链路怎么落件：落成哪种产品（`finish`）、不合格时的失败码与可选的落件前评审。 */
+/** 素材落件方式，由角色或背景的评估器负责准入。 */
 export interface Landing {
   readonly product: string;
   readonly notAdmitted: string;
   readonly finish: typeof finishSingle;
-  readonly review?: Review;
 }
 
-/** 可读性评审（B2-0005 §5.1）：本机 CLIP 认不认得出设计的主体，只记读数，不影响准入。 */
-const READABILITY_REVIEW: Review = {
-  childTypes: [IMAGES_MATCH],
-  async run(ctx, subject, grid) {
-    const reading = await measureReadability(ctx, subject, grid);
-    return {
-      row: readabilityRow(subject, reading),
-      step: readabilityStep(subject, reading),
-      attributes: readableAttribute(reading),
-    };
-  },
-};
-
-/** 落成画作：共用评估器（`finishSingle`），落件前做可读性评审。 */
-export const ARTWORK_LANDING: Landing = {
-  product: "artwork",
-  notAdmitted: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
-  finish: finishSingle,
-  review: READABILITY_REVIEW,
-};
-
 /** 只描述可见的典型路径。手填设计时，直接用输入拼提示词。 */
-function generationExamples(image: ImageKey, landing: Landing) {
+function generationExamples() {
   const params = { size: "s38x52", seed: 7, quality: "low" };
   const finish = [
     { source: "step:prompt", target: `child:${IMAGES_GENERATE}` },
     { source: `child:${IMAGES_GENERATE}`, target: "step:restore" },
-    ...(landing.review?.childTypes ?? []).map((type) => ({ source: "step:restore", target: `child:${type}` })),
   ];
   const standard = {
     title: "策划创意与美术设计",
@@ -133,25 +82,7 @@ function generationExamples(image: ImageKey, landing: Landing) {
       ],
     },
   };
-  if (image !== "whole") return [standard];
-  return [
-    standard,
-    {
-      title: "手填美术设计",
-      params: {
-        ...params,
-        design: {
-          title: "雪地邮差",
-          subject: "a red panda carrying a yellow mailbag",
-          background: "snowy fir trees and a blue mailbox",
-          focus: "red panda",
-          palette: "vermilion, warm yellow, snowy blue and deep ink",
-          design_zh: "小熊猫冒着雪把信送到山顶。",
-        },
-      },
-      diagram: { edges: [{ source: "step:draw", target: "step:prompt" }, ...finish] },
-    },
-  ];
+  return [standard];
 }
 
 /** 付费链路共有的旋钮：抽卡覆盖、颜色数、生图质量（批量也收这些，交给每一张）。 */
@@ -359,22 +290,7 @@ export async function runPaidChain<P extends PaidCommon>(
     design,
     ask,
   );
-  const reviewed =
-    !landing.review || !design
-      ? null
-      : await landing.review.run(ctx, design.fields.focus as string, landingGrid(candidate.grid, size));
-  return landing.finish(
-    ctx,
-    spec.chain,
-    params,
-    seed,
-    candidate,
-    { before, rows: reviewed === null ? [] : [reviewed.row], after: reviewed === null ? [] : [reviewed.step] },
-    {
-      vocab_version: version,
-      ...reviewed?.attributes,
-    },
-  );
+  return landing.finish(ctx, spec.chain, params, seed, candidate, { before }, { vocab_version: version });
 }
 
 /**
@@ -456,12 +372,12 @@ export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
     product: spec.landing.product,
     inputs: ["creative_card"],
     max_items: 1,
-    child_types: [TEXTS_GENERATE, IMAGES_GENERATE, ...(spec.landing.review?.childTypes ?? [])],
+    child_types: [TEXTS_GENERATE, IMAGES_GENERATE],
     paid: true,
     errors: [...PAID_ERRORS, spec.landing.notAdmitted],
     params,
     steps: PAID_STEPS,
-    examples: generationExamples(spec.image, spec.landing),
+    examples: generationExamples(),
     timeout_ms: 900_000,
     run: (ctx, p) => runPaidChain(ctx as OrchestrationContext<P>, p as P, spec),
   });

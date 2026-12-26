@@ -23,7 +23,8 @@ import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule } from "../../api/queries/schedules.ts";
 import { ModelRenderWidget } from "../../app/model-render-widget.tsx";
 import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "../../app/param-ref-widgets.tsx";
-import { ParamsForm, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
+import { ParamsForm, paramsPath, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
+import { asSchema } from "../../components/params-form/schema-ui.ts";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
 import {
@@ -273,10 +274,23 @@ export function ProductionForm({
   };
 
   const allFieldErrors = check.state === "failed" ? check.errors.filter((e) => e.pointer.startsWith("/params")) : [];
-  const fieldErrors = touched ? allFieldErrors : allFieldErrors.filter((e) => !isEmptyAt(params, e.pointer));
-  // A problem that points at no parameter (a deleted input, a pending ladder) shows above the submit row.
+  // Derived inputs such as the source of an uploaded PNG have no editable field to annotate.
+  const hiddenErrors = allFieldErrors.filter((e) => {
+    const name = paramsPath(e.pointer)?.[0];
+    return name !== undefined && asSchema(shownSchema.properties?.[name])?.readOnly === true;
+  });
+  const fieldErrors = allFieldErrors.filter(
+    (e) => !hiddenErrors.includes(e) && (touched || !isEmptyAt(params, e.pointer)),
+  );
   const missing = check.state === "failed" && check.code === INCOMPLETE ? check.title : null;
-  const general = check.state === "failed" && missing === null && allFieldErrors.length === 0 ? check : null;
+  const general =
+    check.state === "failed" && missing === null
+      ? allFieldErrors.length === 0
+        ? check
+        : hiddenErrors.length > 0
+          ? { ...check, errors: hiddenErrors }
+          : null
+      : null;
   const pending = submit.isPending || create.isPending || replace.isPending;
   const flagged = check.state === "failed" && (general !== null || fieldErrors.length > 0);
   return (

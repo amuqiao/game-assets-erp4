@@ -3,43 +3,22 @@
 // 经 `readInput("style.references", i)` 读出，作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
 // 报告先结论（要求、实测、判定对照），再按生产链路一步一节（ADR-0023 §2）。
 
-import {
-  choice,
-  defineJob,
-  defineProduct,
-  type InputItem,
-  itemRef,
-  type OrchestrationContext,
-  REPORT_MEDIA_TYPE,
-  type ReportBlock,
-  z,
-} from "@erp4/sdk";
+import { defineJob, defineProduct, type InputItem, itemRef, REPORT_MEDIA_TYPE, type ReportBlock, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
 import {
-  decodeStyle,
   encodeStyle,
   measureReferenceImage,
   STYLE_FIELDS,
   STYLE_MEDIA_TYPE,
   STYLE_TEXT_MAX,
   type StyleContent,
-  styledPrompt,
   validateReferenceImage,
   validateStyleContent,
 } from "./content.ts";
-
-import {
-  REFERENCE_ROLE,
-  type ReferencePlan,
-  readSpecified,
-  referencePlan,
-  referencesTable,
-  specifiedParams,
-  specifiedProblems,
-  specifiedPrompt,
-} from "./specified.ts";
+import { generateOriginalImage, originalImageParams } from "./generate.ts";
+import { REFERENCE_ROLE, specifiedProblems } from "./specified.ts";
 
 export * from "./content.ts";
 
@@ -254,93 +233,13 @@ export const styleFinalize = defineJob({
 
 export const ReferenceGenerateParams = z
   .strictObject({
-    name: z.string().min(1).max(NAME_MAX).meta({ title: "名称" }),
+    ...originalImageParams,
     prompt: z.string().min(1).max(STYLE_TEXT_MAX).meta({ title: "画面", description: "这张参考图画什么" }),
-    style: itemRef("style")
-      .optional()
-      .meta({ title: "画风", description: "给了就带着它的参考图生图，前缀与禁止事项并入提示词" }),
-    size: choice({ "1024x1024": "方图", "1536x1024": "横图", "1024x1536": "竖图" })
-      .default("1024x1024")
-      .meta({ title: "尺寸" }),
-    quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("low").meta({ title: "生图质量" }),
-    background: choice({ auto: "自动", opaque: "不透明", transparent: "透明" }).default("auto").meta({ title: "背景" }),
-    ...specifiedParams([REFERENCE_ROLE]),
   })
   .superRefine((p, issue) => {
     for (const { path, message } of specifiedProblems(p, [REFERENCE_ROLE]))
       issue.addIssue({ code: "custom", path: [path], message });
   });
-type ReferenceGenerateParams = z.output<typeof ReferenceGenerateParams>;
-
-const IMAGE_KEY = "image";
-const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
-
-/** 带画风时读画风原件与它的参考图（随附输入 `style.references`，按定版顺序）。 */
-async function readStyle(
-  ctx: OrchestrationContext<ReferenceGenerateParams>,
-): Promise<{ item: InputItem; content: StyleContent; references: InputItem[] } | null> {
-  const item = await ctx.readOptionalInput("style");
-  if (item === null) return null;
-  const references: InputItem[] = [];
-  for (let i = 0; ; i += 1) {
-    const reference = await ctx.readOptionalInput("style.references", i);
-    if (reference === null) break;
-    references.push(reference);
-  }
-  return { item, content: decodeStyle(item.content), references };
-}
-
-/** 生成报告：结论 → 生成（提示词、模型、画风版本与参考、出图）。 */
-function generateReport(
-  params: ReferenceGenerateParams,
-  prompt: string,
-  bought: { evidence_id: string; model: string },
-  styled: Awaited<ReturnType<typeof readStyle>>,
-  size: { width: number; height: number },
-  plan: ReferencePlan,
-): ReportBlock[] {
-  return [
-    conclusionTable([
-      { item: "出图", requirement: params.size, measured: `${size.width} × ${size.height}`, verdict: "通过" },
-      {
-        item: "画风",
-        requirement: styled === null ? "不带" : `画风来源 ${styled.references.length} 件`,
-        measured: styled === null ? "—" : `实际送图共 ${plan.images.length} 张（含指定参考，按内容去重）`,
-        verdict: "—",
-      },
-    ]),
-    step("生成", `模型 ${bought.model}${styled === null ? "" : `，画风「${styled.item.attributes.label}」`}`, [
-      { kind: "LIST", title: "生效提示词", entries: [prompt] },
-      {
-        kind: "TABLE",
-        title: "生图",
-        columns: [
-          { key: "field", label: "项" },
-          { key: "value", label: "值" },
-        ],
-        rows: [
-          { field: "模型", value: bought.model },
-          { field: "尺寸", value: params.size },
-          { field: "质量", value: params.quality },
-          { field: "背景", value: params.background },
-          {
-            field: "画风",
-            value:
-              styled === null
-                ? "—"
-                : `${styled.item.attributes.name}（${styled.item.attributes.label}）${styled.item.item_id}`,
-          },
-        ],
-      },
-      ...referencesTable(plan),
-      {
-        kind: "IMAGES",
-        title: "出图",
-        images: [{ label: "出图", source: { kind: "EVIDENCE", evidence_id: bought.evidence_id } }],
-      },
-    ]),
-  ];
-}
 
 export const referenceImageGenerate = defineJob({
   type: `${JOB_NAMESPACE}.reference_image_generate`,
@@ -357,50 +256,7 @@ export const referenceImageGenerate = defineJob({
   params: ReferenceGenerateParams,
   examples: [{ title: "独立角色参考图", params: { name: "车站小猫", prompt: "一只圆头橘猫，浅色背景，柔和黏土质感" } }],
   timeout_ms: 600_000,
-  async run(ctx, params) {
-    const styled = await readStyle(ctx);
-    const plan = referencePlan(await readSpecified(ctx, params, [REFERENCE_ROLE]), styled?.references ?? []);
-    const { images: references, specifiedCount } = plan;
-    const body =
-      specifiedCount === 0
-        ? params.prompt
-        : `${specifiedPrompt(specifiedCount)}
-${params.prompt}`;
-    const prompt = styledPrompt(styled?.content ?? null, body);
-    await ctx.submitChild(
-      IMAGE_KEY,
-      IMAGES_GENERATE,
-      {
-        prompt,
-        size: params.size,
-        quality: params.quality,
-        background: params.background,
-        ...(references.length === 0 ? {} : { references: references.map((r) => ({ sha256: r.sha256 })) }),
-      },
-      { required: false },
-    );
-    const child = (await ctx.awaitChildren([IMAGE_KEY])).children[IMAGE_KEY];
-    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${IMAGE_KEY}`);
-    if (child.state !== "SUCCEEDED")
-      return ctx.fail(
-        ["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"].includes(child.code)
-          ? "IMAGE_PURCHASE_HALTED"
-          : "PIXEL_BUS_NO_CANDIDATE",
-        `生图失败（${child.code}）`,
-      );
-    const bought = ImagesResult.parse(child.result);
-    const image = await ctx.readEvidence(bought.evidence_id);
-    const size = measureReferenceImage(image.content) as { width: number; height: number };
-    return {
-      items: [
-        {
-          attributes: { name: params.name },
-          content: { bytes: image.content, media_type: "image/png" },
-          report: report(generateReport(params, prompt, bought, styled, size, plan)),
-        },
-      ],
-    };
-  },
+  run: (ctx, params) => generateOriginalImage(ctx, params, params.prompt),
 });
 
 export const STYLE_PRODUCTS = [referenceImage, style] as const;

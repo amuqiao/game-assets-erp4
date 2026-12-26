@@ -24,7 +24,7 @@
 
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
-| 出画链路（`art_pixel_openai`、`sprite_openai`、`backdrop_openai` 及其 `_batch`，另有 `art_split_openai`、`art_compose`） | 单张生成用 PRODUCTION / ORCHESTRATED，分层生成用 COMPOSITE，合成用 LEAF，多张用 BATCH | 编排 / 默认 | 一个种子一张图，多张走批量；美术设计 `texts.generate` 与生图 `images.generate` 是 INTERNAL 子 Job，失败只重跑那一个，已买的不重买（[B2-0016](0016-art-chains.md) §1、[B2-0017](0017-sprites-backdrops-and-composition.md) §4） |
+| 出画链路（`sprite_openai`、`backdrop_openai` 及其 `_batch`，另有 `art_split_openai`、`art_compose`） | 单张生成用 PRODUCTION / ORCHESTRATED，分层生成用 COMPOSITE，合成用 LEAF，多张用 BATCH | 编排 / 默认 | 一个种子一张图，多张走批量；美术设计 `texts.generate` 与生图 `images.generate` 是 INTERNAL 子 Job，失败只重跑那一个，已买的不重买（[B2-0016](0016-art-chains.md) §1、[B2-0017](0017-sprites-backdrops-and-composition.md) §4） |
 | `pixel_bus.art_import` | PRODUCTION · LEAF，免费 | 默认 | 原图（参数 base64 PNG）→ 同一套规整与准入 → 画作件（[B2-0005](0005-artwork-data.md) §1、[B2-0016](0016-art-chains.md) §7） |
 | `pixel_bus.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；流程骨架见 §2；产出 1–3 件关卡 |
 | `pixel_bus.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 一个候选：排布 → 加难 → 快测；纯计算，崩溃整段重跑结果一致 |

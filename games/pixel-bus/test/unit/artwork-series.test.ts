@@ -194,24 +194,20 @@ test("conversion and guidance keep the explicitly chosen reference distinct from
   }
 });
 
-test("whole and split trials use the same four art directions without random cards", () => {
-  const plans = ["B8", "E7"].map((code) => {
-    const file = new URL(`../../labs/artwork/subjects/${code}.json`, import.meta.url);
-    const plan = planSchema.parse(JSON.parse(readFileSync(file, "utf8")));
-    const designs = new Map<string, unknown>();
-    for (const c of plan.cases) {
-      if ("job_id" in c) throw Error("Expected a new production case");
-      expect(c.route).toBe(code);
-      const { params, paid } = newAttempt(c.route, c.params);
-      expect(paid).toBe(true);
-      expect(params.design).toMatchObject({ title: c.subject });
-      expect(params.creative_card).toBeUndefined();
-      expect(params.brief).toBeUndefined();
-      expect(designs.has(c.subject)).toBe(false);
-      designs.set(c.subject, [params.design, params.quality, params.seed]);
-    }
-    expect(designs.size).toBe(4);
-    return designs;
-  });
-  expect(plans[0]).toEqual(plans[1]);
+test("split trials share four fixed art directions without random cards", () => {
+  const file = new URL("../../labs/artwork/subjects/E7.json", import.meta.url);
+  const plan = planSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  const subjects = new Set<string>();
+  for (const c of plan.cases) {
+    if ("job_id" in c) throw Error("Expected a new production case");
+    expect(c.route).toBe("E7");
+    const { params, paid } = newAttempt(c.route, c.params);
+    expect(paid).toBe(true);
+    expect(params.design).toMatchObject({ title: c.subject });
+    expect(params.creative_card).toBeUndefined();
+    expect(params.brief).toBeUndefined();
+    expect(subjects.has(c.subject)).toBe(false);
+    subjects.add(c.subject);
+  }
+  expect(subjects.size).toBe(4);
 });

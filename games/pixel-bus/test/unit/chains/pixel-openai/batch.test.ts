@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { pixelBusGame } from "../../../../module.ts";
 import { BATCH_IMAGES_MAX, entrySeeds } from "../../../../src/server/art/chains/pixel-openai/batch.ts";
 
-const CHAINS = ["art_pixel_openai", "sprite_openai", "backdrop_openai"] as const;
+const CHAINS = ["sprite_openai", "backdrop_openai"] as const;
 
 const declared = (key: (typeof CHAINS)[number]) => {
   const batch = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}_batch`);

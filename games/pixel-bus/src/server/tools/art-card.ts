@@ -57,6 +57,6 @@ export const artCardTool = defineTool({
   },
   examples: [
     { chain: "sprite_openai", seed: 104, params: {} },
-    { chain: "art_pixel_openai", seed: 7, params: { brief: { subject: "sandwich", direction: "personify" } } },
+    { chain: "backdrop_openai", seed: 7, params: { brief: { subject: "sandwich", direction: "personify" } } },
   ],
 });

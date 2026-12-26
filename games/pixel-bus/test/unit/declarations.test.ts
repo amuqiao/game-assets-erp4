@@ -35,6 +35,7 @@ describe("game", () => {
   test("Pixel Bus declares its products, jobs, allocator, exporters and players", () => {
     expect(pixelBusGame).toMatchObject({ id: "pixel-bus", title: "Pixel Bus" });
     expect(pixelBusGame.products.map((p) => p.id)).toEqual([
+      "source_artwork",
       "artwork",
       "creative_card",
       "sprite",
@@ -59,7 +60,6 @@ describe("game", () => {
       "pixel_bus.backdrop_openai",
       "pixel_bus.backdrop_procedural",
       "pixel_bus.art_split_openai",
-      "pixel_bus.art_pixel_openai_batch",
       "pixel_bus.sprite_openai_batch",
       "pixel_bus.backdrop_openai_batch",
       "pixel_bus.level_make",
@@ -69,6 +69,8 @@ describe("game", () => {
       "pixel_bus.levels_make",
       "pixel_bus.style_finalize",
       "pixel_bus.reference_image_generate",
+      "pixel_bus.source_artwork_generate",
+      "pixel_bus.source_artwork_generate_batch",
       "pixel_bus.skin_image_generate",
       "pixel_bus.home_image_generate",
       "pixel_bus.ui_image_generate",
@@ -245,6 +247,7 @@ describe("products", () => {
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
     // 各工艺按需绑定原图、云端引导、创意卡或分层素材。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
+      ["painting", "source_artwork", false],
       ["original", "reference_image", false],
       ["reference", "reference_image", false],
       ["creative_card", "creative_card", false],
@@ -386,7 +389,7 @@ describe("jobs", () => {
       // 等待编排子任务的复合任务由平台分配父队列。
       ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, true, 20 * MINUTE],
       // 付费出图的批量（B2-0017 §4）：平台批量队列，超时与付费标记取声明本身（不在此锁定）。
-      ...["art_pixel_openai_batch", "sprite_openai_batch", "backdrop_openai_batch"].map((key) => {
+      ...["sprite_openai_batch", "backdrop_openai_batch"].map((key) => {
         const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
         return [`pixel_bus.${key}`, "BATCH", null, "PUBLIC", null, job?.paid ?? false, job?.timeout_ms ?? null];
       }),
@@ -414,6 +417,16 @@ describe("jobs", () => {
         true,
         pixelBusGame.jobs.find((j) => j.type === "pixel_bus.reference_image_generate")?.timeout_ms ?? null,
       ],
+      [
+        "pixel_bus.source_artwork_generate",
+        "PRODUCTION",
+        "ORCHESTRATED",
+        "PUBLIC",
+        null,
+        true,
+        pixelBusGame.jobs.find((j) => j.type === "pixel_bus.source_artwork_generate")?.timeout_ms ?? null,
+      ],
+      ["pixel_bus.source_artwork_generate_batch", "BATCH", null, "PUBLIC", null, true, null],
       // 皮肤图与界面图（ADR-0042 §4）：各买一张网格图（超时取声明本身）。
       ...[
         "skin_image_generate",
@@ -590,7 +603,6 @@ describe("jobs", () => {
 
   test("paid batches rank by the game's preferences and take only the single-image knobs", () => {
     const rows = [
-      ["art_pixel_openai", "picture_loss"],
       ["sprite_openai", "sprite_loss"],
       ["backdrop_openai", "backdrop_loss"],
     ] as const;
@@ -616,7 +628,7 @@ describe("jobs", () => {
   });
 
   test("single paid chains take one design, one evidence and make one item", () => {
-    for (const key of ["art_pixel_openai", "sprite_openai", "backdrop_openai"]) {
+    for (const key of ["sprite_openai", "backdrop_openai"]) {
       const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
       if (job?.kind !== "PRODUCTION") throw new Error(`${key} is a production`);
       expect(job.max_items).toBe(1);
@@ -661,7 +673,7 @@ describe("jobs", () => {
       if (found === undefined) throw new Error(`no ${type}`);
       return found;
     };
-    const replay = jsonSchemaOf(typeOf("pixel_bus.art_pixel_openai").params) as {
+    const replay = jsonSchemaOf(typeOf("pixel_bus.sprite_openai").params) as {
       properties: { evidence: Record<string, unknown> };
     };
     expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "IMAGE_EVIDENCE" });
