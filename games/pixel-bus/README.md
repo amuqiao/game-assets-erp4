@@ -6,7 +6,7 @@ Pixel Bus 在 ERP4 中维护创作、素材审核、关卡生产和册交付。�
 
 在「新建生产」选择产品和方式，左侧可以切换方式，右侧填写配置。单次和批量共用一个入口，各自保存参数与草稿。批量适合用同一种方式处理多条输入。「成组试制音效」按设计合同试制多个声音，单独列出。草稿遇到合同变化时，先核对槽位，再确认使用当前合同。
 
-- 一般插画在「画作」导入 PNG。已有游戏色卡原生网格用「关卡画作 → 导入原生网格」，带来源的原格 PNG 用「导入拼豆成品」。
+- 正式关卡画作用「关卡画作 → 导入关卡画作」，来图须是一格一像素的游戏色卡成品。
 - 模型转界面图、游戏美术图时，先选模型，再选正式渲染图。更换模型需重新选图。预览和烘焙记录不参与选择。
 - CLI 用 `listJobTypes` 读取 `production_method` 和各任务的参数声明，用 `listProducts` 查看文件导入能力。新增生产方式在游戏模块注册公开任务，批量任务用 `entry_type` 指向单次任务。多产物任务还需在 `module.ts` 声明主产品。
 
@@ -16,21 +16,24 @@ Pixel Bus 在 ERP4 中维护创作、素材审核、关卡生产和册交付。�
 
 ## 出画与选片
 
-### 原画和成品分别审核
+### 导入外部成品
 
-1. 「新建生产 → 画作」生成单张或批量原画，或导入已有 PNG。可选创意卡、画风、参考图和建议色数。生图画布按模型选择，不要求像素风、关卡画幅或特定色号。
-2. 在「素材库 → 画作」审核。原件详情选择「下载带来源 PNG」。普通下载保留原字节。待审原画可以离线试做，只有已采用的原画可以回传。
-3. 在 bead-engine 打开这张图，按原图取景并生成工作板，可反复「成品取景」另存候选。选中候选后按「导出 PNG」。不要用海报、放大预览或聊天软件重编码的图片。
-4. 「新建生产 → 关卡画作 → 导入拼豆成品」。从文件自动读取原画与画幅，按格验收。打开成品详情看来源和加工报告，决定采用或淘汰。一个成品的判定不改其他成品或原画。
+正式画作在 bead-engine 等外部工具里画好，ERP4 只核对格式，不改动任何一格。
 
-Agent 可以在 ERP4 根目录完成两端的文件交接。中间用工作台或外部 CLI 处理，两个项目不互相加载代码。
+1. 在外部工具导出一格一像素的 PNG。不要用海报、放大预览或聊天软件重编码的图片。
+2. 「新建生产 → 关卡画作 → 导入关卡画作」，选单次或批量，填写名称与来源。尺寸自动识别。17×18 默认允许留空，其余画幅默认铺满，留空的大画幅把构图选为主体。
+3. 图片不合格时直接提示原因，批量会指出是第几张，整批不提交。回外部改好后重新导入。
+4. 在「素材库 → 关卡画作」查看原格与报告，决定采用或淘汰。
+
+Agent 在 ERP4 根目录按参数提交，先用 `validate_only=true` 核对，去掉后才正式导入。
 
 ~~~sh
-pnpm --silent erp4 image source pixel-bus ITEM_ID --out original.png
-pnpm --silent erp4 image derive pixel-bus final.png --type pixel_bus.art_bead_import --title '柴犬放鸢' --json
+jq -n --rawfile image <(base64 < final.png | tr -d '\n') \
+  '{type:"pixel_bus.art_import",params:{title:"柴犬放鸢",source:"bead-engine 自绘",image:$image}}' > var/scratch/import.json
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json --body @var/scratch/import.json
 ~~~
 
-产品身份与文件规则见 [B2-0020](docs/adr/0020-painting-handoff.md)。下表适用于「素材库 → 关卡画作」。
+文件规则见 [B2-0020](docs/adr/0020-painting-handoff.md)。下表适用于「素材库 → 关卡画作」。
 机器分数、推荐和人工决定分开，任何生产方式都不能自动采用。
 
 | 状态 | 可出关 | 后续操作 |
@@ -40,11 +43,11 @@ pnpm --silent erp4 image derive pixel-bus final.png --type pixel_bus.art_bead_im
 | 已采用 | 是 | 可改判为淘汰，已有的关卡和册不移除，引用它的草稿册须换件才能发布 |
 | 竞品参考 | 否 | 只供校准对照，不可改判 |
 
-在「新建生产 → 关卡画作 → 导入原生网格」选择导入用途。普通画作默认待审核，选择「竞品参考」后只供对照。素材库在确认采用或淘汰时可勾选对应原因并添加备注。标签由[画作产品](src/server/products/artwork.ts)维护。
+导入时选择用途。普通画作默认待审核，选择「竞品参考」后只供对照。素材库在确认采用或淘汰时可勾选对应原因并添加备注。标签由[画作产品](src/server/products/artwork.ts)维护。
 
 用[批量实验与审核报告](labs/artwork/README.md#批量实验与审核报告)独立提交各路线或汇集已有 Job。外部模型、Skill 和现有原画可先进入[离线实验室](labs/artwork/README.md)。同一原图可对照多个规整器，选中结果通过正式导入 Job 回到素材库。日常生产继续直接提交对应 Job。角色和背景保留为中间件，在最终合成画作上选片。CLI 的查询与人工决定见[命令指南](../../docs/guides/commands.md)。
 
-新建生产选择「关卡画作」。日常方式有「导入拼豆成品」「分层生成」「已有素材合成」「程序绘制 · Q 版动物」「导入原生网格」。抽象色块单列在「实验与标定」。只需要一层时选「画作角色」或「画作背景」，可以单独生成、选片，再回画作合成。分层生成也可从两者的「关联生产」进入。
+新建生产选择「关卡画作」。正式生产用「导入关卡画作」。分层、合成等旧方式已停止使用，等待移除。抽象色块单列在「实验与标定」。只需要一层时选「画作角色」或「画作背景」，可以单独生成、选片，再回画作合成。分层生成也可从两者的「关联生产」进入。
 
 角色、背景都支持单张和批量。随机创作可限定主体类别，也可以只指定主体等部分内容。单张可直接使用已有美术设计或回放原图。分层生成共用一次设计，选择程序背景可省去背景图的购买。实际费用以任务账单为准。
 
@@ -81,7 +84,7 @@ pnpm --filter @erp4/game-pixel-bus creative:report --seed 0 --count 100 --out ..
 | 一键分层 | `art_split_openai` | 默认两层各买一张。选 `backdrop_theme`（clouds、garden、candy）只购角色，另给 `sprite_evidence` 可免购图。换景要重新审题 |
 | 教学关的单个图案 | `art_icon`，例如 `{"size":"s17x18","motif":"ladybug","seed":8}` | 瓢虫、草莓、爱心或星星。透明空格不生成乘客。大画幅也按格绘制 |
 | 免费角色与标定 | `art_chibi`、`art_procedural` | Q 版默认 8 选 1，注意相邻关别重复姿势。抽象结构画只用于标定 |
-| 外部原生网格 | `art_import` | 一格一像素，五种登记尺寸，严格按游戏色卡和透明规则验收 |
+| 正式关卡画作 | `art_import`、`art_import_batch` | 一格一像素，五种登记尺寸，严格按游戏色卡和透明规则核对 |
 
 在 ERP4 根目录运行免费对照。每轮使用独立输出目录。
 
@@ -288,7 +291,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `pixel_bus.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
 | `pixel_bus.art_icon` | 像素图标绘制（免费、确定），单张透明画作，按所选画幅直接绘制 |
 | `pixel_bus.art_chibi` | 程序 Q 版（免费、确定）：17×18 画透明头像，其余画幅叠色带背景，多候选挑选；不花钱的出画对照 |
-| `pixel_bus.art_import` | 原生网格和竞品参考只验收游戏色卡原格 |
+| `pixel_bus.art_import`、`pixel_bus.art_import_batch` | 导入外部成品或竞品参考，逐格保留，不改图 |
 | `pixel_bus.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受已登记的起步、普通难度和机制教学预设，或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `pixel_bus.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `pixel_bus.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |

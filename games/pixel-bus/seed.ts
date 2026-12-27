@@ -6,7 +6,7 @@ import { outputAt as at, type GameSeed, type SeedClient, seedAlbum } from "@erp4
 export const PIXEL_BUS_ALBUM = "种子册·Pixel Bus";
 
 /**
- * pixel-bus 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
+ * pixel-bus 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入关卡画作」免费、
  * 确定地进入素材库待审核，不依赖生图供应商。
  */
 const PIXEL_BUS_PICTURES = [
@@ -28,11 +28,9 @@ export async function seedPixelBus(client: SeedClient): Promise<void> {
   const artworks = new Map<string, string>();
   for (const p of PIXEL_BUS_PICTURES) {
     const art = await client.run(game, `art-${p.key}-${PIXEL_BUS_SIZE}`, "pixel_bus.art_import", {
-      size: PIXEL_BUS_SIZE,
       image: seedPng(p.key),
       title: p.title,
       source: "设计包画作（种子）",
-      seed: 1,
     });
     artworks.set(p.key, at(await client.outputs(game, art), 0, `${p.title}的画作`));
   }

@@ -42,8 +42,6 @@ export async function prepareImport(file: string, sampleId: string, processor: s
     title: sample.title,
     source,
     image: bytes.toString("base64"),
-    seed: 0,
-    ...(s.creative_card ? { creative_card: s.creative_card } : {}),
   });
   return { params, key: `lab:${hash(Buffer.from(JSON.stringify(params)))}` };
 }

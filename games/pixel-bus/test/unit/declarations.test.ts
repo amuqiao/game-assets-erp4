@@ -56,6 +56,7 @@ describe("game", () => {
       "pixel_bus.creative_card_make",
       "pixel_bus.creative_card_make_batch",
       ...CHAIN_JOBS.map((j) => j.type),
+      "pixel_bus.art_import_batch",
       "pixel_bus.sprite_openai",
       "pixel_bus.backdrop_openai",
       "pixel_bus.backdrop_procedural",
@@ -382,6 +383,7 @@ describe("jobs", () => {
         j.paid ?? false,
         j.timeout_ms ?? null,
       ]),
+      ["pixel_bus.art_import_batch", "BATCH", null, "PUBLIC", null, false, null],
       // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
@@ -679,8 +681,9 @@ describe("jobs", () => {
     expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "IMAGE_EVIDENCE" });
     const imported = jsonSchemaOf(typeOf("pixel_bus.art_import").params) as { properties: { size: unknown } };
     expect(imported.properties.size).toMatchObject({
+      readOnly: true,
       type: "string",
-      oneOf: expect.arrayContaining([expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–19 色" })]),
+      oneOf: expect.arrayContaining([expect.objectContaining({ const: "s38x52", title: "38×52" })]),
     });
   });
 });

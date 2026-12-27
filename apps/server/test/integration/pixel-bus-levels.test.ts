@@ -87,7 +87,7 @@ const shaOf = async (ids: readonly string[]): Promise<Record<string, string>> =>
     ).map((row) => [row.id, row.sha]),
   );
 
-/** 两张 17×18 画作：一格一像素的调色板 PNG，经「导入原生网格」免费、确定地入库。 */
+/** 两张 17×18 画作：一格一像素的调色板 PNG，经「导入关卡画作」免费、确定地入库。 */
 const PICTURES = [
   ["小猫", "pixel-bus-cat-17x18.png"],
   ["热气球", "pixel-bus-balloon-17x18.png"],
@@ -179,12 +179,10 @@ test("one reviewed original produces independently reviewed, traceable board sel
 test("an imported reference is never reviewable or usable as level artwork", async () => {
   const [title, file] = PICTURES[0];
   const done = await run("pixel_bus.art_import", {
-    size: "s17x18",
     image: fixturePng(file),
     title,
     usage: "reference",
     source: "对照夹具",
-    seed: 1,
   });
   expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
   const id = done.result.items[0].item_id;
@@ -205,11 +203,9 @@ async function importPictures(): Promise<string[]> {
   const artworks: string[] = [];
   for (const [title, file] of PICTURES) {
     const done = await run("pixel_bus.art_import", {
-      size: "s17x18",
       image: fixturePng(file),
       title,
       source: "设计包画作（测试夹具）",
-      seed: 1,
     });
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
     const id = done.result.items[0].item_id;

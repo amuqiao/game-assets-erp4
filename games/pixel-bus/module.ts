@@ -14,6 +14,7 @@ import { levelAllocator, levelExporter } from "./src/server/export/declarations.
 import {
   ART_PREFERENCES,
   ASSET_CHAIN_JOBS,
+  artImportBatch,
   artProcedural,
   artSplitOpenai,
   backdropProcedural,
@@ -64,6 +65,7 @@ const jobs: readonly AnyJobDeclaration[] = [
   creativeCardMake,
   creativeCardBatch,
   ...CHAIN_JOBS,
+  artImportBatch,
   ...ASSET_CHAIN_JOBS,
   backdropProcedural,
   artSplitOpenai,

@@ -6,7 +6,7 @@ import { artChibi, CHIBI } from "./chibi/index.ts";
 import { artCompose, COMPOSE } from "./compose/index.ts";
 import { artIcon, ICON } from "./icon/index.ts";
 import { artBeadImport, BEAD } from "./import/bead.ts";
-import { artImport, IMPORT } from "./import/index.ts";
+import { artImport, artImportBatch, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { labConvert, labPerfect, labPixelOE } from "./lab/convert.ts";
 import { labDirect } from "./lab/direct.ts";
@@ -47,3 +47,4 @@ const CHAINS = [
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
 export const CHAIN_JOBS = CHAINS.map((c) => c.job);
 export { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain, finishChain } from "./kit.ts";
+export { artImportBatch };

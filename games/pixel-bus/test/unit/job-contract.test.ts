@@ -385,7 +385,17 @@ describeJobContract(pixelBusGame, [
       image: Buffer.from(artworkPng(presetGrid("s38x52"))).toString("base64"),
       title: "夹具",
       source: "测试夹具",
-      seed: 7,
+    },
+  },
+  {
+    name: "art_import_batch (mixed sizes)",
+    type: "pixel_bus.art_import_batch",
+    params: {
+      entries: (["s17x18", "s38x52"] as const).map((key) => ({
+        image: Buffer.from(artworkPng(presetGrid(key))).toString("base64"),
+        title: key,
+      })),
+      source: "测试夹具",
     },
   },
   {

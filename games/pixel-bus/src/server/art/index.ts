@@ -4,7 +4,7 @@ export * from "./admission.ts";
 export * from "./artwork-file.ts";
 export * from "./backdrop.ts";
 export * from "./benchmark.ts";
-export { CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
+export { artImportBatch, CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
 export { BACKDROP_TITLE_MAX, backdropOpenai, OPENAI_BACKDROP } from "./chains/pixel-openai/backdrop.ts";
 export { BATCH_IMAGES_MAX, entrySeeds } from "./chains/pixel-openai/batch.ts";
 export { ASSET_CHAIN_JOBS, PAID_BATCH_JOBS, PAID_CHAINS } from "./chains/pixel-openai/paid-chains.ts";

@@ -582,7 +582,6 @@ test("pixel-bus: design-pack pictures imported as one 17×18 artwork each → a 
   ]);
   // 画作由随种子带的 PNG 导入（免费、确定）；出关取画作的产出，规格用预设名。
   expect(submissions[0]?.params).toMatchObject({
-    size: "s17x18",
     title: "小猫",
     source: "设计包画作（种子）",
     image: expect.stringMatching(/^iVBORw0KGgo/),

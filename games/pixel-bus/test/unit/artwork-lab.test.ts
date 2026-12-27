@@ -163,10 +163,8 @@ test("the lab can prepare palette pixels while native import requires exact colo
   await writeFile(join(p.repository, "animal.png"), input);
   const { directory, manifest } = await runLab(p.file, { repository: p.repository });
   expect(manifest.samples[0]?.results.map((r) => r.status)).toEqual(["REJECTED", "READY"]);
-  const params = { size: "s17x18", title: "小熊", source: "测试原图", seed: 0 };
-  await expect(runLeaf(artImport, { ...params, image: Buffer.from(input).toString("base64") })).rejects.toMatchObject({
-    code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
-  });
+  const params = { title: "小熊", source: "测试原图" };
+  expect(artImport.params.safeParse({ ...params, image: Buffer.from(input).toString("base64") }).success).toBe(false);
   const grid = await readFile(join(directory, "animal.pixel_art.png"));
   const output = await runLeaf(artImport, { ...params, image: grid.toString("base64") });
   expect(Buffer.from(output.items[0]?.content?.bytes ?? [])).toEqual(grid);

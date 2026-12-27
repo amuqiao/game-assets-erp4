@@ -53,7 +53,7 @@ test("imported artwork → level_make on jobs.compute → readback wins → play
   const image = readFileSync(new URL("../fixtures/pixel-bus-cat-17x18.png", import.meta.url));
   const art = await produce(
     "pixel_bus.art_import",
-    { size: "s17x18", image: image.toString("base64"), title: "小猫", source: "设计包画作（测试夹具）", seed: 1 },
+    { image: image.toString("base64"), title: "小猫", source: "设计包画作（测试夹具）" },
     "e2e-b2-art",
   );
   const artwork = art.result.items[0].item_id as string;

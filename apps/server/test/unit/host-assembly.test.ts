@@ -134,6 +134,7 @@ describe("assembleHost", () => {
         j.execution,
         j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
       ]),
+      ["pixel_bus.art_import_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "jobs.default"],
