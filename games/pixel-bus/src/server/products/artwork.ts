@@ -312,6 +312,14 @@ export const artwork = defineProduct({
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 只供旧件追溯，现行画作都没有来源件。删除在用的来源角色须先处理库存件（ADR-0043）。
   sources: [
+    {
+      role: "painting",
+      title: "来源画作",
+      product: "source_artwork",
+      required: false,
+      production_only: true,
+      required_on_restore: true,
+    },
     { role: "original", title: "转换原图", product: "reference_image", required: false, production_only: true },
     {
       role: "reference",

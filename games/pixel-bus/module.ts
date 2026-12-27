@@ -19,6 +19,7 @@ import { artworkPlayer, levelPlayer, levelPreviewPlayer, motionPlayer } from "./
 import { artwork } from "./src/server/products/artwork.ts";
 import { backdrop } from "./src/server/products/backdrop.ts";
 import { level } from "./src/server/products/level.ts";
+import { sourceArtwork } from "./src/server/products/source-artwork.ts";
 import { sprite } from "./src/server/products/sprite.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { levelRemeasure } from "./src/server/remeasure.ts";
@@ -120,6 +121,7 @@ export const pixelBusGame = defineGame({
   id: GAME_ID,
   title: "Pixel Bus",
   products: [
+    sourceArtwork,
     artwork,
     creativeCard,
     sprite,

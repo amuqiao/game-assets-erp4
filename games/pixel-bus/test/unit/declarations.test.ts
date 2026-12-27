@@ -35,6 +35,7 @@ describe("game", () => {
   test("Pixel Bus declares its products, jobs, allocator, exporters and players", () => {
     expect(pixelBusGame).toMatchObject({ id: "pixel-bus", title: "Pixel Bus" });
     expect(pixelBusGame.products.map((p) => p.id)).toEqual([
+      "source_artwork",
       "artwork",
       "creative_card",
       "sprite",
@@ -237,6 +238,7 @@ describe("products", () => {
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
     // 只供旧件追溯，现行画作都没有来源件。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
+      ["painting", "source_artwork", false],
       ["original", "reference_image", false],
       ["reference", "reference_image", false],
       ["creative_card", "creative_card", false],

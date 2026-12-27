@@ -232,6 +232,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `creative_card` 创意卡 | JSON，中文摘要、英文创意与抽取依据 | 无 |
 | `artwork` 关卡画作 | PNG（调色板像素，一像素一珠，透明为空格） | 现行画作没有来源件，旧画作可能指向创意卡、角色、背景或参考图 |
 | `sprite` 画作角色、`backdrop` 画作背景 | 旧分层画作的透明层与背景 PNG，已停止生产，只供追溯 | 无 |
+| `source_artwork` 画作 | 外部导入的高清 PNG，独立审核，不直接用于出关 | 可选创意卡、画风、参考图 |
 | `audio` 音频 | 规范音频与用途、声道、响度和循环声明 | 外部导入、模型生成或合成，可通过 `derived_from` 追溯 |
 | `vehicle_skin` 车辆外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait |
 | `passenger_skin` 乘客外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait、shine |
