@@ -35,7 +35,7 @@ const inherited = new Set([
   "colors_source",
   "seat_cap",
   "spec_hit",
-  "rival",
+  "usage",
 ]);
 export async function remeasure(
   ctx: Pick<GameContext<z.output<typeof params>>, "compute" | "readInput" | "fail">,

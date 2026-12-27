@@ -149,7 +149,7 @@ export const levelsMake = defineJob({
       seed: levelEntrySeed(params.seed, index, entry.seed),
       candidates: params.candidates,
       count: params.count,
-      ...(entry.rival === undefined ? {} : { rival: entry.rival }),
+      usage: entry.usage,
     }));
   },
 });

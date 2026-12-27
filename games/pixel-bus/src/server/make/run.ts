@@ -261,6 +261,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           spec_key: admission.specKey,
           spec_digest: admission.specDigest,
           seed,
+          usage: params.usage,
           ...facts,
           mechanisms: [...facts.mechanisms],
           // 只有教学规格的关才可能是教学构成（R51）；叠加机制少放到 1 个的关不算。
@@ -275,7 +276,6 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           ...readingAttributes(chosen.measurement),
           readings_exact: chosen.measurement.exact,
           spec_hit: chosen.hit,
-          ...(params.rival ? { rival: true } : {}),
         },
         content,
         report: JSON.stringify(levelReport(record, chosen, rank, facts, candidateSeed(index))),

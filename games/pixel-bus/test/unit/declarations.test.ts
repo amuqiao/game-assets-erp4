@@ -263,7 +263,7 @@ describe("products", () => {
       "spec_key",
       "spec_digest",
       "seed",
-      "rival",
+      "usage",
       "size",
       "width",
       "height",
@@ -302,9 +302,8 @@ describe("products", () => {
       "readings_exact",
       "spec_hit",
     ]);
-    expect(keyAttributes(level)).toEqual(["mech_level", "rival", "size", "colors", "cars", "win_rate", "spec_hit"]);
+    expect(keyAttributes(level)).toEqual(["mech_level", "usage", "size", "colors", "cars", "win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
-      "rival",
       "teach_structure",
       "win_rate",
       "win_wins",
@@ -321,7 +320,7 @@ describe("products", () => {
       "blind_steps",
     ]);
     // 默认列表比较尺寸、步数和测量读数；机制与其他专业属性仍可选列。
-    expect(level.summary_attributes).toEqual(["size", "steps", "difficulty_model", "win_rate", "spec_hit"]);
+    expect(level.summary_attributes).toEqual(["usage", "size", "steps", "difficulty_model", "win_rate", "spec_hit"]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     // 规格名是枚举：各预设加「自定义」，显示中文；尺寸只写「24×28」。
     expect(attr("spec_key")?.enum_values).toEqual([
@@ -519,7 +518,7 @@ describe("jobs", () => {
       "seed",
       "candidates",
       "count",
-      "rival",
+      "usage",
       "config",
     ]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
@@ -586,7 +585,7 @@ describe("jobs", () => {
       entries: [
         { artwork: "a1", spec: "easy" },
         { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7 },
-        { artwork: "a3", spec: "easy", mechanisms: "light", rival: true },
+        { artwork: "a3", spec: "easy", mechanisms: "light", usage: "benchmark" },
       ],
       seed: 2026,
       candidates: 4,
@@ -594,9 +593,25 @@ describe("jobs", () => {
     });
     const derived = splitMix64(2026n, 3).map(high32);
     expect(levelsMake.plan(params)).toEqual([
-      { artwork: "a1", spec: "easy", mechanisms: "none", seed: derived[0], candidates: 4, count: 2 },
-      { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2 },
-      { artwork: "a3", spec: "easy", mechanisms: "light", seed: derived[2], candidates: 4, count: 2, rival: true },
+      {
+        artwork: "a1",
+        spec: "easy",
+        mechanisms: "none",
+        seed: derived[0],
+        candidates: 4,
+        count: 2,
+        usage: "production",
+      },
+      { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2, usage: "production" },
+      {
+        artwork: "a3",
+        spec: "easy",
+        mechanisms: "light",
+        seed: derived[2],
+        candidates: 4,
+        count: 2,
+        usage: "benchmark",
+      },
     ]);
     for (const entry of levelsMake.plan(params)) expect(levelMake.params.safeParse(entry).success).toBe(true);
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);

@@ -330,6 +330,7 @@ describeJobContract(pixelBusGame, [
             mech_level: "none",
             spec_key: "starter",
             spec_digest: "abcd1234abcd1234",
+            usage: "production",
             seed: 1,
             difficulty_model: "l2",
             colors_source: sourceColors,

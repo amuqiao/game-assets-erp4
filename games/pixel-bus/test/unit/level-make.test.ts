@@ -508,19 +508,19 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "pixel_bus.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "pixel_bus.level_measure")).toEqual(["measure:0"]);
     expect(run.output.items[0]?.attributes.title).toBe("猫 · 启蒙");
-    // 没有勾选竞品时不写这个属性。
-    expect(run.output.items[0]?.attributes).not.toHaveProperty("rival");
+    // 不选用途时按正式制作。
+    expect(run.output.items[0]?.attributes.usage).toBe("production");
     expect(chosenNote(run.output)).toBeUndefined();
     expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "选中理由与停止原因")?.entries).toContain(
       "只有 1 个候选，不挑选",
     );
   });
 
-  test("a level marked as a rival carries the attribute, and remeasuring keeps it", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 1, rival: true }, compact);
+  test("a level carries the usage it was made for, and remeasuring keeps it", async () => {
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1, usage: "benchmark" }, compact);
     const made = run.output.items[0];
     if (made === undefined) throw new Error("no level");
-    expect(made.attributes.rival).toBe(true);
+    expect(made.attributes.usage).toBe("benchmark");
     const again = await runProduction(
       pixelBusGame,
       "pixel_bus.level_remeasure",
@@ -541,7 +541,7 @@ describe("orchestration", () => {
         },
       },
     );
-    expect(again.output.items[0]?.attributes.rival).toBe(true);
+    expect(again.output.items[0]?.attributes.usage).toBe("benchmark");
   });
 
   test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {

@@ -10,6 +10,7 @@ import {
   SPEC_KEY_VALUES,
 } from "../../shared/index.ts";
 import { hasExactMeasurement, validateLevelContent } from "../level-content.ts";
+import { LEVEL_USAGES } from "../level-usage.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
 import { boolean, decimal, integer } from "./attributes.ts";
 import { LEVEL_SLOT_SPEC } from "./level-slot-spec.ts";
@@ -79,9 +80,14 @@ export const level = defineProduct({
     },
     { ...integer("seed", "生成种子", 0, 2 ** 32 - 1), source: "GIVEN" },
     {
-      ...optional(boolean("rival", "竞品", { key: true })),
+      name: "usage",
+      title: "用途",
+      type: "ENUM",
+      enum_values: Object.entries(LEVEL_USAGES).map(([value, title]) => ({ value, title })),
+      required: true,
       source: "GIVEN",
-      description: "用竞品画作做的对照关卡；只在是竞品时写入，留空即不是",
+      key: true,
+      description: "为什么做这一关：正式制作、实验或竞品对照；是否上线看它在哪本册里",
     },
     // 量 ★
     {
@@ -182,7 +188,7 @@ export const level = defineProduct({
     boolean("spec_hit", "原生产命中", { key: true }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "steps", "difficulty_model", "win_rate", "spec_hit"],
+  summary_attributes: ["usage", "size", "steps", "difficulty_model", "win_rate", "spec_hit"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [
     { role: "artwork", title: "画作", product: "artwork", required: true },

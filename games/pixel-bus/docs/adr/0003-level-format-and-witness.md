@@ -80,7 +80,7 @@
 | | `spec_key` | ENUM（各规格预设，加 `custom`） | 生产时用的规格预设，显示中文名（轻松、常规、难、引入冰冻…）；内联规格记 `custom`（自定义）；叠加机制不改它，机制密度见 `mech_level` |
 | | `spec_digest` | STRING | 生效规格的摘要（含难度模型名、版本、难度区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3） |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
-| | `rival` | BOOLEAN（可选） | 竞品：用竞品画作做的对照关卡。只在是竞品时写入，留空即不是；重测沿用（R89） |
+| | `usage` | ENUM（`production` 正式制作、`experiment` 实验、`benchmark` 竞品对照） | 为什么做这一关。出关时选定，默认正式制作，之后不改，重测沿用。实验关转正时用同样的画作、规格与种子重新出关。是否上线由册决定，不写进用途（R89） |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 尺寸，显示「24×28」 |
 | | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；规模量只记录（[B2-0008](0008-metrics-and-specs.md) §1.3） |
 | | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度） |
@@ -108,8 +108,8 @@
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；册位条件使用这些属性（[B2-0011](0011-level-allocation.md)）。
-- **列表关键列**（`summary_attributes`，素材库表格的默认列，按顺序）：`spec_key`（规格）、`mech_level`（机制密度）、`win_rate`（胜率）、`spec_hit`（命中规格）、`size`（尺寸）、`colors`（颜色数）、`cars`（车数）。先回答「按什么出的、出得准不准」，再是规模；`difficulty_model` 与其余属性在详情里看（用户 2026-12-04）。
-- **关键属性**（`key`）：`mech_level`、`rival`、`size`、`colors`、`cars`、`win_rate`、`spec_hit`。件详情的关键属性条与卡片都读它：卡片上枚举（机制密度、尺寸）是彩色标签，数值与布尔拼成一行（平台 ADR-0034 §2）。
+- **列表关键列**（`summary_attributes`，素材库表格的默认列，按顺序）：`usage`（用途）、`spec_key`（规格）、`mech_level`（机制密度）、`win_rate`（胜率）、`spec_hit`（命中规格）、`size`（尺寸）、`colors`（颜色数）、`cars`（车数）。先回答「按什么出的、出得准不准」，再是规模；`difficulty_model` 与其余属性在详情里看（用户 2026-12-04）。
+- **关键属性**（`key`）：`mech_level`、`usage`、`size`、`colors`、`cars`、`win_rate`、`spec_hit`。件详情的关键属性条与卡片都读它：卡片上枚举（机制密度、尺寸）是彩色标签，数值与布尔拼成一行（平台 ADR-0034 §2）。
 
 按平台 [ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md#产品属性与产品报告的演进)，本次目标点和搜索诊断在[出关报告](0010-production-orchestration.md#5-报告reportdocument)中查看。报告按当次生效的规格对照精测结果。关卡的车位余量由 5 减去 `dock_pressure` 推出，登记实际压力即可。
 
