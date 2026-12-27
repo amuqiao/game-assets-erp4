@@ -11,10 +11,14 @@ import {
   SYMMETRY_TITLES,
   validateArtworkContent,
 } from "../index.ts";
+import { USAGES } from "../usage.ts";
 import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion } from "./attributes.ts";
 
 /** 五段可选色的段名（开局 → 残局，B2-0006 §8.9）。 */
 const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as const;
+
+/** 后来新增的读数：更早入库的画作没有，所以可选；新画作入库时仍逐项核对（`validateArtworkContent`）。 */
+const added = { required: false } as const;
 
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
@@ -27,6 +31,16 @@ export const artwork = defineProduct({
   title: "关卡画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
+    {
+      name: "usage",
+      title: "用途",
+      type: "ENUM",
+      enum_values: Object.entries(USAGES).map(([value, title]) => ({ value, title })),
+      required: true,
+      source: "GIVEN",
+      key: true,
+      description: "拿来干什么：正式制作、实验或竞品对照。决定能出哪种关卡；行不行看审核状态",
+    },
     // 身份：名称、尺寸与怎么来的（B2-0005 §6）。
     {
       name: "source_kind",
@@ -267,20 +281,25 @@ export const artwork = defineProduct({
         "珠数加权的区域面积（对数分桶）分布与竞品合并分布的 Wasserstein 距离；越小区域大小越像竞品（进画面损失）",
     }),
     decimal("flat_noise", "平坦区孤点占比", 0, 1, {
+      ...added,
       unit: "%",
       description: "孤立珠里四邻同为一色的比例；点缀是画出来的，往平坦色块撒点会把它推高（进画面损失）",
     }),
     decimal("eff_colors", "有效色数", 0, PALETTE_SIZE, {
+      ...added,
       description: "Hill 数 1 阶（颜色分布熵的指数）：颜色丰富、不是几色独大时高（进画面损失）",
     }),
     decimal("mirror", "左右镜像率", 0, 1, {
+      ...added,
       unit: "%",
       description: "左半边珠子里与镜像位置同色的比例；竞品主体侧身、不对称（进画面损失）",
     }),
     decimal("edge_de", "边界平均色差", 0, undefined, {
+      ...added,
       description: "区域边界上相邻两色的 CIEDE2000 色差均值；越高颜色撞得越鲜艳（进画面损失）",
     }),
     decimal("hard_edges", "硬边占比", 0, 1, {
+      ...added,
       unit: "%",
       description: "四邻里有珠子与自己明度差 ≥ 25 的珠子占比；过高时背景铺满明暗硬边、主体跳不出来（进画面损失）",
     }),
@@ -308,7 +327,7 @@ export const artwork = defineProduct({
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "colors", "source_kind", "picture_hit"],
+  summary_attributes: ["usage", "size", "colors", "source_kind", "picture_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 只供旧件追溯，现行画作都没有来源件。删除在用的来源角色须先处理库存件（ADR-0043）。
   sources: [

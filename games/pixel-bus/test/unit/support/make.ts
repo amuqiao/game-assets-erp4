@@ -11,6 +11,7 @@ import {
 } from "@erp4/sdk/testing";
 import { type levelMake, pixelBusGame } from "../../../module.ts";
 import { artSizeByKey, artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
+import type { Usage } from "../../../src/server/usage.ts";
 import type { SizeKey } from "../../../src/shared/index.ts";
 import { presetGrid } from "./presets.ts";
 
@@ -20,12 +21,13 @@ export function artworkInput(
   title = presetGrid(size).name,
   /** 要换掉夹具网格时给（须是该预设尺寸）。 */
   source: { readonly width: number; readonly height: number; readonly rows: readonly string[] } = presetGrid(size),
+  usage: Usage = "production",
 ): TestInputItem {
   const grid = { width: source.width, height: source.height, rows: [...source.rows] };
   return {
     item_id: `artwork-${size}`,
     product: "artwork",
-    attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+    attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated", usage }, grid, 1),
     content: artworkPng(grid),
     media_type: PNG_MEDIA_TYPE,
   };

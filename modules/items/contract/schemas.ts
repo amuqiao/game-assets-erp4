@@ -74,7 +74,7 @@ export const ItemSummary = z
   ])
   .meta({ id: "ItemSummary", description: "purged 为 true 时件已永久清除，只剩 id" });
 
-export const ItemReviewStatus = z.enum(["PENDING", "APPROVED", "REJECTED", "REFERENCE"]);
+export const ItemReviewStatus = z.enum(["PENDING", "APPROVED", "REJECTED"]);
 export const ItemReview = z
   .strictObject({
     status: ItemReviewStatus,
@@ -129,7 +129,7 @@ const ItemSort = z
 
 /** The filters of an item query, shared by `:search` and `:count`. */
 export const itemFilters = {
-  review_status: z.enum(["PENDING", "APPROVED", "REJECTED", "REFERENCE", "INVENTORY", "ALL"]).optional(),
+  review_status: z.enum(["PENDING", "APPROVED", "REJECTED", "INVENTORY", "ALL"]).optional(),
   /** Read these items by id (at most 200). */
   id: z.array(z.string()).min(1).max(PAGE_SIZE_MAX).optional(),
   product_id: z.string().optional(),

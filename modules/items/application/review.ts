@@ -86,7 +86,6 @@ export async function reviewItem(
   if (invalid.length) throw issuesError("VALIDATION_FAILED", invalid);
   const before = reviewOf(row);
   if (before.revision !== input.revision) throw new AppError("ITEM_REVIEW_CONFLICT");
-  if (before.status === "REFERENCE") throw new AppError("ITEM_REVIEW_FINAL");
   const after = { status: input.status, revision: before.revision + 1, note: input.note ?? null, tags };
   await deps.items.saveReview(tx, gameId, row.id, after);
   const title = row.attributes[product.title_attribute];

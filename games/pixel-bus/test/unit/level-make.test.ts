@@ -30,6 +30,7 @@ import {
   waveMeasures,
 } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
+import { levelUsage } from "../../src/server/usage.ts";
 import {
   DEFAULT_PATIENCE,
   drawN,
@@ -508,7 +509,7 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "pixel_bus.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "pixel_bus.level_measure")).toEqual(["measure:0"]);
     expect(run.output.items[0]?.attributes.title).toBe("猫 · 启蒙");
-    // 不选用途时按正式制作。
+    // 不选用途时跟画作走。
     expect(run.output.items[0]?.attributes.usage).toBe("production");
     expect(chosenNote(run.output)).toBeUndefined();
     expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "选中理由与停止原因")?.entries).toContain(
@@ -516,8 +517,29 @@ describe("orchestration", () => {
     );
   });
 
-  test("a level carries the usage it was made for, and remeasuring keeps it", async () => {
-    const run = await runMake({ spec: "starter", seed: 7, candidates: 1, usage: "benchmark" }, compact);
+  test("a level cannot take a usage its artwork does not allow, before any child is submitted", async () => {
+    for (const [artwork, usage] of [
+      ["benchmark", "production"],
+      ["benchmark", "experiment"],
+      ["experiment", "production"],
+      ["production", "benchmark"],
+    ] as const) {
+      const art = { ...compact, attributes: { ...compact.attributes, usage: artwork } };
+      let submitted: readonly unknown[] = [];
+      await expect(
+        runMake({ spec: "starter", seed: 7, candidates: 1, usage }, art, {
+          onSubmitted: (calls) => (submitted = calls),
+        }),
+      ).rejects.toMatchObject({ code: "PIXEL_BUS_USAGE_NOT_ALLOWED" });
+      expect(submitted).toEqual([]);
+    }
+    expect(levelUsage("production", "experiment")).toEqual({ usage: "experiment" });
+    expect(levelUsage("experiment", undefined)).toEqual({ usage: "experiment" });
+  });
+
+  test("a level follows its artwork's usage, and remeasuring keeps it", async () => {
+    const rival = { ...compact, attributes: { ...compact.attributes, usage: "benchmark" } };
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1 }, rival);
     const made = run.output.items[0];
     if (made === undefined) throw new Error("no level");
     expect(made.attributes.usage).toBe("benchmark");

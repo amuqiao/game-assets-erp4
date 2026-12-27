@@ -123,6 +123,14 @@ function readEntries(snapshot: ExportSnapshot, problems: ExportProblem[]): Level
       }
       number += 1;
       const label = `第 ${number} 关「${cell.item.title}」`;
+      if (cell.item.attributes.usage !== "production") {
+        problems.push({
+          ...at,
+          code: "PIXEL_BUS_EXPORT_NOT_PRODUCTION",
+          message: `${label}：用途不是正式制作，不能发布`,
+        });
+        continue;
+      }
       let text: string;
       try {
         text = decoder.decode(cell.item.content);

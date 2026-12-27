@@ -10,8 +10,8 @@ import {
   SPEC_KEY_VALUES,
 } from "../../shared/index.ts";
 import { hasExactMeasurement, validateLevelContent } from "../level-content.ts";
-import { LEVEL_USAGES } from "../level-usage.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
+import { USAGES } from "../usage.ts";
 import { boolean, decimal, integer } from "./attributes.ts";
 import { LEVEL_SLOT_SPEC } from "./level-slot-spec.ts";
 
@@ -83,11 +83,11 @@ export const level = defineProduct({
       name: "usage",
       title: "用途",
       type: "ENUM",
-      enum_values: Object.entries(LEVEL_USAGES).map(([value, title]) => ({ value, title })),
+      enum_values: Object.entries(USAGES).map(([value, title]) => ({ value, title })),
       required: true,
       source: "GIVEN",
       key: true,
-      description: "为什么做这一关：正式制作、实验或竞品对照；是否上线看它在哪本册里",
+      description: "为什么做这一关，默认跟画作走；只有正式制作的关能进册发布",
     },
     // 量 ★
     {
@@ -201,7 +201,12 @@ export const level = defineProduct({
       attributes,
       PALETTE.map((p) => p.hex),
     ),
-  album_review_note: (attributes) => (hasExactMeasurement(attributes) ? null : "未完成精测"),
+  album_review_note: (attributes) =>
+    attributes.usage !== "production"
+      ? "用途不是正式制作，不能发布"
+      : hasExactMeasurement(attributes)
+        ? null
+        : "未完成精测",
   slot_spec: LEVEL_SLOT_SPEC,
   appearance: { icon: "CAR", color: "ORANGE" },
 });

@@ -45,7 +45,6 @@ export async function commitProduction(
     product_id: commit.product_id,
     producer_job_id: commit.job_id,
     items: commit.stored.items.map((item, index) => ({
-      ...(item.reference_only ? { reference_only: true as const } : {}),
       attributes: item.attributes,
       content: item.content,
       report: item.report,

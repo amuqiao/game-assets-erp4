@@ -29,6 +29,7 @@ import {
 } from "../../shared/index.ts";
 import { LevelBuildResult, type LevelMakeParams, LevelMeasureResult } from "../job-schemas.ts";
 import { specOf } from "../spec.ts";
+import { levelUsage, type Usage } from "../usage.ts";
 import { type Admission, admitLevel } from "./admit.ts";
 import { type EffectiveConfig, resolveMakeConfig } from "./config.ts";
 import {
@@ -64,6 +65,7 @@ type AdmitStep =
       readonly ok: true;
       readonly admission: Admission;
       readonly artworkTitle: string;
+      readonly usage: Usage;
       readonly config: EffectiveConfig;
     }
   | { readonly ok: false; readonly code: string; readonly detail: string };
@@ -86,12 +88,15 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   // ① 准入。
   const admitted = await ctx.step("admit", async (): Promise<AdmitStep> => {
     const artwork = await ctx.readInput("artwork");
+    const usage = levelUsage(artwork.attributes.usage as Usage, params.usage);
+    if ("problem" in usage) return { ok: false, code: "PIXEL_BUS_USAGE_NOT_ALLOWED", detail: usage.problem };
     const outcome = admitLevel(artwork.content, specInput, root, params.mechanisms);
     if (!outcome.ok) return outcome;
     return {
       ok: true,
       admission: outcome.admission,
       artworkTitle: String(artwork.attributes.title),
+      usage: usage.usage,
       config: resolveMakeConfig(outcome.admission.resolved, params.config),
     };
   });
@@ -261,7 +266,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           spec_key: admission.specKey,
           spec_digest: admission.specDigest,
           seed,
-          usage: params.usage,
+          usage: admitted.usage,
           ...facts,
           mechanisms: [...facts.mechanisms],
           // 只有教学规格的关才可能是教学构成（R51）；叠加机制少放到 1 个的关不算。

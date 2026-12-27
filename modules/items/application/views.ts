@@ -120,12 +120,7 @@ export function actionsOf(
 ): ItemRow["actions"] {
   const review = game.products.find((p) => p.id === record.product_id)?.review_required
     ? {
-        review:
-          record.deleted_at !== null
-            ? refused(errors, "ITEM_DELETED")
-            : record.review_status === "REFERENCE"
-              ? refused(errors, "ITEM_REVIEW_FINAL")
-              : { allowed: true as const },
+        review: record.deleted_at !== null ? refused(errors, "ITEM_DELETED") : { allowed: true as const },
       }
     : {};
   if (record.deleted_at !== null)

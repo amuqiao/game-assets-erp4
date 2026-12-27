@@ -230,26 +230,6 @@ test("products without review requirements do not expose review and invalid URLs
   await waitFor(() => expect(searches.length).toBeGreaterThan(0));
 });
 
-test("competitor references have a read-only state and cannot be selected as a review decision", async () => {
-  const first = rows[0] as Row;
-  rows[0] = {
-    ...first,
-    review: { status: "REFERENCE", revision: 0, note: null, tags: [] },
-    actions: {
-      ...first.actions,
-      review: { allowed: false, reason: "参考素材不能审核", reason_code: "ITEM_REVIEW_FINAL" },
-    },
-  };
-  renderApp("/games/card-lab/items?review=REFERENCE");
-  expect(await screen.findByRole("checkbox", { name: "选择「望月兔」" })).toBeDefined();
-  const grid = within(screen.getByRole("region", { name: "卡片视图" }));
-  expect(grid.getByText("竞品参考")).toBeDefined();
-  expect(grid.queryByText("仅供对照，不能用于出关")).toBeNull();
-  expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
-  expect(reviews).toHaveLength(0);
-});
-
 /** 抽屉也是对话框，按确认按钮找到弹窗本身。 */
 async function confirmDialog(button: string): Promise<HTMLElement> {
   return (await screen.findByRole("button", { name: button })).closest('[role="dialog"]') as HTMLElement;
@@ -286,7 +266,6 @@ test("batch decisions exclude read-only originals before submitting", async () =
   const source = rows[1] as Row;
   rows[1] = {
     ...source,
-    review: { status: "REFERENCE", revision: 0, note: null, tags: [] },
     actions: { ...source.actions, review: { allowed: false } },
   };
   renderApp("/games/card-lab/items");

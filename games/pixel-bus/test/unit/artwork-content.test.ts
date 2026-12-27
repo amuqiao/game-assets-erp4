@@ -62,7 +62,11 @@ const FEATURE_NAMES = [
 ] as const;
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
-  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
+  const all = artworkAttributes(
+    { title: "x", size: artSizeByKey(size), source_kind: "generated", usage: "production" },
+    grid,
+    1,
+  );
   return Object.fromEntries(
     [...FEATURE_NAMES, "edge_density", "mean_region", ...READING_NAMES].map((name) => [name, all[name]]),
   );
@@ -166,7 +170,11 @@ describe("one ruler (R68)", () => {
       const preset = presetGrid(key);
       const grid = { width: preset.width, height: preset.height, rows: [...preset.rows] };
       const size = artSizeByKey(key);
-      const attributes = artworkAttributes({ title: "画", size, source_kind: "imported" }, grid, 0.9);
+      const attributes = artworkAttributes(
+        { title: "画", size, source_kind: "imported", usage: "production" },
+        grid,
+        0.9,
+      );
       const { picture } = evaluate(grid, size, 0.9);
       expect([attributes.picture_loss, attributes.picture_hit]).toEqual([picture.loss, picture.hit]);
     }
@@ -216,6 +224,10 @@ test.each([
   ["ef", "同图色差"],
 ])("rejects internally consistent but unusable artwork %s", (pair, problem) => {
   const grid = { width: 17, height: 18, rows: Array.from({ length: 18 }, (_, i) => pair.charAt(i % 2).repeat(17)) };
-  const attrs = artworkAttributes({ title: "测试", size: artSizeByKey("s17x18"), source_kind: "imported" }, grid, 1);
+  const attrs = artworkAttributes(
+    { title: "测试", size: artSizeByKey("s17x18"), source_kind: "imported", usage: "production" },
+    grid,
+    1,
+  );
   expect(validateArtworkContent(artworkPng(grid), attrs)).toEqual([expect.stringContaining(problem)]);
 });

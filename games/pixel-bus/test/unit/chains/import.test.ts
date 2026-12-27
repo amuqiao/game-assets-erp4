@@ -58,7 +58,13 @@ describe("art_import", () => {
     for (const key of PRESET_SIZES) {
       const grid = presetGrid(key);
       const item = await run(artworkPng(grid));
-      expect(item.attributes).toMatchObject({ source_kind: "imported", chain: IMPORT.key, title: "测试画", size: key });
+      expect(item.attributes).toMatchObject({
+        usage: "production",
+        source_kind: "imported",
+        chain: IMPORT.key,
+        title: "测试画",
+        size: key,
+      });
       expect(rowsOf(item.content.bytes)).toEqual(grid.rows);
       expect(attributeIssuesOf(artwork, item.attributes)).toEqual([]);
       expect(artwork.validate_content?.(item.content.bytes, item.attributes)).toEqual([]);
@@ -114,14 +120,14 @@ describe("art_import", () => {
 describe("art_import_batch", () => {
   const entry = (key: (typeof PRESET_SIZES)[number]) => ({ image: b64(artworkPng(presetGrid(key))), title: key });
   const parse = (entries: unknown[]) =>
-    artImportBatch.params.safeParse({ entries, source: "一批", usage: "reference" });
+    artImportBatch.params.safeParse({ entries, source: "一批", usage: "benchmark" });
 
   test("plans one import per picture with the shared source and usage", () => {
     if (artImportBatch.kind !== "BATCH") throw new Error("expected a batch");
     const parsed = parse(PRESET_SIZES.map(entry));
     const plan = artImportBatch.plan(parsed.data as never);
     expect(plan.map((p) => artImport.params.parse(p))).toMatchObject(
-      PRESET_SIZES.map((size) => ({ size, title: size, source: "一批", usage: "reference" })),
+      PRESET_SIZES.map((size) => ({ size, title: size, source: "一批", usage: "benchmark" })),
     );
   });
 

@@ -3,11 +3,11 @@ import { describe, expect, test } from "vitest";
 import { allocateLevels } from "../../src/server/allocation.ts";
 import { LEVEL_SLOT_SPEC, LevelSlotSpec } from "../../src/server/products/level-slot-spec.ts";
 
-const candidate = (id: string, source: string): AllocationCandidate => ({
+const candidate = (id: string, source: string, usage = "production"): AllocationCandidate => ({
   item_id: id,
   source_item_id: source,
   product: "level",
-  attributes: {},
+  attributes: { usage },
   grade: "UNGRADED",
   recommended: false,
   created_at: "2026-01-01T00:00:00Z",
@@ -51,6 +51,16 @@ describe("level allocation by slot requirements", () => {
     expect(result.assignments[2]?.empty_reason?.code).toBe("LEVEL_CONDITIONS_UNMET");
   });
 
+  test("only production levels are allocated, also to a slot without conditions", () => {
+    const result = allocateLevels(
+      input(
+        [slot("one", ["rival", "trial"])],
+        [candidate("rival", "a", "benchmark"), candidate("trial", "b", "experiment")],
+      ),
+    );
+    expect(result.assignments[0]?.item_id).toBeNull();
+  });
+
   test("held cells receive no assignment and an invalid qualified-candidate contract is visible", () => {
     expect(
       allocateLevels(input([slot("held", [], "picked"), slot("open", ["b"])], [candidate("b", "art-b")])).assignments,
@@ -61,8 +71,10 @@ describe("level allocation by slot requirements", () => {
 });
 
 describe("one level slot specification", () => {
-  test("an empty specification imposes no artificial chapter or difficulty constraints", () => {
-    expect(LEVEL_SLOT_SPEC.conditions(LevelSlotSpec.parse({}))).toEqual([]);
+  test("an empty specification only asks for a production level, no chapter or difficulty constraints", () => {
+    expect(LEVEL_SLOT_SPEC.conditions(LevelSlotSpec.parse({}))).toEqual([
+      { attribute: "usage", op: "EQ", value: "production" },
+    ]);
   });
 
   test("model identity, raw-count availability and the requested version are required with a difficulty range", () => {

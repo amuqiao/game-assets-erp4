@@ -33,6 +33,13 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     retryable: true,
   },
   {
+    code: "PIXEL_BUS_USAGE_NOT_ALLOWED",
+    status: null,
+    title: "用途与画作不符",
+    hint: "用途留空即跟画作一致；要出正式制作的关，换一张用途是正式制作的画作",
+    retryable: false,
+  },
+  {
     code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
     status: null,
     title: "画作不合格",

@@ -63,6 +63,7 @@ function levelItem(id: string, title: string, lv: Level, size: SizeKey): ExportS
   const facts = levelFacts(lv);
   const attributes = {
     title,
+    usage: "production",
     ...Object.fromEntries(LEVEL_FACT_NAMES.map((name) => [name, facts[name]])),
     mechanisms: [...facts.mechanisms],
     // 出关的机制密度与 teach_ok（R51）：这里的关都不是教学规格出的。
@@ -84,7 +85,11 @@ beforeAll(() => {
     artworkItems.set(
       size,
       snapshotItem(`art-${size}`, "artwork", title, {
-        attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+        attributes: artworkAttributes(
+          { title, size: artSizeByKey(size), source_kind: "generated", usage: "production" },
+          grid,
+          1,
+        ),
         content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
       }),
     );
@@ -225,6 +230,7 @@ describe("a refused album lists every problem located to its cell", () => {
       l17,
       { ...l24, content: brokenBytes, sha256: sha(brokenBytes) },
       { ...l17, content: new Uint8Array([0xff]), sha256: "x" },
+      { ...l17, attributes: { ...l17.attributes, usage: "benchmark" } },
     ];
     const out = exportPack(album(items));
     if (!("problems" in out)) throw new Error("expected problems");
@@ -232,6 +238,7 @@ describe("a refused album lists every problem located to its cell", () => {
       [0, "cell-0", "PIXEL_BUS_EXPORT_NOT_LEVEL"],
       [2, "cell-2", "PIXEL_BUS_EXPORT_LEVEL_INVALID"],
       [3, "cell-3", "PIXEL_BUS_EXPORT_LEVEL_INVALID"],
+      [4, "cell-4", "PIXEL_BUS_EXPORT_NOT_PRODUCTION"],
     ]);
     expect(out.problems[1]?.message).toContain("第 2 关「谷仓·easy·#0」：witness：");
   });

@@ -54,7 +54,6 @@ export function CardReview({
         </Button>
       </Tooltip>
     );
-  if (item.review?.status === "REFERENCE") return <ReviewTag review={item.review} />;
   return <ReviewActions gameId={gameId} items={[item]} compact reviewTags={reviewTags} />;
 }
 
@@ -79,8 +78,6 @@ export function ReviewActions({
   const [failed, setFailed] = useState<{ id: string; title: string; error: string }[]>([]);
   const revoked = draft?.status === "REJECTED" ? draft.items.filter((item) => item.review?.status === "APPROVED") : [];
   const one = items.length === 1 ? items[0] : undefined;
-  if (one?.review?.status === "REFERENCE")
-    return <Typography.Text type="secondary">仅供对照，不能用于出关</Typography.Text>;
   const reviewable = items.filter((item) => item.actions.review?.allowed);
   // 单件可以重选当前决定来修改标签和备注，批量只提交决定会改变的素材。
   const targets = (status: Decision) =>

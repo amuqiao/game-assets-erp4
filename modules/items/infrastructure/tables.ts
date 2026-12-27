@@ -63,7 +63,7 @@ export const items = itemsSchema.table(
       sql`(${t.report_sha256} IS NULL) = (${t.report_size_bytes} IS NULL) AND (${t.report_sha256} IS NULL) = (${t.report_media_type} IS NULL)`,
     ),
     check("items_report_sha256", sql`${t.report_sha256} IS NULL OR ${t.report_sha256} ~ '^[0-9a-f]{64}$'`),
-    check("items_review_status", sql`${t.review_status} IN ('PENDING', 'APPROVED', 'REJECTED', 'REFERENCE')`),
+    check("items_review_status", sql`${t.review_status} IN ('PENDING', 'APPROVED', 'REJECTED')`),
     check("items_review_tags", sql`jsonb_typeof(${t.review_tags}) = 'array'`),
     check("items_review_revision", sql`${t.review_revision} >= 0`),
     check("items_deletion_generation", sql`${t.deletion_generation} >= 0`),

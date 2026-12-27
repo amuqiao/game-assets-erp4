@@ -1551,7 +1551,7 @@ export interface components {
         };
         ItemQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1636,7 +1636,7 @@ export interface components {
         SortOrder: "ASC" | "DESC";
         ItemCountQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "INVENTORY" | "ALL";
             id?: string[];
             product_id?: string;
             grade?: string[];
@@ -1860,7 +1860,7 @@ export interface components {
         };
         AlbumCandidateQuery: {
             /** @enum {string} */
-            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY" | "ALL";
+            review_status?: "PENDING" | "APPROVED" | "REJECTED" | "INVENTORY" | "ALL";
             id?: string[];
             product_id: string;
             grade?: string[];
@@ -2695,7 +2695,7 @@ export interface components {
         };
         ItemReview: {
             /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE";
+            status: "PENDING" | "APPROVED" | "REJECTED";
             /** Format: int64 */
             revision: number;
             note: string | null;

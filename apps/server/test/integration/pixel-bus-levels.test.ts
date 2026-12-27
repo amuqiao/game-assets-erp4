@@ -141,27 +141,21 @@ test("a batch of external pictures lands one item each, reviewed independently a
   expect((await itemOf(String(ids[1]))).review.status).toBe("PENDING");
 });
 
-test("an imported reference is never reviewable or usable as level artwork", async () => {
+test("an imported rival picture is reviewed like any other but never makes a production level", async () => {
   const [title, file] = PICTURES[0];
   const done = await run("pixel_bus.art_import", {
     image: fixturePng(file),
     title,
-    usage: "reference",
+    usage: "benchmark",
     source: "对照夹具",
   });
   expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
   const id = done.result.items[0].item_id;
   const item = await itemOf(id);
-  expect(item.review).toMatchObject({ status: "REFERENCE", revision: 0, tags: [] });
-  expect(item.actions.review.allowed).toBe(false);
-  expect((await call("PUT", `/items/${id}/review`, { status: "APPROVED", revision: 0 })).body.code).toBe(
-    "ITEM_REVIEW_FINAL",
-  );
-  const response = await call("POST", "/jobs", {
-    type: "pixel_bus.level_make",
-    params: { artwork: id, spec: "starter" },
-  });
-  expect(response.body.code).toBe("ITEM_NOT_APPROVED");
+  expect(item).toMatchObject({ attributes: { usage: "benchmark" }, review: { status: "PENDING" } });
+  expect((await call("PUT", `/items/${id}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
+  const refused = await run("pixel_bus.level_make", { artwork: id, spec: "starter", usage: "production" });
+  expect(refused).toMatchObject({ state: "FAILED", failure: { code: "PIXEL_BUS_USAGE_NOT_ALLOWED" } });
 });
 
 async function importPictures(): Promise<string[]> {

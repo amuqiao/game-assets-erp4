@@ -18,7 +18,6 @@ import type { ProductionDeps } from "./ports.ts";
 
 /** One produced item as the success transaction receives it: attributes and file references. */
 export interface StoredItem {
-  readonly reference_only?: true;
   readonly attributes: Readonly<Record<string, unknown>>;
   readonly content: BlobRef;
   readonly report: BlobRef | null;
@@ -49,8 +48,6 @@ function problemsOf(
   if (output.items.length < 1 || output.items.length > maxItems)
     problems.push(`产出 ${output.items.length} 件，须为 1–${maxItems} 件`);
   output.items.forEach((item, index) => {
-    if (item.reference_only && !product.review_required)
-      problems.push(`第 ${index + 1} 件：只有启用人工审核的产品才能标为仅供参考`);
     if (item.content.bytes.byteLength > maxBytes)
       problems.push(`第 ${index + 1} 件原件 ${item.content.bytes.byteLength} 字节，超过产品上限 ${maxBytes} 字节`);
     const given = measured.filter((name) => Object.hasOwn(item.attributes, name));
@@ -101,7 +98,6 @@ export async function storeOutput(
   const items: StoredItem[] = [];
   for (const item of output.items)
     items.push({
-      ...(item.reference_only ? { reference_only: true as const } : {}),
       attributes: { ...item.attributes, ...readings(product, item.content.bytes) },
       content: await put(item.content),
       report: item.report === undefined ? null : await put(item.report),

@@ -39,9 +39,16 @@ pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only
 | 待审核 | 否 | 看原格、来源和生产报告，单张或批量决定 |
 | 已淘汰 | 否 | 可改判为采用，改画后另出新件 |
 | 已采用 | 是 | 可改判为淘汰，已有的关卡和册不移除，引用它的草稿册须换件才能发布 |
-| 竞品参考 | 否 | 只供校准对照，不可改判 |
 
-导入时选择用途。普通画作默认待审核，选择「竞品参考」后只供对照。素材库在确认采用或淘汰时可勾选对应原因并添加备注。标签由[画作产品](src/server/products/artwork.ts)维护。
+审核状态只说这张画行不行，拿来干什么看「用途」。用途在导入时选，默认正式制作，之后不能改。程序画固定是实验。
+
+| 画作用途 | 出的关卡 | 能否进册发布 |
+| --- | --- | --- |
+| 正式制作 | 正式制作，可改选实验 | 只有正式制作的关能 |
+| 实验 | 实验 | 否 |
+| 竞品对照 | 竞品对照 | 否 |
+
+素材库在确认采用或淘汰时可勾选对应原因并添加备注。标签由[画作产品](src/server/products/artwork.ts)维护。
 
 新建生产选择「关卡画作」。正式画作用「导入关卡画作」，三条程序画单列在「实验与标定」，只用来自测。CLI 的查询与人工决定见[命令指南](../../docs/guides/commands.md)。
 
@@ -254,7 +261,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `pixel_bus.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
 | `pixel_bus.art_icon` | 像素图标绘制（免费、确定），单张透明画作，按所选画幅直接绘制 |
 | `pixel_bus.art_chibi` | 程序 Q 版（免费、确定）：17×18 画透明头像，其余画幅叠色带背景，多候选挑选；不花钱的出画对照 |
-| `pixel_bus.art_import`、`pixel_bus.art_import_batch` | 导入外部成品或竞品参考，逐格保留，不改图 |
+| `pixel_bus.art_import`、`pixel_bus.art_import_batch` | 导入外部成品，选定用途，逐格保留，不改图 |
 | `pixel_bus.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受已登记的起步、普通难度和机制教学预设，或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `pixel_bus.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `pixel_bus.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |

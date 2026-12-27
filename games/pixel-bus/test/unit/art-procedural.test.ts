@@ -112,6 +112,7 @@ describe("pixel_bus.art_procedural", () => {
     expect(out.items).toHaveLength(2);
     for (const item of out.items) {
       expect(item.attributes).toMatchObject({
+        usage: "experiment",
         source_kind: "procedural",
         size: "s38x52",
         outline_width: 0,

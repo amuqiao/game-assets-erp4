@@ -25,10 +25,12 @@ const optionalAttributes = (product: ProductDeclaration) =>
 
 test("level review distinguishes an exact zero win count from an incomplete measurement", () => {
   const report = level.album_review_note;
-  expect(report?.({})).toBe("未完成精测");
-  expect(report?.({ win_rate: 0, win_games: 8 })).toBe("未完成精测");
-  expect(report?.({ win_rate: 0, win_games: 8, win_wins: 0 })).toBeNull();
-  expect(report?.({ win_rate: 0.25, win_games: 8, win_wins: 1 })).toBe("未完成精测");
+  const usage = "production";
+  expect(report?.({ usage })).toBe("未完成精测");
+  expect(report?.({ usage, win_rate: 0, win_games: 8 })).toBe("未完成精测");
+  expect(report?.({ usage, win_rate: 0, win_games: 8, win_wins: 0 })).toBeNull();
+  expect(report?.({ usage, win_rate: 0.25, win_games: 8, win_wins: 1 })).toBe("未完成精测");
+  expect(report?.({ usage: "benchmark", win_rate: 0, win_games: 8, win_wins: 0 })).toBe("用途不是正式制作，不能发布");
 });
 
 describe("game", () => {
@@ -128,6 +130,7 @@ describe("game", () => {
       "PIXEL_BUS_WRITE_FAILED",
       "PIXEL_BUS_WRITE_INVALID",
       "PIXEL_BUS_NO_CANDIDATE",
+      "PIXEL_BUS_USAGE_NOT_ALLOWED",
       "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
       "PIXEL_BUS_GRID_UNMET",
       "PIXEL_BUS_HOME_FOCUS_INVALID",
@@ -163,6 +166,7 @@ describe("products", () => {
   test("artwork (B2-0005 §6): a palette PNG with its picture, source kind, preset size and measured counts", () => {
     expect(artwork.review_required).toBe(true);
     expect(attributeNames(artwork)).toEqual([
+      "usage",
       "source_kind",
       "title",
       "size",
@@ -227,6 +231,7 @@ describe("products", () => {
     // 卡片与关键属性条（ADR-0034）：尺寸与链路两个标签，颜色数、保真分、画面命中三个读数（B2-0006 §8.5）；宽高由尺寸
     // 推出，不存。
     expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
+      "usage",
       "size",
       "chain",
       "colors",
@@ -498,6 +503,7 @@ describe("jobs", () => {
       max_items: 3,
       child_types: ["pixel_bus.level_build", "pixel_bus.level_measure"],
       errors: [
+        "PIXEL_BUS_USAGE_NOT_ALLOWED",
         "PIXEL_BUS_SPEC_INVALID",
         "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
         "PIXEL_BUS_BASE_UNBUILDABLE",
@@ -600,9 +606,8 @@ describe("jobs", () => {
         seed: derived[0],
         candidates: 4,
         count: 2,
-        usage: "production",
       },
-      { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2, usage: "production" },
+      { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2 },
       {
         artwork: "a3",
         spec: "easy",

@@ -14,7 +14,7 @@ export function allocateLevels(input: AllocationInput): AllocationOutput {
         b.created_at.localeCompare(a.created_at) ||
         b.item_id.localeCompare(a.item_id),
     )) {
-      if (item.product !== "level" || !allowed.has(item.item_id)) continue;
+      if (item.product !== "level" || item.attributes.usage !== "production" || !allowed.has(item.item_id)) continue;
       if (item.source_item_id === undefined) throw Error(`Missing artwork source for level ${item.item_id}`);
       if (!bestBySource.has(item.source_item_id)) bestBySource.set(item.source_item_id, item);
     }
@@ -55,7 +55,7 @@ export function allocateLevels(input: AllocationInput): AllocationOutput {
             code: candidates.length === 0 ? "LEVEL_CONDITIONS_UNMET" : "LEVEL_ARTWORK_EXHAUSTED",
             message:
               candidates.length === 0
-                ? "没有符合本册位条件且未被已选关卡占用画作的候选；请检查尺寸、步数、模型版本、机制或补充库存"
+                ? "没有符合本册位条件且未被已选关卡占用画作的正式制作关卡；请检查尺寸、步数、模型版本、机制或补充库存"
                 : "符合条件的关卡画作来源已被其他位置使用；需要更多不同画作的关卡，或调整册位条件",
           },
     })),

@@ -55,7 +55,8 @@ export const LevelSlotSpec = z.strictObject({
 export const LEVEL_SLOT_SPEC = defineSlotSpec({
   schema: LevelSlotSpec,
   conditions(spec) {
-    const conditions: Condition[] = [];
+    // 只有正式制作的关能进册（R90）；没有规格的册位由分配器与导出器把关。
+    const conditions: Condition[] = [{ attribute: "usage", op: "EQ", value: "production" }];
     if (spec.sizes !== undefined) conditions.push({ attribute: "size", op: "IN", value: spec.sizes });
     for (const key of ["steps", "colors"] as const)
       if (spec[key] !== undefined) conditions.push({ attribute: key, op: "RANGE", value: spec[key] });

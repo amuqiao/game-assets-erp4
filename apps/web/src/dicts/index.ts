@@ -326,7 +326,6 @@ export const RESERVED_GRADES: Readonly<Record<string, DictEntry>> = {
 export const ITEM_REVIEW = {
   PENDING: { title: "待审核", tone: { kind: "attention", color: "warning" } },
   APPROVED: { title: "已采用", tone: { kind: "settled", dot: "success" } },
-  REFERENCE: { title: "竞品参考", tone: { kind: "mark" } },
   REJECTED: { title: "已淘汰", tone: { kind: "settled", dot: "default" } },
 } as const;
 

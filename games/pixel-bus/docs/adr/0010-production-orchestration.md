@@ -44,7 +44,7 @@
 | `mechanisms` | 可选，`none`（缺省）/ `light` / `medium` / `heavy`：在规格上叠加机制机制密度（[B2-0008](0008-metrics-and-specs.md) §3）；规格本身已带机制时不能再选 |
 | `candidates` | 候选上限，1–64，默认 1（R46）。每个候选一个 `level_build` 子 Job，共用目标点和生效配置，各用自己的种子 |
 | `count` | 目标产出数与波末早停的命中数门槛，1–3，默认 1，且 ≤ `candidates`。合格候选不足时可少产 |
-| `usage` | 用途：`production`（默认）、`experiment`、`benchmark`，写进关卡属性（[B2-0003](0003-level-format-and-witness.md) §4），不影响排车与难度 |
+| `usage` | 用途：`production`、`experiment`、`benchmark`，留空跟画作走，画作不允许时失败（[B2-0020](0020-painting-handoff.md)）；写进关卡属性（[B2-0003](0003-level-format-and-witness.md) §4），不影响排车与难度 |
 | `config` | 可选。出关配置（§4）：停止规则与快测局数，缺省取模型默认 |
 
 `levels_make` 参数：`entries: [{ artwork, spec, mechanisms?, seed?, usage? }]`（1–8 条）、`seed`（必填）、`candidates`、`count`；每条用默认配置。`plan` 为每条写显式种子（条目自带优先，否则批量种子流第 i 个输出），重新提交得到同样关卡。一批可以混合不同画作与规格。

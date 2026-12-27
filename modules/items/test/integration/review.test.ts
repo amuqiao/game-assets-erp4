@@ -146,26 +146,6 @@ test("external imports start pending and source validation also applies to impor
   ).rejects.toMatchObject({ code: "ITEM_NOT_APPROVED" });
 });
 
-test("references can be browsed but cannot be adopted or used in production", async () => {
-  const [id] = await create(
-    h,
-    parts,
-    "card",
-    [{ reference_only: true, attributes: { name: "reference" } }],
-    "0193a000-0000-7000-8000-000000abc123",
-  );
-  if (!id) throw new Error("Missing test item");
-  expect((await read(id)).review).toEqual({ status: "REFERENCE", revision: 0, note: null, tags: [] });
-  const page = await h.database.transaction((tx) =>
-    parts.useCases.search(tx, GAME, { product_id: "card", page: 1, page_size: 20, review_status: "REFERENCE" }),
-  );
-  expect(page.items.find((item) => item.id === id)?.actions.review?.allowed).toBe(false);
-  await expect(decide(id, "APPROVED", 0)).rejects.toMatchObject({ code: "ITEM_REVIEW_FINAL" });
-  await expect(h.database.transaction((tx) => parts.service.requireApproved(tx, GAME, [id]))).rejects.toMatchObject({
-    code: "ITEM_NOT_APPROVED",
-  });
-});
-
 test("decision tags are validated and stored atomically with audit", async () => {
   const [id] = await create(h, parts, "card", [{ attributes: { name: "tagged" } }]);
   if (!id) throw Error("Missing item");
@@ -190,19 +170,4 @@ test("decision tags are validated and stored atomically with audit", async () =>
     [id],
   );
   expect(audit.rows[0]?.after.tags).toEqual(["轮廓模糊"]);
-});
-
-test("reference creation requires an eligible product and a producing job", async () => {
-  await expect(
-    create(h, parts, "card", [{ reference_only: true, attributes: { name: "no job" } }]),
-  ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-  await expect(
-    create(
-      h,
-      parts,
-      "box",
-      [{ reference_only: true, attributes: { name: "no review" } }],
-      "0193a000-0000-7000-8000-000000abc123",
-    ),
-  ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
 });

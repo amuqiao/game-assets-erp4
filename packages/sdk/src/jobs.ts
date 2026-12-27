@@ -18,8 +18,6 @@ export interface ProducedFile {
 }
 
 export interface ProducedItem {
-  /** 导入时标明仅供对照。此标志只能限制用途，不能授权采用。 */
-  readonly reference_only?: true;
   readonly attributes: AttributeValues;
   readonly content: ProducedFile;
   readonly report?: ProducedFile;

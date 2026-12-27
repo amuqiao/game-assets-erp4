@@ -5,6 +5,7 @@ import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/core/palette.ts";
 import { artworkFeatures, OCCLUSION_SCALE, structureReadings } from "../../shared/features/index.ts";
+import type { Usage } from "../usage.ts";
 import { accentColors, admissionChecks, failedChecks, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment } from "./picture/index.ts";
@@ -79,12 +80,18 @@ const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
  * 不传时现量（测试与夹具用）。
  */
 export function artworkAttributes(
-  given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
+  given: {
+    readonly title: string;
+    readonly size: ArtSize;
+    readonly source_kind: SourceKind;
+    readonly usage: Usage;
+  },
   grid: Grid,
   fidelity: number | null,
   picture: PictureAssessment = assessPicture(grid, given.size, fidelity),
 ): AttributeValues {
   return {
+    usage: given.usage,
     source_kind: given.source_kind,
     title: given.title,
     size: given.size.key,

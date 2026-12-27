@@ -1,5 +1,6 @@
 // 画作候选只在这里变成产品。测量、报告和 PNG 使用同一份最终网格，审核状态由平台维护。
 import type { ProducedFile, ProducedItem } from "@erp4/sdk";
+import type { Usage } from "../usage.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "./artwork-file.ts";
 import { type Evaluation, evaluate } from "./evaluate.ts";
 import type { Grid } from "./image.ts";
@@ -17,8 +18,8 @@ export interface ChainInfo {
 export interface ChainCandidate {
   /** 原生网格只验收，不得二次合色。 */
   readonly exact?: boolean;
-  /** 导入参考图时即固定用途，不参与人工选片。 */
-  readonly reference_only?: true;
+  /** 导入时由人选定；省略即实验，程序画只供自测（B2-0020）。 */
+  readonly usage?: Usage;
   readonly grid: Grid;
   readonly fidelity: number | null;
   readonly detail: string;
@@ -51,12 +52,11 @@ export function candidateItem(
   const { candidate, evaluation, problems } = inspected;
   if (problems.length) throw new Error(`拒收的候选不能落件：${problems.join("；")}`);
   return {
-    ...(candidate.reference_only ? { reference_only: true as const } : {}),
     attributes: {
       ...extra,
       ...candidate.attributes,
       ...artworkAttributes(
-        { title, size, source_kind: chain.source_kind },
+        { title, size, source_kind: chain.source_kind, usage: candidate.usage ?? "experiment" },
         candidate.grid,
         candidate.fidelity,
         evaluation.picture,

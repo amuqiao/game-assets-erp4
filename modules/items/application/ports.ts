@@ -8,7 +8,7 @@ import type { StoredLink } from "../domain/sources.ts";
 
 /** An item row as the application reads it. */
 export interface ItemRecord {
-  readonly review_status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE";
+  readonly review_status: "PENDING" | "APPROVED" | "REJECTED";
   readonly review_revision: number;
   readonly review_note: string | null;
   readonly review_tags: readonly string[];
@@ -35,7 +35,7 @@ export interface SourceRecord {
 
 /** An item to insert; its grade is computed in the same transaction right after. */
 export interface NewItemRow {
-  readonly review_status: "PENDING" | "REFERENCE";
+  readonly review_status: "PENDING";
   readonly id: string;
   readonly game_id: string;
   readonly product_id: string;
@@ -61,7 +61,7 @@ export type OrderKey =
 export interface ItemFilter {
   readonly review?: {
     readonly required_products: readonly string[];
-    readonly status: "PENDING" | "APPROVED" | "REJECTED" | "REFERENCE" | "INVENTORY";
+    readonly status: "PENDING" | "APPROVED" | "REJECTED" | "INVENTORY";
   };
   readonly game_id: string;
   /** Read these ids (deleted items included); already narrowed to well-formed ids. */

@@ -40,6 +40,7 @@ export const levelMake = defineJob({
   max_items: LEVEL_COUNT.max,
   child_types: [LEVEL_BUILD, LEVEL_MEASURE],
   errors: [
+    "PIXEL_BUS_USAGE_NOT_ALLOWED",
     "PIXEL_BUS_SPEC_INVALID",
     "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
     "PIXEL_BUS_BASE_UNBUILDABLE",
@@ -149,7 +150,7 @@ export const levelsMake = defineJob({
       seed: levelEntrySeed(params.seed, index, entry.seed),
       candidates: params.candidates,
       count: params.count,
-      usage: entry.usage,
+      ...(entry.usage === undefined ? {} : { usage: entry.usage }),
     }));
   },
 });

@@ -6,8 +6,8 @@ import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/in
 import { PICK_CRAFTS } from "./art/pick-craft.ts";
 import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
 import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle, resolveArtSize } from "./art/sizes.ts";
-import { LEVEL_USAGES } from "./level-usage.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
+import { USAGES } from "./usage.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -146,9 +146,9 @@ const countParam = z
   .max(LEVEL_COUNT.max)
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
-const usageParam = choice(LEVEL_USAGES).default("production").meta({
+const usageParam = choice(USAGES).optional().meta({
   title: "用途",
-  description: "准备进游戏选正式制作，调难度或自测选实验，用竞品画作做比较选竞品对照；写进关卡，之后不能改",
+  description: "留空跟画作一致。正式制作的画作可以改选实验，实验和竞品对照的画作只能出同用途的关卡。之后不能改",
 });
 /** 出关配置（B2-0010 §4）：参数组，省略即默认；多写或写错字段在受理时拒收。 */
 export const MakeConfigParams = z.strictObject({

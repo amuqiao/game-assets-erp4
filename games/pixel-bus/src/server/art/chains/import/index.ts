@@ -5,6 +5,7 @@ import { decodePng, PngError } from "@erp4/sdk/png";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { SIZE_PRESETS, type SizeKey, sizeOf } from "../../../../shared/sizes.ts";
 import { ART_TITLE_MAX } from "../../../job-schemas.ts";
+import { USAGES } from "../../../usage.ts";
 import { admissionChecks, failedChecks, gridStats } from "../../admission.ts";
 import { readArtworkImage } from "../../artwork-file.ts";
 import type { Grid } from "../../image.ts";
@@ -16,7 +17,7 @@ import { type BeadOutput, readBeadOutput, traceStep } from "./trace.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "导入关卡画作",
-  version: 9,
+  version: 10,
   source_kind: "imported",
 };
 
@@ -58,9 +59,9 @@ function readFinished(image: string, composition: ImportComposition): Finished |
   }
 }
 
-const usage = choice({ candidate: "待审核画作", reference: "竞品参考（仅供对照）" }).default("candidate").meta({
-  title: "导入用途",
-  description: "竞品参考仅用于校准和对照，导入后不能采用或出关。",
+const usage = choice(USAGES).default("production").meta({
+  title: "用途",
+  description: "准备进游戏选正式制作，试做选实验，竞品的画选竞品对照。后两种出的关卡不能发布。之后不能改",
 });
 const source = z
   .string()
@@ -123,7 +124,6 @@ export const artImport = defineJob({
   execute: async (ctx: GameContext<P>, p: P) => {
     const read = readFinished(p.image, p.composition);
     if (typeof read === "string") return ctx.fail("PIXEL_BUS_ARTWORK_NOT_ADMITTED", read);
-    const reference = p.usage === "reference";
     return finishSingle(
       ctx,
       IMPORT,
@@ -135,11 +135,11 @@ export const artImport = defineJob({
         exact: true,
         fidelity: null,
         detail: "逐格保留，未改尺寸或颜色",
-        ...(reference ? { reference_only: true as const } : {}),
+        usage: p.usage,
       },
       {
         before: [
-          step("导入", `${reference ? "竞品参考，仅供对照" : "待审核画作"}；逐格保留，未改尺寸或颜色`, [
+          step("导入", `用途：${USAGES[p.usage]}；逐格保留，未改尺寸或颜色`, [
             { kind: "LIST", title: "来源与授权", entries: p.source.split("\n") },
           ]),
           ...(read.trace === null ? [] : [traceStep(read.trace)]),

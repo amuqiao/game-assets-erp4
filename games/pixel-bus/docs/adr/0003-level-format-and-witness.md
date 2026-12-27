@@ -80,7 +80,7 @@
 | | `spec_key` | ENUM（各规格预设，加 `custom`） | 生产时用的规格预设，显示中文名（轻松、常规、难、引入冰冻…）；内联规格记 `custom`（自定义）；叠加机制不改它，机制密度见 `mech_level` |
 | | `spec_digest` | STRING | 生效规格的摘要（含难度模型名、版本、难度区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3） |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
-| | `usage` | ENUM（`production` 正式制作、`experiment` 实验、`benchmark` 竞品对照） | 为什么做这一关。出关时选定，默认正式制作，之后不改，重测沿用。实验关转正时用同样的画作、规格与种子重新出关。是否上线由册决定，不写进用途（R89） |
+| | `usage` | ENUM（`production` 正式制作、`experiment` 实验、`benchmark` 竞品对照） | 为什么做这一关。出关时选定，默认跟画作走（[B2-0020](0020-painting-handoff.md)），之后不改，重测沿用。实验关转正时用同样的画作、规格与种子重新出关。只有正式制作的关能进册发布，是否上线由册决定（R89、R90） |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 尺寸，显示「24×28」 |
 | | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；规模量只记录（[B2-0008](0008-metrics-and-specs.md) §1.3） |
 | | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度） |

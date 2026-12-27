@@ -40,7 +40,7 @@ export const PAGE_SIZE = 50;
 
 export const itemsSearch = z.strictObject({
   product: z.string().min(1).optional(),
-  review: z.enum(["ALL", "PENDING", "REJECTED", "APPROVED", "REFERENCE"]).optional(),
+  review: z.enum(["ALL", "PENDING", "REJECTED", "APPROVED"]).optional(),
   grade: z.array(z.string().min(1)).min(1).optional(),
   conditions: z.array(conditionSchema).min(1).max(20).optional(),
   // The router reads `q=12` as a number; a search text is a string either way.
