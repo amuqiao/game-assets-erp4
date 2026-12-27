@@ -47,7 +47,6 @@ import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { defaultLoop, descriptionOf, isAudio, waveformOf } from "../../lib/audio.ts";
-import { downloadBlob } from "../../lib/csv.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
 import { itemAction } from "../../lib/item-action.ts";
@@ -477,7 +476,6 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const ladder = useGradeLadder(gameId, item.product_id);
   const description = descriptionOf(product, item.attributes);
   const jobTypes = useJobTypes(gameId);
-  const { message } = App.useApp();
   const actionJobs =
     item.deleted_at === null
       ? (jobTypes.data?.items ?? []).filter((job) => itemAction(job)?.product === item.product_id)

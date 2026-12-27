@@ -150,11 +150,6 @@ const selectionCase = (product: string) => {
     inputs,
   };
 };
-function exampleParams(job: (typeof pixelBusGame.jobs)[number]) {
-  const first = job.examples?.[0];
-  if (!first) throw Error(`Missing example for ${job.type}`);
-  return first.params;
-}
 
 describeJobContract(pixelBusGame, [
   {

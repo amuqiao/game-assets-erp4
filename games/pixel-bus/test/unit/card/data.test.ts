@@ -20,9 +20,9 @@ describe("content rules", () => {
 
   test("repeated ids and words, unknown references and unmatched bans are all reported", () => {
     const input = fixture();
-    input.word_rules[0]!.status = "pending";
+    input.word_rules = input.word_rules.map((r) => ({ ...r, status: "pending" }));
     input.word_rules.push({ id: "religion", title: "x", status: "pending", note: "", words: ["Fox", "fox"] });
-    input.prompt_bans[1]!.word_rules = ["missing"];
+    input.prompt_bans = input.prompt_bans.map((b) => (b.id === "people" ? { ...b, word_rules: ["missing"] } : b));
     expect(() => parseContentRules(input)).toThrow(
       /religion is repeated[\s\S]*listed more than once[\s\S]*is banned but its word rule[\s\S]*unknown word rule missing/,
     );
