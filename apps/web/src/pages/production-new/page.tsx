@@ -28,7 +28,7 @@ import { actionParams, itemAction } from "../../lib/item-action.ts";
 import { Capabilities } from "./capabilities.tsx";
 import { MethodDirectory } from "./method-directory.tsx";
 import { Choice, MethodList } from "./method-list.tsx";
-import { methodGroups, singleLabel } from "./methods.ts";
+import { methodGroups } from "./methods.ts";
 import { ProductImport } from "./product-import.tsx";
 import { ProductionForm } from "./production-form.tsx";
 import type { NewProductionSearch } from "./search.ts";
@@ -332,7 +332,7 @@ export function NewProductionPage() {
               <Segmented
                 aria-label="生成方式"
                 options={[
-                  { label: singleLabel(jobType), value: method.entry_type },
+                  { label: "单次", value: method.entry_type },
                   { label: "批量", value: method.batch_type },
                 ]}
                 value={jobType.type}
@@ -354,7 +354,7 @@ export function NewProductionPage() {
                 }}
               />
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {singleLabel(jobType)}和批量分别保存草稿
+                单次和批量分别保存草稿
               </Typography.Text>
             </Flex>
           ) : null}

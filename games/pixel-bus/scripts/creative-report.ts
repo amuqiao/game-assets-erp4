@@ -1,10 +1,8 @@
-// 只读对照。离线推演抽取和请求，指定库存件时展示已落库的真实策划及各画幅的下一步请求。
+// 只读对照。离线推演抽取和请求，指定库存件时展示已落库的真实策划。
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "@erp4/sdk";
-import { artDirection, promptBudget } from "../src/server/art/chains/pixel-openai/direction.ts";
-import { ART_SIZES } from "../src/server/art/sizes.ts";
 import { conceptRequest, DIRECTIONS, drawIngredients, type Ingredients, STRATEGIES } from "../src/server/card/index.ts";
 import { CATEGORY_TITLES, VOCABULARY } from "../src/server/card/vocabulary.ts";
 import { decodeCreativeCard } from "../src/server/products/creative-card.ts";
@@ -56,7 +54,7 @@ for (const raw of values.item ?? []) {
   const card = decodeCreativeCard(await itemContent(id));
   const i = card.ingredients;
   cards.push(
-    `<article><small>${card.model === "fake-schema" ? "模拟供应商 · 仅验证合同 · " : ""}${esc(card.model)} · ${id}</small><h2>${esc(card.concept.title)} · ${esc(i.subject)}</h2><p>${esc(card.concept.summary_zh)}</p>${detail("创意原件", card)}${ART_SIZES.map((size) => detail(size.title + " 整图设计请求", artDirection(size, "whole", card, promptBudget("whole", size, i.seed)).messages)).join("")}</article>`,
+    `<article><small>${card.model === "fake-schema" ? "模拟供应商 · 仅验证合同 · " : ""}${esc(card.model)} · ${id}</small><h2>${esc(card.concept.title)} · ${esc(i.subject)}</h2><p>${esc(card.concept.summary_zh)}</p>${detail("创意原件", card)}</article>`,
   );
 }
 const html = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>创意卡 · 原料与策划对照</title><style>

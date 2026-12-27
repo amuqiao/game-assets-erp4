@@ -1,17 +1,12 @@
 import { createHash } from "node:crypto";
 import { z } from "@erp4/sdk";
 import { SplitMix64 } from "../../shared/core/random.ts";
-import { type CardData, type ImageKey, streamOf } from "./data.ts";
+import { streamOf } from "./data.ts";
 import { type Brief, bannedWords, contains, DIRECTIONS, SUBJECT_WEIGHTS } from "./params.ts";
 import { Category, VOCAB_VERSION, VOCABULARY, type VocabularyTerm } from "./vocabulary.ts";
-/** 每张候选的子种子：同一个根种子在任何链路里给出同样的序列。 */
-export function candidateSeeds(seed: number, count: number): bigint[] {
-  const rng = new SplitMix64(BigInt(seed));
-  return Array.from({ length: count }, () => rng.next());
-}
 
-/** 单张的抽卡种子：任务种子的第一个子种子。 */
-export const cardSeed = (seed: number): bigint => candidateSeeds(seed, 1)[0] as bigint;
+/** 抽取用的 64 位种子：任务种子的第一个子种子。 */
+const cardSeed = (seed: number): bigint => new SplitMix64(BigInt(seed)).next();
 
 /** 约束范围内没有可用词条。 */
 export class NoWordsError extends Error {
@@ -23,7 +18,7 @@ export class NoWordsError extends Error {
 }
 
 /** 按权重抽一项：抽一张 [0, 总权重) 的票，按顺序落到哪项算哪项。 */
-export function weighted<T extends { readonly weight: number }>(rng: SplitMix64, items: readonly T[]): T {
+function weighted<T extends { readonly weight: number }>(rng: SplitMix64, items: readonly T[]): T {
   let ticket = rng.below(items.reduce((sum, i) => sum + i.weight, 0));
   const picked = items.find((i) => {
     ticket -= i.weight;
@@ -31,13 +26,6 @@ export function weighted<T extends { readonly weight: number }>(rng: SplitMix64,
   });
   if (picked === undefined) throw new Error("weighted draw fell outside the weights");
   return picked;
-}
-
-/** 颜色数：参数优先；否则固定值，或按出图自己的流加权抽。 */
-export function imageColors(data: CardData, image: ImageKey, seed: bigint, given?: number): number {
-  if (given !== undefined) return given;
-  const { colors, stream } = data.images[image];
-  return "fixed" in colors ? colors.fixed : weighted(new SplitMix64(seed ^ stream), colors.weights).colors;
 }
 
 const AUXILIARY = { scene: 3, activity: 3, object: 2, food: 1, vehicle: 1 } as const;

@@ -1,16 +1,9 @@
 import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { PALETTE_SIZE } from "../../shared/index.ts";
-import {
-  ART_CELLS_MAX,
-  BACKDROP_MODEL,
-  BACKDROP_TITLE_MAX,
-  OPENAI_BACKDROP,
-  PROCEDURAL_BACKDROP,
-  validateBackdropContent,
-} from "../index.ts";
+import { ART_CELLS_MAX, validateBackdropContent } from "../index.ts";
 import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion } from "./attributes.ts";
 
-/** 背景（B2-0017 §3）：铺满的调色板像素画，不画角色；合成画作时垫在角色后面。读数按背景评估判合格，不合格不落件。 */
+/** 背景（B2-0017）：旧分层画作的背景层。已停止生产，保留声明供库存件与由它合成的画作追溯。 */
 export const backdrop = defineProduct({
   id: "backdrop",
   title: "画作背景",
@@ -20,7 +13,7 @@ export const backdrop = defineProduct({
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: BACKDROP_TITLE_MAX },
+      constraints: { min_length: 1, max_length: 100 },
       required: true,
       source: "GIVEN",
       description: "场景名称或程序主题与种子",
@@ -38,7 +31,10 @@ export const backdrop = defineProduct({
       name: "chain",
       title: "生成工艺",
       type: "ENUM",
-      enum_values: [OPENAI_BACKDROP, PROCEDURAL_BACKDROP].map(({ key, title }) => ({ value: key, title })),
+      enum_values: [
+        { value: "backdrop_openai", title: "AI 背景生成" },
+        { value: "backdrop_procedural", title: "程序绘制 · 主题场景" },
+      ],
       required: true,
       source: "GIVEN",
       key: true,
@@ -70,7 +66,7 @@ export const backdrop = defineProduct({
       name: "backdrop_model",
       title: "背景评估",
       type: "ENUM",
-      enum_values: [{ value: BACKDROP_MODEL.key, title: "背景评估 b1" }],
+      enum_values: [{ value: "b1", title: "背景评估 b1" }],
       required: true,
       source: "GIVEN",
       description: "判背景合格用的指标口径",

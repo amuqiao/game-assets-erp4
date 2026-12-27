@@ -1,16 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   bannedWords,
-  candidateSeeds,
   conceptRequest,
   contains,
   drawIngredients,
-  imageColors,
   SUBJECT_WEIGHTS,
 } from "../../../src/server/card/index.ts";
-import { parseFixture } from "./fixture.ts";
 
-const seeds = candidateSeeds(3, 30);
 describe("creative ingredients", () => {
   test("strategies share one subject stream and versioned origins", () => {
     for (let seed = 0; seed < 100; seed++) {
@@ -42,12 +38,5 @@ describe("creative ingredients", () => {
       expect(start.origins[0]?.category).toBe(category);
       expect(drawIngredients(0, { category, excluded: [start.subject] }).subject).not.toBe(start.subject);
     }
-  });
-  test("colors: the parameter wins, else the fixed value, else a draw from the weights", () => {
-    const data = parseFixture();
-    expect(imageColors(data, "whole", seeds[0] as bigint, 7)).toBe(7);
-    expect(imageColors(data, "sprite", seeds[0] as bigint)).toBe(9);
-    const drawn = new Set(seeds.map((s) => imageColors(data, "whole", s)));
-    expect([...drawn].every((c) => c === 12 || c === 13)).toBe(true);
   });
 });

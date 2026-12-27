@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
-import { cardShape } from "../../../src/server/card/index.ts";
+import { briefParam as brief } from "../../../src/server/card/index.ts";
 
-const { brief } = cardShape();
 test("a brief is optional, supports controlled inputs, and rejects ambiguous combinations", () => {
   expect(brief.parse(undefined)).toBeUndefined();
   expect(

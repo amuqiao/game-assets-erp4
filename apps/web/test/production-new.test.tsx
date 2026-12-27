@@ -473,30 +473,26 @@ test("a declared method switches exact Jobs and distinguishes calibration from r
   expect(submits()).toHaveLength(0);
 });
 
-test("discarding a design draft also resets local content controls to the actual defaults", async () => {
+test("discarding a creative draft clears the brief it filled", async () => {
   const entry = {
     ...DRAW,
     params_schema: {
       type: "object",
       properties: {
-        brief: { type: "object", "x-parameter-role": "ART_BRIEF", properties: { subject: { type: "string" } } },
-        design: {
+        brief: {
           type: "object",
-          title: "美术设计",
-          "x-parameter-role": "ART_DESIGN",
-          properties: { title: { type: "string", title: "画名" } },
-          required: ["title"],
+          "x-parameter-role": "CREATIVE_BRIEF",
+          properties: { subject: { type: "string", title: "主体" } },
         },
       },
     },
   };
   server.use(http.get("/api/games/card-lab/job-types", () => HttpResponse.json(page([entry]))));
-  localStorage.setItem(DRAFT, JSON.stringify({ design: { title: "熊猫" } }));
+  localStorage.setItem(DRAFT, JSON.stringify({ brief: { subject: "panda" } }));
   renderApp('/games/card-lab/production/new?type="card_lab.card_draw"');
-  expect(await screen.findByDisplayValue("熊猫")).toBeDefined();
+  expect(await screen.findByDisplayValue("panda")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
-  expect(await screen.findByText("生成新创意")).toBeDefined();
-  expect(screen.queryByText("使用已有美术设计")).toBeNull();
+  await waitFor(() => expect(screen.queryByDisplayValue("panda")).toBeNull());
   expect(stored(DRAFT)).toBeNull();
   expect(submits()).toHaveLength(0);
 });

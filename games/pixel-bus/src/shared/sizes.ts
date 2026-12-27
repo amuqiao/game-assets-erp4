@@ -9,7 +9,7 @@ export interface SizePreset {
   readonly height: number;
   /** 17×18 留空（单主体），其余铺满（场景，R3）。 */
   readonly fill: "sparse" | "full";
-  /** 颜色区间（R43、R59）：下限按尺寸固定、准入低于下限拒收（R31），上限进提示词（R25）。R59 照竞品「一个大角色」降到约一半。 */
+  /** 颜色区间（R43、R59）：下限按尺寸固定、准入低于下限拒收（R31），上限见 R25。R59 照竞品「一个大角色」降到约一半。 */
   readonly colors: { readonly min: number; readonly max: number };
   /** 单车上限 Smax 的默认值（R1、R26）；规格 `structure.seat_cap` 可改。 */
   readonly seatCap: number;

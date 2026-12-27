@@ -14,15 +14,15 @@ export const PIXEL_BUS_ERRORS = defineErrors([
   {
     code: "PIXEL_BUS_WRITE_FAILED",
     status: null,
-    title: "创意策划或美术设计失败",
-    hint: "看详情里文本子任务的失败码（被拒、超时或输出不可用）；没有买图，可以重试",
+    title: "创意策划失败",
+    hint: "看详情里文本子任务的失败码（被拒、超时或输出不可用），可以重试",
     retryable: true,
   },
   {
     code: "PIXEL_BUS_WRITE_INVALID",
     status: null,
-    title: "创意卡或美术设计不合格",
-    hint: "按详情核对文字设计的主体、短语与语言，或绘图指令的图形、色号与坐标。本次未购买图片",
+    title: "创意卡不合格",
+    hint: "按详情核对主体、必含与排除短语、语言和长度",
     retryable: false,
   },
   {
@@ -33,24 +33,10 @@ export const PIXEL_BUS_ERRORS = defineErrors([
     retryable: true,
   },
   {
-    code: "PIXEL_BUS_SCENE_INVALID",
-    status: null,
-    title: "几何背景指令无效",
-    hint: "请核对背景 JSON 中的图形、色号及坐标",
-    retryable: false,
-  },
-  {
     code: "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
     status: null,
     title: "画作不合格",
-    hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；重新出图、换尺寸、换画作或换规格",
-    retryable: false,
-  },
-  {
-    code: "PIXEL_BUS_ASSET_NOT_ADMITTED",
-    status: null,
-    title: "素材不合格",
-    hint: "看失败详情各候选越界的读数（背景：硬边、平均区域、孤立像素、保真）；重新出图会重新抽场景",
+    hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；在外部改好重新导入，或换画作、换规格",
     retryable: false,
   },
   {

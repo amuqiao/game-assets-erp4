@@ -19,7 +19,7 @@
 
 放错层的信号：unit 里出现 `vite build`、起容器、真实等待；integration 里在测纯业务规则。要更长的超时说明放错了层或输入太大，换层或注入小参数，而不是放宽超时。
 
-游戏编排 Job 的 unit 用例只想验证提交给子 Job 的请求（提示词、参数）时，让昂贵的子 Job 失败，用 `games/pixel-bus/test/unit/support/jobs.ts` 的 `settleOrchestrated`：失败时也返回已提交的子 Job，Job 在还原与评估之前结束；要落件的用例用最小的合法尺寸与放大倍数，整图尺寸的落件、重放、逐字节一致放 integration（pixel-bus 见 `test/integration/pixel-openai-full-size.test.ts`）。
+游戏编排 Job 的 unit 用例只想验证提交给子 Job 的请求（提示词、参数）时，让昂贵的子 Job 失败，并用 `runProduction` 的 `observe.submitted` 收集已提交的子 Job。要落件的用例用最小的合法尺寸与放大倍数，整图尺寸的落件、重放、逐字节一致放 integration。
 
 ## 怎么写
 

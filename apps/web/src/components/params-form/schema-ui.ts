@@ -77,7 +77,7 @@ export function textExample(schema: RJSFSchema): string | undefined {
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
   if (schema.readOnly === true) return { "ui:widget": "hidden" };
   const ui: UiSchema = {};
-  if (["ART_BRIEF", "CREATIVE_BRIEF"].includes(String(schema["x-parameter-role"]))) ui["ui:field"] = "artBrief";
+  if (schema["x-parameter-role"] === "CREATIVE_BRIEF") ui["ui:field"] = "artBrief";
   if (schema["x-parameter-role"] === "CONTRACT_ACTIVATION") ui["ui:widget"] = "contractActivation";
   if (schema["x-parameter-role"] === "MODEL_RENDER") {
     const key = schema["x-model-field"];
@@ -162,19 +162,12 @@ export function withDeclaredDefaults(schema: RJSFSchema, params: Record<string, 
 
 /** 子字段的选择只在当前来源下有效。 */
 export function dependentParams(schema: RJSFSchema, before: Record<string, unknown>, values: Record<string, unknown>) {
-  // 背景来源只能由来源选择器切换。清空子字段保留无效值，防止缺项变成购买 AI 背景。
   const next: Record<string, unknown> = { ...values };
   for (const [key, node] of Object.entries(schema.properties ?? {})) {
     if (asSchema(node)?.readOnly === true) delete next[key];
     const role = asSchema(node)?.["x-parameter-role"];
     const model = asSchema(node)?.["x-model-field"];
     if (role === "MODEL_RENDER" && typeof model === "string" && next[model] !== before[model]) delete next[key];
-    if (
-      ["SCENE_THEME", "SCENE_EVIDENCE", "REPLAY_EVIDENCE", "ART_CONCEPT"].includes(String(role)) &&
-      before[key] !== undefined &&
-      next[key] === undefined
-    )
-      next[key] = "";
   }
 
   return next;

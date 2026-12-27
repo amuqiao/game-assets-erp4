@@ -9,7 +9,7 @@ import type { ItemsService } from "@erp4/mod-items";
 import type { HttpServer } from "@erp4/platform";
 import { runInContext } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
-import { attachPngTrace, readPngTrace, sourcePng } from "@erp4/sdk/png/trace";
+import { attachPngTrace } from "@erp4/sdk/png/trace";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { readZip } from "./albums-harness.ts";
@@ -93,87 +93,52 @@ const PICTURES = [
   ["热气球", "pixel-bus-balloon-17x18.png"],
 ] as const;
 const fixturePng = (file: string) => readFileSync(new URL(`../fixtures/${file}`, import.meta.url)).toString("base64");
-async function importPainting(bytes: Uint8Array): Promise<string> {
-  const boundary = "----delivery";
-  const metadata = { product_id: "source_artwork", attributes: { name: "原画" }, sources: [], import_key: "ref" };
-  const payload = Buffer.concat([
-    Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-    ),
-    Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="content"; filename="r.png"\r\nContent-Type: image/png\r\n\r\n`,
-    ),
-    Buffer.from(bytes),
-    Buffer.from(`\r\n--${boundary}--\r\n`),
-  ]);
-  const response = await app.inject({
-    method: "POST",
-    url: `/api/games/${GAME}/items:import`,
-    headers: { ...HOST, "x-client": "CLI", "content-type": `multipart/form-data; boundary=${boundary}` },
-    payload,
-  });
-  expect(response.statusCode, response.body).toBe(201);
-  return response.json().id;
-}
-test("one reviewed original produces independently reviewed, traceable board selections", async () => {
-  const bytes = Buffer.from(fixturePng(PICTURES[0][1]), "base64");
-  const id = await importPainting(bytes);
-  const original = await itemOf(id);
-  expect(original.review.status).toBe("PENDING");
-  const marked = await sourcePng(bytes, id, original.content.sha256);
-  expect(readPngTrace(marked).content).toEqual(new Uint8Array(bytes));
-  const type = "pixel_bus.art_bead_import";
-  const types = await call("GET", "/job-types?page_size=200");
-  const schema = types.body.items.find((j: Json) => j.type === type).params_schema;
-  expect(schema["x-png-source-product"]).toBe("source_artwork");
-  expect(schema.properties.painting.readOnly).toBe(true);
-  expect(schema.properties.size.readOnly).toBe(true);
-  const make = (x: number) => {
+
+test("a batch of external pictures lands one item each, reviewed independently and blocked until approved", async () => {
+  const entries = PICTURES.map(([title, file], i) => {
+    const bytes = Buffer.from(fixturePng(file), "base64");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const dims = { width: 17, height: 18 };
-    const png = attachPngTrace(bytes, {
+    const marked = attachPngTrace(bytes, {
       format: "bead-output@1",
-      source: { id, sha256 },
+      source: { id: `external-${i}`, sha256 },
       sha256,
-      revision: "r" + x,
+      revision: `r${i}`,
       digest: sha256,
       engine: "fixture",
       recipe: "exact-grid",
       settings: { fit: "cover", maxColors: 8, outline: 0 },
       board: { width: 18, height: 18 },
       frame: { x: 0, y: 0, ...dims },
-      parent: { revision: "parent", digest: sha256 },
-      selection: { x, y: 0, ...dims },
+      selection: { x: 1, y: 0, ...dims },
     });
-    return { image: Buffer.from(png).toString("base64") };
-  };
-  const pending = await call("POST", "/jobs", { type, params: make(0) });
-  expect(pending.body.code, JSON.stringify(pending.body)).toBe("ITEM_NOT_APPROVED");
-  expect((await call("PUT", `/items/${id}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
-  const direct = await call("POST", "/jobs", {
-    type: "pixel_bus.level_make",
-    params: { artwork: id, spec: "starter" },
+    return { title, image: Buffer.from(marked).toString("base64") };
   });
-  expect(direct.status).toBe(422);
-  const ids: string[] = [];
-  for (const x of [0, 1]) {
-    const done = await run(type, make(x));
-    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
-    const child = await itemOf(done.result.items[0].item_id);
-    ids.push(child.id);
-    expect(child.review.status).toBe("PENDING");
-    expect(child.sources).toMatchObject([{ role: "painting", item: { id } }]);
-    expect((await call("GET", `/items/${child.id}/content`)).raw.toString("base64")).toBe(make(x).image);
+  const type = "pixel_bus.art_import_batch";
+  const refused = await call("POST", "/jobs", {
+    type,
+    params: { entries: [entries[0], { title: "坏图", image: "AAAA" }] },
+  });
+  expect(refused.status).toBe(422);
+  expect(refused.body.errors[0].pointer).toBe("/params/entries/1/image");
+  const done = await run(type, { entries, source: "外部工具" });
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  const ids = done.result.selected as string[];
+  expect(ids).toHaveLength(entries.length);
+  for (const [i, id] of ids.entries()) {
+    const item = await itemOf(id);
+    expect(item.review.status).toBe("PENDING");
+    expect(item.sources).toEqual([]);
+    // 外部标记只进报告，原件仍是同一张图。
+    expect((await call("GET", `/items/${id}/content`)).raw.toString("base64")).toBe(fixturePng(PICTURES[i]?.[1] ?? ""));
     const blocked = await call("POST", "/jobs", {
       type: "pixel_bus.level_make",
-      params: { artwork: child.id, spec: "starter" },
+      params: { artwork: id, spec: "starter" },
     });
     expect(blocked.body.code).toBe("ITEM_NOT_APPROVED");
   }
-  expect(new Set(ids).size).toBe(2);
   expect((await call("PUT", `/items/${ids[0]}/review`, { status: "REJECTED", revision: 0 })).status).toBe(204);
   expect((await itemOf(String(ids[1]))).review.status).toBe("PENDING");
-  expect((await itemOf(id)).review.status).toBe("APPROVED");
 });
 
 test("an imported reference is never reviewable or usable as level artwork", async () => {

@@ -2,9 +2,6 @@
 // 描边后异色不相接；对称；分区的块连通；Job 落件数等于 count，属性与报告完整，都不准入即失败。不断言旋钮默认值与读数数值。
 import { REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { assessBackdrop, validateBackdropContent } from "../../src/server/art/backdrop.ts";
-import { BACKDROP_THEMES, generateBackdrop } from "../../src/server/art/procedural/backdrop.ts";
-import { backdropProcedural } from "../../src/server/art/procedural/backdrop-job.ts";
 import {
   generate,
   type Knobs,
@@ -161,28 +158,6 @@ describe("pixel_bus.art_procedural", () => {
   });
 });
 
-describe("procedural backdrops", () => {
-  test("themes give repeatable full grids inside the color budget with a calm backdrop", () => {
-    for (const theme of Object.keys(BACKDROP_THEMES) as (keyof typeof BACKDROP_THEMES)[]) {
-      for (const seed of [1n, 7n, 13n]) {
-        const g = generateBackdrop(W, H, seed, theme, 10);
-        expect(generateBackdrop(W, H, seed, theme, 10)).toEqual(g);
-        expect(g.rows).toHaveLength(H);
-        expect(g.rows.every((r) => r.length === W)).toBe(true);
-        const colors = new Set(g.rows.join(""));
-        expect(colors.size).toBeLessThanOrEqual(10);
-        expect([...colors].every((c) => PALETTE.some((p) => p.key === c))).toBe(true);
-        expect(assessBackdrop(g, 1).hit).toBe(true);
-      }
-    }
-  });
-
-  test("invalid geometry and budgets are refused", () => {
-    expect(() => generateBackdrop(0, H, 1n, "clouds", 10)).toThrow(RangeError);
-    expect(() => generateBackdrop(W, H, 1n, "clouds", 1)).toThrow(RangeError);
-  });
-});
-
 test("abstract defaults respect each frame and native odd-width mirroring", () => {
   for (const size of ART_SIZES) {
     for (const seed of [1n, 7n, 13n]) {
@@ -198,20 +173,6 @@ test("abstract defaults respect each frame and native odd-width mirroring", () =
   }
 });
 
-test("small-frame theme backgrounds are native full grids within their frame budget", () => {
-  for (const size of ART_SIZES)
-    for (const theme of Object.keys(BACKDROP_THEMES) as (keyof typeof BACKDROP_THEMES)[]) {
-      const budget = Math.min(10, size.colors.max);
-      for (const seed of [1n, 7n, 13n]) {
-        const grid = generateBackdrop(size.width, size.height, seed, theme, budget);
-        expect(grid.rows.length).toBe(size.height);
-        expect(grid.rows.every((row) => row.length === size.width && !row.includes("."))).toBe(true);
-        expect(new Set(grid.rows.join("")).size).toBeLessThanOrEqual(budget);
-        expect(assessBackdrop(grid, 1).hit, size.key + ":" + theme + ":" + seed).toBe(true);
-      }
-    }
-});
-
 test.each(ART_SIZES)("abstract jobs emit $key and reject incompatible explicit knobs", async (size) => {
   const out = await runLeaf(artProcedural, { size: size.key, candidates: 8, count: 1, seed: 7 });
   expect(out.items).toHaveLength(1);
@@ -223,16 +184,6 @@ test.each(ART_SIZES)("abstract jobs emit $key and reject incompatible explicit k
   expect(ArtProceduralParams.safeParse({ size: size.key, colors: size.colors.max + 1 }).success).toBe(false);
 });
 
-test.each(ART_SIZES.flatMap((size) => Object.keys(BACKDROP_THEMES).map((theme) => ({ size, theme }))))(
-  "procedural backdrop $theme emits $size.key",
-  async ({ size, theme }) => {
-    const background = await runLeaf(backdropProcedural, { size: size.key, theme, seed: 7 });
-    expect(background.items[0]?.attributes.size).toBe(size.key);
-    expect(background.items[0]?.attributes.colors).toBeLessThanOrEqual(size.colors.max);
-    for (const item of background.items)
-      expect(validateBackdropContent(item.content.bytes, item.attributes)).toEqual([]);
-  },
-);
 test("odd-width frames reject region counts larger than their mirrored half", () => {
   expect(ArtProceduralParams.safeParse({ size: "s17x18", regions: 163, symmetry: "mirror" }).success).toBe(false);
   expect(ArtProceduralParams.safeParse({ size: "s17x18", regions: 163 }).success).toBe(false);

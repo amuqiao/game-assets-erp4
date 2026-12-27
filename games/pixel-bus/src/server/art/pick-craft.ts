@@ -4,7 +4,6 @@
 //   profile    准入的里按画面损失小 → 保真分高（缺项排后）→ 序号小，取前 `count` 张。
 //   admitted   准入的按序号取前 `count` 张（标定阶段用：画面区间还没有依据，按区间挑会把结构推向旧区间）。
 import { defineRegistry, registryContract, z } from "@erp4/sdk";
-import { lossOrder } from "./preferences.ts";
 
 export const PICK_CRAFT_KIND = "pick_craft";
 
@@ -53,6 +52,17 @@ export const PickCraftContract = registryContract({
 
 const eligible = (candidates: readonly PickCandidateInput[]) =>
   candidates.flatMap((c, i) => (c.admitted && !c.duplicate ? [i] : []));
+
+/** 按损失排的一项：序号、损失、保真分（没有原图可比时缺项）。 */
+interface LossRanked {
+  readonly index: number;
+  readonly loss: number;
+  readonly fidelity: number | null;
+}
+
+/** 损失小 → 保真分高（缺项排后）→ 序号小。 */
+const lossOrder = (a: LossRanked, b: LossRanked): number =>
+  a.loss - b.loss || (b.fidelity ?? -1) - (a.fidelity ?? -1) || a.index - b.index;
 
 const profile = PickCraftContract.define(
   { key: "profile", version: 1, title: "准入 → 损失小 → 保真分高（缺项排后）→ 序号小" },

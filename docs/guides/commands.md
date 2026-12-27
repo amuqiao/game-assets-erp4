@@ -68,8 +68,6 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 production plan` | `production plan <游戏> [Job类型] [--json]`  列出生产能力或指定方式的示例参数与连线、原料、检查点和可调用子任务 |
 | `erp4 job trace` | `job trace <游戏> <job_id> [--json]`  读取各次尝试的执行关系、完整步骤和直接子任务当前状态。根费用已包含子任务 |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
-| `erp4 image source` | `image source <游戏> <原件ID> --out <文件.png>` 下载带来源的副本。原件、审核状态保持不变 |
-| `erp4 image derive` | `image derive <游戏> <成品.png> --type <任务类型> [--title 名称] [--json] [--timeout 秒]` 通过公开交接任务验收成品，输出终态 |
 | `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536\|1536x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
 | `erp4 audio generate` | `audio generate <游戏> --type <SFX\|MUSIC\|VOICE> --prompt <文本\|@文件> --out <目录> [--duration <毫秒>] [--lyrics <文本\|@文件>] [--instrumental] [--sections <JSON\|@文件>] [--bpm <整数>] [--key <调性>] [--vocals <文本>] [--speakers <JSON\|@文件>] [--style <文本>] [--format MP3\|WAV] [--model <模型>] [--count 1–4] [--timeout 秒] [--json]`：按自定义参数生成音频（平台 `audio.custom`，真实供应商会花钱；模型不支持的参数受理即拒），等到终态并把音频下载到 `--out`；失败时也下载已买到的音频 |
 | `erp4 mcp` | `mcp`：stdio MCP 服务器，把各游戏声明的工具（G10）交给 agent，调用转发 G11；配置 `claude mcp add erp4 -- pnpm --silent erp4 mcp`（仓库已带 `.mcp.json`）；标准输入关闭时退出 0 |

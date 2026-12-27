@@ -1,7 +1,7 @@
 // 只策划画面故事，不引入任何画幅、构图预算或生图工艺。
 import { type OrchestrationContext, z } from "@erp4/sdk";
 import { TEXTS_GENERATE, type TextsGenerateRequest, TextsResult } from "../art/jobs.ts";
-import { CARDS } from "./data.ts";
+import { CONTENT_RULES } from "./data.ts";
 import { Ingredients, NoWordsError } from "./draw.ts";
 import { bannedWords, contains, DIRECTIONS, STRATEGIES } from "./params.ts";
 import { CATEGORY_TITLES } from "./vocabulary.ts";
@@ -65,7 +65,7 @@ export function conceptRequest(i: Ingredients): TextsGenerateRequest {
           subject: i.subject,
           inspirations: i.inspirations,
           required: i.required,
-          excluded: [...i.excluded, ...bannedWords, ...CARDS.bans],
+          excluded: [...i.excluded, ...bannedWords, ...CONTENT_RULES.bans],
         }),
       },
     ],

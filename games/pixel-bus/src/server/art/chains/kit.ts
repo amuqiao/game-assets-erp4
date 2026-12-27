@@ -40,7 +40,6 @@ import {
   artSizeTitle,
   type Composition,
   type ImportComposition,
-  layerPalette,
   resolveArtSize,
 } from "../sizes.ts";
 import { routeRows } from "./routes.ts";
@@ -49,7 +48,7 @@ export type { ChainCandidate, ChainInfo } from "../candidate.ts";
 
 /**
  * 链路自己的报告（ADR-0023 §2）：`before` 是评估之前的步骤（按链路顺序，顶层收起的节）；`rows` 是结论里另加的行；
- * `after` 是评估之后的步骤（如可读性评审）。底座补上结论、评估或挑选、生效配置，再给步骤编号。
+ * `after` 是评估之后的步骤。底座补上结论、评估或挑选、生效配置，再给步骤编号。
  */
 export interface ChainReport {
   readonly before?: readonly ReportBlock[];
@@ -57,18 +56,9 @@ export interface ChainReport {
   readonly after?: readonly ReportBlock[];
 }
 
-type SizeLabelMode = Composition | "sprite" | "backdrop";
-function sizeLabel(key: string, composition?: SizeLabelMode) {
-  const size = artSizeByKey(key);
-  const layer = layerPalette(size);
-  if (composition === "sprite") return `${size.title}，透明角色，${layer.spriteMin}–${layer.spriteMax} 色`;
-  if (composition === "backdrop") return `${size.title}，铺满背景，${layer.backgroundMin}–${size.colors.max} 色`;
-  return artSizeTitle(resolveArtSize(key, composition));
-}
-
 /** 预设尺寸参数（`sizes` 是链路支持的尺寸，默认 38×52）。 */
-export const sizeParam = (sizes: readonly string[], composition?: SizeLabelMode) =>
-  choice(Object.fromEntries(sizes.map((k) => [k, sizeLabel(k, composition)])))
+const sizeParam = (sizes: readonly string[], composition?: Composition) =>
+  choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(resolveArtSize(k, composition))])))
     .default(DEFAULT_SIZE)
     .meta({
       title: "画作尺寸",
@@ -81,11 +71,11 @@ const seedParam = () =>
     description: "留空自动生成。相同种子可复现随机选择。",
   });
 
-/** 单张链路的参数（B2-0017 §4）：尺寸、种子与链路自己的旋钮；一个种子一张图，没有候选数、产出数与挑选规则。 */
+/** 单张链路的参数（B2-0016 §7）：尺寸、种子与链路自己的旋钮；一个种子一张图，没有候选数、产出数与挑选规则。 */
 export function singleParams<S extends z.core.$ZodLooseShape>(
   shape: S,
   sizes: readonly string[],
-  composition?: SizeLabelMode,
+  composition?: Composition,
 ) {
   return z.strictObject({ size: sizeParam(sizes, composition), seed: seedParam(), ...shape });
 }
@@ -188,15 +178,15 @@ export function finishChain(
   return { items };
 }
 
-/** 落件前的规范化：合并到尺寸的颜色上限（评估与可读性评审都量它）。 */
-export const landingGrid = (grid: Grid, size: ArtSize): Grid => mergeToN(grid, size.colors.max).grid;
+/** 落件前的规范化：合并到尺寸的颜色上限。 */
+const landingGrid = (grid: Grid, size: ArtSize): Grid => mergeToN(grid, size.colors.max).grid;
 
 function inspectForLanding(raw: ChainCandidate, size: ArtSize) {
   return inspectCandidate(raw.exact ? raw : { ...raw, grid: landingGrid(raw.grid, size) }, size);
 }
 
 /**
- * 单张落件（B2-0017 §4）：规范化 → 评估 → 合格即落一件、不合格以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败。没有挑选，
+ * 单张落件（B2-0016 §7）：规范化 → 评估 → 合格即落一件、不合格以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败。没有挑选，
  * 不记挑选规则；多张的比较交给批量（按偏好打推荐）。
  */
 export function finishSingle(

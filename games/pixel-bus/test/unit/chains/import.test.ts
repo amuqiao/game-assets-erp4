@@ -1,7 +1,7 @@
 // 导入成品（B2-0020）：逐格保留，受理前核对全部准入判据，来源记录只进报告。
 import { createHash } from "node:crypto";
 import { encodePng } from "@erp4/sdk/png";
-import { attachPngTrace, sourcePng } from "@erp4/sdk/png/trace";
+import { attachPngTrace } from "@erp4/sdk/png/trace";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../module.ts";
@@ -108,7 +108,6 @@ describe("art_import", () => {
     expect(problem(traced({ sha256: "0".repeat(64) }))).toContain("不一致");
     expect(problem(traced({ board: { width: 38, height: 52 } }))).toContain("选区");
     expect(problem(traced({ format: "bead-output@9" }))).toContain("来源记录");
-    expect(problem(await sourcePng(artworkPng(presetGrid("s17x18")), "painting"))).toContain("来源记录");
   });
 });
 

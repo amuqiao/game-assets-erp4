@@ -1,9 +1,9 @@
 import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { PALETTE_SIZE } from "../../shared/index.ts";
-import { OPENAI_SPRITE_ASSET, SPRITE_MODEL, SPRITE_TITLE_MAX, validateSpriteContent } from "../index.ts";
+import { validateSpriteContent } from "../index.ts";
 import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion } from "./attributes.ts";
 
-/** 角色（B2-0017 §3）：画面大小的透明层，角色画在它在画面里的位置；合成画作时直接盖在背景上。读数按角色评估判合格。 */
+/** 角色（B2-0017）：旧分层画作的角色层。已停止生产，保留声明供库存件与由它合成的画作追溯。 */
 export const sprite = defineProduct({
   id: "sprite",
   title: "画作角色",
@@ -13,7 +13,7 @@ export const sprite = defineProduct({
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: SPRITE_TITLE_MAX },
+      constraints: { min_length: 1, max_length: 200 },
       required: true,
       source: "GIVEN",
       description: "美术设计的角色名称",
@@ -31,7 +31,7 @@ export const sprite = defineProduct({
       name: "chain",
       title: "生成工艺",
       type: "ENUM",
-      enum_values: [{ value: OPENAI_SPRITE_ASSET.key, title: OPENAI_SPRITE_ASSET.title }],
+      enum_values: [{ value: "sprite_openai", title: "AI 角色生成" }],
       required: true,
       source: "GIVEN",
       key: true,
@@ -61,7 +61,7 @@ export const sprite = defineProduct({
       name: "sprite_model",
       title: "角色评估",
       type: "ENUM",
-      enum_values: [{ value: SPRITE_MODEL.key, title: `角色评估 ${SPRITE_MODEL.key}` }],
+      enum_values: [{ value: "s2", title: "角色评估 s2" }],
       required: true,
       source: "GIVEN",
       description: "判角色合格用的指标口径",

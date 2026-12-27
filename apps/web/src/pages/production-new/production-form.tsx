@@ -36,7 +36,7 @@ import {
 } from "../../lib/audio-capabilities.ts";
 import { browserTimezone } from "../../lib/cron.ts";
 import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
-import { ArtUsage, artworkUsage } from "./art-usage.tsx";
+import { CreativeUsage, creativeTexts } from "./creative-usage.tsx";
 import { ProductionPreview } from "./draft-preview.tsx";
 import { usePreflight } from "./preflight.tsx";
 import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
@@ -154,7 +154,7 @@ export function ProductionForm({
   const [params, setParams] = useState(() => defaults(start.params));
   const [initialParams] = useState(params);
   useEffect(() => onParams?.(params, initialParams), [onParams, params, initialParams]);
-  const usage = artworkUsage(jobType, params);
+  const texts = creativeTexts(jobType, params);
   const effective = (values: Record<string, unknown>) =>
     seedEnabled && values.seed === undefined ? { ...values, seed: previewSeed } : values;
   const preflight = usePreflight(gameId, preflightConfig, effective(params), schema);
@@ -430,7 +430,7 @@ export function ProductionForm({
                 />
               )}
               {preflight.view}
-              {usage ? <ArtUsage gameId={gameId} {...usage} quality={params.quality} /> : null}
+              {texts === null ? null : <CreativeUsage gameId={gameId} texts={texts} />}
               <Flex align="center" gap="middle">
                 <Button type="primary" htmlType="submit" disabled={preflight.blocked} loading={pending}>
                   {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}

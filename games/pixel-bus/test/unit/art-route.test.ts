@@ -12,7 +12,7 @@ test("every registered art method has a unique route and usable reference notes"
     expect(method.route).toEqual({
       code: info.code,
       family: info.family,
-      ...(key === "art_split_openai" ? {} : { output: { attribute: "chain", value: key } }),
+      output: { attribute: "chain", value: key },
     });
     expect(info.code).toMatch(/^[A-E][1-9]\d*$/);
     expect(info.family.length).toBeGreaterThan(0);
@@ -29,19 +29,16 @@ test("every registered art method has a unique route and usable reference notes"
   expect(() => routeInfo("other")).toThrow();
 });
 
-test("only guided generation grants its source image to a model", () => {
-  const artwork = pixelBusGame.products.find((p) => p.id === "artwork");
-  for (const [name, role, grant] of [
-    ["convert", "original", false],
-    ["perfect", "original", false],
-    ["pixeloe", "original", false],
-    ["reference", "reference", true],
-  ] as const) {
-    const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.art_lab_${name}`);
-    if (job?.kind !== "PRODUCTION") throw Error("Missing production declaration");
-    expect(job.inputs).toEqual([role]);
-    const source = artwork?.sources?.find((s) => s.role === role);
-    expect(source?.product).toBe("reference_image");
-    expect(source?.reference === true).toBe(grant);
-  }
+test("the import leads production and every procedural picture stays a calibration entry", () => {
+  const purposes = Object.fromEntries(
+    (pixelBusGame.production_methods ?? [])
+      .filter((m) => m.axis?.key === "artwork_size")
+      .map((m) => [m.type.replace("pixel_bus.", ""), m.purpose]),
+  );
+  expect(purposes).toEqual({
+    art_import: "PREFERRED",
+    art_procedural: "CALIBRATION",
+    art_chibi: "CALIBRATION",
+    art_icon: "CALIBRATION",
+  });
 });

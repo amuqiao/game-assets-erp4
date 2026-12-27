@@ -6,7 +6,7 @@ import {
   CHAIN_INFOS,
   PICK_CRAFTS,
   PICTURE_MODEL,
-  READABLE_VALUES,
+  RETIRED_CHAINS,
   SYMMETRIES,
   SYMMETRY_TITLES,
   validateArtworkContent,
@@ -72,11 +72,7 @@ export const artwork = defineProduct({
       name: "chain",
       title: "生成工艺",
       type: "ENUM",
-      enum_values: [
-        ...CHAIN_INFOS.map((c) => ({ value: c.key, title: c.title })),
-        // 只用于解释库存件的生成记录。删除已有枚举会冻结整类关卡画作，不能再审核或出关。
-        { value: "art_pixel_openai", title: "历史整图生成" },
-      ],
+      enum_values: [...[...CHAIN_INFOS, ...RETIRED_CHAINS].map((c) => ({ value: c.key, title: c.title }))],
       required: false,
       source: "GIVEN",
       key: true,
@@ -146,12 +142,15 @@ export const artwork = defineProduct({
       name: "readable",
       title: "可读性",
       type: "ENUM",
-      enum_values: [...READABLE_VALUES],
+      enum_values: [
+        { value: "READABLE", title: "认得出" },
+        { value: "DOUBTFUL", title: "存疑" },
+      ],
       required: false,
       source: "MEASURED",
       key: true,
       description:
-        "评审读数（付费出画默认评审，没测成时为空）：本机图文匹配模型在通用干扰题材里把卡的题材排第 1 为认得出，否则存疑；只记录，不参与准入与挑选",
+        "旧生图画作的评审读数：本机图文匹配模型在通用干扰题材里把卡的题材排第 1 为认得出，否则存疑。只记录，现行画作为空",
     },
     {
       name: "fidelity",
@@ -311,17 +310,8 @@ export const artwork = defineProduct({
   title_attribute: "title",
   summary_attributes: ["size", "colors", "source_kind", "picture_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  // 加工件保留来源画作，合成件保留实际使用的图层。
+  // 只供旧件追溯，现行画作都没有来源件。删除在用的来源角色须先处理库存件（ADR-0043）。
   sources: [
-    {
-      role: "painting",
-      title: "来源画作",
-      product: "source_artwork",
-      required: false,
-      production_only: true,
-      required_on_restore: true,
-    },
-    // 只有 B3 授权云端生图读取引导图。纯算法的原图来源不触发生图供应商校验。
     { role: "original", title: "转换原图", product: "reference_image", required: false, production_only: true },
     {
       role: "reference",

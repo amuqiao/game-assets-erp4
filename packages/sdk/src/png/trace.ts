@@ -1,4 +1,4 @@
-// 单 PNG 交接。此入口同时用于网页和 CLI，不加载 Node 解码器。仅插入元数据，保留原图字节。
+// PNG 里的 BeadTrace 来源标记：外部工具写入，导入时读取。仅增删元数据，保留图像字节。
 const encoder = new TextEncoder();
 const keyword = encoder.encode("BeadTrace\0");
 const prefix = encoder.encode("BeadTrace\0\0\0\0\0");
@@ -48,24 +48,16 @@ export function hasPngTrace(png: Uint8Array) {
 
 export function readPngTrace(png: Uint8Array) {
   const { trace, at } = scan(png);
-  if (!trace) throw Error("缺少 PNG 来源标记，请使用带来源的原格导出文件");
+  if (!trace) throw Error("缺少 PNG 来源标记");
   const content = new Uint8Array(trace.at + 12);
   content.set(png.subarray(0, trace.at));
   content.set(png.subarray(at), trace.at);
   return { metadata: JSON.parse(trace.json) as unknown, content };
 }
 
-export async function sourcePng(png: Uint8Array, id: string, expectedSha256?: string) {
-  if (!id || id.length > 96 || id.trim() !== id) throw Error("原件标识无效");
-  const bytes = await globalThis.crypto.subtle.digest("SHA-256", new Uint8Array(png));
-  const sha256 = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
-  if (expectedSha256 !== undefined && expectedSha256 !== sha256) throw Error("原件内容与登记摘要不一致");
-  return attachPngTrace(png, { format: "bead-source@1", source: { id, sha256 }, sha256 });
-}
-
 export function attachPngTrace(png: Uint8Array, metadata: Record<string, unknown>) {
   const { trace, at } = scan(png);
-  if (trace) throw Error("原件已带来源标记，不能重复添加");
+  if (trace) throw Error("图片已带来源标记，不能重复添加");
   const json = encoder.encode(JSON.stringify(metadata));
   if (json.length > 16384) throw Error("来源标记过大");
   const size = prefix.length + json.length;

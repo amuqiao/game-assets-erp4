@@ -1,7 +1,6 @@
 // 生产入口按 G3 的关系折叠。历史记录、预设、重新生产与定时仍指向精确的任务类型。
 import type { RJSFSchema } from "@rjsf/utils";
 import type { JobType } from "../../api/queries/games.ts";
-import { asSchema } from "../../components/params-form/schema-ui.ts";
 
 export function methodGroups(types: readonly JobType[], product: string) {
   const standard: JobType[] = [],
@@ -34,18 +33,6 @@ export function byRoute(a: JobType, b: JobType) {
 export function methodDetails(job: JobType) {
   const props = (job.params_schema as RJSFSchema).properties ?? {};
   const sizes = job.production_method?.axis?.values.map((value) => value.title);
-  const split = Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "SCENE_THEME");
-  const mode = job.production_method?.batch_type
-    ? `${singleLabel(job)} / 批量`
-    : split
-      ? "AI 背景 / 程序背景"
-      : props.candidates
-        ? "多候选"
-        : null;
+  const mode = job.production_method?.batch_type ? "单次 / 批量" : props.candidates ? "多候选" : null;
   return { sizes: sizes?.join(" · "), mode };
-}
-
-export function singleLabel(job: JobType) {
-  const props = (job.params_schema as RJSFSchema).properties ?? {};
-  return Object.values(props).some((p) => asSchema(p)?.["x-parameter-role"] === "ART_BRIEF") ? "单张" : "单次";
 }

@@ -35,7 +35,7 @@ export function creativeCardAttributes(content: Uint8Array): AttributeValues {
 export const creativeCard = defineProduct({
   id: "creative_card",
   title: "创意卡",
-  description: "与画幅无关的创意策划。保留主体、画面故事和抽取依据，可多次用于不同画幅与生图方式。",
+  description: "与画幅无关的创意策划。保留主体、画面故事和抽取依据，可多次用作外部作画的题目。",
   attributes: [
     {
       name: "title",

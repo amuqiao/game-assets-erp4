@@ -39,7 +39,7 @@ const texts = { openai: null };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and every game; the engine types are the games' adapted Jobs", () => {
-    // Pixel Bus 像素画链路由清单推出（B2-0017），这里取声明里的出画 Job。
+    // Pixel Bus 画作工艺由清单推出（B2-0016），这里取声明里的出画 Job。
     const chainJobs = (GAMES.find((g) => g.id === "pixel-bus")?.jobs ?? []).filter(
       (j) => j.type.startsWith("pixel_bus.art_") && j.kind === "PRODUCTION",
     ) as { type: string; execution: string }[];
@@ -125,7 +125,7 @@ describe("assembleHost", () => {
       ["card_lab.combo_make", "PRODUCTION", "LEAF", "jobs.default"],
       ["card_lab.deck_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["card_lab.card_draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      // pixel-bus 的像素画链路（B2-0017）：清单推出，出画 Job 都在默认队列。
+      // pixel-bus 的画作工艺（B2-0016）：清单推出，出画 Job 都在默认队列。
       ["pixel_bus.creative_card_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.creative_card_make_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ...chainJobs.map((j) => [
@@ -135,13 +135,6 @@ describe("assembleHost", () => {
         j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
       ]),
       ["pixel_bus.art_import_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "jobs.default"],
-      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "production.batch"],
-      // 付费出图的批量（B2-0017 §4）：每条一个单张，平台批量按偏好推荐。
-      ["pixel_bus.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["pixel_bus.backdrop_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       ["pixel_bus.level_remeasure", "PRODUCTION", "LEAF", "jobs.compute"],
       // The CPU leaves of pixel-bus's level orchestration run on the thread-pool queue (B2-0010 §6).
@@ -151,8 +144,6 @@ describe("assembleHost", () => {
       // 风格（ADR-0042 §3）：定版是叶子，参考图生成编排一个生图子 Job。
       ["pixel_bus.style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
       ["pixel_bus.reference_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.source_artwork_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["pixel_bus.source_artwork_generate_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       // 皮肤图、界面图与零件套（ADR-0042 §4）：各编排一个生图子 Job。
       ["pixel_bus.skin_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.home_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],

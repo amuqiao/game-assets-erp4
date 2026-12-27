@@ -1,5 +1,5 @@
-import { choice, itemRef, z } from "@erp4/sdk";
-import { CARDS, type CardData, WORD_MAX } from "./data.ts";
+import { choice, z } from "@erp4/sdk";
+import { CONTENT_RULES, WORD_MAX } from "./data.ts";
 import { CATEGORY_TITLES } from "./vocabulary.ts";
 
 export const STRATEGIES = { free: "自由创作", guided: "方向引导", collision: "灵感碰撞" } as const;
@@ -13,7 +13,7 @@ export const SUBJECT_WEIGHTS = {
   person: 10,
   fantasy: 10,
 } as const;
-export const bannedWords = CARDS.wordRules.filter((r) => r.status === "banned").flatMap((r) => r.words);
+export const bannedWords = CONTENT_RULES.wordRules.filter((r) => r.status === "banned").flatMap((r) => r.words);
 export function contains(text: string, phrase: string) {
   const value = text.toLowerCase(),
     word = phrase.toLowerCase();
@@ -71,36 +71,8 @@ const BriefSchema = z
     if (new Set(words).size !== words.length) issue("subject", "请勿重复指定相同的词");
   });
 export type Brief = z.output<typeof BriefSchema>;
-export function cardShape(role: "ART_BRIEF" | "CREATIVE_BRIEF" = "ART_BRIEF") {
-  return {
-    brief: BriefSchema.optional().meta({
-      title: "创意简报",
-      "x-parameter-role": role,
-    }),
-  };
-}
-export const creativeRef = itemRef("creative_card").min(1, "请选择要复用的创意卡").optional().meta({
-  title: "已有创意卡",
-  "x-parameter-role": "ART_CONCEPT",
-  description: "保留创意，按画幅重新设计，不重复策划。",
+/** 创意要求参数。 */
+export const briefParam = BriefSchema.optional().meta({
+  title: "创意要求",
+  "x-parameter-role": "CREATIVE_BRIEF",
 });
-/** 记下的设计：字段名 → 文字（重放、调优时给出，不再调文本模型）。 */
-export function designRecord(key: string, data: CardData = CARDS) {
-  const pictureDesign = data.designs.get(key);
-  if (!pictureDesign) throw new Error("Missing picture design declaration");
-  return z.strictObject(
-    Object.fromEntries(
-      pictureDesign.fields.map((field) => [
-        field.key,
-        z
-          .string()
-          .min(field.empty_ok ? 0 : 1)
-          .max(field.max)
-          .meta({
-            title: field.title,
-            description: field.ascii ? `用英文填写，最多 ${field.max} 个字符` : `用中文填写，最多 ${field.max} 个字符`,
-          }),
-      ]),
-    ),
-  );
-}

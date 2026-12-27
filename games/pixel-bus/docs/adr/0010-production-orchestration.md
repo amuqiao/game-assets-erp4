@@ -5,7 +5,7 @@
 
 ## 结论
 
-2026-12-23 用户采纳生产线收口。预检与正式出关共用 admitLevel，固定种子后生成同一合色网格、车队、生效要求及摘要。level_preflight 工具接收原画 PNG 与正式任务参数，纯计算展示车辆、人数、颜色、步数界限与具体冲突。它不求解或购买内容，不能承诺可解或命中。每个正式候选再复核实际派车步数，失败不计可保留候选。工作台和 CLI 使用相同工具合同。
+2026-12-23 用户采纳生产线收口。预检与正式出关共用 admitLevel，固定种子后生成同一合色网格、车队、生效要求及摘要。level_preflight 工具接收画作 PNG 与正式任务参数，纯计算展示车辆、人数、颜色、步数界限与具体冲突。它不求解或购买内容，不能承诺可解或命中。每个正式候选再复核实际派车步数，失败不计可保留候选。工作台和 CLI 使用相同工具合同。
 
 出关 = ORCHESTRATED 产件根 Job `pixel_bus.level_make(artwork, spec, mechanisms?, seed?, candidates, count, config?)`：**按规格 + 种子生产**，参数里没有关序或产品档位。出关借鉴深度学习训练的组织方式：**流程骨架固定**（准入 → 按波构造 → 精测 → 挑选 → 兜底 → 落件），**可替换节点按平台的登记门槛决定是否登记**（ADR-0027 §10）：现在只有难度模型（尺子）登记，排布、加难选择、不可达时的处理各只有一种做法，与其余节点一样是骨架代码，**准入时冻结完整的生效配置、难度模型版本与骨架版本**，子 Job 与报告只用这份冻结值。参数分两份：**规格**写「要什么关」（难度模型 + 难度区间 + 约束，[B2-0008](0008-metrics-and-specs.md) §3），**配置**写「怎么做」（参数，§4，可省略，省略即默认）。CPU 重活放在两种叶子子 Job：`pixel_bus.level_build`（一个候选的构造 + 受控加难 + 快测）与 `pixel_bus.level_measure`（一个候选的精测），都在 `jobs.compute` 队列。**一候选一子 Job**（R35），重跑粒度即候选。按波推进、波边界判停；结果只由参数、种子与代码决定。命中不了规格时按不可达策略处理，首版 `nearest` 照样产出最近的可解关，`spec_hit = false`。档位不在这里出现。
 
@@ -24,7 +24,7 @@
 
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
-| 出画链路（`sprite_openai`、`backdrop_openai` 及其 `_batch`，另有 `art_split_openai`、`art_compose`） | 单张生成用 PRODUCTION / ORCHESTRATED，分层生成用 COMPOSITE，合成用 LEAF，多张用 BATCH | 编排 / 默认 | 一个种子一张图，多张走批量；美术设计 `texts.generate` 与生图 `images.generate` 是 INTERNAL 子 Job，失败只重跑那一个，已买的不重买（[B2-0016](0016-art-chains.md) §1、[B2-0017](0017-sprites-backdrops-and-composition.md) §4） |
+| `pixel_bus.creative_card_make` | PRODUCTION · ORCHESTRATED，付费文字 | 编排 | 创意卡策划，一次 `texts.generate` 子 Job，批量用 `creative_card_make_batch`（[B2-0005](0005-artwork-data.md) §1） |
 | `pixel_bus.art_import` | PRODUCTION · LEAF，免费 | 默认 | 成品 PNG → 受理前核对准入 → 逐格保留的画作件，批量用 `art_import_batch`（[B2-0020](0020-painting-handoff.md)） |
 | `pixel_bus.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；流程骨架见 §2；产出 1–3 件关卡 |
 | `pixel_bus.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 一个候选：排布 → 加难 → 快测；纯计算，崩溃整段重跑结果一致 |

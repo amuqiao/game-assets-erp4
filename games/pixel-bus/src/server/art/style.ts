@@ -21,7 +21,7 @@ export interface Style {
 }
 
 /** 算硬边的明度差（CIELAB L*，0–100）。 */
-export const HARD_EDGE_LIGHTNESS = 25;
+const HARD_EDGE_LIGHTNESS = 25;
 
 const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
 const lightnessOf = new Map(PALETTE.map((c) => [c.key, rgbToLab(c.rgb[0], c.rgb[1], c.rgb[2])[0]]));

@@ -1,7 +1,6 @@
 import { activation } from "../../src/server/audio/batch.ts";
 import { bakePlan } from "../../src/server/bake-plan.ts";
 import { levelJson, sizePreset } from "../../src/shared/index.ts";
-import { beadExample } from "./support/bead.ts";
 import { makeLevel } from "./support/built-level.ts";
 // Job 接入测试（ADR-0027 §7）：pixel-bus 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
@@ -10,25 +9,14 @@ import { makeLevel } from "./support/built-level.ts";
 import { encodeWav } from "@erp4/sdk/audio";
 import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
-import { vi } from "vitest";
 import { pixelBusGame } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
-import { labConvert, labPerfect, labPixelOE } from "../../src/server/art/chains/lab/convert.ts";
-import { labDirect } from "../../src/server/art/chains/lab/direct.ts";
-import { labBead, labSketch } from "../../src/server/art/chains/lab/image.ts";
-import { labInstruct } from "../../src/server/art/chains/lab/instruct.ts";
-import { drawCommands, INSTRUCT_EXAMPLE } from "../../src/server/art/chains/lab/instruct-draw.ts";
-import { artLabMatrix } from "../../src/server/art/chains/lab/matrix.ts";
-import { labReference } from "../../src/server/art/chains/lab/reference.ts";
-import { labRefine } from "../../src/server/art/chains/lab/refine.ts";
-import { labScene } from "../../src/server/art/chains/lab/scene.ts";
 import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
-import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
-import { PIXEL_DESIGN, textsResult } from "./support/plans.ts";
+import { textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 /** 组图：3 格（两格皮肤图、一格界面图），按 Job 自己挑的网格画，余下的格留空。 */
@@ -63,11 +51,6 @@ const SHEET_ITEM = {
   media_type: "image/png",
 };
 
-// 合同用例用已知格图隔离可选 Python 环境，真实上游用实验室四题回放验收。
-vi.mock("../../src/server/art/chains/lab/original.ts", () => ({
-  runOriginal: async (method: string, cells: unknown) => ({ cells, detail: method }),
-}));
-
 const art = artworkInput("s17x18", "猫");
 const sourceColors = art.attributes.colors;
 if (typeof sourceColors !== "number") throw new Error("Missing fixture color count");
@@ -97,46 +80,21 @@ const STYLE_ITEM = {
   content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat" }),
   media_type: STYLE_MEDIA_TYPE,
 };
-/** 合成的输入件：画面大小的角色层或背景（属性只给合成读的几项）。 */
-const layerInput = (
-  item_id: string,
-  product: string,
-  grid: Parameters<typeof artworkPng>[0],
-  attributes: Record<string, string>,
-) => ({
-  item_id,
-  product,
-  attributes: { size: "s38x52", ...attributes },
-  content: artworkPng(grid),
-  media_type: "image/png",
-});
-const pixelArt = encodePng(
-  renderFakeAi(pixelArtGrid(24, 28, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
-);
+const pixelArt = artworkPng(presetGrid("s24x28"));
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
-const SPRITE_PNG = encodePng(
-  renderFakeAi(outlinedSpriteGrid(38, 52), { scale: 12, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
-);
-const BACKDROP_PNG = encodePng(
-  renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
-);
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
-// 平台子 Job `texts.generate` 的替身：给一份合格的设计（像素链路）。
-const texts = async ({ callKey }: { callKey: string }) => ({
-  result: textsResult(
-    callKey === "concept"
-      ? {
-          title: "狐狸",
-          subject: "fox",
-          summary_zh: "小狐狸在海边冲浪。",
-          concept: "fox surfing",
-          action: "surfing",
-          props: "surfboard",
-          emotion: "happy",
-          environment: "beach",
-        }
-      : { ...PIXEL_DESIGN, background: "fox shaped dune near the sea" },
-  ),
+// 平台子 Job `texts.generate` 的替身：给一份合格的创意。
+const texts = async () => ({
+  result: textsResult({
+    title: "狐狸",
+    subject: "fox",
+    summary_zh: "小狐狸在海边冲浪。",
+    concept: "fox surfing",
+    action: "surfing",
+    props: "surfboard",
+    emotion: "happy",
+    environment: "beach",
+  }),
 });
 const renderPng = encodePng({ width: 4, height: 3, data: new Uint8Array(4 * 3 * 4).fill(255) });
 const readModelRender = async () => ({ png: renderPng, image_id: `sha256:${"a".repeat(64)}`, width: 4, height: 3 });
@@ -316,66 +274,7 @@ describeJobContract(pixelBusGame, [
     type: "pixel_bus.art_procedural",
     params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
-  ...[labBead.job, labSketch.job].map((job) => ({
-    name: job.title,
-    type: job.type,
-    params: exampleParams(job),
-    evidence: [
-      evidence(
-        "ev-1",
-        encodePng(
-          renderFakeAi(pixelArtGrid(38, 52, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n })
-            .image,
-        ),
-      ),
-    ],
-    stubs: { "images.generate": images },
-  })),
-  ...[labConvert.job, labPerfect.job, labPixelOE.job].map((job) => ({
-    name: job.title,
-    type: job.type,
-    params: { name: "原图实验", evidence: "ev-1" },
-    evidence: [evidence("ev-1", artworkPng(presetGrid("s38x52")))],
-  })),
-  { name: labScene.job.title, type: labScene.job.type, params: exampleParams(labScene.job) },
-  {
-    name: labDirect.job.title,
-    type: labDirect.job.type,
-    params: exampleParams(labDirect.job),
-    stubs: { "texts.generate": async () => ({ result: textsResult({ rows: drawCommands(INSTRUCT_EXAMPLE).rows }) }) },
-  },
-  {
-    name: labRefine.job.title,
-    type: labRefine.job.type,
-    params: exampleParams(labRefine.job),
-    stubs: {
-      "texts.generate": async ({ callKey }) => ({
-        result: textsResult(
-          callKey === "drawing-0" ? INSTRUCT_EXAMPLE : { drawing: INSTRUCT_EXAMPLE, critique: "保持大轮廓" },
-        ),
-      }),
-    },
-  },
-  {
-    name: labReference.job.title,
-    type: labReference.job.type,
-    params: { ...exampleParams(labReference.job), reference: REFERENCE.item_id },
-    inputs: { reference: [REFERENCE] },
-    evidence: [
-      evidence(
-        "ev-1",
-        encodePng(
-          renderFakeAi(pixelArtGrid(38, 52, 21n), { scale: 4, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n })
-            .image,
-        ),
-      ),
-    ],
-    stubs: { "images.generate": images },
-  },
-  { name: labInstruct.job.title, type: labInstruct.job.type, params: exampleParams(labInstruct.job) },
-  { name: artLabMatrix.title, type: artLabMatrix.type, params: exampleParams(artLabMatrix) },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
-  { name: "art_bead_import", ...beadExample() },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {
@@ -409,67 +308,6 @@ describeJobContract(pixelBusGame, [
     type: "pixel_bus.creative_card_make_batch",
     params: { seed: 7, brief: { subject: "fox" }, n: 2 },
     stubs: { "texts.generate": texts },
-  },
-  // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
-  {
-    name: "sprite_openai",
-    type: "pixel_bus.sprite_openai",
-    params: { brief: { subject: "fox" }, seed: 7 },
-    // 角色件要过角色评估：给一个有闭合描边的透明底小人。
-    evidence: [evidence("ev-1", SPRITE_PNG)],
-    stubs: { "images.generate": images, "texts.generate": texts },
-  },
-  {
-    name: "backdrop_procedural",
-    type: "pixel_bus.backdrop_procedural",
-    params: { seed: 7, theme: "clouds" },
-  },
-  {
-    name: "backdrop_openai",
-    type: "pixel_bus.backdrop_openai",
-    params: { brief: { subject: "fox" }, seed: 7 },
-    // 背景件要过背景评估：给一张安静的拼色背景。
-    evidence: [evidence("ev-1", BACKDROP_PNG)],
-    stubs: { "images.generate": images, "texts.generate": texts },
-  },
-  // 付费出图的批量：只跑 plan（条目参数过单张的参数解析）与第 1 条（单张）。
-  {
-    name: "sprite_openai_batch",
-    type: "pixel_bus.sprite_openai_batch",
-    params: { brief: { subject: "fox" }, seed: 7, n: 2 },
-    evidence: [evidence("ev-1", SPRITE_PNG)],
-    stubs: { "images.generate": images, "texts.generate": texts },
-  },
-  {
-    name: "backdrop_openai_batch",
-    type: "pixel_bus.backdrop_openai_batch",
-    params: { brief: { subject: "fox" }, seed: 7, n: 2 },
-    evidence: [evidence("ev-1", BACKDROP_PNG)],
-    stubs: { "images.generate": images, "texts.generate": texts },
-  },
-  {
-    name: "art_compose",
-    type: "pixel_bus.art_compose",
-    params: { sprite: "sp-1", backdrop: "bd-1", seed: 7 },
-    inputs: {
-      sprite: [layerInput("sp-1", "sprite", outlinedSpriteGrid(38, 52), { title: "a cat", framing: "full" })],
-      backdrop: [layerInput("bd-1", "backdrop", calmBackdropGrid(), { title: "a room" })],
-    },
-  },
-  {
-    // 子任务（角色层、背景、合成）各有自己的用例；这里用替身给出件 id。
-    name: "art_split_openai",
-    type: "pixel_bus.art_split_openai",
-    params: { brief: { subject: "fox" }, seed: 7 },
-    stubs: {
-      "texts.generate": texts,
-      ...Object.fromEntries(
-        ["sprite_openai", "backdrop_openai", "art_compose"].map((key) => [
-          `pixel_bus.${key}`,
-          async () => ({ result: { items: [{ item_id: `${key}-1`, rank: 1, recommended: true, matched: null }] } }),
-        ]),
-      ),
-    },
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
@@ -579,20 +417,6 @@ describeJobContract(pixelBusGame, [
         audio_evidence: [{ id: "ea-1", media_type: "audio/wav", content: AUDIO_REFERENCE.content }],
       }),
     },
-  },
-  {
-    name: "source_artwork_generate (independent original)",
-    type: "pixel_bus.source_artwork_generate",
-    params: { name: "卡通原画", prompt: "a fox, flat cartoon illustration", color_hint: 24 },
-    evidence: [evidence("ev-1", pixelArt)],
-    stubs: { "images.generate": images },
-  },
-  {
-    name: "source_artwork_generate_batch (two originals)",
-    type: "pixel_bus.source_artwork_generate_batch",
-    params: { name: "卡通原画", prompt: "a fox, flat cartoon illustration", n: 2 },
-    evidence: [evidence("ev-1", pixelArt)],
-    stubs: { "images.generate": images },
   },
   {
     name: "reference_image_generate (with a style)",

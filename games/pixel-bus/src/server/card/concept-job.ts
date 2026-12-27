@@ -6,11 +6,11 @@ import { reportFile } from "../art/report.ts";
 import { Seed32 } from "../job-schemas.ts";
 import { drawStep, ingredientSummary, planConcept } from "./concept.ts";
 import { drawIngredients } from "./draw.ts";
-import { cardShape } from "./params.ts";
+import { briefParam } from "./params.ts";
 
 export const CreativeCardParams = z.strictObject({
   seed: Seed32.optional().meta({ title: "抽取种子", description: "固定原料抽取；模型输出仍可能不同" }),
-  ...cardShape("CREATIVE_BRIEF"),
+  brief: briefParam,
 });
 
 type Params = z.output<typeof CreativeCardParams>;

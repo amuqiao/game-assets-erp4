@@ -35,7 +35,6 @@ describe("game", () => {
   test("Pixel Bus declares its products, jobs, allocator, exporters and players", () => {
     expect(pixelBusGame).toMatchObject({ id: "pixel-bus", title: "Pixel Bus" });
     expect(pixelBusGame.products.map((p) => p.id)).toEqual([
-      "source_artwork",
       "artwork",
       "creative_card",
       "sprite",
@@ -57,12 +56,6 @@ describe("game", () => {
       "pixel_bus.creative_card_make_batch",
       ...CHAIN_JOBS.map((j) => j.type),
       "pixel_bus.art_import_batch",
-      "pixel_bus.sprite_openai",
-      "pixel_bus.backdrop_openai",
-      "pixel_bus.backdrop_procedural",
-      "pixel_bus.art_split_openai",
-      "pixel_bus.sprite_openai_batch",
-      "pixel_bus.backdrop_openai_batch",
       "pixel_bus.level_make",
       "pixel_bus.level_remeasure",
       "pixel_bus.level_build",
@@ -70,8 +63,6 @@ describe("game", () => {
       "pixel_bus.levels_make",
       "pixel_bus.style_finalize",
       "pixel_bus.reference_image_generate",
-      "pixel_bus.source_artwork_generate",
-      "pixel_bus.source_artwork_generate_batch",
       "pixel_bus.skin_image_generate",
       "pixel_bus.home_image_generate",
       "pixel_bus.ui_image_generate",
@@ -136,9 +127,7 @@ describe("game", () => {
       "PIXEL_BUS_WRITE_FAILED",
       "PIXEL_BUS_WRITE_INVALID",
       "PIXEL_BUS_NO_CANDIDATE",
-      "PIXEL_BUS_SCENE_INVALID",
       "PIXEL_BUS_ARTWORK_NOT_ADMITTED",
-      "PIXEL_BUS_ASSET_NOT_ADMITTED",
       "PIXEL_BUS_GRID_UNMET",
       "PIXEL_BUS_HOME_FOCUS_INVALID",
       "PIXEL_BUS_REFERENCE_UNUSABLE",
@@ -246,9 +235,8 @@ describe("products", () => {
     ]);
     // 卡可空：手填美术设计、导入、合成的没有卡。
     expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
-    // 各工艺按需绑定原图、云端引导、创意卡或分层素材。
+    // 只供旧件追溯，现行画作都没有来源件。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
-      ["painting", "source_artwork", false],
       ["original", "reference_image", false],
       ["reference", "reference_image", false],
       ["creative_card", "creative_card", false],
@@ -260,6 +248,10 @@ describe("products", () => {
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural", "composed"]);
+    // 停止的工艺仍是合法的历史值，否则旧画作不能再审核和出关（ADR-0043）。
+    const chains = artwork.attributes.find((a) => a.name === "chain")?.enum_values?.map((v) => v.value);
+    expect(chains).toEqual(expect.arrayContaining(["art_pixel_openai", "art_compose", "art_bead_import"]));
+    expect(chains?.filter((c) => c.startsWith("art_lab_"))).toHaveLength(11);
   });
 
   test("level (B2-0003 §4): the full attribute table; unknown readings are absent and diagnostics stay in reports", () => {
@@ -384,17 +376,6 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
       ["pixel_bus.art_import_batch", "BATCH", null, "PUBLIC", null, false, null],
-      // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
-      ["pixel_bus.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
-      ["pixel_bus.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
-      ["pixel_bus.backdrop_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
-      // 等待编排子任务的复合任务由平台分配父队列。
-      ["pixel_bus.art_split_openai", "COMPOSITE", "ORCHESTRATED", "PUBLIC", null, true, 20 * MINUTE],
-      // 付费出图的批量（B2-0017 §4）：平台批量队列，超时与付费标记取声明本身（不在此锁定）。
-      ...["sprite_openai_batch", "backdrop_openai_batch"].map((key) => {
-        const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
-        return [`pixel_bus.${key}`, "BATCH", null, "PUBLIC", null, job?.paid ?? false, job?.timeout_ms ?? null];
-      }),
       [
         "pixel_bus.level_make",
         "PRODUCTION",
@@ -419,16 +400,6 @@ describe("jobs", () => {
         true,
         pixelBusGame.jobs.find((j) => j.type === "pixel_bus.reference_image_generate")?.timeout_ms ?? null,
       ],
-      [
-        "pixel_bus.source_artwork_generate",
-        "PRODUCTION",
-        "ORCHESTRATED",
-        "PUBLIC",
-        null,
-        true,
-        pixelBusGame.jobs.find((j) => j.type === "pixel_bus.source_artwork_generate")?.timeout_ms ?? null,
-      ],
-      ["pixel_bus.source_artwork_generate_batch", "BATCH", null, "PUBLIC", null, true, null],
       // 皮肤图与界面图（ADR-0042 §4）：各买一张网格图（超时取声明本身）。
       ...[
         "skin_image_generate",
@@ -603,43 +574,6 @@ describe("jobs", () => {
     );
   });
 
-  test("paid batches rank by the game's preferences and take only the single-image knobs", () => {
-    const rows = [
-      ["sprite_openai", "sprite_loss"],
-      ["backdrop_openai", "backdrop_loss"],
-    ] as const;
-    expect(pixelBusGame.preferences?.map((p) => p.id)).toEqual(rows.map(([, id]) => id));
-    for (const [key, preference] of rows) {
-      const batch = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}_batch`);
-      if (batch?.kind !== "BATCH") throw new Error(`${key}_batch is a batch`);
-      expect(batch).toMatchObject({
-        entry_type: `pixel_bus.${key}`,
-        select: "ALL",
-        paid: true,
-        ranking: { preferences: { allowed: [preference], default: preference } },
-      });
-      expect(batch.ranking?.recommend).toBeGreaterThanOrEqual(1);
-      const keys = Object.keys(batch.params.shape);
-      // 重放参数只在单张上，批量没有；批量种子必填。
-      for (const gone of ["design", "evidence", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
-      expect(keys).toEqual(expect.arrayContaining(["seed", "n", "size"]));
-      expect(batch.params.safeParse({}).success).toBe(false);
-      expect(batch.params.safeParse({ seed: 1 }).success).toBe(true);
-      expect(batch.params.safeParse({ seed: 1, n: 0 }).success).toBe(false);
-    }
-  });
-
-  test("single paid chains take one design, one evidence and make one item", () => {
-    for (const key of ["sprite_openai", "backdrop_openai"]) {
-      const job = pixelBusGame.jobs.find((j) => j.type === `pixel_bus.${key}`);
-      if (job?.kind !== "PRODUCTION") throw new Error(`${key} is a production`);
-      expect(job.max_items).toBe(1);
-      const keys = Object.keys(job.params.shape);
-      expect(keys).toEqual(expect.arrayContaining(["design", "evidence", "seed"]));
-      for (const gone of ["designs", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
-    }
-  });
-
   test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {
     expect(levelsMake).toMatchObject({ kind: "BATCH", entry_type: "pixel_bus.level_make", select: "ALL" });
     if (levelsMake.kind !== "BATCH") throw new Error("levels_make is a batch");
@@ -675,10 +609,6 @@ describe("jobs", () => {
       if (found === undefined) throw new Error(`no ${type}`);
       return found;
     };
-    const replay = jsonSchemaOf(typeOf("pixel_bus.sprite_openai").params) as {
-      properties: { evidence: Record<string, unknown> };
-    };
-    expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "IMAGE_EVIDENCE" });
     const imported = jsonSchemaOf(typeOf("pixel_bus.art_import").params) as { properties: { size: unknown } };
     expect(imported.properties.size).toMatchObject({
       readOnly: true,
@@ -696,21 +626,23 @@ describe("random streams", () => {
   });
 });
 
-test("each public production has one method and every product can be created or imported", () => {
+test("each public production has one method and every product except the retired layers can be created or imported", () => {
   const methods = pixelBusGame.production_methods ?? [];
   const covered = methods.flatMap((m) => (m.batch_type ? [m.type, m.batch_type] : [m.type]));
   const publicJobs = pixelBusGame.jobs.filter((j) => j.kind !== "PLAIN" && j.visibility !== "INTERNAL");
   expect(covered.sort()).toEqual(publicJobs.map((j) => j.type).sort());
   for (const product of pixelBusGame.products) {
+    // 旧分层素材只留声明供追溯，不能新做（B2-0017）。
+    const retired = product.id === "sprite" || product.id === "backdrop";
     expect(
-      product.importable ||
+      (product.importable ?? false) ||
         publicJobs.some((j) =>
           j.kind === "PRODUCTION"
             ? j.product === product.id
             : j.kind === "COMPOSITE" && j.products.includes(product.id),
         ),
       product.id,
-    ).toBe(true);
+    ).toBe(!retired);
   }
   expect(methods.find((m) => m.type === levelMake.type)?.batch_type).toBe(levelsMake.type);
 });

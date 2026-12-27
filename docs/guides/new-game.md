@@ -46,7 +46,7 @@
 2. 按失败后应从哪里重做来选择执行方式。所有生产 Job 都由 DBOS 执行，图只读这些声明和执行记录。
    - 整次重做即可时选 `LEAF`。图上只有一个业务节点，内部计算可用进度与报告解释。
    - 同一任务需要从中途恢复时选 `ORCHESTRATED`，用 `steps` 登记真实的 `ctx.step` 键和标题。没有子任务时可用空的 `child_types`，见[卡组草拟与定稿](../../games/card-lab/module.ts)。
-   - 工序需要单独排队、计费、重试或复用产物时，才为它登记子 Job，在父任务 `child_types` 中声明直接调用的类型。见[分层生成](../../games/pixel-bus/src/server/art/chains/pixel-openai/split.ts)。重复生产同一种任务且符合标准批次行为时用 `BATCH`。
+   - 工序需要单独排队、计费、重试或复用产物时，才为它登记子 Job，在父任务 `child_types` 中声明直接调用的类型。见[出关编排](../../games/pixel-bus/src/server/make/jobs.ts)。重复生产同一种任务且符合标准批次行为时用 `BATCH`。
 3. 要说明典型输入时，在 Job 旁声明 `examples`。每项 `title` 唯一，`params` 为符合输入 schema 的公开 JSON，禁止放入密钥、用户原件或私有数据。需要解释顺序或汇合时附上 `diagram.edges`，只引用 `step:<步骤键>` 与 `child:<直接子类型>`。边表示这个例子中的先后关系，无需重复节点标题。省略图时展示登记调用关系。简单任务可省略整个 `examples`。
 4. 在「新建生产」核对「生产能力」和配置页的「查看编排」。检查单件、批量与子任务切换。命令行用 `pnpm erp4 production plan <游戏> [Job类型] --json`。
 5. 在隔离环境验证正常、失败和重试路径。对照「生产记录 → 详情 → 查看执行图」和 `pnpm erp4 job trace <游戏> <job_id> --json`，确保只出现实际调用的子任务，完整步骤在「过程」中可查。

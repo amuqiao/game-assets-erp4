@@ -52,7 +52,6 @@ export async function generateOriginalImage<P extends ImageParams>(
   ctx: OrchestrationContext<P>,
   params: P,
   body: string,
-  extraReport: readonly ReportBlock[] = [],
 ) {
   const styled = await readStyle(ctx);
   const plan = referencePlan(await readSpecified(ctx, params, [REFERENCE_ROLE]), styled?.references ?? []);
@@ -94,7 +93,6 @@ export async function generateOriginalImage<P extends ImageParams>(
         verdict: "—",
       },
     ]),
-    ...extraReport,
     step("生成", `模型 ${bought.model}${styled === null ? "" : `，画风「${styled.item.attributes.label}」`}`, [
       { kind: "LIST", title: "生效提示词", entries: [prompt] },
       {

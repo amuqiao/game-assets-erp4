@@ -16,8 +16,6 @@
 Cocos 的纹理预设可处理其自有构建，无法产出带 ERP4 槽位和摘要的派生包。jSquash 提供两个 WASM 编码器，Node 需要额外手动装载两份 WASM。Sharp 在同一个已锁版本支持两种格式，且不依赖外部命令。平台差异通过实际构建验证。
 
 
-**Pixel Bus 可选画作工具**　按用户指定的独立算法接入范围，仅 A2、A3 实验启动短时 Python 3.12 进程。使用 PerfectPixel 的 NumPy 后端（MIT）和 PixelOE 0.0.2（Apache-2.0）的无权重算法。环境隔离在本机实验目录，依赖为 NumPy 2.0.2（BSD）、Pillow 11.3.0（HPND）、opencv-python-headless 4.11.0.86（MIT / Apache-2.0）。固定入口与源码摘要，运行时无下载。缺少工具只影响对应实验。细节见[实验室](../../games/pixel-bus/labs/artwork/README.md)。
-
 **可选三维执行环境（2026-12-18，用户确认）**　复用本机 Docker CLI 和 Linux 容器，使用 Debian 13 的 Blender 4.3.2、系统 Python 和 glTF 导入器所需的 NumPy，入口固定在镜像内。只在显式建模或出图时使用。环境按镜像 ID 锁定，运行不拉取镜像，未配置时管理功能保持可用。选型与约束见 [ADR-0046](0046-blender-execution.md)。不增加 Node 运行包。
 
 | 用途 | 选型 | 核实版本 | 理由 |

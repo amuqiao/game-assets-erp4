@@ -1,77 +1,30 @@
 import { describe, expect, test } from "vitest";
-import { fixtureInput, parseFixture, problemsOf } from "./fixture.ts";
+import { parseContentRules } from "../../../src/server/card/index.ts";
 
-describe("prompts config", () => {
-  test("templates may only use design fields, fragments and the known variables", () => {
-    const input = fixtureInput();
-    (input.cardPrompts.images as Record<string, Record<string, unknown>>).sprite = {
-      design: "pixel",
-      colors: { fixed: 9 },
-      template: "{{subject}} {{scene}} {{colors}}",
-      compact_template: "{{subject}}",
-    };
-    (input.cardPrompts.designs as Record<string, Record<string, unknown>>).pixel = {
-      ...((input.cardPrompts.designs as Record<string, Record<string, unknown>>).pixel as object),
-      user: "{{words}} {{brief}} {{colors}}",
-    };
-    const message = problemsOf(input);
-    expect(message).toContain("image sprite: unknown {{scene}}");
-    expect(message).toContain("design pixel: unknown {{colors}}");
-  });
-
-  test("a field no template uses, a fragment no template uses and split designs that differ are rejected", () => {
-    const input = fixtureInput();
-    const images = input.cardPrompts.images as Record<string, Record<string, unknown>>;
-    images.whole = { ...images.whole, template: "{{subject}} {{grid}} {{colors}}" };
-    images.sprite = { ...images.sprite, template: "{{subject}} {{grid}} {{colors}}" };
-    images.backdrop = {
-      ...images.backdrop,
-      design: "scene",
-      template: "{{scene_en}}",
-      compact_template: "{{scene_en}}",
-    };
-    const message = problemsOf(input);
-    expect(message).toContain("design pixel: field background is used by no image template");
-    expect(message).toContain("fragment look is used by no image template");
-    expect(message).toContain("images sprite and backdrop must use the same design");
-  });
-
-  test("a design needs words, brief and a short title", () => {
-    const input = fixtureInput();
-    const designs = input.cardPrompts.designs as Record<string, Record<string, Record<string, unknown>>>;
-    designs.pixel = { ...designs.pixel, system: "{{words}}", user: "{{width}}" } as never;
-    (designs.scene as { fields: Record<string, unknown> }).fields = {
-      title: { title: "title", max: 30, ascii: false, description: "name" },
-    };
-    const message = problemsOf(input);
-    expect(message).toContain("design pixel: must use {{words}}");
-    expect(message).toContain("design pixel: must use {{brief}}");
-    expect(message).toContain("card words cannot appear in system");
-    expect(message).toContain("design scene: title max is over 20");
-  });
+// 小而完整的一份规则，测机制，不依赖当前数据文件里的词。
+const fixture = () => ({
+  word_rules: [{ id: "religion", title: "宗教建筑", status: "banned", note: "", words: ["a church"] }],
+  prompt_bans: [
+    { id: "text", title: "文字", status: "banned", note: "", en: "text", word_rules: ["religion"] },
+    { id: "people", title: "人物", status: "pending", note: "", en: "people", word_rules: [] },
+  ],
 });
 
-describe("rules and version", () => {
-  test("policy can cover words outside the current vocabulary", () => {
-    expect(parseFixture().bans).toEqual(["text"]);
-    const input = fixtureInput();
-    input.contentRules.word_rules.push({ id: "made_up", title: "x", status: "pending", note: "", words: ["volcano"] });
-    expect(problemsOf(input)).toBe("");
+describe("content rules", () => {
+  test("only banned phrases take effect, and words outside the vocabulary are allowed", () => {
+    expect(parseContentRules(fixture()).bans).toEqual(["text"]);
+    const input = fixture();
+    input.word_rules.push({ id: "made_up", title: "x", status: "pending", note: "", words: ["volcano"] });
+    expect(parseContentRules(input).wordRules).toHaveLength(2);
   });
 
-  test("the version changes with any file", () => {
-    const a = parseFixture().version;
-    expect(parseFixture().version).toBe(a);
-    const input = fixtureInput();
-    input.contentRules.word_rules[0]!.note = "updated";
-    expect(parseFixture(input).version).not.toBe(a);
+  test("repeated ids and words, unknown references and unmatched bans are all reported", () => {
+    const input = fixture();
+    input.word_rules[0]!.status = "pending";
+    input.word_rules.push({ id: "religion", title: "x", status: "pending", note: "", words: ["Fox", "fox"] });
+    input.prompt_bans[1]!.word_rules = ["missing"];
+    expect(() => parseContentRules(input)).toThrow(
+      /religion is repeated[\s\S]*listed more than once[\s\S]*is banned but its word rule[\s\S]*unknown word rule missing/,
+    );
   });
-});
-
-test("compact image templates reject unknown placeholders at registration", () => {
-  const input = fixtureInput();
-  const images = input.cardPrompts.images as Record<string, Record<string, unknown>>;
-  if (!images.whole) throw Error("Missing whole template");
-  images.whole.compact_template = "A tiny {{unknown_secret}} {{grid}}";
-  expect(problemsOf(input)).toContain("image whole: unknown {{unknown_secret}}");
 });

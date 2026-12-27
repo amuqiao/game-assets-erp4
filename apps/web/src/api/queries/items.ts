@@ -88,16 +88,6 @@ export const useItemLineage = (gameId: string, itemId: string) =>
       unwrap(await api.GET("/api/games/{game_id}/items/{item_id}/lineage", { params: path(gameId, itemId) })),
   });
 
-export const itemPng = async (gameId: string, itemId: string) =>
-  new Uint8Array(
-    unwrap(
-      await api.GET("/api/games/{game_id}/items/{item_id}/content", {
-        params: path(gameId, itemId),
-        parseAs: "arrayBuffer",
-      }),
-    ),
-  );
-
 /** I6 read as text, for previewing a text or JSON original. */
 export const useItemText = (gameId: string, itemId: string, enabled: boolean) =>
   useQuery({
