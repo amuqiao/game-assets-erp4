@@ -5,9 +5,9 @@
 // 子 Job 由 SDK 的 runJob 夹具按声明递归真实执行（真实的执行体与任务函数）；编排分支用最小合法画作，真实画作保留产出与机制回归，搜索上限由根参数 config.stop 控制。
 import { createHash } from "node:crypto";
 import { GameFailure, type ReportBlock, ReportBlockSchema, ReportDocumentSchema, reportProblems } from "@erp4/sdk";
-import { attributeIssuesOf, type ChildCall } from "@erp4/sdk/testing";
+import { attributeIssuesOf, type ChildCall, runProduction } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
-import { levelMake, level as levelProduct } from "../../module.ts";
+import { levelMake, level as levelProduct, pixelBusGame } from "../../module.ts";
 import {
   admitLevel,
   artworkPng,
@@ -508,10 +508,40 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "pixel_bus.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "pixel_bus.level_measure")).toEqual(["measure:0"]);
     expect(run.output.items[0]?.attributes.title).toBe("猫 · 启蒙");
+    // 没有勾选竞品时不写这个属性。
+    expect(run.output.items[0]?.attributes).not.toHaveProperty("rival");
     expect(chosenNote(run.output)).toBeUndefined();
     expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "选中理由与停止原因")?.entries).toContain(
       "只有 1 个候选，不挑选",
     );
+  });
+
+  test("a level marked as a rival carries the attribute, and remeasuring keeps it", async () => {
+    const run = await runMake({ spec: "starter", seed: 7, candidates: 1, rival: true }, compact);
+    const made = run.output.items[0];
+    if (made === undefined) throw new Error("no level");
+    expect(made.attributes.rival).toBe(true);
+    const again = await runProduction(
+      pixelBusGame,
+      "pixel_bus.level_remeasure",
+      { measured_from: "made", artwork: compact.item_id },
+      {
+        inputs: {
+          artwork: [compact],
+          measured_from: [
+            {
+              item_id: "made",
+              product: "level",
+              attributes: made.attributes,
+              content: made.content.bytes,
+              media_type: made.content.media_type,
+              sources: [{ role: "artwork", item_id: compact.item_id }],
+            },
+          ],
+        },
+      },
+    );
+    expect(again.output.items[0]?.attributes.rival).toBe(true);
   });
 
   test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {

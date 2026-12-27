@@ -78,6 +78,11 @@ export const level = defineProduct({
       description: "规格规范 JSON 的 sha256 前 16 位",
     },
     { ...integer("seed", "生成种子", 0, 2 ** 32 - 1), source: "GIVEN" },
+    {
+      ...optional(boolean("rival", "竞品", { key: true })),
+      source: "GIVEN",
+      description: "用竞品画作做的对照关卡；只在是竞品时写入，留空即不是",
+    },
     // 量 ★
     {
       name: "size",

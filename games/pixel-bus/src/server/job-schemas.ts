@@ -145,6 +145,10 @@ const countParam = z
   .max(LEVEL_COUNT.max)
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
+const rivalParam = z.boolean().optional().meta({
+  title: "竞品",
+  description: "用竞品画作做对照关卡时勾选，写进关卡的「竞品」属性，方便筛选",
+});
 /** 出关配置（B2-0010 §4）：参数组，省略即默认；多写或写错字段在受理时拒收。 */
 export const MakeConfigParams = z.strictObject({
   stop: z
@@ -198,6 +202,7 @@ export const LevelMakeParams = z
     }),
     candidates: candidatesParam,
     count: countParam,
+    rival: rivalParam,
     config: MakeConfigParams.optional().meta({
       title: "出关配置",
       description: "怎么做：停止规则与快测局数；留空全部取默认",
@@ -224,6 +229,7 @@ export const LevelsMakeParams = z
             spec: specParam,
             mechanisms: mechanismsParam,
             seed: Seed32.optional().meta({ title: "种子", description: "不填由批量种子推出" }),
+            rival: rivalParam,
           })
           .meta({ title: "关卡要求" }),
       )

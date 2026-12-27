@@ -263,6 +263,7 @@ describe("products", () => {
       "spec_key",
       "spec_digest",
       "seed",
+      "rival",
       "size",
       "width",
       "height",
@@ -301,8 +302,9 @@ describe("products", () => {
       "readings_exact",
       "spec_hit",
     ]);
-    expect(keyAttributes(level)).toEqual(["mech_level", "size", "colors", "cars", "win_rate", "spec_hit"]);
+    expect(keyAttributes(level)).toEqual(["mech_level", "rival", "size", "colors", "cars", "win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
+      "rival",
       "teach_structure",
       "win_rate",
       "win_wins",
@@ -517,6 +519,7 @@ describe("jobs", () => {
       "seed",
       "candidates",
       "count",
+      "rival",
       "config",
     ]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
@@ -583,7 +586,7 @@ describe("jobs", () => {
       entries: [
         { artwork: "a1", spec: "easy" },
         { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7 },
-        { artwork: "a3", spec: "easy", mechanisms: "light" },
+        { artwork: "a3", spec: "easy", mechanisms: "light", rival: true },
       ],
       seed: 2026,
       candidates: 4,
@@ -593,7 +596,7 @@ describe("jobs", () => {
     expect(levelsMake.plan(params)).toEqual([
       { artwork: "a1", spec: "easy", mechanisms: "none", seed: derived[0], candidates: 4, count: 2 },
       { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2 },
-      { artwork: "a3", spec: "easy", mechanisms: "light", seed: derived[2], candidates: 4, count: 2 },
+      { artwork: "a3", spec: "easy", mechanisms: "light", seed: derived[2], candidates: 4, count: 2, rival: true },
     ]);
     for (const entry of levelsMake.plan(params)) expect(levelMake.params.safeParse(entry).success).toBe(true);
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);

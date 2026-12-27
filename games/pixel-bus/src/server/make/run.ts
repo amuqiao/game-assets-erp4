@@ -275,6 +275,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           ...readingAttributes(chosen.measurement),
           readings_exact: chosen.measurement.exact,
           spec_hit: chosen.hit,
+          ...(params.rival ? { rival: true } : {}),
         },
         content,
         report: JSON.stringify(levelReport(record, chosen, rank, facts, candidateSeed(index))),
