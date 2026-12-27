@@ -7,6 +7,7 @@ import type { ItemsService, LifecycleTargetInput } from "@erp4/mod-items";
 import type { SchedulesService } from "@erp4/mod-schedules";
 import { AppError, type Audit, type Database, type FrozenRegistry, type Tx } from "@erp4/platform";
 import type { GameDeclaration, ProductDeclaration } from "@erp4/sdk";
+import { removedAttributes } from "./backfill.ts";
 
 export interface ProductsDeps {
   readonly games: Pick<
@@ -96,6 +97,7 @@ export function judgeTarget(
     },
     sources: view.sources.map((s) => ({ role: s.role, required: s.required, many: s.many })),
     renames: entry.attribute_renames,
+    drops: removedAttributes(entry.changes),
     backfill,
   };
 }

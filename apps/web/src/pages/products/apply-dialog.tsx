@@ -42,6 +42,11 @@ export function ApplyDialog({
   const [single, setSingle] = useState<Record<string, string>>({});
   const [maps, setMaps] = useState<Record<string, unknown>>({});
   const added = addedRequiredGiven(entry);
+  const removed = entry.changes.flatMap((c) =>
+    /^attributes\.[^.]+$/.test(c.path) && c.after === null
+      ? [(c.before as { title?: string } | null)?.title ?? c.path.slice("attributes.".length)]
+      : [],
+  );
   const backfill = Object.fromEntries([
     ...Object.entries(single)
       .filter(([name, raw]) => raw !== "" && !(name in maps))
@@ -74,6 +79,9 @@ export function ApplyDialog({
             ? "删除产品会连同它的件、档位、册里的格与定时任务一起清理，不可撤销。"
             : "不合规的件会移进回收站，且不能原样恢复。"}
         </Typography.Text>
+        {removed.length > 0 ? (
+          <Typography.Text>删掉的属性「{removed.join("、")}」会从全部件上清除，不能找回，件本身保留。</Typography.Text>
+        ) : null}
         {added.map((a) => (
           <Flex key={a.name} gap={8} align="center">
             <Typography.Text style={{ width: 96 }}>{a.title}</Typography.Text>

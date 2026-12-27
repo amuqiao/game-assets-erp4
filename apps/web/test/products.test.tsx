@@ -312,6 +312,18 @@ test("the pending changes sit above the list; confirming needs the product typed
   await waitFor(() => expect(body).toEqual({ plan_digest: "digest-1", backfill: { faction: "A" } }));
 });
 
+test("removing an attribute says that its values go and the items stay", async () => {
+  const removed = { category: "IMPACT", path: "attributes.old", before: { name: "old", title: "旧标记" }, after: null };
+  server.use(
+    http.get("/api/games/card-lab/product-plan", () =>
+      HttpResponse.json({ entries: [{ ...PLAN_ENTRY, changes: [removed] }], computed_at: null }),
+    ),
+  );
+  renderApp("/games/card-lab/products");
+  fireEvent.click(await screen.findByText("确认…"));
+  expect(await screen.findByText(/删掉的属性「旧标记」会从全部件上清除/)).toBeDefined();
+});
+
 test("a refusal with holders is shown in the dialog as the problem's title", async () => {
   server.use(
     http.get("/api/games/card-lab/product-plan", () => HttpResponse.json({ entries: [PLAN_ENTRY], computed_at: null })),

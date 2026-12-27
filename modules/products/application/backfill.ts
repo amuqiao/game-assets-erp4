@@ -26,6 +26,14 @@ export function addedRequired(changes: readonly ChangeLike[]): { name: string; s
   });
 }
 
+/** 计划条目里删掉的属性名：确认后只丢弃它们的旧值，不因此把件移进回收站。 */
+export function removedAttributes(changes: readonly ChangeLike[]): string[] {
+  return changes.flatMap((c) => {
+    const name = /^attributes\.([^.]+)$/.exec(c.path)?.[1];
+    return name !== undefined && c.after === null && isMap(c.before) ? [name] : [];
+  });
+}
+
 /**
  * The stored form of what a confirmation gives: a value for every item lacking the attribute (`single`), or a value per
  * item (`per_item`, attribute name → item id → value). No attribute type holds an object, so an object given for an

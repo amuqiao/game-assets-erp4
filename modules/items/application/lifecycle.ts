@@ -34,6 +34,7 @@ export function judgeTargetOf(input: LifecycleTargetInput): JudgeTarget {
     media: input.media,
     sources: input.sources,
     renames: input.renames,
+    drops: input.drops,
     backfill: input.backfill,
   };
 }
@@ -62,6 +63,7 @@ export function targetOfDeclaration(
     },
     sources: (product.sources ?? []).map((s) => ({ role: s.role, required: s.required, many: s.many ?? null })),
     renames,
+    drops: [],
     backfill,
   };
 }

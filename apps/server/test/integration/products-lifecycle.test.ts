@@ -394,6 +394,37 @@ describe("a new required description, with the display declaration that points a
   });
 });
 
+describe("a removed attribute", () => {
+  let h: AlbumsHarness;
+  let ids: string[];
+  beforeAll(async () => {
+    h = await scenario({ faction: true }, { powerMax: 50 }, async (first) => {
+      ids = await makeItems(
+        first,
+        "card",
+        [10, 20, 80].map((power) => ({ attributes: { name: `卡${power}`, power, faction: "A" } })),
+      );
+      expect((await call(first, "DELETE", `/items/${ids[1]}`)).status).toBe(204);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("only its values are dropped; items stay unless something else no longer fits", async () => {
+    const entry = await entryOf(h, "card");
+    expect(entry.impact).toMatchObject({ items: 3, noncompliant: 1 });
+    expect(entry.impact.samples.map((s: { item_id: string }) => s.item_id)).toEqual([ids[2]]);
+    const job = await confirm(h, "card");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ items_affected: 3, items_trashed: 1 });
+    const [kept] = await rows(h, "SELECT attributes, deleted_at FROM items.items WHERE id = $1", [ids[0]]);
+    expect(kept).toEqual({ attributes: { name: "卡10", power: 10 }, deleted_at: null });
+    const restored = await call(h, "POST", "/trash-entries:batch-restore", {
+      body: { entries: [{ kind: "ITEM", id: ids[1], deletion_generation: 1 }] },
+    });
+    expect(restored.body.results[0].status, JSON.stringify(restored.body)).toBe(200);
+  });
+});
+
 describe("deleting a product", () => {
   let h: AlbumsHarness;
   let scheduleId: string;

@@ -187,6 +187,8 @@ export interface LifecycleTargetInput {
   }[];
   /** Attribute renames, old to new. */
   readonly renames: readonly { readonly from: string; readonly to: string }[];
+  /** 这次确认删掉的属性（旧名）：丢弃旧值，件保留。 */
+  readonly drops: readonly string[];
   /** Values the confirmation gives to new required attributes. */
   readonly backfill: Readonly<Record<string, unknown>>;
 }

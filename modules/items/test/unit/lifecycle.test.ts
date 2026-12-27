@@ -7,6 +7,7 @@ const target = (over: Partial<JudgeTarget> = {}): JudgeTarget => ({
   media: { content: ["image/png"], report: [], max_bytes: 100 },
   sources: [],
   renames: [],
+  drops: [],
   backfill: {},
   ...over,
 });
@@ -22,6 +23,13 @@ describe("migratedAttributes", () => {
   test("renames keep values and backfill fills only what is missing", () => {
     const t = target({ renames: [{ from: "name", to: "title" }], backfill: { title: "z", extra: 1 } });
     expect(migratedAttributes(t, { name: "a" })).toEqual({ title: "a", extra: 1 });
+  });
+
+  test("a dropped attribute loses its value; an undeclared one nobody dropped stays and does not fit", () => {
+    const t = target({ drops: ["old"] });
+    expect(migratedAttributes(t, { title: "a", old: true })).toEqual({ title: "a" });
+    const stray = migratedAttributes(t, { title: "a", other: true });
+    expect(judgeRow(t, row, stray, new Map())).toEqual(["UNKNOWN_ATTRIBUTE:other"]);
   });
 });
 

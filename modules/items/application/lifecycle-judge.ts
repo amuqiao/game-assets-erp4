@@ -17,6 +17,8 @@ export interface JudgeTarget {
   }[];
   /** Attribute renames: old name to new name. */
   readonly renames: readonly { readonly from: string; readonly to: string }[];
+  /** 这次确认删掉的属性：丢弃旧值。没有列在这里的未声明属性仍判不合规。 */
+  readonly drops: readonly string[];
   /** Values given for new required attributes (checked like any value). */
   readonly backfill: Readonly<Record<string, unknown>>;
 }
@@ -29,14 +31,15 @@ export interface JudgedRow {
   readonly report_media_type: string | null;
 }
 
-/** The attributes under the new names, with the backfill for what is missing. */
+/** The attributes under the new names, without the dropped ones, with the backfill for what is missing. */
 export function migratedAttributes(
-  target: Pick<JudgeTarget, "renames" | "backfill">,
+  target: Pick<JudgeTarget, "renames" | "drops" | "backfill">,
   attributes: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   const to = new Map(target.renames.map((r) => [r.from, r.to]));
   const result: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(attributes)) result[to.get(name) ?? name] = value;
+  for (const [name, value] of Object.entries(attributes))
+    if (to.has(name) || !target.drops.includes(name)) result[to.get(name) ?? name] = value;
   for (const [name, value] of Object.entries(target.backfill)) if (!Object.hasOwn(result, name)) result[name] = value;
   return result;
 }
@@ -89,6 +92,7 @@ export function specTarget(product: {
     media: { content: product.media.content, report: product.media.report, max_bytes: null },
     sources: product.sources,
     renames: [],
+    drops: [],
     backfill: {},
   };
 }
