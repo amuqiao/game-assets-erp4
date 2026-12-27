@@ -500,6 +500,56 @@ describe("what blocks a change", () => {
   });
 });
 
+describe("a published album in the trash", () => {
+  async function trashedAlbum(first: AlbumsHarness) {
+    const [relic] = await makeItems(first, "relic", [{ attributes: { name: "遗" } }]);
+    const album = await createAlbum(first, "册", [{ name: "一", requirements: [{ product_id: "relic", count: 1 }] }]);
+    const cells = await cellsOf(first, album.id);
+    await place(first, album.id, [[cells[0]?.id as string, relic as string]]);
+    const published = await call(first, "POST", `/albums/${album.id}:publish`, {
+      ifMatch: await etagOf(first, album.id),
+    });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    const deleted = await call(first, "DELETE", `/albums/${album.id}`, { ifMatch: await etagOf(first, album.id) });
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+    return { albumId: album.id, itemId: relic as string };
+  }
+
+  test("does not block a backfill, and comes back as a draft with its cells", async () => {
+    let made = { albumId: "", itemId: "" };
+    const h = await scenario({}, { relicNote: true }, async (first) => {
+      made = await trashedAlbum(first);
+    });
+    try {
+      const job = await confirm(h, "relic", { note: { [made.itemId]: "注" } });
+      expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+      const restored = await call(h, "POST", "/trash-entries:batch-restore", {
+        body: { entries: [{ kind: "ALBUM", id: made.albumId, deletion_generation: 1 }] },
+      });
+      expect(restored.body.results[0]).toMatchObject({ status: 200, output: { cleared_cells: [] } });
+      expect((await call(h, "GET", `/albums/${made.albumId}`)).body).toMatchObject({ state: "DRAFT" });
+      expect(await rows(h, "SELECT item_id FROM albums.cells WHERE album_id = $1", [made.albumId])).toEqual([
+        { item_id: made.itemId },
+      ]);
+    } finally {
+      await h.close();
+    }
+  }, 60_000);
+
+  test("does not block deleting the product, whose cells leave the album", async () => {
+    const h = await scenario({}, { relic: false }, async (first) => {
+      await trashedAlbum(first);
+    });
+    try {
+      const job = await confirm(h, "relic");
+      expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+      expect(await rows(h, "SELECT id FROM albums.cells WHERE product_id = 'relic'")).toEqual([]);
+    } finally {
+      await h.close();
+    }
+  }, 60_000);
+});
+
 describe("an item made from the product's items, on a change that keeps them", () => {
   let h: AlbumsHarness;
   let relicItem: string;

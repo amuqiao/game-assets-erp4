@@ -8,12 +8,17 @@ async function query(tx: Tx, text: string, values: readonly unknown[]): Promise<
   return result.rows as Record<string, unknown>[];
 }
 
+/**
+ * 仍在发布的册。移进回收站时发布记录已撤销、恢复后是草稿，所以回收站里的册一律按未发布处理，不论 `state` 还写着什么。
+ */
+const PUBLISHED = "(a.state = 'PUBLISHED' AND a.deleted_at IS NULL)";
+
 /** The unpublished albums of the game having cells of the product, locked in id order. */
 async function lockAffected(tx: Tx, gameId: string, productId: string): Promise<string[]> {
   const rows = await query(
     tx,
     `SELECT a.id FROM albums.albums a
-     WHERE a.game_id = $1 AND a.state <> 'PUBLISHED'
+     WHERE a.game_id = $1 AND NOT ${PUBLISHED}
        AND EXISTS (SELECT 1 FROM albums.cells c WHERE c.album_id = a.id AND c.product_id = $2)
      ORDER BY a.id FOR UPDATE`,
     [gameId, productId],
@@ -34,7 +39,7 @@ export function productLifecycleStore(): ProductLifecycleStore {
       const rows = await query(
         tx,
         `SELECT DISTINCT a.id, a.name FROM albums.albums a JOIN albums.cells c ON c.album_id = a.id
-         WHERE a.game_id = $1 AND a.state = 'PUBLISHED' AND c.product_id = $2 ORDER BY a.id`,
+         WHERE a.game_id = $1 AND ${PUBLISHED} AND c.product_id = $2 ORDER BY a.id`,
         [gameId, productId],
       );
       return rows.map((r) => ({ id: r.id as string, name: r.name as string }));
@@ -67,7 +72,7 @@ export function productLifecycleStore(): ProductLifecycleStore {
       const albums = await query(
         tx,
         `SELECT a.id, a.name FROM albums.albums a
-         WHERE a.game_id = $1 AND a.state <> 'PUBLISHED'
+         WHERE a.game_id = $1 AND NOT ${PUBLISHED}
            AND EXISTS (SELECT 1 FROM albums.cells c WHERE c.album_id = a.id AND c.item_id = ANY($2::uuid[]))
          ORDER BY a.id FOR UPDATE`,
         [gameId, itemIds],
