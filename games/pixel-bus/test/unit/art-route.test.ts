@@ -37,6 +37,7 @@ test("the import leads production and every procedural picture stays a calibrati
   );
   expect(purposes).toEqual({
     art_import: "PREFERRED",
+    art_process: "STANDARD",
     art_procedural: "CALIBRATION",
     art_chibi: "CALIBRATION",
     art_icon: "CALIBRATION",

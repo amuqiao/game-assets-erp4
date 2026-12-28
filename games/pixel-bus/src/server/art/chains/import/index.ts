@@ -1,12 +1,13 @@
-// 正式画作的唯一入口（B2-0020）：外部工具画好的成品 PNG，一格一像素。只核对，不改尺寸、不合色、不补格。
+// 成品原格导入（B2-0020）：外部工具画好的成品 PNG，一格一像素。只核对，不改尺寸、不合色、不补格。
 
 import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
-import { decodePng, PngError } from "@erp4/sdk/png";
+import { decodePng, PngArchiveError, PngError } from "@erp4/sdk/png";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { SIZE_PRESETS, type SizeKey, sizeOf } from "../../../../shared/sizes.ts";
 import { ART_TITLE_MAX } from "../../../job-schemas.ts";
 import { USAGES } from "../../../usage.ts";
 import { admissionChecks, failedChecks, gridStats } from "../../admission.ts";
+import { BASE64_MAX, IMPORT_BATCH_MAX, IMPORT_PNG_MAX, unpackPictures } from "../../archive.ts";
 import { readArtworkImage } from "../../artwork-file.ts";
 import type { Grid } from "../../image.ts";
 import { step } from "../../report-parts.ts";
@@ -20,12 +21,6 @@ export const IMPORT: ChainInfo = {
   version: 10,
   source_kind: "imported",
 };
-
-/** 单张上限（PNG 字节）：成品每格一像素，正常只有几 KB。 */
-export const IMPORT_PNG_MAX = 512 * 1024;
-const BASE64_MAX = Math.ceil(IMPORT_PNG_MAX / 3) * 4;
-/** 一批至多几张。 */
-export const IMPORT_BATCH_MAX = 20;
 
 interface Finished {
   readonly size: SizeKey;
@@ -63,11 +58,12 @@ const usage = choice(USAGES).default("production").meta({
   title: "用途",
   description: "准备进游戏选正式制作，试做选实验，竞品的画选竞品对照。后两种出的关卡不能发布。之后不能改",
 });
+const SOURCE_MAX = 30_000;
 const source = z
   .string()
   .trim()
   .min(1)
-  .max(30000)
+  .max(SOURCE_MAX)
   .meta({ title: "来源与授权", description: "图从哪来、能怎么用（写进报告）" });
 const picture = {
   image: z
@@ -155,21 +151,68 @@ const Entry = z.strictObject(picture).check((ctx) => {
     ctx.issues.push({ code: "custom", input: ctx.value.image, path: ["image"], message: read });
 });
 
+// ZIP 只负责传输。使用原批量 Job 冻结每张 PNG，子任务不持有整包。
+function unpack(archive: string, source: string) {
+  return unpackPictures(archive).map(({ name, title, image }) => {
+    const origin = `${source}\nZIP 文件名：${name}`;
+    if (origin.length > SOURCE_MAX)
+      throw new PngArchiveError(`${name}：来源加文件名超过 ${SOURCE_MAX} 字符，请缩短来源说明`);
+    return {
+      name,
+      source: origin,
+      image,
+      title,
+      composition: "PRESET" as const,
+    };
+  });
+}
+
+const BatchParams = z
+  .strictObject({
+    archive: z.string().min(1).max(BASE64_MAX).optional().meta({
+      title: "画作 ZIP",
+      description:
+        "直接选择 bead-pixgen 导出的 ZIP，根目录只放 PNG。整包及解包后均不超过 512 KiB，文件名作为画作名，按尺寸默认构图。",
+      contentEncoding: "base64",
+      contentMediaType: "application/zip",
+    }),
+    entries: z.array(Entry).max(IMPORT_BATCH_MAX).optional().meta({
+      title: "逐张添加 PNG",
+      description: "与 ZIP 二选一。需要单独指定名称或构图时使用。",
+    }),
+    usage,
+    source,
+  })
+  .check((ctx) => {
+    const { archive, entries } = ctx.value;
+    const reject = (message: string) => ctx.issues.push({ code: "custom", input: archive, path: ["archive"], message });
+    if ((archive !== undefined) === Boolean(entries?.length)) {
+      reject("请上传一个画作 ZIP 或逐张添加 PNG，两种方式只能选一种");
+      return;
+    }
+    if (archive === undefined || archive.length > BASE64_MAX) return;
+    try {
+      for (const entry of unpack(archive, ctx.value.source)) {
+        const result = readFinished(entry.image, entry.composition);
+        if (typeof result === "string") reject(`${entry.name}：${result}`);
+      }
+    } catch (error) {
+      if (!(error instanceof PngArchiveError)) throw error;
+      reject(error.message);
+    }
+  });
+
 export const artImportBatch = defineJob({
   type: `${JOB_NAMESPACE}.${IMPORT.key}_batch`,
   title: `${IMPORT.title}（批量）`,
-  description: `一次导入至多 ${IMPORT_BATCH_MAX} 张成品，可混合尺寸。有一张不合格就整批不受理，并指出是哪张。每张单独审核。`,
+  description: `选择画作 ZIP 或逐张添加 PNG，至多 ${IMPORT_BATCH_MAX} 张，可混合尺寸。一张不合格就整批不受理。入库后逐张审核。`,
   kind: "BATCH",
   entry_type: artImport.type,
   select: "ALL",
-  params: z.strictObject({
-    entries: z
-      .array(Entry)
-      .min(1)
-      .max(IMPORT_BATCH_MAX)
-      .meta({ title: "成品", description: `1–${IMPORT_BATCH_MAX} 张` }),
-    usage,
-    source,
-  }),
-  plan: ({ entries, ...shared }) => entries.map((entry) => ({ ...entry, ...shared })),
+  params: BatchParams,
+  plan: ({ archive, entries, usage, source }) => {
+    if (archive !== undefined) return unpack(archive, source).map(({ name: _name, ...entry }) => ({ ...entry, usage }));
+    if (!entries?.length) throw new Error("Missing PNG entries");
+    return entries.map((entry) => ({ ...entry, usage, source }));
+  },
 });

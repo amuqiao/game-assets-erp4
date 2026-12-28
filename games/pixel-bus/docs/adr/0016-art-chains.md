@@ -5,7 +5,7 @@
 
 ## 结论
 
-**正式画作由外部供图导入，见 [B2-0020](0020-painting-handoff.md)。** 三条程序画用于自测和标定。
+**正式关卡画作通过取景生产或外部成品导入，见 [B2-0020](0020-painting-handoff.md)。** 三条程序画用于自测和标定。
 
 **画幅是生产输入，工艺决定构图。** 每条工艺都支持[登记表](../../src/shared/sizes.ts)中的五种宽高组合，38×52 为主力。新增画幅要登记色数和车队约束，逐项验证参数、原件与出关预检。网页、CLI 与 `production_capabilities` 共用[工艺能力声明](../../src/server/art/sizes.ts)。
 
@@ -25,7 +25,8 @@
 
 | 链路 | Job 类型 | 说明 |
 | --- | --- | --- |
-| 外部供图 | `pixel_bus.art_import`、`pixel_bus.art_import_batch` | 正式画作的唯一入口，合同见 [B2-0020](0020-painting-handoff.md) |
+| 外部供图 | `pixel_bus.art_import`、`pixel_bus.art_import_batch` | 原格成品入口，合同见 [B2-0020](0020-painting-handoff.md) |
+| 拼豆取景 | `pixel_bus.art_process`、`pixel_bus.art_process_batch` | 原图选框，按显式选项映射和合色，另存新件 |
 | 程序生图 | `pixel_bus.art_procedural` | 免费、确定；按结构旋钮构造，多候选 + 选择器；标定工具，见 §5、§6 |
 | 像素图标绘制 | `pixel_bus.art_icon` | 免费，四种单主体图案，直接绘制一件透明画作 |
 | 程序 Q 版 | `pixel_bus.art_chibi` | 免费、确定；多候选 + 选择器；出画对照，见 §7 |
@@ -41,7 +42,7 @@
 - **网格**：预设尺寸、调色板键、构图合规（场景不留空格；主体构图允许空格，工艺能力限制可用组合）；
 - **记录**：链路自己的参数与种子、出图细节（报告用）。导入与程序画没有原图可比，保真分**缺项**（不是 1）：不进画面损失、不参与排序。
 
-合格的候选落成同一产品 `artwork`，沿用 `validate_content`；属性 `source_kind` 现行取 `imported`（导入）或 `procedural`（程序画），旧件另有 `generated`、`composed`，`fidelity` 可缺。挑选规则的身份（§4）记进属性与报告。
+合格的候选落成同一产品 `artwork`，沿用 `validate_content`；属性 `source_kind` 现行取 `imported`（导入）、`cropped`（取景）或 `procedural`（程序画），旧件另有 `generated`、`composed`，`fidelity` 可缺。挑选规则的身份（§4）记进属性与报告。
 
 ### 3. 评估器（共用，注册成工具）
 
@@ -130,6 +131,7 @@
 | 程序生图 | `pixel_bus.art_procedural` | 见 §5；标定「画面结构 → 可达难度」的工具 |
 | 像素图标绘制 | `pixel_bus.art_icon` | 选择图案，在目标格中心计算轮廓、描边、斑点和高光。17×18 瓢虫只用黑红两色，较大画幅增加明暗层次 |
 | 程序 Q 版 | `pixel_bus.art_chibi` | 17×18 按格绘制动物头像，留空并去掉道具和场景高光。其余画幅采用六种动物、三种道具和四种表情的分层模板（物种配色、单侧道具、内侧描边与眼睛高光）叠在值噪声色带背景上（相邻色带异色、部分交界描彩线、大色块再分），少量孤点高光；旋钮（颜色数、主体尺度、高光密度）不填按候选在推荐区间里抽。2026-12-07 在 `p3` 版本 5 下 38×52 随机 32 张命中 24 张、出界项数中位与竞品持平；按竞品 112 张重标（版本 6）后程序链路只命中 0–2 / 8（B2-0006 §9），这是旧样本，当前质量按新版本独立核验 |
+| 拼豆取景 | `pixel_bus.art_process` | 与工具 `art_crop_candidates` 共用逐格取景和准入 |
 | 外部供图 | `pixel_bus.art_import` | 自动识别画幅，逐格保留，见 [B2-0020](0020-painting-handoff.md) |
 
 程序生图在清单里（记 `chain`、`chain_version`），但参数与报告是自己的（§5），不走 `finishChain`。

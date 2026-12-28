@@ -4,6 +4,12 @@ import type { StudioDeclaration } from "@erp4/sdk";
 
 export const STUDIOS = [
   {
+    id: "bead",
+    title: "拼豆工作台",
+    description: "打开外部 PNG、母版 ZIP 或素材库已有画作。按关卡画幅取景，预览并生成独立的待审核件。",
+    pages: [{ id: "index", title: "取景生产" }],
+  },
+  {
     id: "passengers",
     title: "乘客工作台",
     description: "检查乘客模型、九帧动作、关卡密排与商店图。试制参数只影响本机预览。",

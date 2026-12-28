@@ -135,6 +135,7 @@ describe("assembleHost", () => {
         j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
       ]),
       ["pixel_bus.art_import_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.art_process_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["pixel_bus.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       ["pixel_bus.level_remeasure", "PRODUCTION", "LEAF", "jobs.compute"],
       // The CPU leaves of pixel-bus's level orchestration run on the thread-pool queue (B2-0010 §6).

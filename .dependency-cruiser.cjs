@@ -5,6 +5,7 @@ const MOD_PUBLIC = "^modules/[^/]+/(contract/|index\\.ts$)";
 const GAME_SERVER = "^games/([^/]+)/(module\\.ts$|src/server/)";
 const GAME_OWN = "^games/$1/(module\\.ts$|src/(shared|server)/)";
 const GAME_CLIENT = "^games/[^/]+/(src/shared|player)/";
+const STUDIO_CLIENT = "^games/([^/]+)/studios/([^/]+)/src/";
 const SDK = "^packages/sdk/";
 // `erp4 png` and its test: the only CLI code allowed to use @erp4/sdk/png (ADR-0038 §3).
 const CLI_PNG = "^apps/cli/(src/png/|test/unit/png(-handoff)?\\.test\\.ts$)";
@@ -117,7 +118,7 @@ module.exports = {
     // module.ts / src, Node built-ins, no npm package even if declared (phaser); src/shared pure; player/ browser-only.
     rule(
       "game-only-sdk",
-      { path: "^games/([^/]+)/", pathNot: GAME_CLIENT },
+      { path: "^games/([^/]+)/", pathNot: [GAME_CLIENT, STUDIO_CLIENT] },
       { path: WS, pathNot: ["^games/$1/", SDK] },
     ),
     rule("game-server-only-sdk", GAME_SERVER, { path: WS, pathNot: [GAME_OWN, SDK] }),
@@ -134,6 +135,13 @@ module.exports = {
       { path: "^games/([^/]+)/player/", pathNot: "/player/vite\\.config\\.ts$" },
       { pathNot: ["^games/$1/(player|src/shared)/", "^packages/(sdk/src/play|api-types)/", "node_modules/phaser/"] },
     ),
+    rule("studio-browser-only", STUDIO_CLIENT, {
+      pathNot: ["^games/$1/(studios/$2/src|src/shared)/", "^packages/api-types/"],
+    }),
+    rule("studio-api-types-type-only", STUDIO_CLIENT, {
+      path: "^packages/api-types/",
+      dependencyTypesNot: ["type-only"],
+    }),
     rule("player-api-types-type-only", "^games/[^/]+/player/", {
       path: "^packages/api-types/",
       dependencyTypesNot: ["type-only"],

@@ -59,6 +59,7 @@ export const artSizeTitle = (s: ArtSize): string =>
 /** 所有工艺按登记的完整宽高组合生产，表单和能力矩阵共用。 */
 export const ART_CRAFT_SIZES = {
   art_import: SIZE_KEYS,
+  art_process: SIZE_KEYS,
   art_procedural: SIZE_KEYS,
   art_chibi: SIZE_KEYS,
   art_icon: SIZE_KEYS,

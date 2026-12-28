@@ -51,6 +51,7 @@ export const artwork = defineProduct({
         { value: "imported", title: "外部导入" },
         { value: "procedural", title: "程序绘制" },
         { value: "composed", title: "素材合成" },
+        { value: "cropped", title: "取景加工" },
       ],
       required: true,
       source: "GIVEN",
@@ -329,12 +330,20 @@ export const artwork = defineProduct({
   title_attribute: "title",
   summary_attributes: ["usage", "size", "colors", "source_kind", "picture_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  // 只供旧件追溯，现行画作都没有来源件。删除在用的来源角色须先处理库存件（ADR-0043）。
+  // 取景保留直接父件。删除在用的来源角色须先处理库存件（ADR-0043）。
   sources: [
     {
       role: "painting",
       title: "来源画作",
       product: "source_artwork",
+      required: false,
+      production_only: true,
+      required_on_restore: true,
+    },
+    {
+      role: "parent",
+      title: "原关卡画作",
+      product: "artwork",
       required: false,
       production_only: true,
       required_on_restore: true,

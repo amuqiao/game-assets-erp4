@@ -11,6 +11,7 @@ import { runInContext } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { attachPngTrace } from "@erp4/sdk/png/trace";
 import { waitUntil } from "@erp4/testkit/jobs";
+import { zipSync } from "fflate";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { readZip } from "./albums-harness.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
@@ -139,6 +140,95 @@ test("a batch of external pictures lands one item each, reviewed independently a
   }
   expect((await call("PUT", `/items/${ids[0]}/review`, { status: "REJECTED", revision: 0 })).status).toBe(204);
   expect((await itemOf(String(ids[1]))).review.status).toBe("PENDING");
+});
+
+test("a PNG ZIP uses the existing batch, rejects a named bad picture before admission and keeps each item pending", async () => {
+  const type = "pixel_bus.art_import_batch";
+  const files = Object.fromEntries(
+    PICTURES.map(([title, file], index) => [`${title}--work-${index}.png`, Buffer.from(fixturePng(file), "base64")]),
+  );
+  const params = (entries: Record<string, Uint8Array>) => ({
+    archive: Buffer.from(zipSync(entries, { level: 0 })).toString("base64"),
+    source: "测试图册",
+  });
+  const bad = await call("POST", "/jobs", { type, params: params({ ...files, "坏图.png": new Uint8Array([1]) }) });
+  expect(bad.status).toBe(422);
+  expect(JSON.stringify(bad.body.errors)).toContain("坏图.png");
+  const done = await run(type, params(files));
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  const ids = done.result.selected as string[];
+  expect(ids).toHaveLength(PICTURES.length);
+  for (const [index, [title, file]] of PICTURES.entries()) {
+    const item = await itemOf(String(ids[index]));
+    expect(item.review.status).toBe("PENDING");
+    expect(item.attributes.title).toBe(title);
+    expect((await call("GET", `/items/${ids[index]}/content`)).raw.toString("base64")).toBe(fixturePng(file));
+  }
+});
+
+test("studio crop uses the same tools and jobs, keeps immutable parent links, approval and restricted usage", async () => {
+  const image = fixturePng(PICTURES[0][1]);
+  const frame = { x: 0, y: 0, size: "s17x18" };
+  const archive = Buffer.from(zipSync({ "cat.png": Buffer.from(image, "base64") })).toString("base64");
+  const unpacked = await call("POST", "/tools/art_unpack:call", { input: { archive } });
+  expect(unpacked.body.output.entries).toEqual([{ name: "cat.png", title: "cat", image }]);
+  const preview = await call("POST", "/tools/art_crop_candidates:call", { input: { image, ...frame, suggest: true } });
+  expect(preview.body.output.problems).toEqual([]);
+  const type = "pixel_bus.art_process";
+  const first = await run(type, { ...frame, image, title: "第一幅", source: "测试", usage: "benchmark" });
+  expect(first.state, JSON.stringify(first.failure)).toBe("SUCCEEDED");
+  const parent = first.result.items[0].item_id;
+  const entry = { ...frame, parent, title: "再取景" };
+  expect(await call("POST", "/jobs?validate_only=true", { type, params: entry })).toMatchObject({
+    status: 422,
+    body: { code: "ITEM_NOT_APPROVED" },
+  });
+  expect((await call("PUT", `/items/${parent}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
+  expect((await call("POST", "/jobs", { type, params: { ...entry, usage: "production" } })).status).toBe(422);
+  const batch = await run(`${type}_batch`, { entries: [entry] });
+  expect(batch.state, JSON.stringify(batch.failure)).toBe("SUCCEEDED");
+  const child = batch.result.selected[0];
+  expect(child).not.toBe(parent);
+  const result = await itemOf(child);
+  expect(result).toMatchObject({
+    attributes: { usage: "benchmark", chain: "art_process" },
+    review: { status: "PENDING" },
+    sources: [{ role: "parent", item: { id: parent } }],
+  });
+  expect((await itemOf(parent)).review.status).toBe("APPROVED");
+  const data = (await call("GET", `/items/${child}/content`)).raw.toString("base64");
+  expect((await call("POST", "/tools/artwork_decode:call", { input: { data } })).body.output.rows).toEqual(
+    preview.body.output.rows,
+  );
+  const form = new FormData();
+  form.append(
+    "metadata",
+    JSON.stringify({
+      product_id: "source_artwork",
+      attributes: { name: "母版" },
+      sources: [],
+      import_key: randomUUID(),
+    }),
+  );
+  form.append("content", new Blob([Buffer.from(image, "base64")], { type: "image/png" }), "sample.png");
+  const request = new Request("http://localhost", { method: "POST", body: form });
+  const contentType = request.headers.get("content-type");
+  if (!contentType) throw Error("Missing form content type");
+  const imported = await app.inject({
+    method: "POST",
+    url: `/api/games/${GAME}/items:import`,
+    headers: { ...HOST, "x-client": "WORKBENCH", "content-type": contentType },
+    payload: Buffer.from(await request.arrayBuffer()),
+  });
+  expect(imported.statusCode, imported.body).toBe(201);
+  const painting = imported.json().id;
+  expect((await call("PUT", `/items/${painting}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
+  const made = await run(type, { ...frame, painting, title: "母版取景" });
+  expect(made.state, JSON.stringify(made.failure)).toBe("SUCCEEDED");
+  expect(await itemOf(made.result.items[0].item_id)).toMatchObject({
+    review: { status: "PENDING" },
+    sources: [{ role: "painting", item: { id: painting } }],
+  });
 });
 
 test("an imported rival picture is reviewed like any other but never makes a production level", async () => {

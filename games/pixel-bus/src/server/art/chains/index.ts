@@ -1,4 +1,4 @@
-// 关卡画作 Job 清单（B2-0016 §7）：外部成品导入与三条程序画，底座在 `kit.ts`。新增一条在此注册，画幅和参考依据分别写入
+// 关卡画作 Job 清单（B2-0016 §7）：外部成品导入、拼豆取景与三条程序画，底座在 `kit.ts`。新增一条在此注册，画幅和参考依据分别写入
 // sizes.ts 和 routes.ts。画作属性 `chain` 的枚举由它加上 `RETIRED_CHAINS` 推出。
 
 import { artProcedural, PROCEDURAL } from "../procedural/index.ts";
@@ -6,10 +6,12 @@ import { artChibi, CHIBI } from "./chibi/index.ts";
 import { artIcon, ICON } from "./icon/index.ts";
 import { artImport, artImportBatch, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
+import { artProcess, PROCESS } from "./process/index.ts";
 
 /** 每条链路：身份与 Job（Job 接入用例在 `job-contract.test.ts`）。 */
 const CHAINS = [
   { info: IMPORT, job: artImport },
+  { info: PROCESS, job: artProcess },
   // 程序画免费、确定，用于自测和标定「画面结构 → 可达难度」（B2-0016 §5）。
   { info: PROCEDURAL, job: artProcedural },
   { info: CHIBI, job: artChibi },

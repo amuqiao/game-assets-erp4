@@ -122,6 +122,13 @@ describe("art_import_batch", () => {
   const parse = (entries: unknown[]) =>
     artImportBatch.params.safeParse({ entries, source: "一批", usage: "benchmark" });
 
+  test("the batch requires exactly one source of pictures", () => {
+    for (const input of [{}, { entries: [] }, { archive: "AAAA" }, { archive: "AAAA", entries: [entry("s17x18")] }]) {
+      const result = artImportBatch.params.safeParse({ ...input, source: "批量测试" });
+      expect(result.error?.issues[0]?.path).toEqual(["archive"]);
+    }
+  });
+
   test("plans one import per picture with the shared source and usage", () => {
     if (artImportBatch.kind !== "BATCH") throw new Error("expected a batch");
     const parsed = parse(PRESET_SIZES.map(entry));

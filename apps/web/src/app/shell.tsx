@@ -2,7 +2,7 @@
 // navigation; the page area, which a page fills and scrolls in its own body (`PageContainer`). The game comes from the
 // URL and is checked against the games the api has loaded. `n` anywhere (focus outside a text field, no dialog open)
 // opens 新建生产 (ADR-0034 §5).
-import { MenuOutlined } from "@ant-design/icons";
+import { ExportOutlined, MenuOutlined } from "@ant-design/icons";
 import { getRouteApi, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { Alert, Button, Drawer, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme } from "antd";
 import { type ReactNode, useEffect, useState } from "react";
@@ -139,6 +139,7 @@ function useNavPage() {
 
 function Navigation({ game, onChoose }: { readonly game: Game; readonly onChoose?: () => void }) {
   const gameId = game.id;
+  const studios = studiosFor(gameId);
   const page = useNavPage();
   return (
     <nav aria-label="导航">
@@ -164,16 +165,29 @@ function Navigation({ game, onChoose }: { readonly game: Game; readonly onChoose
             type: "group" as const,
             children: group.pages
               .filter((entry) => entry.to !== "/games/$gameId/audio" || game.audio_design_revision !== undefined)
-              .filter((entry) => entry.to !== "/games/$gameId/studios" || studiosFor(gameId).length > 0)
-              .map((entry) => ({
-                key: entry.to,
-                icon: <entry.icon />,
-                label: (
-                  <Link to={entry.to} params={{ gameId }}>
-                    {entry.title}
-                  </Link>
-                ),
-              })),
+              .filter((entry) => entry.to !== "/games/$gameId/studios" || studios.length > 0)
+              .flatMap((entry) => [
+                {
+                  key: entry.to,
+                  icon: <entry.icon />,
+                  label: (
+                    <Link to={entry.to} params={{ gameId }}>
+                      {entry.title}
+                    </Link>
+                  ),
+                },
+                ...(entry.to === "/games/$gameId/studios"
+                  ? studios.map((studio) => ({
+                      key: studio.base,
+                      icon: <ExportOutlined />,
+                      label: (
+                        <a href={studio.base + "index.html"} target="_blank" rel="noopener">
+                          {studio.title}
+                        </a>
+                      ),
+                    }))
+                  : []),
+              ]),
           })),
         ]}
       />

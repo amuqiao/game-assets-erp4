@@ -66,3 +66,16 @@ test("a missing build.mjs, a failing build or a build without index.html stops w
   expect(() => buildStudios([game("a-game", "one")], root, [], () => undefined)).toThrow("no index.html");
   expect(existsSync(join(root, "apps/web/studios", STUDIOS_INDEX))).toBe(false);
 });
+
+test("targeted builds skip unrelated prerequisites, keeping complete declared neighbors only", () => {
+  const games = [game("a-game", "one", "two", "three")];
+  declare("a-game", "one");
+  file("apps/web/studios/a-game/two/index.html");
+  file("apps/web/studios/a-game/two/model.html");
+  const calls: string[] = [];
+  buildStudios(games, root, ["--studio=a-game/one", "--flag"], ok(calls));
+  expect(calls).toEqual(["a-game/one --flag"]);
+  expect(index()["a-game"]).toEqual([studio("one"), studio("two")]);
+  expect(() => buildStudios(games, root, ["--studio=invalid"], ok([]))).toThrow("unknown studio");
+  expect(index()["a-game"]).toHaveLength(2);
+});

@@ -1,7 +1,7 @@
 // 分类只用于检索、出处说明和对照。执行和入参仍由各自的 Job 声明负责。编号沿用历史登记，停用的编号不复用。
 import type { ART_CRAFT_SIZES } from "../sizes.ts";
 
-const families = { A: "外部成品", D: "程序绘制" } as const;
+const families = { A: "外部成品", D: "程序绘制", E: "取景加工" } as const;
 type Reference = { name: string; url: string; use: string };
 const shapes: Reference = {
   name: "MDN Drawing shapes",
@@ -14,6 +14,7 @@ const png: Reference = {
   use: "格式规范。项目 SDK 读写 PNG，游戏色板另行校验。",
 };
 const index: Record<keyof typeof ART_CRAFT_SIZES, { code: `${keyof typeof families}${number}`; refs: Reference[] }> = {
+  art_process: { code: "E1", refs: [png] },
   art_import: { code: "A7", refs: [png] },
   art_procedural: {
     code: "D1",

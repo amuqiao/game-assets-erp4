@@ -369,3 +369,23 @@ test("multiline parameters preserve line breaks in one control", async () => {
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith({ lines: "abc\ndef" }));
 });
+
+test("an archive upload accepts zip files, keeps the bytes and does not preview them as PNG", async () => {
+  const submit = vi.fn();
+  const schema = {
+    type: "object",
+    properties: {
+      archive: { type: "string", title: "画作 ZIP", contentEncoding: "base64", contentMediaType: "application/zip" },
+    },
+  } as RJSFSchema;
+  render(<StatefulForm schema={schema} submit={submit} />);
+  const input = screen.getByLabelText("画作 ZIP", { exact: true }) as HTMLInputElement;
+  expect(input.accept).toContain(".zip");
+  fireEvent.change(input, {
+    target: { files: [new File([new Uint8Array([80, 75, 3, 4])], "art.zip", { type: "application/zip" })] },
+  });
+  await waitFor(() => expect(screen.getByText(/art\.zip/)).toBeDefined());
+  expect(screen.queryByRole("img", { name: "Preview" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ archive: "UEsDBA==" }));
+});

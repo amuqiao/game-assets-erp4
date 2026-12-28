@@ -3,6 +3,7 @@
 // 设计见 `docs/`。
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
+import { artProcess, artProcessBatch } from "./src/server/art/chains/process/index.ts";
 import { routeInfo } from "./src/server/art/chains/routes.ts";
 import { ART_CRAFT_SIZES, artSizeByKey } from "./src/server/art/sizes.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
@@ -53,6 +54,7 @@ const jobs: readonly AnyJobDeclaration[] = [
   creativeCardBatch,
   ...CHAIN_JOBS,
   artImportBatch,
+  artProcessBatch,
   levelMake,
   levelRemeasure,
   levelBuild,
@@ -83,7 +85,7 @@ const productionMethods: ProductionMethod[] = jobs
     const preferred = type === levelMake.type || type === artImport.type;
     const craft = type.slice(type.indexOf(".") + 1);
     const sizes = ART_CRAFT_SIZES[craft as keyof typeof ART_CRAFT_SIZES];
-    const program = sizes !== undefined && type !== artImport.type;
+    const program = sizes !== undefined && type !== artImport.type && type !== artProcess.type;
     return {
       type,
       ...(sizes
@@ -112,7 +114,7 @@ const productionMethods: ProductionMethod[] = jobs
         ? { related_product_ids: [modelAsset.id] }
         : {}),
       ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
-      // 程序画只供自测与标定，正式画作一律导入（B2-0020）。
+      // 程序画只供自测与标定，正式画作走导入或取景（B2-0020）。
       purpose: program ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
     };
   });

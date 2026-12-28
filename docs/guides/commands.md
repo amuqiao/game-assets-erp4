@@ -31,7 +31,7 @@
 | `pnpm db:check` | 检查迁移与表定义一致 |
 | `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types`，并重生成素材包的 JSON Schema 与示例包（`packages/sdk/schema`、`packages/sdk/examples/asset-pack`） |
 | `pnpm players:build` | 构建全部游戏的试玩器（`--watch` 由 PM2 的 `players` 进程使用） |
-| `pnpm studios:build` | 按 host 的游戏声明构建各游戏的本机工作台（`games/<游戏>/studios/<id>/build.mjs` → `apps/web/studios/<游戏 id>/<id>/`），生成清单 `apps/web/studios/index.json` 并删除声明之外的目录；额外参数交给每个构建脚本；生成物不入库 |
+| `pnpm studios:build` | 按 host 的游戏声明构建各游戏的本机工作台（`games/<游戏>/studios/<id>/build.mjs` → `apps/web/studios/<游戏 id>/<id>/`），生成清单 `apps/web/studios/index.json` 并删除声明之外的目录。加 `--studio=<游戏 id>/<工作台 id>` 只构建指定工作台，保留其他已构建且页面齐全的入口，不清理目录；额外参数交给构建脚本；生成物不入库 |
 | `pnpm erp4` | CLI 入口，读 `.env`（见 §4） |
 
 单层或单文件测试没有专门脚本：

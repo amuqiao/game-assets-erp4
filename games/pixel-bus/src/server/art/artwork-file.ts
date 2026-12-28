@@ -69,7 +69,7 @@ export function readArtworkImage(image: ReturnType<typeof decodePng>): { grid: G
 }
 
 /** 画作来源（B2-0005 §3，R23）：现行为外部导入或程序画，其余只见于旧件。 */
-export type SourceKind = "generated" | "imported" | "procedural" | "composed";
+export type SourceKind = "generated" | "imported" | "procedural" | "composed" | "cropped";
 
 /** 保真分存一位小数的百分比（0.001），与边界密度同一精度。 */
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;

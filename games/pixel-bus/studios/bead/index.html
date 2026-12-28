@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拼豆工作台 · Pixel Bus</title>
+<link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"></div>
+  <h1>拼豆工作台</h1><span class="game">Pixel Bus</span>
+  <nav><span id="saved" role="status"></span><button type="button" id="drafts">本机草稿</button><a href="/games/pixel-bus/studios">游戏工作台</a><a href="/games/pixel-bus/items" target="_blank" rel="noopener">素材库 ↗</a><a href="/games/pixel-bus/jobs" target="_blank" rel="noopener">生产记录 ↗</a></nav>
+</header>
+<main>
+<aside>
+  <h2>原料 <button type="button" class="link" id="open">＋ 导入</button></h2>
+  <input hidden id="files" type="file" accept=".png,.zip,.jpeg,.jpg,.webp" multiple>
+  <div class="tabs" id="tabs"><button type="button" data-kind="source_artwork">画作</button><button type="button" data-kind="artwork" aria-pressed="true">关卡画作</button><button type="button" data-kind="local">本地</button></div>
+  <form id="search"><input type="search" id="query" placeholder="搜索名称" aria-label="搜索名称"><button type="submit">查找</button></form>
+  <select id="localFilter" aria-label="按原料类型筛选" hidden><option value="">全部类型</option><option value="pixel">像素画</option><option value="photo">普通图片</option></select>
+  <div id="filters"><select id="filterSize" aria-label="筛选画幅"><option value="">全部画幅</option></select><select id="filterUsage" aria-label="筛选用途"><option value="">全部用途</option></select></div>
+  <div class="sub" id="info"></div>
+  <div id="list"></div>
+  <div id="pages"><button type="button" id="prev">上一页</button><span id="page"></span><button type="button" id="next">下一页</button></div>
+</aside>
+<section class="workspace">
+  <div class="tools"><h2 id="name">选择一张原图</h2><span id="dimensions"></span><div class="spacer"></div>
+  <button type="button" id="compare" title="并排查看原图和成图" disabled>对照</button>
+  <label><input id="ruler" type="checkbox" checked> 标尺</label>
+  <label><input id="codes" type="checkbox"> 色号</label>
+  <label><input id="grid" type="checkbox" checked> 网格</label>
+  <button type="button" id="minus" aria-label="缩小">−</button><button type="button" id="fit" title="适应画布">适应</button><button type="button" id="plus" aria-label="放大">＋</button></div>
+  <div id="editbar">
+    <fieldset id="tools" aria-label="画布工具">
+      <button type="button" data-tool="frame" title="移动取景框 (V)">取景</button>
+      <button type="button" data-tool="pan" title="平移画布 (M) · 按住空格或中键拖动">抓手</button>
+      <button type="button" data-tool="brush" title="画笔 (B)">画笔</button>
+      <button type="button" data-tool="fill" title="填充相连同色区域 (G)">填充</button>
+      <button type="button" data-tool="pick" title="取色后回到画笔 (I)">取色</button>
+      <button type="button" data-tool="eraser" title="擦为空格 (E)">橡皮</button>
+      <button type="button" data-tool="select" title="框选编辑范围 (R) · Esc 取消">框选</button>
+      <button type="button" data-tool="replace" title="点击一格，替换选区内全部同色格 (T)">替色</button>
+    </fieldset>
+    <button type="button" id="undo" title="撤销 Ctrl/⌘ Z" disabled>撤销</button>
+    <button type="button" id="redo" title="重做 Ctrl/⌘ Shift Z" disabled>重做</button>
+  </div>
+  <div id="stage">
+    <div id="empty"><b>拖入图片、像素画或母版 ZIP</b><p>也可以从左侧选择已采用的画作或关卡画作</p><button type="button" id="browse">打开文件</button></div>
+    <canvas id="guides" aria-label="原图横纵标尺"></canvas>
+    <div id="board" hidden><img id="photo" alt="原图" draggable="false"><button type="button" id="frame" aria-label="取景框，方向键逐格移动，回车居中"><canvas id="pixels" hidden></canvas><i></i><i></i><i></i><i></i></button></div>
+  </div>
+  <div class="coords"><strong id="windowSize"></strong><label>X <input id="x" type="number" min="0" value="0"></label><label>Y <input id="y" type="number" min="0" value="0"></label><button type="button" id="center">居中</button><span class="spacer"></span><span id="cursor"></span></div>
+  <div id="paintbar" hidden>
+    <div id="editstate"><b id="ink"></b><span id="dirty"></span><button type="button" id="deselect" hidden>取消选区</button><button type="button" class="link" id="discard">还原取景</button></div>
+    <div id="palette"></div>
+  </div>
+  <div class="suggestions" id="suggestions"><h3>候选取景 <small>滚轮缩放 · 空格拖动 · 双击复位</small><button type="button" class="link" id="suggest" disabled>生成候选</button></h3>
+  <div id="choices">选好画幅后可比较多个位置，点击候选应用。</div></div>
+</section>
+<aside class="result">
+ <div class="scroll">
+ <h2>关卡画作 <span id="status" role="status">未取景</span></h2>
+ <div class="preview"><canvas id="result" hidden aria-label="成图预览"></canvas><span id="placeholder">成图预览</span></div>
+ <div id="swatches"></div>
+ <details id="counts" hidden><summary>用色统计</summary><div id="usageList"></div></details>
+ <div id="issues" role="alert"></div>
+ <details id="report" hidden><summary id="summary"></summary><div id="checks"></div></details>
+ <h3>目标画幅</h3><div id="sizes"></div>
+ <label class="row">构图<select id="composition"><option value="PRESET">按画幅默认</option><option value="SUBJECT">主体 · 可留空</option><option value="SCENE">场景 · 铺满</option></select></label>
+ <div class="options">
+ <label title="取每格中心，匹配游戏色卡"><input id="map" type="checkbox"> 采样映射</label>
+ <label title="合并近色及超过画幅上限的颜色"><input id="merge" type="checkbox"> 自动合色</label>
+ </div>
+ <label class="row" id="limitRow" hidden>合色上限<input type="range" id="limit"><output id="limitValue" for="limit"></output></label>
+ <label class="row" id="scaleRow" hidden>每格像素边长<input type="number" min="1" value="1" id="scale"></label>
+ <div id="mapping" class="sub" hidden>中心采样，匹配游戏色卡。半透明按 128 分界。</div>
+ <hr>
+ <label class="row">名称<input id="title" maxlength="20" placeholder="新画作名称"></label>
+ <label class="row">用途<select id="usage"></select></label>
+ <div id="local" hidden>
+ <label class="row">授权<input id="source" maxlength="500" placeholder="填写来源与授权"></label>
+ <button type="button" id="register" class="link">将原料单独存为待审画作</button>
+ </div>
+ <div class="sub" id="origin"></div>
+ </div>
+ <footer>
+  <div id="message" role="status"></div>
+  <div class="actions"><button type="button" id="copy" disabled title="复制 submitJob 使用的 JSON">复制参数</button><button type="button" id="submit" class="primary" disabled>生成待审核件</button></div>
+ </footer>
+</aside>
+</main>
+<dialog id="importDialog">
+  <h2>导入原料<button type="button" class="link" data-close>关闭</button></h2>
+  <button type="button" data-input="pixel"><b>像素画 · 母版包</b><small>PNG / ZIP · 保留原格、原色和透明区域</small></button>
+  <button type="button" data-input="photo"><b>普通图片 · 插画</b><small>JPG / WebP / PNG · 最长边缩至 320 px，按格采样、映射与合色</small></button>
+</dialog>
+<dialog id="inspect">
+  <h2><span id="inspectTitle"></span><button type="button" class="link" data-close>关闭</button></h2>
+  <div id="pair"></div>
+  <button type="button" id="apply" class="primary">使用此图</button>
+</dialog>
+<dialog id="history">
+  <h2>本机草稿<button type="button" class="link" data-close>关闭</button></h2>
+  <p class="sub">仅存于当前浏览器。恢复时重新检查原件和画幅。删除草稿不影响素材库。</p>
+  <div id="records"></div>
+</dialog>
+<script type="module" src="./main.js"></script>
+</body></html>

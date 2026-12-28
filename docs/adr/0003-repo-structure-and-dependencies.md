@@ -49,6 +49,7 @@ tooling/           OpenAPI 导出与规则检查、依赖规则、脚手架
 | 游戏 `module.ts`、`src/server/` | 只许 `@erp4/sdk`（含子路径，如 `@erp4/sdk/png`）、本游戏 `src/shared/`、Node 内置（`node:*`） | 平台包、模块、其他第三方包，含经本游戏 `package.json` 声明的包（如 `player/` 用的 phaser）：另加一条 `dependencyTypes: ["npm"]` 的禁止规则，`from` 为 `module.ts` 与 `src/server/`，`to` 排除 SDK；SDK 子路径（如 `@erp4/sdk/png`）在规则里按解析后的路径（`packages/sdk/src/...`）表达（agent 裁决，M4 审查；PNG 编解码经 `@erp4/sdk/png`；Node 内置照 AGENTS §3 第 10 条只禁于 `src/shared`） |
 | 游戏 `src/server/tools/` | 同上（游戏 `module.ts`、`src/server/` 的规则） | 被本游戏 `module.ts`、`tools/` 自身与 `test/` 以外的代码引用（规则 `game-tools-leaf`）：工具是叶子，删掉工具文件不会让管线、Job、报告编译失败（ADR-0027 §8） |
 | 游戏 `src/shared/` | 纯 TS | `node:*`、`src/server/`、任何平台包（含 `@erp4/sdk`）；全局限制见 ADR-0028 |
+| 游戏工作台 `studios/<id>/src/` | 与试玩器相同，浏览器只读本游戏共享代码、自身页面和生成的 `@erp4/api-types` 类型。操作经现有 HTTP 合同，构建脚本留在浏览器目录之外 | 服务端、SDK、其他工作台及接口类型的值引用 |
 | 游戏 `player/` | `@erp4/sdk/play`、本游戏 `src/shared/`、`phaser`；`@erp4/api-types` 只许类型引用（`import type`，网关接口属合同 ①，ADR-0041） | `src/server/`、平台、模块、工作台；`api-types` 的值引用 |
 | `apps/web/src` 内 | 只有 `src/api/` 能引用 `openapi-fetch`；`pages/*` 互不引用；`components/` 不引用 `pages/`（ADR-0031） | — |
 

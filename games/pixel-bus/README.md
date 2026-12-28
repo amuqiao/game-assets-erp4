@@ -6,7 +6,7 @@ Pixel Bus 在 ERP4 中维护创作、素材审核、关卡生产和册交付。�
 
 在「新建生产」选择产品和方式，左侧可以切换方式，右侧填写配置。单次和批量共用一个入口，各自保存参数与草稿。批量适合用同一种方式处理多条输入。「成组试制音效」按设计合同试制多个声音，单独列出。草稿遇到合同变化时，先核对槽位，再确认使用当前合同。
 
-- 正式关卡画作用「关卡画作 → 导入关卡画作」，来图须是一格一像素的游戏色卡成品。
+- 原格成品选「导入关卡画作」。母版、画作或已有的关卡画作需要取景时选「拼豆取景」，可在[拼豆工作台](#拼豆工作台)预览。
 - 模型转界面图、游戏美术图时，先选模型，再选正式渲染图。更换模型需重新选图。预览和烘焙记录不参与选择。
 - CLI 用 `listJobTypes` 读取 `production_method` 和各任务的参数声明，用 `listProducts` 查看文件导入能力。新增生产方式在游戏模块注册公开任务，批量任务用 `entry_type` 指向单次任务。多产物任务还需在 `module.ts` 声明主产品。
 
@@ -14,12 +14,58 @@ Pixel Bus 在 ERP4 中维护创作、素材审核、关卡生产和册交付。�
 
 ## 出画与选片
 
+### 拼豆工作台
+
+在 ERP4 根执行 `pnpm studios:build --studio=pixel-bus/bead`，在「Pixel Bus → 生产 → 拼豆工作台」直接打开，也可以从游戏工作台汇总页进入。仅本机开发环境使用。工作台只调用现有 API，不依赖创作工具的仓库或服务。
+
+~~~text
+左侧原料                     中间取景与编辑                  右侧关卡画作
+外部 PNG / 母版 ZIP ──┐
+已采用的画作 ──────────┼──→ 选画幅 → 拖框 / 坐标 ──→ 看实际网格和准入
+已采用的关卡画作 ─────┘        ↑    比较候选、修整格子          │
+                              └── 再次取景               ↓
+                                         提交 Job → 新件待审核 → 采用后出关
+~~~
+
+1. 对 bead-pixgen 图册选择「完整母版」或执行 `./bead-pixgen pack examples --master`。把 ZIP 拖到中间，左侧逐张选图。也可打开单个 PNG。工作台把原文件发给本机工具预览，刷新后清空临时列表。外部图直接生产需注明来源与授权。长期复用时先点「将原料单独存为待审画作」，采用后从左侧画作库重新选它，后续派生件才能通过原料 ID 回查母版。
+2. 右侧选画幅。原图左上角为 (0,0)，拖框、按方向键或输入 X/Y。缩放只影响查看。48×62 母版取 38×52 时居中为 (5,5)，两轴各可移动 0–10。已裁成 38×52 的原件再取同尺寸只有一个位置。要移动同尺寸镜头，回到母版。
+3. 默认原格原色。显式打开「采样映射」才按每格整数像素边长取中心、以 Lab 距离匹配游戏色卡，透明度低于 128 留空。已有关卡画作禁用采样，继承原用途。开启「自动合色」才应用当前画幅色数上限和近色判据。展开成图下方的读数核对合色与准入。通过只说明可以生产，不判断主体是否完整。
+4. 点击「生成候选」比较最多三个位置。候选从横纵方向的起点、中心和终点组合选出，优先准入，再按边缘颜色跳变和到中心的距离排序。可自行拖到任意合法位置。点「复制参数」得到完整的 submitJob 请求体，外部图会包含原图数据。点「生成待审核件」后通过生产记录查看结果。每个框单独生成，不覆盖原件。
+5. 工作台提交的工作 PNG 与直接传入的 PNG 上限 512 KiB，单边不超过 2048 像素。ZIP 限制与成品导入一致。带 BeadTrace 的成品请走下节的导入核验。工作台不会自动扩图、绘制缺失区域或启动付费模型。
+
+**选图与预览**　「关卡画作」可以按名称、画幅和用途筛选已采用件，「本地」可按名称和类型筛选。点「预览」只查看，点「使用此图」再切换。画布上的「对照」并排显示工作原料和实际成图。右侧色块、用色统计可以点选颜色。
+
+**两种导入**　「像素画」保留 PNG 原格、原色和透明度。「普通图片」支持 JPG、WebP、PNG（每张至多 10 MiB）。浏览器先等比缩至最长边不超过 320 像素的工作 PNG，开启采样与合色。预览、登记、草稿与提交都基于该副本，原始照片请自行保留。直接拖入时 PNG 按像素画处理，JPG、WebP 按普通图片处理。普通 PNG 插画请选择「导入 → 普通图片」。合色上限由画幅限制，手工修整后会再次检查准入。
+
+**画布**　标尺显示原图坐标，悬停同时显示取景内格号和颜色。滚轮缩放，抓手、空格或中键拖动视图。取景或抓手模式双击复位。色号在放大后显示。按 V 取景、M 平移、B 画笔、G 连通填充、I 取色后回画笔、E 留空、R 框选、T 点击替换全部同色格。选区限制编辑范围，Esc 取消。修改逐格绑定当前取景，撤销到初始状态或放弃修改后可重新取景。Ctrl 或 ⌘ 加 Z 撤销，加 Shift 重做。
+
+**本机草稿**　调整取景、表单或修整后自动保存至当前浏览器的 IndexedDB。一份草稿保留工作原料、参数和相对取景的修改。顶部「本机草稿」可恢复或删除。切图前留意「已存本机」提示。恢复会重新核对原料和取景结果。未编辑的本地文件列表、撤销栈、视图和预览缓存只保留在当前页面。清除站点数据会失去本机草稿。
+
+**Agent 与 CLI**　合色时可传 `limit` 作为合色上限。选定位置后移除 `suggest`，通过 `edits` 提交最终逐格差异，如 `[{"x":0,"y":1,"color":"f"}]`。坐标从成图左上角零起，色号取游戏色卡，点号表示空格。每格仅一次，先采样、合色，再修整、准入。预览和生产使用相同参数。
+
+从母版包第一张得到候选，检查后再选择坐标。下例用 48×62 图的居中框做预检。先在 ERP4 根下把 `master.zip` 换成实际路径。
+
+~~~sh
+mkdir -p var/scratch
+jq -n --rawfile archive <(base64 < master.zip | tr -d '\n') '{input:{archive:$archive}}' > var/scratch/unpack.json
+pnpm --silent erp4 api callTool --param game_id=pixel-bus --param tool_name=art_unpack --json --body @var/scratch/unpack.json > var/scratch/masters.json
+jq '{input:{image:.output.entries[0].image,size:"s38x52",x:5,y:5,suggest:true}}' var/scratch/masters.json > var/scratch/frame.json
+pnpm --silent erp4 api callTool --param game_id=pixel-bus --param tool_name=art_crop_candidates --json --body @var/scratch/frame.json > var/scratch/preview.json
+jq '.output | {problems,colors,checks,candidates:[.candidates[]|del(.rows)]}' var/scratch/preview.json
+jq '{type:"pixel_bus.art_process",params:(.input | del(.suggest) | . + {title:"取景试作",source:"自绘母版",usage:"experiment"})}' var/scratch/frame.json > var/scratch/crop.json
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json --body @var/scratch/crop.json
+~~~
+
+- 调整 `x/y` 后重新预览。工具只读取 PNG 字节，返回 `rows` 和 `candidates[].rows` 供 Agent 检查。正式提交去掉 `validate_only=true`。多框使用 `pixel_bus.art_process_batch`，`params.entries` 放 1–50 组单张参数，并受 HTTP 请求体大小限制。
+- 库存预览通过 `getItemContent` 获取原件。提交时只用 `painting`（画作 ID）或 `parent`（关卡画作 ID）代替 `image` 和 `source`。传 `parent` 时省略 `usage`。预检校验参数和原料资格，引用原件的像素判定由 Job 读取原件时执行。
+- 本机 Chrome 回归用 `node games/pixel-bus/studios/bead/check.mjs`，末尾可加 48×62 母版 ZIP 路径。脚本把提交转为预检，不生产库存件。
+
 ### 导入外部成品
 
-正式画作在 bead-engine 等外部工具里画好，ERP4 只核对格式，不改动任何一格。
+已画好的成品可直接交接，导入只核对格式，不改动任何一格。
 
 1. 在外部工具导出一格一像素的 PNG。不要用海报、放大预览或聊天软件重编码的图片。
-2. 「新建生产 → 关卡画作 → 导入关卡画作」，选单次或批量，填写名称与来源。尺寸自动识别。17×18 默认允许留空，其余画幅默认铺满，留空的大画幅把构图选为主体。
+2. 「新建生产 → 关卡画作 → 导入关卡画作」选单次或批量，填写用途与来源。批量可以直接上传 bead-pixgen 图册导出的 ZIP，或逐张添加 PNG。每批至多 50 张，支持混合尺寸。ZIP 使用文件名取名，且包和解包内容各不超过 512 KiB。17×18 默认允许留空，其余画幅默认铺满，留空的大画幅请逐张添加并选择主体。
 3. 图片不合格时直接提示原因，批量会指出是第几张，整批不提交。回外部改好后重新导入。
 4. 在「素材库 → 关卡画作」查看原格与报告，决定采用或淘汰。
 
@@ -27,8 +73,17 @@ Agent 在 ERP4 根目录按参数提交，先用 `validate_only=true` 核对，�
 
 ~~~sh
 jq -n --rawfile image <(base64 < final.png | tr -d '\n') \
-  '{type:"pixel_bus.art_import",params:{title:"柴犬放鸢",source:"bead-engine 自绘",image:$image}}' > var/scratch/import.json
+  '{type:"pixel_bus.art_import",params:{title:"柴犬放鸢",source:"外部自绘",image:$image}}' > var/scratch/import.json
 pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json --body @var/scratch/import.json
+~~~
+
+导入图册 ZIP 同样先预检。命令在仓库根执行，`art.zip` 换成下载的文件路径。
+
+~~~sh
+mkdir -p var/scratch
+jq -n --rawfile archive <(base64 < art.zip | tr -d '\n') \
+  '{type:"pixel_bus.art_import_batch",params:{archive:$archive,source:"bead-pixgen 自绘"}}' > var/scratch/import-pack.json
+pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only=true --json --body @var/scratch/import-pack.json
 ~~~
 
 文件规则见 [B2-0020](docs/adr/0020-painting-handoff.md)。下表适用于「素材库 → 关卡画作」。
@@ -50,7 +105,7 @@ pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only
 
 素材库在确认采用或淘汰时可勾选对应原因并添加备注。标签由[画作产品](src/server/products/artwork.ts)维护。
 
-新建生产选择「关卡画作」。正式画作用「导入关卡画作」，三条程序画单列在「实验与标定」，只用来自测。CLI 的查询与人工决定见[命令指南](../../docs/guides/commands.md)。
+新建生产选择「关卡画作」。正式画作用「导入关卡画作」或「拼豆取景」，三条程序画单列在「实验与标定」，只用来自测。CLI 的查询与人工决定见[命令指南](../../docs/guides/commands.md)。
 
 CLI 用 `pnpm --silent erp4 api listJobTypes --param game_id=pixel-bus --param page_size=100 --json` 读取名称和参数。按 `production_method.entry_type` 找单张任务，用 `batch_type` 找批量任务，按实际任务的 `params_schema` 提交。下文的工艺名省略 `pixel_bus.` 前缀。
 
@@ -91,7 +146,7 @@ pnpm --filter @erp4/game-pixel-bus art:bake --out "$PWD/var/scratch/games/pixel-
 
 | 产品 | 整次重做的单节点 | 需要检查点、子任务或批次的流程 |
 | --- | --- | --- |
-| 创意卡、关卡画作 | 导入关卡画作、像素图标、程序画 | 创意卡策划调用文字模型，批量策划、批量导入按条目展开 |
+| 创意卡、关卡画作 | 导入关卡画作、拼豆取景、像素图标、程序画 | 创意卡策划调用文字模型，批量策划、批量导入按条目展开 |
 | 关卡 | 重测关卡难度 | 单次出关按需构造和精测候选，批量按画作展开 |
 | 画风、插画、组图 | 画风定版、首页取景、组图切分 | AI 参考图、游戏美术图、首页插画、界面图、组图，以及生成后分路切分 |
 | 模型、外观、动效 | 标题制作、渲染图转图、已有外观组合、程序动效 | 车辆和乘客整套制作先烘焙再组合 |

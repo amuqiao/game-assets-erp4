@@ -59,6 +59,7 @@ describe("game", () => {
       "pixel_bus.creative_card_make_batch",
       ...CHAIN_JOBS.map((j) => j.type),
       "pixel_bus.art_import_batch",
+      "pixel_bus.art_process_batch",
       "pixel_bus.level_make",
       "pixel_bus.level_remeasure",
       "pixel_bus.level_build",
@@ -244,6 +245,7 @@ describe("products", () => {
     // 只供旧件追溯，现行画作都没有来源件。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
       ["painting", "source_artwork", false],
+      ["parent", "artwork", false],
       ["original", "reference_image", false],
       ["reference", "reference_image", false],
       ["creative_card", "creative_card", false],
@@ -254,7 +256,13 @@ describe("products", () => {
     const size = artwork.attributes.find((a) => a.name === "size");
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
-    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural", "composed"]);
+    expect(source?.enum_values?.map((v) => v.value)).toEqual([
+      "generated",
+      "imported",
+      "procedural",
+      "composed",
+      "cropped",
+    ]);
     // 停止的工艺仍是合法的历史值，否则旧画作不能再审核和出关（ADR-0043）。
     const chains = artwork.attributes.find((a) => a.name === "chain")?.enum_values?.map((v) => v.value);
     expect(chains).toEqual(expect.arrayContaining(["art_pixel_openai", "art_compose", "art_bead_import"]));
@@ -384,6 +392,7 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
       ["pixel_bus.art_import_batch", "BATCH", null, "PUBLIC", null, false, null],
+      ["pixel_bus.art_process_batch", "BATCH", null, "PUBLIC", null, false, null],
       [
         "pixel_bus.level_make",
         "PRODUCTION",

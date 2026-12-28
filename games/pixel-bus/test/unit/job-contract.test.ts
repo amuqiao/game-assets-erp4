@@ -271,6 +271,21 @@ describeJobContract(pixelBusGame, [
   },
   { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
   { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
+  ...[false, true].map((batch) => {
+    const entry = {
+      title: "取景",
+      source: "测试夹具",
+      size: "s38x52",
+      x: 0,
+      y: 0,
+      image: Buffer.from(artworkPng(presetGrid("s38x52"))).toString("base64"),
+    };
+    return {
+      name: batch ? "crop batch" : "crop",
+      type: batch ? "pixel_bus.art_process_batch" : "pixel_bus.art_process",
+      params: batch ? { entries: [entry] } : entry,
+    };
+  }),
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {
     name: "art_import (one-cell-per-pixel picture)",

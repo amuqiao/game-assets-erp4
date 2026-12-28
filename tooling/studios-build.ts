@@ -73,19 +73,35 @@ export function buildStudios(
 ): StudioPlan[] {
   const dir = join(root, "apps/web/studios");
   const plans = studioPlans(games, root);
-  for (const plan of plans)
+  const targets = args.filter((a) => a.startsWith("--studio="));
+  if (targets.length > 1) throw Error("specify one --studio=<game>/<id>");
+  const target = targets[0]?.slice("--studio=".length);
+  const selected = target === undefined ? plans : plans.filter((p) => `${p.gameId}/${p.studio.id}` === target);
+  if (target !== undefined && !selected.length) throw Error(`unknown studio: ${target}`);
+  for (const plan of selected)
     if (!existsSync(plan.script)) throw new Error(`${plan.gameId}/${plan.studio.id}: missing ${plan.script}`);
   mkdirSync(dir, { recursive: true });
-  rmSync(join(dir, STUDIOS_INDEX), { force: true });
-  for (const path of pruneStudios(dir, plans)) console.log(`removed undeclared studio output: ${path}`);
-  for (const plan of plans) {
+  if (target === undefined) {
+    rmSync(join(dir, STUDIOS_INDEX), { force: true });
+    for (const path of pruneStudios(dir, plans)) console.log(`removed undeclared studio output: ${path}`);
+  }
+  for (const plan of selected) {
     console.log(`studio ${plan.gameId}/${plan.studio.id}`);
-    run(plan, args);
+    run(
+      plan,
+      args.filter((a) => !a.startsWith("--studio=")),
+    );
     if (!existsSync(join(plan.output, "index.html")))
       throw new Error(`${plan.gameId}/${plan.studio.id}: the build wrote no index.html to ${plan.output}`);
   }
-  writeFileSync(join(dir, STUDIOS_INDEX), `${JSON.stringify(studiosIndex(plans), null, 2)}\n`);
-  return plans;
+  // 单独构建时不重跑其他工作台，也不把未构建的页面写成可点击的入口。
+  const ready = plans.filter(
+    (p) =>
+      selected.includes(p) ||
+      ["index", ...p.studio.pages.map((page) => page.id)].every((id) => existsSync(join(p.output, `${id}.html`))),
+  );
+  writeFileSync(join(dir, STUDIOS_INDEX), `${JSON.stringify(studiosIndex(ready), null, 2)}\n`);
+  return selected;
 }
 
 function runScript(plan: StudioPlan, args: readonly string[]): void {
