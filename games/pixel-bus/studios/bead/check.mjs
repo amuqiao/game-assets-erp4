@@ -54,6 +54,9 @@ try {
   assert.equal(await page.locator(".tile[aria-pressed=true]").count(), 0);
   await find("whole").click();
   await ready();
+  assert(await find("register").isDisabled());
+  await find("originalUsage").selectOption("benchmark");
+  assert(await find("register").isEnabled());
   assert.equal(await find("x").inputValue(), "5");
   assert.equal(await find("y").inputValue(), "5");
   assert(await find("submit").isDisabled());
@@ -62,6 +65,8 @@ try {
   const read = async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
   const request = await read();
   assert.equal(request.type, `${JOB_NAMESPACE}.art_process`);
+  assert.equal(request.params.usage, "experiment");
+  assert(await find("usage").isDisabled());
   assert.deepEqual(request.params.expected_rows, grid.rows);
   assert.equal(request.params.image, Buffer.from(png).toString("base64"));
   await find("submit").click();
@@ -202,6 +207,7 @@ try {
   await page.locator("#records button").filter({ hasText: "1 格修改" }).first().click();
   await ready();
   await find("copy").click();
+  assert.equal(await find("originalUsage").inputValue(), "benchmark");
   assert.deepEqual((await read()).params.edits, edited.params.edits);
   await tool("frame");
   await find("frame").press("ArrowLeft");
@@ -215,6 +221,12 @@ try {
   );
   await find("filterSize").selectOption("s38x52");
   assert((await response).ok());
+  const reviewSearch = page.waitForRequest(
+    (r) => r.url().includes("items:search") && r.postDataJSON().review_status === "PENDING",
+  );
+  await find("filterReview").selectOption("PENDING");
+  await reviewSearch;
+  await find("filterReview").selectOption("APPROVED");
   for (const type of ["jpeg", "webp"]) {
     const data = await page.evaluate((type) => {
       const c = document.createElement("canvas");

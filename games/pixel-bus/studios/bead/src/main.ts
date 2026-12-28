@@ -16,7 +16,10 @@ type Preview = ReturnType<typeof computePreview>;
 let pixels: Pixels | undefined;
 let expectedRows: string[] = [];
 declare const USAGES: Record<string, string>;
-for (const [key, title] of Object.entries(USAGES)) el("usage").append(new Option(title, key));
+for (const [key, title] of Object.entries(USAGES)) {
+  el("usage").append(new Option(title, key));
+  el("originalUsage").append(new Option(title, key));
+}
 let asset: Asset | undefined,
   size = sizePreset(DEFAULT_SIZE),
   valid = false,
@@ -63,16 +66,24 @@ function patch() {
   return edits.length ? { edits } : {};
 }
 function controls() {
+  const previewOnly = asset?.item && asset.item.review?.status !== "APPROVED";
   const ready =
-    !!asset && valid && !busy && !!input("title").value.trim() && (!!asset.item || !!input("source").value.trim());
+    !previewOnly &&
+    !!asset &&
+    valid &&
+    !busy &&
+    !!input("title").value.trim() &&
+    (!!asset.item || !!input("source").value.trim());
   input("copy").disabled = !ready;
-  el("submit").textContent = submitted
-    ? "已提交"
-    : !asset?.item && asset && valid && !input("source").value.trim()
-      ? "请先填写授权"
-      : "生成待审核件";
+  el("submit").textContent = previewOnly
+    ? "审核采用后可生成"
+    : submitted
+      ? "已提交"
+      : !asset?.item && asset && valid && !input("source").value.trim()
+        ? "请先填写授权"
+        : "生成待审核件";
   input("submit").disabled = !ready || submitted;
-  input("register").disabled = busy || !asset || !!asset.item;
+  input("register").disabled = busy || !asset || !!asset.item || !input("originalUsage").value;
 }
 function changed() {
   key = crypto.randomUUID();
@@ -322,7 +333,7 @@ input("spanScale").oninput = () => {
 input("limit").oninput = () => {
   el("limitValue").textContent = input("limit").value + " 色";
 };
-for (const id of ["title", "source", "usage"])
+for (const id of ["title", "source", "usage", "originalUsage"])
   input(id).oninput = () => {
     changed();
     cache();
@@ -359,16 +370,21 @@ const restore = library<Draft>((next, raster, draft) => {
   input("map").checked = !!next.photo;
   input("merge").checked = !!next.photo;
   input("composition").value = parent ? (parent.attributes.transparent ? "SUBJECT" : "SCENE") : "PRESET";
-  input("usage").disabled = isParent();
-  if (!sameFile) input("usage").value = parent ? String(parent.attributes.usage) : "production";
+  const originalUsage = String(next.item?.attributes.usage ?? "experiment");
+  const limited = !!parent || originalUsage !== "production";
+  input("usage").disabled = limited;
+  for (const option of (el("usage") as HTMLSelectElement).options)
+    option.disabled = limited ? option.value !== originalUsage : option.value === "benchmark";
+  if (!sameFile || limited) input("usage").value = originalUsage;
+  if (!sameFile) input("originalUsage").value = draft?.originalUsage ?? "";
   el("local").hidden = !!asset.item;
   if (!sameFile) input("source").value = "";
   el("origin").replaceChildren(
     asset.item
       ? link(`items/${asset.item.id}`, isParent() ? "继承原件用途 · 查看原件" : "查看来源画作")
       : next.work && next.work.size > INLINE_BYTES
-        ? "大图仅提交框内采样。要保留可追溯的母版，请先登记工作图并通过审核。"
-        : "生产时提交工作 PNG。原文件保留在本机，可重新预裁剪。",
+        ? "本地试验仅提交框内采样。正式取景请先登记母版并审核。"
+        : "本地试验提交工作 PNG。正式取景请先登记母版并审核。",
   );
   const available = SIZE_PRESETS.filter((s) => s.width <= next.width && s.height <= next.height);
   size = available.at(-1) ?? sizePreset(DEFAULT_SIZE);
@@ -379,7 +395,8 @@ const restore = library<Draft>((next, raster, draft) => {
     const preset = available.find((s) => s.key === d.size);
     if (!preset) throw Error("草稿画幅不可用");
     size = preset;
-    for (const id of ["source", "usage", "title"] as const) input(id).value = draft[id];
+    for (const id of ["source", "title"] as const) input(id).value = draft[id];
+    if (!limited && draft.usage === "experiment") input("usage").value = draft.usage;
     input("map").checked = d.map;
     input("merge").checked = d.merge;
     input("scale").value = String(d.scale);
@@ -418,6 +435,7 @@ function currentDraft(): Draft {
     title: input("title").value,
     source: input("source").value,
     usage: input("usage").value,
+    originalUsage: input("originalUsage").value,
     params: settings(),
     base: view.edit.base(),
     edits: view.edit.edits(),
@@ -523,7 +541,9 @@ async function save(raw: boolean) {
   busy = true;
   controls();
   try {
-    const answer = raw ? await register(asset, asset.key) : await produce(body(), current);
+    const answer = raw
+      ? await register(asset, asset.key, input("originalUsage").value)
+      : await produce(body(), current);
     if (!raw && key === current) submitted = true;
     el("message").replaceChildren(
       link((raw ? "items/" : "jobs/") + answer.id, raw ? "原图已登记，前往审核" : "已提交，查看生产记录"),

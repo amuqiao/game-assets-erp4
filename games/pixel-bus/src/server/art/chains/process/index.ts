@@ -4,7 +4,7 @@ import { WORK_SIDE } from "../../../../shared/artwork/limits.ts";
 import { ART_CELLS_MAX, ART_SIZES, resolveArtSize } from "../../../../shared/artwork/sizes.ts";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { ART_TITLE_MAX } from "../../../job-schemas.ts";
-import { USAGES, type Usage } from "../../../usage.ts";
+import { derivedUsage, USAGES, type Usage } from "../../../usage.ts";
 import { IMPORT_BATCH_MAX } from "../../archive.ts";
 import { step } from "../../report-parts.ts";
 import { type ChainInfo, finishSingle } from "../kit.ts";
@@ -56,7 +56,9 @@ const params = z
       .optional()
       .meta({ title: "外部来源与授权", description: "外部 PNG 或本地样本必填。" }),
     title: z.string().trim().min(1).max(ART_TITLE_MAX).meta({ title: "新画作名称" }),
-    usage: choice(USAGES).optional().meta({ title: "用途", description: "关卡画作继承原用途，其他默认正式制作。" }),
+    usage: choice(USAGES)
+      .optional()
+      .meta({ title: "用途", description: "默认继承原件用途。未登记原件或未声明用途只可实验。" }),
     ...frame,
   })
   .superRefine((p, c) => {
@@ -67,6 +69,8 @@ const params = z
       invalid("source", "仅外部原图必须填写来源与授权");
     if (p.parent !== undefined && (p.map || p.usage !== undefined))
       invalid("parent", "关卡画作只能按原格加工，自动继承用途，请勿指定用途或映射");
+    if (p.source && p.usage && p.usage !== "experiment")
+      invalid("usage", "本地取景只供实验，其他用途请先登记并审核母版");
     if (!p.map && p.scale !== 1) invalid("scale", "逐格取景要求每格 1 像素");
     const issue = invalidFrame(p);
     if (issue) return invalid("size", issue);
@@ -109,7 +113,7 @@ export const artProcess = defineJob({
   async execute(ctx, p) {
     const role = p.parent !== undefined ? "parent" : "painting";
     let origin: string, dimensions: string, result: ReturnType<typeof crop>;
-    let usage: unknown = p.usage ?? "production";
+    let usage: Usage = "experiment";
     if (p.source !== undefined) {
       origin = p.source;
       if (p.samples) {
@@ -125,7 +129,12 @@ export const artProcess = defineJob({
     } else {
       const item = await ctx.readInput(role);
       origin = `${role} · ${item.item_id}`;
-      if (role === "parent") usage = item.attributes.usage;
+      const original =
+        role === "painting" && item.attributes.usage === undefined ? "experiment" : item.attributes.usage;
+      if (typeof original !== "string" || !Object.hasOwn(USAGES, original)) return ctx.fail(error, "原件用途无效");
+      const allowed = derivedUsage(original as Usage, p.usage, "关卡画作");
+      if ("problem" in allowed) return ctx.fail(error, allowed.problem);
+      usage = allowed.usage;
       const image = readImage(item.content);
       if (typeof image === "string") return ctx.fail(error, image);
       dimensions = `原图 ${image.width}×${image.height}`;
@@ -138,7 +147,6 @@ export const artProcess = defineJob({
     const mismatch = checkResult(result.rows, p.expected_rows);
     if (mismatch) return ctx.fail(error, mismatch);
     if (p.area) dimensions += `，预裁剪 (${p.area.x}, ${p.area.y}) ${p.area.width}×${p.area.height}`;
-    if (typeof usage !== "string" || !Object.hasOwn(USAGES, usage)) return ctx.fail(error, "原关卡画作用途无效");
     const { width, height } = resolveArtSize(p.size, p.composition);
     const sampling = p.map ? `中心采样映射，每格 ${p.scale} 像素` : "逐格原色";
     const detail = `${dimensions}，框内左上角 (${p.x}, ${p.y})，取 ${width * p.scale}×${height * p.scale}，${sampling}，${p.merge ? `合色上限 ${p.limit ?? resolveArtSize(p.size, p.composition).colors.max}` : "不合色"}，修整 ${p.edits?.length ?? 0} 格`;
@@ -150,7 +158,7 @@ export const artProcess = defineJob({
       {
         title: p.title,
         grid: { width, height, rows: result.rows },
-        usage: usage as Usage,
+        usage,
         exact: true,
         fidelity: null,
         detail,

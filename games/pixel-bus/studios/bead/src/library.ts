@@ -136,7 +136,8 @@ export function library<Draft extends { asset: Asset }>(
     el("pages").hidden = true;
     for (const b of el("tabs").querySelectorAll("button"))
       b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
-    el("filters").hidden = kind !== "artwork";
+    el("filters").hidden = kind === "local";
+    el("filterSize").hidden = kind !== "artwork";
     el("localFilter").hidden = kind !== "local";
     if (kind === "local") {
       const type = input("localFilter").value;
@@ -145,9 +146,17 @@ export function library<Draft extends { asset: Asset }>(
       found.forEach(tile);
     } else {
       try {
-        const data = await search(kind, q, page, input("filterSize").value, input("filterUsage").value);
+        const pending = input("filterReview").value === "PENDING";
+        const data = await search(
+          kind,
+          q,
+          page,
+          input("filterSize").value,
+          input("filterUsage").value,
+          pending ? "PENDING" : "APPROVED",
+        );
         if (token !== listing) return;
-        el("info").textContent = `已采用 · ${data.total} 张`;
+        el("info").textContent = `${pending ? "待审核 · 仅预览" : "已采用"} · ${data.total} 张`;
         for (const item of data.items)
           tile({
             title: item.title,
@@ -197,6 +206,7 @@ export function library<Draft extends { asset: Asset }>(
   };
   input("localFilter").onchange =
     input("filterSize").onchange =
+    input("filterReview").onchange =
     input("filterUsage").onchange =
       () => {
         page = 1;

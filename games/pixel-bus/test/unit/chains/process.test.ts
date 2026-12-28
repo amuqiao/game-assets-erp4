@@ -199,3 +199,35 @@ test("registered pre-crop uses original coordinates and stays within its selecte
     runLeaf(artProcess, { ...payload, area: { ...payload.area, x: 2034 } }, { inputs: { painting: [painting] } }),
   ).rejects.toThrow(/超出原件/);
 });
+
+test("only eligible originals can produce delivery artwork and local trials stay experimental", async () => {
+  const content = artworkPng(presetGrid("s17x18"));
+  const crop = { title: "用途中继", x: 0, y: 0, size: "s17x18" };
+  const local = { ...crop, image: Buffer.from(content).toString("base64"), source: "自绘" };
+  expect(artProcess.params.safeParse({ ...local, usage: "production" }).success).toBe(false);
+  expect((await runLeaf(artProcess, local)).items[0]?.attributes.usage).toBe("experiment");
+  const fromPainting = (usage?: string, requested?: string) =>
+    runLeaf(
+      artProcess,
+      { ...crop, usage: requested },
+      {
+        inputs: {
+          painting: [
+            {
+              item_id: "painting",
+              product: "source_artwork",
+              media_type: "image/png",
+              content,
+              attributes: usage ? { usage } : {},
+            },
+          ],
+        },
+      },
+    );
+  for (const usage of ["benchmark", "experiment", undefined]) {
+    expect((await fromPainting(usage)).items[0]?.attributes.usage).toBe(usage ?? "experiment");
+    await expect(fromPainting(usage, "production")).rejects.toThrow(/只能/);
+  }
+  expect((await fromPainting("production")).items[0]?.attributes.usage).toBe("production");
+  expect((await fromPainting("production", "experiment")).items[0]?.attributes.usage).toBe("experiment");
+});

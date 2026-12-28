@@ -8,6 +8,7 @@ export type Draft = {
   title: string;
   source: string;
   usage: string;
+  originalUsage: string;
   params: {
     x: number;
     y: number;

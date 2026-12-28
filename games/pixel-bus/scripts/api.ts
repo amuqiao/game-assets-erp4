@@ -77,3 +77,15 @@ export function producedItems(job: Job): Record<string, string> {
   }
   return Object.fromEntries(Object.entries(result).filter((e): e is [string, string] => typeof e[1] === "string"));
 }
+
+/** 与新建生产用同一份库存内容、相同的准入工具和受理校验。 */
+export async function validateLevelInput(params: Record<string, unknown>) {
+  await send("POST", "/jobs?validate_only=true", {
+    body: { type: `${JOB_NAMESPACE}.level_make`, params },
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+  });
+}
+export async function preflightLevel(input: Record<string, unknown>) {
+  const result = await send("POST", "/tools/level_preflight:call", { body: { input } });
+  return z.object({ output: z.looseObject({ ok: z.boolean() }) }).parse(await result.json()).output;
+}

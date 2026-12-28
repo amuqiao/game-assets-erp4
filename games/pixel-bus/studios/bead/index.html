@@ -18,7 +18,7 @@
   <div class="tabs" id="tabs"><button type="button" data-kind="source_artwork">画作</button><button type="button" data-kind="artwork" aria-pressed="true">关卡画作</button><button type="button" data-kind="local">本地</button></div>
   <form id="search"><input type="search" id="query" placeholder="搜索名称" aria-label="搜索名称"><button type="submit">查找</button></form>
   <select id="localFilter" aria-label="按原料类型筛选" hidden><option value="">全部类型</option><option value="pixel">像素画</option><option value="photo">普通图片</option></select>
-  <div id="filters"><select id="filterSize" aria-label="筛选画幅"><option value="">全部画幅</option></select><select id="filterUsage" aria-label="筛选用途"><option value="">全部用途</option></select></div>
+  <div id="filters"><select id="filterReview" aria-label="审核状态"><option value="APPROVED">已采用</option><option value="PENDING">待审核</option></select><select id="filterSize" aria-label="筛选画幅"><option value="">全部画幅</option></select><select id="filterUsage" aria-label="筛选用途"><option value="">全部用途</option></select></div>
   <div class="sub" id="info"></div>
   <div id="list"></div>
   <div id="pages"><button type="button" id="prev">上一页</button><span id="page"></span><button type="button" id="next">下一页</button></div>
@@ -86,6 +86,7 @@
  <label class="row">用途<select id="usage"></select></label>
  <div id="local" hidden>
  <label class="row">授权<input id="source" maxlength="500" placeholder="填写来源与授权"></label>
+ <label class="row">母版用途<select id="originalUsage"><option value="">请选择</option></select></label>
  <button type="button" id="register" class="link">将工作图登记为待审画作</button>
  </div>
  <div class="sub" id="origin"></div>

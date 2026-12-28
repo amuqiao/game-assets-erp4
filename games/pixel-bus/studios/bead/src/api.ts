@@ -27,16 +27,23 @@ async function post<T>(path: string, body: object, key?: string): Promise<T> {
     );
   return result;
 }
-export function search(product_id: string, q: string, page: number, size: string, usage: string) {
+export function search(
+  product_id: string,
+  q: string,
+  page: number,
+  size: string,
+  usage: string,
+  review_status: "PENDING" | "APPROVED",
+) {
   const conditions: Types["Condition"][] = [];
   if (product_id === "artwork") {
     if (size) conditions.push({ attribute: "size", op: "EQ", value: size });
-    if (usage) conditions.push({ attribute: "usage", op: "EQ", value: usage });
   }
+  if (usage) conditions.push({ attribute: "usage", op: "EQ", value: usage });
   const body: Types["ItemQuery"] = {
     ...(conditions.length ? { conditions } : {}),
     product_id,
-    review_status: "APPROVED",
+    review_status,
     page,
     page_size: 16,
     ...(q ? { q } : {}),
@@ -50,11 +57,11 @@ export async function tool<T>(name: string, input: Types["ToolCall"]["input"]) {
 export function produce(body: Submission, key: string) {
   return post<Types["Job"]>("/jobs", body, key);
 }
-export function register(local: Local, key: string) {
+export function register(local: Local, key: string, usage: string) {
   const form = new FormData();
   const metadata: Types["ItemImportMetadata"] = {
     product_id: "source_artwork",
-    attributes: { name: local.title },
+    attributes: { name: local.title, usage },
     sources: [],
     import_key: key,
   };
