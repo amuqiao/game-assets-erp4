@@ -337,7 +337,7 @@ const restore = library<Draft>((next, draft) => {
     asset.item
       ? link(`items/${asset.item.id}`, isParent() ? "继承原件用途 · 查看原件" : "查看来源画作")
       : next.photo
-        ? "普通图片 · 使用等比转换后的工作 PNG。登记和生产均使用这份副本。"
+        ? "普通图片 · 登记和生产使用导入时确认的工作 PNG。"
         : "像素画 · 保留工作图原格，不自动登记原图。",
   );
   const available = SIZE_PRESETS.filter((s) => s.width <= next.width && s.height <= next.height);

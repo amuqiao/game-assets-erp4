@@ -1,70 +1,74 @@
 import { SIZE_PRESETS } from "../../../src/shared/sizes.ts";
 
-type Rect = { x: number; y: number; w: number; h: number };
+import { type Prepared, resolution } from "./trim-output.ts";
+import type { Rect } from "./work-image.ts";
+
 const element = (id: string) => document.getElementById(id) as HTMLElement;
 const field = (id: string) => element(id) as HTMLInputElement;
 const ratio = element("ratio") as HTMLSelectElement;
-for (const p of SIZE_PRESETS) ratio.append(new Option(`关卡比例 ${p.width}:${p.height}`, p.width + ":" + p.height));
+for (const value of ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "5:4", "4:5"]) {
+  element("commonRatios").append(new Option(value, value));
+}
+for (const p of SIZE_PRESETS)
+  element("gameRatios").append(new Option(`关卡比例 ${p.width}:${p.height}`, `${p.width}:${p.height}`));
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
 
-export function workSize({ w, h }: Pick<Rect, "w" | "h">, photo: boolean) {
-  const scale = photo ? Math.min(1, 320 / Math.max(w, h)) : 1;
-  return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) };
-}
-
 // 在原文件坐标中选区。只用缩略画布显示，输出直接从原始位图截取一次。
-export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<(Rect & { photo: boolean }) | null> {
+export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<Prepared | null> {
   const { width: W, height: H } = bitmap;
   const dialog = element("cropDialog") as HTMLDialogElement,
     area = element("trimArea"),
     box = element("trimBox");
   const image = element("trimImage") as HTMLCanvasElement;
-  const zoom = Math.min(718 / W, Math.max(160, window.innerHeight * 0.88 - 300) / H);
-  image.width = Math.max(1, Math.round(W * zoom));
-  image.height = Math.max(1, Math.round(H * zoom));
-  area.style.width = image.width + "px";
-  area.style.height = image.height + "px";
   const ctx = image.getContext("2d");
   if (!ctx) throw Error("无法预览原图");
-  ctx.imageSmoothingEnabled = zoom < 1;
-  ctx.drawImage(bitmap, 0, 0, image.width, image.height);
+  const stage = element("trimStage");
+  const fitPreview = () => {
+    const zoom = Math.min(stage.clientWidth / W, stage.clientHeight / H);
+    image.width = Math.max(1, Math.round(W * zoom));
+    image.height = Math.max(1, Math.round(H * zoom));
+    area.style.width = image.width + "px";
+    area.style.height = image.height + "px";
+    ctx.imageSmoothingEnabled = zoom < 1;
+    ctx.drawImage(bitmap, 0, 0, image.width, image.height);
+  };
+  const observer = new ResizeObserver(fitPreview);
   element("rawSize").textContent = `${W} × ${H} px`;
   const X = field("trimX"),
     Y = field("trimY"),
     width = field("trimW"),
     height = field("trimH");
-  const kind = field("inputKind"),
-    whole = field("whole"),
-    accept = field("acceptTrim");
-  kind.value = photo ? "photo" : "pixel";
-  kind.disabled = !/\.png$/i.test(file.name);
-  const full = { x: 0, y: 0, w: W, h: H };
-  let rect = full;
-  kind.onchange = () => show(rect);
+  const rw = field("ratioW"),
+    rh = field("ratioH");
+  rw.value = "3";
+  rh.value = "2";
+  let rect = { x: 0, y: 0, w: W, h: H };
   let aspect = 0;
+  let resolve: (value: Prepared | null) => void;
+  const result = new Promise<Prepared | null>((done) => {
+    resolve = done;
+  });
+  const output = resolution(file, bitmap, photo, (value) => finish(value));
+  function finish(value: Prepared | null) {
+    observer.disconnect();
+    output.stop();
+    dialog.close();
+    resolve(value);
+  }
+  const ratioIssue = () =>
+    ratio.value === "custom" && ![rw, rh].every((i) => Number.isSafeInteger(i.valueAsNumber) && i.valueAsNumber > 0)
+      ? "比例的宽和高需填写正整数"
+      : "";
+  const refresh = () => output.update(rect, ratioIssue());
+  for (const item of output.controls) item.oninput = refresh;
   function show(r: Rect) {
     const w = clamp(r.w, 1, W),
       h = clamp(r.h, 1, H);
     const x = clamp(r.x, 0, W - w),
       y = clamp(r.y, 0, H - h);
     rect = { x, y, w, h };
-    const complete = w === W && h === H;
-    const pixel = kind.value === "pixel";
-    box.classList.toggle("full", complete);
-    const size = workSize(rect, !pixel);
-    const fits = SIZE_PRESETS.some((s) => s.width <= size.w && s.height <= size.h);
-    const oversize = pixel && Math.max(w, h) > 2048;
-    whole.disabled = pixel && (Math.max(W, H) > 2048 || file.size > 512 * 1024);
-    accept.disabled = complete || oversize;
-    whole.classList.toggle("primary", complete);
-    accept.classList.toggle("primary", !complete);
-    const info = element("trimInfo");
-    info.textContent =
-      complete && whole.disabled
-        ? "原格超限，请裁剪或选普通图片"
-        : oversize
-          ? "原格边长最多 2048 px"
-          : `工作图 ${size.w} × ${size.h} px` + (fits ? "" : " · 小于最小画幅");
+    box.classList.toggle("full", w === W && h === H);
+    refresh();
     X.value = String(x);
     Y.value = String(y);
     width.value = String(w);
@@ -77,8 +81,15 @@ export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<(
     return { w: span, h: span / aspect };
   }
   function reset() {
-    const [rw, rh] = ratio.value.split(":").map(Number);
-    aspect = rw && rh ? rw / rh : 0;
+    element("customRatio").hidden = ratio.value !== "custom";
+    if (ratioIssue()) {
+      refresh();
+      return;
+    }
+    const [u, v] = ratio.value.split(":").map(Number);
+    if (ratio.value === "original") aspect = W / H;
+    else if (ratio.value === "custom") aspect = rw.valueAsNumber / rh.valueAsNumber;
+    else aspect = u && v ? u / v : 0;
     const { w, h } = fitRatio(W, H);
     show({ x: (W - w) / 2, y: (H - h) / 2, w, h });
   }
@@ -87,9 +98,13 @@ export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<(
     reset();
   };
   ratio.onchange = () => {
-    if (ratio.value === "free") aspect = 0;
-    else reset();
+    if (ratio.value === "free") {
+      aspect = 0;
+      element("customRatio").hidden = true;
+      refresh();
+    } else reset();
   };
+  rw.oninput = rh.oninput = reset;
   X.onchange = Y.onchange = () => show({ ...rect, x: Number(X.value), y: Number(Y.value) });
   width.onchange = height.onchange = (e) => {
     const w = clamp(Number(width.value), 1, W),
@@ -136,18 +151,14 @@ export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<(
   };
   ratio.value = "free";
   reset();
-  return new Promise((resolve) => {
-    function finish(selected: Rect | null) {
-      dialog.close();
-      resolve(selected ? { ...selected, photo: kind.value === "photo" } : null);
-    }
-    element("closeTrim").onclick = element("cancelTrim").onclick = () => finish(null);
-    dialog.oncancel = (e) => {
-      e.preventDefault();
-      finish(null);
-    };
-    whole.onclick = () => finish(full);
-    accept.onclick = () => finish(rect);
-    dialog.showModal();
-  });
+  element("closeTrim").onclick = element("cancelTrim").onclick = () => finish(null);
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    finish(null);
+  };
+  dialog.showModal();
+  // 连续打开不同尺寸的原图时，首帧就以新图计算命中范围。
+  fitPreview();
+  observer.observe(stage);
+  return result;
 }

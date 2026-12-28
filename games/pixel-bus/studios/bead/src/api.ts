@@ -66,8 +66,9 @@ export function register(local: Local, key: string) {
   );
   return post<{ id: string }>("/items:import", form);
 }
+export const MAX_WORK_BYTES = 512 * 1024;
 export async function encoded(blob: Blob) {
-  if (blob.size > 512 * 1024) throw Error("取景预览仅接收 512 KiB 以内的 PNG 或 ZIP，请使用原始像素母版。");
+  if (blob.size > MAX_WORK_BYTES) throw Error("取景预览仅接收 512 KiB 以内的 PNG 或 ZIP，请使用原始像素母版。");
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const parts = [];
   for (let i = 0; i < bytes.length; i += 8192) parts.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));

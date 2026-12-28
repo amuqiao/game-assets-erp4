@@ -977,7 +977,6 @@ figure img {
   display: none;
 }
 #trimArea {
-  margin: 14px auto;
   position: relative;
   overflow: hidden;
   touch-action: none;
@@ -1006,20 +1005,6 @@ figure img {
   height: 14px;
   cursor: nwse-resize;
 }
-.trimFields {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.trimFields input {
-  width: 76px;
-}
-#acceptTrim {
-  flex: none;
-}
-#cropDialog {
-  width: min(820px, 90vw);
-}
 #usageList b,
 #strips b {
   font-weight: 500;
@@ -1040,10 +1025,93 @@ figure img {
   margin-top: 4px;
 }
 #cropDialog {
-  width: 780px;
+  width: min(960px, 94vw);
+  max-height: 96vh;
 }
-#cropDialog .trimFields {
-  margin-bottom: 10px;
+.trimLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 294px;
+  gap: 22px;
+}
+#trimStage {
+  contain: size;
+  display: grid;
+  place-items: center;
+  height: clamp(405px, 62vh, 650px);
+  border-radius: 9px;
+  background: #222b3b;
+}
+.trimPreview p {
+  text-align: center;
+}
+.trimOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.trimOptions .sub {
+  margin: 0;
+}
+.trimHeading,
+.trimFields label,
+.trimKind,
+.trimSizes,
+#resizeFields,
+#customRatio {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.trimHeading,
+.trimSizes {
+  justify-content: space-between;
+}
+#cropDialog .link {
+  padding: 0;
+}
+.trimFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 14px;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.trimFields input,
+#customRatio input,
+#resizeFields input,
+.trimKind select {
+  flex: 1;
+  width: 0;
+}
+.trimFields label {
+  text-indent: 2px;
+}
+.trimKind {
+  margin-top: 4px;
+}
+#resizeFields select {
+  flex: 1;
+}
+.trimResult {
+  margin-top: auto;
+  background: #f0f5ff;
+  padding: 10px 12px;
+  border-radius: 8px;
+  line-height: 1.65;
+}
+#sizeNotice {
+  font-size: 12px;
+  color: #53627c;
+}
+#sizeNotice.warn {
+  color: #a83b21;
+}
+#cropDialog .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  margin-top: 12px;
 }
 #cropDialog .actions button {
   flex: none;

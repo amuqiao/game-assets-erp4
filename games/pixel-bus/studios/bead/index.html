@@ -97,23 +97,52 @@
 <dialog id="importDialog">
   <h2>导入原料<button type="button" class="link" data-close>关闭</button></h2>
   <p class="sub">单张图片先预览，可手动预裁剪或整图导入。<br>多张图片与母版 ZIP 直接批量导入。</p>
-  <button type="button" data-input="pixel"><b>像素画 · 母版包</b><small>PNG / ZIP · 保留原格、原色和透明区域</small></button>
-  <button type="button" data-input="photo"><b>普通图片 · 插画</b><small>JPG / WebP / PNG · 最长边不超过 320 px，按格采样、映射与合色</small></button>
+  <button type="button" data-input="pixel"><b>像素画 · 母版包</b><small>PNG / ZIP · 默认保留原格、原色和透明区域</small></button>
+  <button type="button" data-input="photo"><b>普通图片 · 插画</b><small>JPG / WebP / PNG · 默认保留分辨率，取景时开启采样映射与合色</small></button>
 </dialog>
 <dialog id="cropDialog">
   <h2>导入预览 · 预裁剪 <small id="rawSize"></small><button type="button" class="link" id="closeTrim">关闭</button></h2>
-  <div class="trimFields"><select id="inputKind" aria-label="图片类型"><option value="pixel">像素画 · 原格保留</option><option value="photo">普通图片 · 等比缩小</option></select><span class="sub">先选原图范围，导入后再取景。框外内容不会进入工作图。</span></div>
-  <div class="trimFields"><select id="ratio" aria-label="裁剪比例"><option value="free">自由裁剪</option><option value="1:1">正方形 1:1</option><option value="4:3">横向 4:3</option><option value="3:4">竖向 3:4</option></select>
-    <label>X <input type="number" id="trimX" min="0"></label>
-    <label>Y <input type="number" id="trimY" min="0"></label>
-    <label>宽 <input type="number" id="trimW" min="1"></label>
-    <label>高 <input type="number" id="trimH" min="1"></label>
-    <button id="trimReset" type="button">重置</button>
+  <div class="trimLayout">
+    <div class="trimPreview">
+      <div id="trimStage"><div id="trimArea"><canvas id="trimImage"></canvas><div id="trimBox"><i></i></div></div></div>
+      <p class="sub">拖动画框 · 框内移动 · 拖右下角缩放 · 框外重新画框</p>
+    </div>
+    <div class="trimOptions">
+      <div class="trimHeading"><strong>裁剪范围</strong><button id="trimReset" class="link" type="button">重置为全图</button></div>
+      <select id="ratio" aria-label="裁剪比例">
+        <option value="free">自由裁剪</option><option value="original">原图比例</option>
+        <optgroup id="commonRatios" label="常用比例"></optgroup>
+        <optgroup id="gameRatios" label="关卡比例"></optgroup>
+        <option value="custom">自定义比例</option>
+      </select>
+      <div id="customRatio" hidden><input type="number" id="ratioW" aria-label="自定义比例宽" min="1" value="3">∶<input type="number" id="ratioH" aria-label="自定义比例高" min="1" value="2"></div>
+      <div class="trimFields">
+        <label>X <input type="number" id="trimX" min="0"></label>
+        <label>Y <input type="number" id="trimY" min="0"></label>
+        <label>宽 <input type="number" id="trimW" min="1"></label>
+        <label>高 <input type="number" id="trimH" min="1"></label>
+      </div>
+      <strong>导入分辨率</strong>
+      <div class="trimSizes">
+        <label><input type="radio" name="resolution" id="keepSize" checked> 保留原分辨率</label>
+        <label><input type="radio" name="resolution" id="shrink"> 等比缩小</label>
+      </div>
+      <div id="resizeFields" hidden>
+        <label for="longSide">最长边</label>
+        <select id="longSide"><option>256</option><option selected>320</option><option>512</option><option>1024</option><option value="custom">自定义</option></select>
+        <input type="number" min="1" id="customSide" aria-label="自定义最长边" hidden> px
+      </div>
+      <label class="trimKind">图片类型<select id="inputKind"><option value="pixel">像素画</option><option value="photo">普通图片</option></select></label>
+      <p class="sub" id="kindHelp"></p>
+      <div class="trimResult">
+        <strong id="trimInfo"></strong>
+        <div id="sizeNotice" role="status"></div>
+        <button type="button" class="link" id="suggestSize" hidden></button>
+      </div>
+    </div>
   </div>
-  <div id="trimArea"><canvas id="trimImage"></canvas><div id="trimBox"><i></i></div></div>
-  <p class="sub">拖动原图框选 · 框内移动 · 拖右下角缩放 · 框外重新画框</p>
-  <div class="actions"><span id="trimInfo" role="status"></span><span class="spacer"></span>
-   <button type="button" id="cancelTrim">取消</button><button type="button" id="whole">整图导入</button><button type="button" id="acceptTrim" class="primary">裁剪并导入</button></div>
+  <div class="actions"><span class="sub">导入后再选关卡画幅。裁剪不会改动原文件。</span><span class="spacer"></span>
+   <button type="button" id="cancelTrim">取消</button><button type="button" class="primary" id="whole">整图导入</button><button type="button" id="acceptTrim" class="primary">裁剪并导入</button></div>
 </dialog>
 <dialog id="inspect">
   <h2><span id="inspectTitle"></span><button type="button" class="link" data-close>关闭</button></h2>

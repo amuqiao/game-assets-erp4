@@ -224,15 +224,23 @@ try {
       mimeType: "image/" + type,
       buffer: Buffer.from(data, "base64"),
     });
+    await find("cropDialog").waitFor();
+    assert(await find("inputKind").isEnabled(), "image processing must be selectable for JPG and WebP");
+    assert(await find("keepSize").isChecked());
+    assert.match(await find("trimInfo").innerText(), /480 × 620 px/);
+    await find("shrink").check();
+    await find("longSide").selectOption("320");
+    assert.match(await find("trimInfo").innerText(), /248 × 320 px/);
+    if (type === "jpeg") await find("keepSize").check();
     await find("whole").click();
     await page.waitForFunction(
       (type) => document.querySelector(".tile[aria-pressed=true]")?.title === `fixture-${type}.png`,
       type,
     );
-    await page.waitForFunction(() => document.getElementById("dimensions").textContent.endsWith("× 320 px"));
+    assert.equal(await find("dimensions").innerText(), type === "jpeg" ? "480 × 620 px" : "248 × 320 px");
     await ready();
     assert(await find("map").isChecked());
-    assert.equal(await find("scale").inputValue(), "6");
+    assert.equal(await find("scale").inputValue(), type === "jpeg" ? "11" : "6");
     assert(await find("result").isVisible());
   }
   if (process.argv[2]) {
@@ -258,6 +266,39 @@ try {
   assert.match(await find("importDialog").innerText(), /预裁剪/);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-input=pixel]").click()]);
   await chooser.setFiles({ name: "region.png", mimeType: "image/png", buffer: Buffer.from(png) });
+  for (const r of [
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "16:9",
+    "9:16",
+    "5:4",
+    "4:5",
+    ...SIZE_PRESETS.map((s) => `${s.width}:${s.height}`),
+  ]) {
+    const [w, h] = r.split(":").map(Number);
+    await find("ratio").selectOption(r);
+    const k = Math.min(48 / w, 62 / h);
+    assert.equal(Number(await find("trimW").inputValue()), Math.round(w * k));
+    assert.equal(Number(await find("trimH").inputValue()), Math.round(h * k));
+  }
+  await find("ratio").selectOption("original");
+  assert.equal(await find("trimW").inputValue(), "48");
+  assert.equal(await find("trimH").inputValue(), "62");
+  await find("ratio").selectOption("custom");
+  await find("ratioW").fill("0");
+  assert(await find("acceptTrim").isDisabled());
+  await find("ratioW").fill("6");
+  await find("ratioH").fill("5");
+  assert.equal(await find("trimH").inputValue(), "40");
+  await find("shrink").check();
+  await find("longSide").selectOption("custom");
+  await find("customSide").fill("36");
+  assert.match(await find("trimInfo").innerText(), /36 × 30 px · 75%/);
+  await find("customSide").fill("300");
+  assert.match(await find("trimInfo").innerText(), /48 × 40 px · 100%/);
+  await find("keepSize").check();
   await find("ratio").selectOption("1:1");
   assert.equal(await find("trimW").inputValue(), "48");
   assert.equal(await find("trimH").inputValue(), "48");
@@ -288,6 +329,38 @@ try {
       },
       [...data],
     );
+  // 预裁剪、输出分辨率和 PNG 字节上限分别检查，超限后不静默缩放。
+  for (const noise of [false, true]) {
+    const data = await page.evaluate((noise) => {
+      const c = document.createElement("canvas");
+      c.width = noise ? 680 : 3000;
+      c.height = noise ? 640 : 1200;
+      const g = c.getContext("2d");
+      if (noise) {
+        const pixels = g.createImageData(c.width, c.height);
+        let seed = 42;
+        for (let i = 0; i < pixels.data.length; i++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+        }
+        g.putImageData(pixels, 0, 0);
+      } else g.fillRect(0, 0, c.width, c.height);
+      return c.toDataURL().split(",")[1];
+    }, noise);
+    await find("files").setInputFiles({
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    });
+    await find("suggestSize").waitFor();
+    assert(await find("keepSize").isChecked());
+    assert(await find("whole").isDisabled());
+    assert.match(await find("sizeNotice").innerText(), noise ? /超过 512 KiB/ : /2048 px/);
+    await find("suggestSize").click();
+    assert(await find("shrink").isChecked());
+    await page.waitForFunction(() => !document.getElementById("whole").disabled);
+    await find("cancelTrim").click();
+  }
   await drop(png);
   await find("cropDialog").waitFor();
   const area = await find("trimArea").boundingBox();

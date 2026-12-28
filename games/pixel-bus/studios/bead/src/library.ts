@@ -1,5 +1,6 @@
 import { encoded, type Item, type Local, original, search, tool } from "./api.ts";
 import { picture } from "./import.ts";
+import { MAX_SIDE } from "./work-image.ts";
 export function el(id: string) {
   const node = document.getElementById(id);
   if (!node) throw Error(`缺少工作台元素 #${id}`);
@@ -45,7 +46,7 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
       img.src = url(image);
       await img.decode();
       if (token !== opening) return;
-      if (img.naturalWidth > 2048 || img.naturalHeight > 2048) throw Error("原图边长不能超过 2048 像素");
+      if (img.naturalWidth > MAX_SIDE || img.naturalHeight > MAX_SIDE) throw Error(`原图边长不能超过 ${MAX_SIDE} 像素`);
       if (draft && draft.asset.image !== image) throw Error("原件已变，无法恢复草稿");
       if (!select({ ...entry, image, width: img.naturalWidth, height: img.naturalHeight }, draft)) return;
       selected = entry.key;
