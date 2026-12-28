@@ -66,13 +66,14 @@
 | 来源 | `source_kind` | 做法 |
 | --- | --- | --- |
 | 外部供图 | `imported` | `art_import` 导入一格一像素的成品，逐格保留，导入时选用途 |
-| 程序画 | `procedural` | `art_procedural`、`art_chibi`、`art_icon`，免费、同种子同图（[B2-0016](0016-art-chains.md) §5、§7） |
+| 取景加工 | `cropped` | `art_process` 从原画或父关卡画作取景，显式处理后另存 |
+| 历史来源 | `generated`、`procedural`、`composed` | 仅保留旧库存合同，不再提供对应生产入口，见 [B2-0016 §5](0016-art-chains.md#5-历史库存合同) |
 
-旧件另有 `generated`（AI 整图）与 `composed`（角色与背景合成），只供查看、审核和出关。准入不过以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败，逐条写原因，不可重试。集成与端到端用 `art_import` 导入夹具画作再出关，外部 HTTP 一律 msw。
+历史来源字段仅用于读取旧记录。准入不过以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败，逐条写原因，不可重试。集成与端到端用 `art_import` 导入夹具画作再出关，外部 HTTP 一律 msw。
 
 ### 4. 合并颜色（纯函数，`src/shared/artwork/merge.ts`）
 
-程序画落件时合并到该尺寸的颜色上限并消掉同图近色，出关时用同一判据合并到 N（R28）。导入的画作不经这一步，入库时逐格不变。**不因珠子少而合并**。
+取景加工按显式参数合并颜色，出关时按规格用同一判据合并到 N（R28）。导入的画作不经这一步，入库时逐格不变。**不因珠子少而合并**。
 
 #### 4.1 合并判据：色差 × 边界惩罚（R7，公式与系数暂定）
 
@@ -153,7 +154,7 @@
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `usage` ◆（用途：`production` 正式制作、`experiment` 实验、`benchmark` 竞品对照；导入时选，程序画固定为实验，决定能出哪种关，见 [B2-0020](0020-painting-handoff.md)）、`source_kind`（§3）、`title`、`size` ◆、`transparent`、`card` 与 `vocab_version`（旧生图画作的创意摘要和词库版本，现行画作为空）、程序生图的结构旋钮 `regions`、`coupling`、`outline_width`、`weight_sigma`、`symmetry`（只有程序生图有，B2-0016 §5）、`chain` ◆ 与 `chain_version`（出画链路，B2-0016 §7）、`pick_craft` 与 `pick_craft_version`（多候选链路的挑选规则，B2-0006 §10） |
+| 身份 | `usage` ◆（用途：`production` 正式制作、`experiment` 实验、`benchmark` 竞品对照；导入或加工时显式确定，决定能出哪种关，见 [B2-0020](0020-painting-handoff.md)）、`source_kind`（§3）、`title`、`size` ◆、`transparent`、历史库存字段（集中在 `products/artwork-history.ts`，只供追溯）、`chain` ◆ 与 `chain_version`（出画链路，B2-0016 §7）、历史件的 `pick_craft` 与 `pick_craft_version`（旧候选的挑选规则） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（像素一致率，存到 0.1%；没有原图可比时缺项）、`edge_density`、`mean_region`、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数（可选色分段、`big_share`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`），结构读数 `region_cv`、`max_gate_share`、`lock_depth`、`color_entropy`、`outline_coverage`、`colorfulness`（只记录）、进损失的 `pattern_kl`、`area_w1`、`flat_noise`、`eff_colors`、`mirror`、`edge_de`、`hard_edges`（术语见 B2-0006 §8.5、§8.10、§9）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`。`flat_noise`、`eff_colors`、`mirror`、`edge_de`、`hard_edges` 是后来新增的，更早入库的画作没有，所以声明为可选；新画作入库时仍逐项核对 |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 

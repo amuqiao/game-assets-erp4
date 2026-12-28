@@ -35,8 +35,8 @@ export const PIXEL_BUS_ERRORS = defineErrors([
   {
     code: "PIXEL_BUS_USAGE_NOT_ALLOWED",
     status: null,
-    title: "用途与画作不符",
-    hint: "用途留空即跟画作一致；要出正式制作的关，换一张用途是正式制作的画作",
+    title: "用途与原料不符",
+    hint: "请核对原料用途。正式制作须使用可正式交付的原料，实验与竞品对照须分别加工。",
     retryable: false,
   },
   {

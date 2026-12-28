@@ -27,8 +27,11 @@ export function buysImages(type: string, all: readonly JobType[], seen: Readonly
 }
 
 /** 重选沿用明确的正式产品集合，不能任取一个子任务。 */
-const productsOf = (type: string, all: readonly JobType[]): readonly string[] =>
-  all.find((entry) => entry.type === type)?.product_ids ?? [];
+export const productsOf = (type: string, all: readonly JobType[]): readonly string[] | null => {
+  const products = all.find((entry) => entry.type === type)?.product_ids ?? [];
+  // 平台自定义生图没有目标产品，允许选择游戏注册的证据收录方式。
+  return products.length === 0 ? null : products;
+};
 
 /** The types that pick evidence again for `product`: submittable here and taking an evidence parameter. */
 export function reselectTypes(all: readonly JobType[], product: string | readonly string[] | null): JobType[] {

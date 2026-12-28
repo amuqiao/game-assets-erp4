@@ -128,6 +128,8 @@ describe("assembleHost", () => {
       // pixel-bus 的画作工艺（B2-0016）：清单推出，出画 Job 都在默认队列。
       ["pixel_bus.creative_card_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["pixel_bus.creative_card_make_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["pixel_bus.source_artwork_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["pixel_bus.source_artwork_from_evidence", "PRODUCTION", "LEAF", "jobs.default"],
       ...chainJobs.map((j) => [
         j.type,
         "PRODUCTION",

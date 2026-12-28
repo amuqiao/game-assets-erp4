@@ -60,12 +60,9 @@ export const artSizeTitle = (s: ArtSize): string =>
 export const ART_CRAFT_SIZES = {
   art_import: SIZE_KEYS,
   art_process: SIZE_KEYS,
-  art_procedural: SIZE_KEYS,
-  art_chibi: SIZE_KEYS,
-  art_icon: SIZE_KEYS,
 } as const;
 
-/** 导入时可以选构图，程序画的构图由工艺约束。 */
+/** 导入与取景可显式选择构图。 */
 export const IMPORT_COMPOSITION = {
   PRESET: "按尺寸默认",
   SUBJECT: "主体，可透明留空",

@@ -1,18 +1,13 @@
 import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { DOCKS, PALETTE_SIZE } from "../../shared/index.ts";
-import {
-  ART_CELLS_MAX,
-  ART_TITLE_MAX,
-  CHAIN_INFOS,
-  PICK_CRAFTS,
-  PICTURE_MODEL,
-  RETIRED_CHAINS,
-  SYMMETRIES,
-  SYMMETRY_TITLES,
-  validateArtworkContent,
-} from "../index.ts";
+import { ART_CELLS_MAX, ART_TITLE_MAX, CHAIN_INFOS, PICTURE_MODEL, validateArtworkContent } from "../index.ts";
 import { USAGES } from "../usage.ts";
-import { ART_SIZE_VALUES, boolean, cardAttribute, decimal, integer, vocabVersion } from "./attributes.ts";
+import {
+  HISTORICAL_ART_ATTRIBUTES,
+  HISTORICAL_ART_CHAINS,
+  HISTORICAL_READABILITY_ATTRIBUTE,
+} from "./artwork-history.ts";
+import { ART_SIZE_VALUES, boolean, decimal, integer } from "./attributes.ts";
 
 /** 五段可选色的段名（开局 → 残局，B2-0006 §8.9）。 */
 const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as const;
@@ -87,7 +82,7 @@ export const artwork = defineProduct({
       name: "chain",
       title: "生成工艺",
       type: "ENUM",
-      enum_values: [...[...CHAIN_INFOS, ...RETIRED_CHAINS].map((c) => ({ value: c.key, title: c.title }))],
+      enum_values: [...[...CHAIN_INFOS, ...HISTORICAL_ART_CHAINS].map((c) => ({ value: c.key, title: c.title }))],
       required: false,
       source: "GIVEN",
       key: true,
@@ -102,71 +97,10 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "该链路生成算法的版本",
     },
-    cardAttribute,
-    vocabVersion(
-      "出图时用的数据版本（卡池、词表、美术设计配置与内容规则的短哈希）；合成的沿用角色件，导入、程序构造的为空",
-    ),
-    // 挑选（B2-0006 §10）：走共用选择器的链路记下用的挑选规则。
-    {
-      name: "pick_craft",
-      title: "挑选规则",
-      type: "ENUM",
-      enum_values: PICK_CRAFTS.enumValues(),
-      required: false,
-      source: "GIVEN",
-      description: "从候选里挑出这张的规则；单张链路（付费出图、合成、导入）没有挑选，为空",
-    },
-    {
-      name: "pick_craft_version",
-      title: "挑选规则版本",
-      type: "INTEGER",
-      constraints: { min: 1, max: 1_000 },
-      required: false,
-      source: "GIVEN",
-      description: "该挑选规则的版本",
-    },
-    // 程序生图（B2-0016 §5）：候选实际用的结构旋钮（颜色数即 `colors`），只有程序生图有。
-    integer("regions", "区域数", 1, 1_000, {
-      required: false,
-      description: "加权 Voronoi 的站点数，一个站点长成一个区域（镜像对称时是左半的区域数）；只有程序生图有",
-    }),
-    decimal("coupling", "Potts 耦合强度", -1_000, 1_000, {
-      required: false,
-      description: "着色时相邻块同色的倾向 β：负值倾向异色，正值倾向同色；只有程序生图有",
-    }),
-    integer("outline_width", "描边宽度", 0, 2, {
-      required: false,
-      description: "0 不描边，1 线宽 1，2 线宽 2；只有程序生图有",
-    }),
-    decimal("weight_sigma", "权重离散度", 0, 1_000, {
-      required: false,
-      description: "站点权重（生长速度）的对数标准差 σ，0 即等权；只有程序生图有",
-    }),
-    {
-      name: "symmetry",
-      title: "对称",
-      type: "ENUM",
-      enum_values: SYMMETRIES.map((value) => ({ value, title: SYMMETRY_TITLES[value] })),
-      required: false,
-      source: "GIVEN",
-      description: "只有程序生图有",
-    },
+    ...HISTORICAL_ART_ATTRIBUTES,
     // 画面：颜色、保真与层叠（B2-0005 §6，只读数，不拦截）。
     integer("colors", "色数", 1, PALETTE_SIZE, { key: true }),
-    {
-      name: "readable",
-      title: "可读性",
-      type: "ENUM",
-      enum_values: [
-        { value: "READABLE", title: "认得出" },
-        { value: "DOUBTFUL", title: "存疑" },
-      ],
-      required: false,
-      source: "MEASURED",
-      key: true,
-      description:
-        "旧生图画作的评审读数：本机图文匹配模型在通用干扰题材里把卡的题材排第 1 为认得出，否则存疑。只记录，现行画作为空",
-    },
+    HISTORICAL_READABILITY_ATTRIBUTE,
     {
       name: "fidelity",
       title: "保真分",

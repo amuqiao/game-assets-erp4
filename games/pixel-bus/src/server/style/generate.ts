@@ -8,9 +8,10 @@ import {
   type ReportBlock,
   z,
 } from "@erp4/sdk";
+import { decodePng, PNG_LIMITS } from "@erp4/sdk/png";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
-import { decodeStyle, measureReferenceImage, type StyleContent, styledPrompt } from "./content.ts";
+import { decodeStyle, type StyleContent, styledPrompt } from "./content.ts";
 import {
   REFERENCE_ROLE,
   readSpecified,
@@ -31,7 +32,7 @@ export const originalImageParams = {
   ...specifiedParams([REFERENCE_ROLE]),
 };
 
-type ImageParams = z.output<z.ZodObject<typeof originalImageParams>>;
+type ImageParams = Omit<z.output<z.ZodObject<typeof originalImageParams>>, "size"> & { readonly size: string };
 type StyledImage = { item: InputItem; content: StyleContent; references: InputItem[] } | null;
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
@@ -52,6 +53,7 @@ export async function generateOriginalImage<P extends ImageParams>(
   ctx: OrchestrationContext<P>,
   params: P,
   body: string,
+  maxDimension: number = PNG_LIMITS.maxDimension,
 ) {
   const styled = await readStyle(ctx);
   const plan = referencePlan(await readSpecified(ctx, params, [REFERENCE_ROLE]), styled?.references ?? []);
@@ -59,6 +61,8 @@ export async function generateOriginalImage<P extends ImageParams>(
     styled?.content ?? null,
     [specifiedPrompt(plan.specifiedCount), body].filter(Boolean).join("\n"),
   );
+  if (prompt.length > 4000)
+    ctx.fail("PIXEL_BUS_REFERENCE_UNUSABLE", "生效提示词超过 4000 字符，请缩短本次描述或画风前缀与禁止事项");
   await ctx.submitChild(
     "image",
     IMAGES_GENERATE,
@@ -82,7 +86,8 @@ export async function generateOriginalImage<P extends ImageParams>(
     );
   const bought = ImagesResult.parse(child.result);
   const image = await ctx.readEvidence(bought.evidence_id);
-  const size = measureReferenceImage(image.content);
+  const { width, height } = decodePng(image.content, { max_dimension: maxDimension });
+  const size = { width, height };
   const blocks: ReportBlock[] = [
     conclusionTable([
       { item: "出图", requirement: params.size, measured: `${size.width} × ${size.height}`, verdict: "通过" },

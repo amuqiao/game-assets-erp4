@@ -3,8 +3,7 @@
 // 设计见 `docs/`。
 
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
-import { artProcess, artProcessBatch } from "./src/server/art/chains/process/index.ts";
-import { routeInfo } from "./src/server/art/chains/routes.ts";
+import { artProcessBatch } from "./src/server/art/chains/process/index.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
@@ -29,6 +28,7 @@ import { SKIN_SELECTION_JOBS, SKIN_SELECTION_PRODUCTS } from "./src/server/skin/
 import { SERIES_JOBS } from "./src/server/skin/series.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { sheetCompose } from "./src/server/skin/sheet-compose.ts";
+import { SOURCE_ARTWORK_JOBS } from "./src/server/source-artwork/jobs.ts";
 import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { homeTitleJob } from "./src/server/title-job.ts";
@@ -49,9 +49,13 @@ export { sprite } from "./src/server/products/sprite.ts";
 import { creativeCardBatch, creativeCardMake } from "./src/server/card/concept-job.ts";
 import { creativeCard } from "./src/server/products/creative-card.ts";
 
+// 旧分层件仅作为历史来源保留注册，没有生产或导入入口（B2-0017）。
+const historicalArtProducts = [sprite, backdrop] as const;
+
 const jobs: readonly AnyJobDeclaration[] = [
   creativeCardMake,
   creativeCardBatch,
+  ...SOURCE_ARTWORK_JOBS,
   ...CHAIN_JOBS,
   artImportBatch,
   artProcessBatch,
@@ -85,16 +89,10 @@ const productionMethods: ProductionMethod[] = jobs
     const preferred = type === levelMake.type || type === artImport.type;
     const craft = type.slice(type.indexOf(".") + 1);
     const sizes = ART_CRAFT_SIZES[craft as keyof typeof ART_CRAFT_SIZES];
-    const program = sizes !== undefined && type !== artImport.type && type !== artProcess.type;
     return {
       type,
       ...(sizes
         ? {
-            route: {
-              code: routeInfo(craft).code,
-              family: routeInfo(craft).family,
-              output: { attribute: "chain", value: craft },
-            },
             axis: {
               key: "artwork_size",
               title: "画作尺寸",
@@ -114,8 +112,7 @@ const productionMethods: ProductionMethod[] = jobs
         ? { related_product_ids: [modelAsset.id] }
         : {}),
       ...(type === sheetCompose.type ? { primary_product_id: assetSheet.id } : {}),
-      // 程序画只供自测与标定，正式画作走导入或取景（B2-0020）。
-      purpose: program ? "CALIBRATION" : preferred ? "PREFERRED" : "STANDARD",
+      purpose: preferred ? "PREFERRED" : "STANDARD",
     };
   });
 
@@ -126,8 +123,7 @@ export const pixelBusGame = defineGame({
     sourceArtwork,
     artwork,
     creativeCard,
-    sprite,
-    backdrop,
+    ...historicalArtProducts,
     level,
     ...STYLE_PRODUCTS,
     assetSheet,

@@ -1,7 +1,7 @@
-// 像素画链路底座（B2-0016 §7）：竞品基准换算、与竞品对比图合法；底座按评估器挑选并落件，链路名与版本进属性。
+// 关卡画作单张落件的准入、报告与工艺追溯。
 import { reportProblems } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { finishChain } from "../../src/server/art/chains/kit.ts";
+import { finishSingle } from "../../src/server/art/chains/kit.ts";
 import {
   BENCHMARK_METRICS,
   benchmarkChart,
@@ -10,6 +10,7 @@ import {
   RIVAL_BENCHMARK,
 } from "../../src/server/index.ts";
 import { ART_TITLE_MAX } from "../../src/server/job-schemas.ts";
+import { presetGrid } from "./support/presets.ts";
 
 const ctx = {
   fail: (code: string, detail: string): never => {
@@ -23,7 +24,7 @@ const stripes = (n: number) => ({
     Array.from({ length: 38 }, (_, x) => "jouqwlabcdef"[(Math.floor(x / 3) + Math.floor(y / n)) % 12]).join(""),
   ),
 });
-const common = { size: "s38x52", candidates: 2, count: 1, pick_craft: "profile" };
+const common = { size: "s38x52" };
 
 describe("benchmark", () => {
   test("every benchmark metric has a rival band and P10 maps to 0, P90 to 1", () => {
@@ -54,32 +55,37 @@ describe("benchmark", () => {
   });
 });
 
-describe("finishChain", () => {
-  test("picks by the evaluator and records the chain on the artwork", () => {
+describe("finishSingle", () => {
+  test("records exact output and its production recipe with a valid report", () => {
     const chain = CHAIN_INFOS[0] as (typeof CHAIN_INFOS)[number];
-    const out = finishChain(ctx, chain, common, 7, [
-      { grid: stripes(2), fidelity: null, detail: "a" },
-      { grid: stripes(9), fidelity: null, detail: "b" },
-    ]);
+    const out = finishSingle(ctx, chain, common, 7, {
+      grid: presetGrid("s38x52"),
+      exact: true,
+      usage: "production",
+      fidelity: null,
+      detail: "import",
+    });
     expect(out.items).toHaveLength(1);
     expect(out.items[0]?.attributes).toMatchObject({
       chain: chain.key,
       chain_version: chain.version,
-      pick_craft: "profile",
+      usage: "production",
     });
+    expect(out.items[0]?.attributes.pick_craft).toBeUndefined();
+    expect(reportProblems(out.items[0]?.report?.bytes as Uint8Array)).toEqual([]);
   });
 
-  test("a long candidate title is cut to the declared artwork title limit", () => {
+  test("cuts the candidate title to the declared artwork title limit", () => {
     const chain = CHAIN_INFOS[0] as (typeof CHAIN_INFOS)[number];
     const title = "A very long English subject name for a sprite";
-    const out = finishChain(ctx, chain, common, 7, [{ grid: stripes(2), fidelity: null, detail: "a", title }]);
+    const out = finishSingle(ctx, chain, common, 7, { grid: stripes(2), fidelity: null, detail: "import", title });
     expect(out.items[0]?.attributes.title).toBe(title.slice(0, ART_TITLE_MAX));
   });
 
-  test("fails with the reasons when no candidate is admitted", () => {
+  test("refuses landing a candidate with admission failures", () => {
     const chain = CHAIN_INFOS[0] as (typeof CHAIN_INFOS)[number];
     expect(() =>
-      finishChain(ctx, chain, common, 7, [{ grid: stripes(2), fidelity: null, detail: "a", problems: ["坏"] }]),
-    ).toThrow(/PIXEL_BUS_ARTWORK_NOT_ADMITTED: 候选 1：坏/);
+      finishSingle(ctx, chain, common, 7, { grid: stripes(2), fidelity: null, detail: "import", problems: ["坏"] }),
+    ).toThrow(/PIXEL_BUS_ARTWORK_NOT_ADMITTED: 坏/);
   });
 });

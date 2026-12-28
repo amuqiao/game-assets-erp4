@@ -153,6 +153,19 @@ const selectionCase = (product: string) => {
 
 describeJobContract(pixelBusGame, [
   {
+    name: "source_artwork_generate",
+    type: "pixel_bus.source_artwork_generate",
+    params: { name: "自由原图", prompt: "a watercolor bay", usage: "experiment" },
+    evidence: [evidence("ev-1", REFERENCE.content)],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "source_artwork_from_evidence",
+    type: "pixel_bus.source_artwork_from_evidence",
+    params: { name: "已买原图", evidence: "ev-1", usage: "experiment" },
+    evidence: [evidence("ev-1", REFERENCE.content)],
+  },
+  {
     name: "组图生成切分",
     type: "pixel_bus.sheet_compose",
     params: {
@@ -264,13 +277,6 @@ describeJobContract(pixelBusGame, [
     readModelRender,
   },
   // 免费、确定的出画：程序生图与程序 Q 版（B2-0016 §5、§7）。
-  {
-    name: "art_procedural (two candidates, pick one)",
-    type: "pixel_bus.art_procedural",
-    params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
-  },
-  { name: "art_icon", type: "pixel_bus.art_icon", params: { size: "s17x18", motif: "ladybug", seed: 7 } },
-  { name: "art_chibi", type: "pixel_bus.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   ...[false, true].map((batch) => {
     const entry = {
       title: "取景",

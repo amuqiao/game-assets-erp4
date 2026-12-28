@@ -2,18 +2,29 @@ import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { decodePng, PngError } from "@erp4/sdk/png";
 import { hasPngTrace } from "@erp4/sdk/png/trace";
 import { WORK_SIDE } from "../../shared/artwork/limits.ts";
+import { USAGES } from "../usage.ts";
 
 /** 外部画好的高清画作，导入后独立审核。采用只批准这张图，不自动批准关卡画作。`artwork` 的来源角色 `painting` 指向它。 */
 export const sourceArtwork = defineProduct({
   id: "source_artwork",
   title: "画作",
-  description: "外部导入的高清画作，可审核与追溯。出关用的成品请导入为关卡画作。",
+  description: "自由生图或导入的原始画作，可独立审核与追溯。通过拼豆工作台或 CLI 加工成关卡画作。",
   review_required: true,
   review_tags: {
     approved: ["主体鲜明", "轮廓清晰", "层次分明", "配色协调", "构图完整", "适合规整"],
     rejected: ["主体难辨", "结构错误", "轮廓模糊", "配色不佳", "关键内容缺失", "细节过密"],
   },
   attributes: [
+    {
+      name: "usage",
+      title: "用途",
+      type: "ENUM",
+      enum_values: Object.entries(USAGES).map(([value, title]) => ({ value, title })),
+      required: false,
+      source: "GIVEN",
+      key: true,
+      description: "正式制作、实验或竞品对照；未声明用途的原图不能直接用于正式制作",
+    },
     {
       name: "name",
       title: "名称",
@@ -47,10 +58,11 @@ export const sourceArtwork = defineProduct({
   summary_attributes: ["width", "height"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [
-    { role: "style", title: "画风", product: "style", required: false },
+    { role: "style", production_only: true, title: "画风", product: "style", required: false },
     { role: "creative_card", title: "创意卡", product: "creative_card", required: false },
     {
       role: "derived_from_reference",
+      production_only: true,
       title: "参考图",
       product: "reference_image",
       required: false,

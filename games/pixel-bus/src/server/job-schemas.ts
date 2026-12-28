@@ -2,10 +2,8 @@
 // `pixel-bus-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, itemRef, z } from "@erp4/sdk";
-import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle, resolveArtSize } from "../shared/artwork/sizes.ts";
+import { ART_SIZES, artSizeTitle } from "../shared/artwork/sizes.ts";
 import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
-import { PICK_CRAFTS } from "./art/pick-craft.ts";
-import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { USAGES } from "./usage.ts";
 
@@ -51,70 +49,6 @@ export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.column
 export const ART_TITLE_MAX = 20;
 /** 预设尺寸，选项带中文说明（B2-0005 §2）。 */
 export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key, artSizeTitle(s)])));
-/** 程序生图的候选数与产出数（B2-0016 §5）。 */
-export const PROCEDURAL_CANDIDATES = { min: 1, max: 16, default: 4 } as const;
-export const PROCEDURAL_COUNT = { default: 2 } as const;
-/** 抽象程序画登记的画幅。 */
-export const PROCEDURAL_SIZES = ART_CRAFT_SIZES.art_procedural;
-
-/**
- * 程序生图（B2-0016 §5）：候选参数（尺寸、候选数、种子与结构旋钮）+ 选择参数（产出数、挑选规则）。旋钮可给定值、区间
- * 或不填，区间与不填时按候选由种子抽。
- */
-export const ArtProceduralParams = z
-  .strictObject({
-    size: choice(
-      Object.fromEntries(PROCEDURAL_SIZES.map((key) => [key, artSizeTitle(resolveArtSize(key, "SCENE"))])),
-    ).meta({
-      title: "预设尺寸",
-      description: "按所选画幅原生绘制铺满色块，颜色范围取画幅，区域与描边默认随画幅调整",
-    }),
-    candidates: z
-      .int()
-      .min(PROCEDURAL_CANDIDATES.min)
-      .max(PROCEDURAL_CANDIDATES.max)
-      .default(PROCEDURAL_CANDIDATES.default)
-      .meta({
-        title: "候选数",
-        description: `出几张候选（${PROCEDURAL_CANDIDATES.min}–${PROCEDURAL_CANDIDATES.max}，默认 ${PROCEDURAL_CANDIDATES.default}）；加候选数不改前面的候选`,
-      }),
-    seed: Seed32.optional().meta({
-      title: "种子",
-      description: "同参数同种子同图；不填取任务自带的种子，实际用的种子写进名称与报告",
-    }),
-    ...KnobParams,
-    count: z
-      .int()
-      .min(1)
-      .default(PROCEDURAL_COUNT.default)
-      .meta({
-        title: "产出数",
-        description: `从候选里挑出几张落成画作（不超过候选数，默认 ${PROCEDURAL_COUNT.default}）`,
-      }),
-    pick_craft: PICK_CRAFTS.choice()
-      .default("admitted")
-      .meta({ title: "挑选规则", description: "按评估结果怎么挑；默认「准入 → 序号小」（标定期画面区间还没有依据）" }),
-  })
-  .superRefine((p, issue) => {
-    if (p.count > p.candidates)
-      issue.addIssue({ code: "custom", path: ["count"], message: `产出数 ${p.count} 超过候选数 ${p.candidates}` });
-    const size = artSizeByKey(p.size);
-    for (const message of knobProblems(p, size)) issue.addIssue({ code: "custom", path: ["regions"], message });
-    if (p.colors !== undefined) {
-      const [min, max] = typeof p.colors === "number" ? [p.colors, p.colors] : p.colors;
-      if (min < size.colors.min || max > size.colors.max)
-        issue.addIssue({
-          code: "custom",
-          path: ["colors"],
-          message: `${size.title} 的颜色须在 ${size.colors.min}–${size.colors.max} 之间`,
-        });
-    }
-    const cells = (p.symmetry === "none" ? size.width : Math.ceil(size.width / 2)) * size.height;
-    const maxRegions = typeof p.regions === "number" ? p.regions : p.regions?.[1];
-    if (maxRegions !== undefined && maxRegions > cells)
-      issue.addIssue({ code: "custom", path: ["regions"], message: `区域数 ${maxRegions} 超过可用网格 ${cells}` });
-  });
-
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------
 
 /** 候选数（R32、R35）：每个候选一个 `level_build` 子 Job。 */

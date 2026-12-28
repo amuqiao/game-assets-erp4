@@ -57,6 +57,8 @@ describe("game", () => {
     expect(pixelBusGame.jobs.map((j) => j.type)).toEqual([
       "pixel_bus.creative_card_make",
       "pixel_bus.creative_card_make_batch",
+      "pixel_bus.source_artwork_generate",
+      "pixel_bus.source_artwork_from_evidence",
       ...CHAIN_JOBS.map((j) => j.type),
       "pixel_bus.art_import_batch",
       "pixel_bus.art_process_batch",
@@ -381,6 +383,8 @@ describe("jobs", () => {
     ).toEqual([
       ["pixel_bus.creative_card_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, null],
       ["pixel_bus.creative_card_make_batch", "BATCH", null, "PUBLIC", null, true, null],
+      ["pixel_bus.source_artwork_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 600000],
+      ["pixel_bus.source_artwork_from_evidence", "PRODUCTION", "LEAF", "PUBLIC", null, false, 60000],
       // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
       ...CHAIN_JOBS.map((j) => [
         j.type,

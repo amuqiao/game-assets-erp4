@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { evidenceParam, uiSchemaOf } from "../src/components/params-form/params-form.tsx";
-import { buysImages, reselectTypes } from "../src/pages/jobs/job-evidence.tsx";
+import { buysImages, productsOf, reselectTypes } from "../src/pages/jobs/job-evidence.tsx";
 import { page } from "./fixtures.ts";
 import {
   evidence,
@@ -281,4 +281,12 @@ test("the drawer's Job tree nests children under their parents and marks the sho
   expect(rows[1]?.getAttribute("aria-current")).toBe("true");
   expect(within(rows[1] as HTMLElement).getByText("当前")).toBeDefined();
   expect(within(rows[0] as HTMLElement).queryByText("当前")).toBeNull();
+});
+
+test("product-less image jobs can collect evidence through registered product jobs", () => {
+  const source = { ...PICK, type: "example.source_from_evidence", product_ids: ["source_artwork"] };
+  const scratch = { ...PAINT, type: "images.custom", product_ids: [] };
+  const types = [source, scratch];
+  expect(reselectTypes(types, productsOf("images.custom", types))).toEqual([source]);
+  expect(reselectTypes(types, ["card"])).toEqual([]);
 });
