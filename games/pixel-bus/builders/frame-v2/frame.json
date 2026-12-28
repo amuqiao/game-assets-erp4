@@ -39,6 +39,16 @@
       "name": "月桂茶会",
       "pattern": "paw",
       "skylineEnd": 102
+    },
+    "sakura": {
+      "name": "樱灯祭",
+      "pattern": "paw",
+      "skylineEnd": 102
+    },
+    "circus": {
+      "name": "星梦马戏",
+      "pattern": "tail",
+      "skylineEnd": 102
     }
   }
 }

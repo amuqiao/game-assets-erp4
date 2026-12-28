@@ -9,6 +9,8 @@ const frames = {
     bay: { name: "海湾站", reference: true },
     winter: { name: "雪松站", reference: false },
     tea: { name: "月桂茶会", reference: false },
+    sakura: { name: "樱灯祭", reference: false },
+    circus: { name: "星梦马戏", reference: false },
   },
 };
 // 制作机与 ERP4 的计划共用登记表，工作台不能指定程序、镜像或主机路径。

@@ -3,7 +3,7 @@
 from math import cos, pi, sin, tau
 
 import bpy
-from studio import arc, dot, mat, ova, pos, rails, rect
+from studio import arc, dot, mat, ova, pos, rails, rect, sparkle, vessel
 
 PORCELAIN = "FFF8DD"
 GILT = "FFD161"
@@ -12,31 +12,6 @@ JADE = "087965"
 PETAL = "FFF6C8"
 BERRY = "E94D5A"
 NIGHT = "064C51"
-
-
-def vessel(name, x, depth, profile):
-    """旋出器身。每一圈的颜色用于它与下一圈之间的釉面。"""
-    mesh = bpy.data.meshes.new(name)
-    n = 64
-    colors = list(dict.fromkeys(c for _, _, c in profile))
-    for c in colors:
-        mesh.materials.append(mat(c))
-    verts = [
-        pos(x + r * cos(tau * i / n), y, depth + r * sin(tau * i / n))
-        for y, r, _ in profile
-        for i in range(n)
-    ]
-    faces = []
-    for j in range(len(profile) - 1):
-        for i in range(n):
-            k = j * n + i
-            q = j * n + (i + 1) % n
-            faces.append((k, k + n, q + n, q))
-    mesh.from_pydata(verts, [], faces)
-    for f in mesh.polygons:
-        f.use_smooth = True
-        f.material_index = colors.index(profile[f.index // n][2])
-    bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
 
 
 def leaf(x, y, r, angle, depth, color):
@@ -89,12 +64,6 @@ def clasp(x, side):
         leaf(x + 4 * i, 454, 6.6, i * 0.66, 16, "1ABCA0")
     dot(x, 448, 8.5, GILT, 18)
     blossom(x, 448, 7.9, 20)
-
-
-def sparkle(x, y, r, z=0):
-    for a in (0, pi / 2):
-        ova(x, y, 0.23 * r, r, "FFF7BC", z, 0.44, a)
-    ova(x, y, r * 0.4, r * 0.4, "FFF7BC", z + 0.4)
 
 
 def moon():

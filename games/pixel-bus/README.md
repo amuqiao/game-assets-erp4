@@ -194,7 +194,7 @@ node "$tool" --replay var/titles/home var/titles/home-check
 
 ## 向 Pixel Bus 交付开口画框
 
-[橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)、[雪松](builders/frame-v2/winter.py)和[月桂茶会](builders/frame-v2/tea.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
+[橘园](builders/frame-v2/orchard.py)、[海湾](builders/frame-v2/bay.py)、[雪松](builders/frame-v2/winter.py)、[月桂茶会](builders/frame-v2/tea.py)、[樱灯祭](builders/frame-v2/sakura.py)和[星梦马戏](builders/frame-v2/circus.py)共用[摄影棚](builders/frame-v2/studio.py)的画布、立柱、几何、材质、正交相机、灯光和 Cycles 配方。模型、成图和关联记录沿用[离线烘焙流程](../../docs/adr/0045-model-asset-lifecycle.md)。游戏负责底板、屏幕适配、校样和上架。
 
 **起稿与建模**　从 ERP4 根目录执行 `node games/pixel-bus/builders/frame-template.mjs`，按 `var/frames/template.svg` 起稿。顶饰与底饰保形，直柱保持全宽直到圆头切线，挂件避开伸缩段，左上为控件留出背景，画心和出口透明。新款增加同名 Python 模块并实现 `build()`，在 [frame.json](builders/frame-v2/frame.json) 声明名称、纹样和天空取景末端，在 [builder.json](builders/frame-v2/builder.json) 登记主题 ID 和文件。[早期 SVG](docs/design/winter.svg) 只作构图参考。
 

@@ -1,7 +1,7 @@
 """同一画布上的正交摄影棚。画布坐标从左上角向下，深度正向朝镜头。"""
 
 import json
-from math import cos, pi, sin
+from math import cos, pi, sin, tau
 from pathlib import Path
 
 import bpy as b
@@ -238,7 +238,38 @@ def star(x, y, r, d, c=gold):
     ova(x, y, r * 0.52, r * 0.52, c, d + 0.055 * r)
 
 
-# 直柱外沿、内沿、纵向高光和两枚固定扣由三款共用。主题只在上下固定区域加挂饰。
+def vessel(name, x, depth, profile):
+    """旋出器身。每一圈的颜色用于它与下一圈之间的釉面。"""
+    mesh = b.data.meshes.new(name)
+    n = 64
+    colors = list(dict.fromkeys(c for _, _, c in profile))
+    for c in colors:
+        mesh.materials.append(mat(c))
+    verts = [
+        pos(x + r * cos(tau * i / n), y, depth + r * sin(tau * i / n))
+        for y, r, _ in profile
+        for i in range(n)
+    ]
+    faces = []
+    for j in range(len(profile) - 1):
+        for i in range(n):
+            k = j * n + i
+            q = j * n + (i + 1) % n
+            faces.append((k, k + n, q + n, q))
+    mesh.from_pydata(verts, [], faces)
+    for f in mesh.polygons:
+        f.use_smooth = True
+        f.material_index = colors.index(profile[f.index // n][2])
+    sc.collection.objects.link(b.data.objects.new(name, mesh))
+
+
+def sparkle(x, y, r, z=0):
+    for a in (0, pi / 2):
+        ova(x, y, 0.23 * r, r, "FFF7BC", z, 0.44, a)
+    ova(x, y, r * 0.4, r * 0.4, "FFF7BC", z + 0.4)
+
+
+# 直柱外沿、内沿、纵向高光和两枚固定扣由各款共用。主题只在上下固定区域加挂饰。
 def rails(palette, ornament):
     a, b, h, col, sky, edge, outer, inner = palette
     rect(195, 21, 404, 78, sky, -13, 4)
