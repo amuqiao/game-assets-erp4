@@ -19,6 +19,7 @@ function fixture(product: string) {
         media_type: "image/png",
         content: new Uint8Array(),
         attributes: {
+          production_usage: "production",
           ...slot.spec,
           target_slot: slot.target ?? slot.name,
           width: spec.frame_width * spec.frames,
@@ -63,11 +64,13 @@ test("wrong roles, another product, mismatched geometry and repeated leaves fail
   });
   await rejected((f) => {
     const d = f.inputs.drive?.[0] as TestInputItem;
-    f.inputs.drive = [{ ...d, attributes: { ...d.attributes, frames: 1 } }];
+    f.inputs.drive = [{ ...d, attributes: { production_usage: "production", ...d.attributes, frames: 1 } }];
   });
   await rejected((f) => {
     const d = f.inputs.drive?.[0] as TestInputItem;
-    f.inputs.drive = [{ ...d, attributes: { ...d.attributes, target_slot: "bead.body" } }];
+    f.inputs.drive = [
+      { ...d, attributes: { production_usage: "production", ...d.attributes, target_slot: "bead.body" } },
+    ];
   });
   await rejected((f) => {
     const p = f.inputs.portrait?.[0] as TestInputItem;

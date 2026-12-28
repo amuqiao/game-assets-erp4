@@ -23,7 +23,11 @@ const artwork = defineProduct({
 const level = defineProduct({
   id: "level",
   title: "关卡",
-  attributes: [named, { name: "steps", title: "步数", type: "INTEGER", required: true, source: "GIVEN" }],
+  attributes: [
+    named,
+    { name: "usage", title: "用途", type: "STRING", required: true, source: "GIVEN" },
+    { name: "steps", title: "步数", type: "INTEGER", required: true, source: "GIVEN" },
+  ],
   title_attribute: "name",
   media: { content: ["image/png"] },
   sources: [{ role: "artwork", title: "来源", product: "artwork", required: false }],
@@ -53,10 +57,10 @@ const requirement = [{ product_id: "level", count: 1 }];
 test("editable slot requirements qualify candidates, held origins are protected, and a preview applies only after confirmation", async () => {
   const origins = await createItems(h, "artwork", [{ name: "first" }, { name: "second" }, { name: "third" }]);
   const ids = await createItems(h, "level", [
-    { name: "A short", attributes: { steps: 10 } },
-    { name: "A long", attributes: { steps: 30 } },
-    { name: "B long", attributes: { steps: 30 } },
-    { name: "C short", attributes: { steps: 10 } },
+    { name: "A short", attributes: { usage: "production", steps: 10 } },
+    { name: "A long", attributes: { usage: "production", steps: 30 } },
+    { name: "B long", attributes: { usage: "production", steps: 30 } },
+    { name: "C short", attributes: { usage: "production", steps: 10 } },
   ]);
   for (const [index, source] of [origins[0], origins[0], origins[1], origins[2]].entries())
     await h.sql.query(

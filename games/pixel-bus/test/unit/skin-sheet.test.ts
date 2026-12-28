@@ -23,7 +23,7 @@ import { gridSheetPixels, keyedSheet } from "./support/grid-sheet.ts";
 const STYLE_ITEM: TestInputItem = {
   item_id: "st-1",
   product: "style",
-  attributes: { name: "玩具", label: "v1", reference_count: 0 },
+  attributes: { production_usage: "production", name: "玩具", label: "v1", reference_count: 0 },
   content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat toy style" }),
   media_type: STYLE_MEDIA_TYPE,
 };
@@ -44,7 +44,7 @@ const generate = (params: Record<string, unknown>, sheet: Uint8Array) =>
 const sheetItem = (content: Uint8Array, attributes: Record<string, unknown>): TestInputItem => ({
   item_id: "sheet-1",
   product: "asset_sheet",
-  attributes: { label: "车", ...attributes },
+  attributes: { production_usage: "production", label: "车", ...attributes },
   content,
   media_type: "image/png",
 });
@@ -119,7 +119,7 @@ describe("pixel_bus.asset_sheet_generate", () => {
       expect(prompt).toContain(section);
     expect(prompt).not.toContain("REFERENCE ROLE");
     const [item] = output?.items ?? [];
-    expect(item?.attributes).toEqual({ label: "车", ...ATTRS });
+    expect(item?.attributes).toEqual({ production_usage: "production", label: "车", ...ATTRS });
     expect(validateAssetSheet(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(sections(item?.report?.bytes)).toEqual(["TABLE", "生成", "试切"]);
   });

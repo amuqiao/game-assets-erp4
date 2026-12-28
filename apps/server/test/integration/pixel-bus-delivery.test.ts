@@ -51,7 +51,12 @@ async function run(type: string, params: object): Promise<JobBody> {
 
 async function importReference(bytes: Uint8Array): Promise<string> {
   const boundary = "----delivery";
-  const metadata = { product_id: "reference_image", attributes: { name: "参考" }, sources: [], import_key: "ref" };
+  const metadata = {
+    product_id: "reference_image",
+    attributes: { production_usage: "production", name: "参考" },
+    sources: [],
+    import_key: "ref",
+  };
   const payload = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,

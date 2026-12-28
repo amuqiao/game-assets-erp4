@@ -42,6 +42,7 @@ export function CellEditor({
   const [error, setError] = useState<unknown>();
   const products = useProducts(gameId);
   const audioProduct = products.data?.items.find((p) => p.id === "audio");
+  const usage = audioProduct?.attributes.find((a) => a.name === "production_usage");
   const items = useItemSearch(gameId, {
     product_id: "audio",
     page,
@@ -148,7 +149,14 @@ export function CellEditor({
                     <Button size="small" onClick={() => onListen(item.id, item.title)}>
                       试听
                     </Button>
-                    <Button size="small" onClick={() => setConformSource(item)}>
+                    <Button
+                      size="small"
+                      disabled={!!usage && !item.attributes[usage.name]}
+                      title={
+                        usage && !item.attributes[usage.name] ? "原件未指定使用用途，请明确用途后重新导入" : undefined
+                      }
+                      onClick={() => setConformSource(item)}
+                    >
                       规整
                     </Button>
                     <Link to="/games/$gameId/items/$itemId" params={{ gameId, itemId: item.id }}>
@@ -190,7 +198,7 @@ export function CellEditor({
           product={audioProduct}
           fixedAttributes={{ target_slot: cue.key, ...(typeof spec?.type === "string" ? { type: spec.type } : {}) }}
           initialAttributes={{ name: cue.name, description: brief }}
-          requiredAttributes={["origin"]}
+          requiredAttributes={["origin", "production_usage"]}
           onClose={() => setImporting(false)}
           onImported={(id, title) => {
             setSelected((s) => [...s, id]);

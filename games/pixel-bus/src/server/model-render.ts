@@ -2,10 +2,12 @@
 
 import { defineJob, type GameContext, itemRef, type ProductionOutput, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../shared/game.ts";
+import { productionUsageParam } from "./content-usage.ts";
 import { skinClassificationOf, skinClassificationParams } from "./skin/classification.ts";
 import { imageTarget } from "./skin/target.ts";
 
 const imageFields = {
+  production_usage: productionUsageParam,
   model: itemRef("model_asset").meta({ title: "三维模型" }),
   render_id: z.uuid().meta({
     title: "模型渲染图",
@@ -45,6 +47,7 @@ async function registerImage<P extends z.output<typeof ModelUiParams>>(
       {
         attributes: {
           target_slot: params.target_slot,
+          production_usage: params.production_usage,
           ...attributes,
           frames: 1,
           frame_width: result.width,

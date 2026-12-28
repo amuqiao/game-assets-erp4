@@ -16,7 +16,7 @@ test("one free production materializes a complete, reproducible motion original"
   expect(second.output).toEqual(first.output);
   const item = first.output?.items[0];
   if (!item) throw new Error("Missing motion output");
-  expect(item.attributes).toEqual({ title: request.title });
+  expect(item.attributes).toEqual({ title: request.title, production_usage: "production" });
   expect(item.content.media_type).toBe("application/json");
   expect(readMotion(item.content.bytes)).toEqual(
     motionConfig("cat_pixel", request.ink, {

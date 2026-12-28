@@ -12,8 +12,14 @@ import {
 } from "@erp4/sdk";
 import { SKIN_SELECTION_FORMAT } from "../../shared/formats.ts";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
+import {
+  contentUsage,
+  formalContentConditions,
+  inheritedProductionUsageParam,
+  stockUsageAttribute,
+} from "../content-usage.ts";
 import definition from "../export/contract.json" with { type: "json" };
-import { SKIN_SLOT_SPEC } from "./slot-spec.ts";
+import { SKIN_SLOT_SPEC, skinShapeConditions } from "./slot-spec.ts";
 
 const name = z.string().trim().min(1).max(80).meta({ title: "成品名称" });
 const definitions = [
@@ -28,6 +34,7 @@ export const SKIN_SELECTION_PRODUCTS: ProductDeclaration[] = definitions.map(({ 
     title,
     description: "一次选择整套外观，固定每个交付角色。只更新展示图时重新组合并复用原关卡图。",
     attributes: [
+      stockUsageAttribute,
       {
         name: "name",
         title: "名称",
@@ -39,7 +46,7 @@ export const SKIN_SELECTION_PRODUCTS: ProductDeclaration[] = definitions.map(({ 
       },
     ],
     title_attribute: "name",
-    summary_attributes: [],
+    summary_attributes: ["production_usage"],
     media: {
       content: ["application/json"],
       max_bytes: 4096,
@@ -62,9 +69,12 @@ export const SKIN_SELECTION_PRODUCTS: ProductDeclaration[] = definitions.map(({ 
         outputs: z.strictObject(Object.fromEntries(roles.map((role) => [role, SKIN_SLOT_SPEC.schema]))),
       }),
       conditions(spec) {
-        return Object.entries(spec.outputs).flatMap(([role, value]) =>
-          SKIN_SLOT_SPEC.conditions(value).map((c): Condition => ({ ...c, attribute: role + "." + c.attribute })),
-        );
+        return [
+          ...formalContentConditions,
+          ...Object.entries(spec.outputs).flatMap(([role, value]) =>
+            SKIN_SLOT_SPEC.conditions(value).map((c): Condition => ({ ...c, attribute: role + "." + c.attribute })),
+          ),
+        ];
       },
     }),
     validate_content(content, attributes) {
@@ -99,10 +109,11 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
     execution: "LEAF",
     max_items: 1,
     paid: false,
-    errors: ["PIXEL_BUS_SKIN_SELECTION_INVALID"],
+    errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_SKIN_SELECTION_INVALID"],
     inputs: [...roles],
     params: z.strictObject({
       name,
+      production_usage: inheritedProductionUsageParam,
       ...Object.fromEntries(
         roles.map((role) => [
           role,
@@ -129,7 +140,7 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
           const key = (selection.outputs as Record<string, string>)[role];
           const slot = definition.slots.find((s) => s.name === key);
           if (!slot) throw Error("Missing skin role specification");
-          const conditions = SKIN_SLOT_SPEC.conditions(SKIN_SLOT_SPEC.schema.parse(slot.spec));
+          const conditions = skinShapeConditions(SKIN_SLOT_SPEC.schema.parse(slot.spec));
           const valid = conditions.every((condition) => {
             if (condition.op === "EXISTS") return item.attributes[condition.attribute] !== undefined;
             if (condition.op === "EQ")
@@ -149,7 +160,7 @@ export const SKIN_SELECTION_JOBS = definitions.map(({ id, title, roles }) =>
       return {
         items: [
           {
-            attributes: { name: p.name },
+            attributes: { name: p.name, production_usage: contentUsage(p.production_usage, [...inputs.values()]) },
             content: {
               media_type: "application/json",
               bytes: new TextEncoder().encode(JSON.stringify({ format: SKIN_SELECTION_FORMAT, name: p.name, roles })),

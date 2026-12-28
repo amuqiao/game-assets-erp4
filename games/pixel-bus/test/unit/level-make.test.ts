@@ -533,6 +533,8 @@ describe("orchestration", () => {
       ).rejects.toMatchObject({ code: "PIXEL_BUS_USAGE_NOT_ALLOWED" });
       expect(submitted).toEqual([]);
     }
+    for (const invalid of [undefined, "toString", "invalid"])
+      expect(levelUsage(invalid, undefined)).toHaveProperty("problem");
     expect(levelUsage("production", "experiment")).toEqual({ usage: "experiment" });
     expect(levelUsage("experiment", undefined)).toEqual({ usage: "experiment" });
   });

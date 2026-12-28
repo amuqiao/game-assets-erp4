@@ -52,6 +52,7 @@ import {
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import { contentUsage, productionUsageParam, stockUsageAttribute } from "../content-usage.ts";
 import { skinDelivery, uiDelivery } from "../export/asset-delivery.ts";
 import { decodeStyle, type StyleContent, styledPrompt } from "../style/content.ts";
 import {
@@ -129,7 +130,7 @@ const stripAttributes = (keyFrames: boolean, sideMax = FRAME_SIDE_MAX): Attribut
     required: true,
     source: "GIVEN",
     key: true,
-    description: "游戏槽表里的槽名；只用于筛选与分配时的优先顺序，不是硬条件",
+    description: "游戏槽表里的槽名；正式册位按合同核对该键，分类文字不参与判定",
   },
   {
     name: "frames",
@@ -273,33 +274,33 @@ const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
   constraints: { min: 0, max: SLICE_MAX },
   required: true,
   source: "GIVEN",
-  key: true,
   ...px,
   description: "九宫格边距，取自槽的规格",
 });
 
 // 游戏美术图可省略画风。组图切出的块通过 sliced_from 追溯组图的画风。
-const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] => [
-  { role: "style", title: "画风", product: "style", required: false },
-  { role: "sliced_from", title: "切自组图", product: "asset_sheet", required: false },
-  // 衍生参考是指定参考（`reference`）：生成时直接绑定的件经参考通道交给生图（ADR-0042 §6）。
-  {
-    role: derivedRole,
-    title: derivedTitle,
-    product,
-    required: false,
-    many: { min: 1, max: DERIVED_MAX },
-    reference: true,
-  },
-  {
-    role: "derived_from_reference",
-    title: "衍生自参考图",
-    product: "reference_image",
-    required: false,
-    many: { min: 1, max: DERIVED_MAX },
-    reference: true,
-  },
-];
+const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] =>
+  [
+    { role: "style", title: "画风", product: "style", required: false },
+    { role: "sliced_from", title: "切自组图", product: "asset_sheet", required: false },
+    // 衍生参考是指定参考（`reference`）：生成时直接绑定的件经参考通道交给生图（ADR-0042 §6）。
+    {
+      role: derivedRole,
+      title: derivedTitle,
+      product,
+      required: false,
+      many: { min: 1, max: DERIVED_MAX },
+      reference: true,
+    },
+    {
+      role: "derived_from_reference",
+      title: "衍生自参考图",
+      product: "reference_image",
+      required: false,
+      many: { min: 1, max: DERIVED_MAX },
+      reference: true,
+    },
+  ].map((source) => ({ ...source, production_only: true }));
 
 const FRAMES_MEDIA = { count: "frames", labels: "states" } as const;
 const SKIN_FRAMES_MEDIA = { ...FRAMES_MEDIA, layers: "layers", anchors: "anchors" } as const;
@@ -312,9 +313,10 @@ export const skinImage = defineProduct({
   id: "skin_image",
   title: "游戏美术图",
   description:
-    "游戏中的美术图片，如首页插画、车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条；可按用途与主题整理",
+    "游戏中的美术图片，如首页插画、车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条；可按分类与主题整理",
   importable: true,
   attributes: [
+    stockUsageAttribute,
     ...stripAttributes(true, UPSCALE_SIDE_MAX).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
     ...skinClassificationAttributes,
     ...layeredAttributes,
@@ -322,7 +324,7 @@ export const skinImage = defineProduct({
     ...renderAttributes,
   ],
   title_attribute: "target_slot",
-  summary_attributes: ["frames", "width", "height", "alpha"],
+  summary_attributes: ["production_usage", "frames", "width", "height", "alpha"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: SKIN_FRAMES_MEDIA },
   slot_attribute: "target_slot",
   slot_spec: SKIN_SLOT_SPEC,
@@ -348,8 +350,10 @@ export const skinImage = defineProduct({
 export const uiImage = defineProduct({
   id: "ui_image",
   title: "界面图",
+  importable: true,
   description: "按钮、面板、标签底、适龄提示图标等界面图；PNG，带九宫格边距，可有状态帧横条",
   attributes: [
+    stockUsageAttribute,
     ...stripAttributes(true),
     ...renderAttributes,
     sliceAttribute("slice_top", "上边距"),
@@ -358,7 +362,7 @@ export const uiImage = defineProduct({
     sliceAttribute("slice_left", "左边距"),
   ],
   title_attribute: "target_slot",
-  summary_attributes: ["width", "height", "frames"],
+  summary_attributes: ["production_usage", "width", "height", "frames"],
   media: {
     content: ["image/png"],
     report: [REPORT_MEDIA_TYPE],
@@ -390,6 +394,7 @@ const frameSide = (title: string) =>
   z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
 const common = {
+  production_usage: productionUsageParam,
   prompt: z.string().min(1).max(1000).meta({ title: "画面", description: "画什么（英文更稳）" }),
   style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
   frames: z
@@ -859,6 +864,7 @@ const skinProduction = {
   child_types: [IMAGES_GENERATE],
   paid: true,
   errors: [
+    "PIXEL_BUS_USAGE_NOT_ALLOWED",
     "PIXEL_BUS_NO_CANDIDATE",
     "PIXEL_BUS_GRID_UNMET",
     "PIXEL_BUS_PROMPT_TOO_LONG",
@@ -918,7 +924,15 @@ async function generateSkinImage(
   nativeLayout?: GridLayout,
 ) {
   const styled = params.style === undefined ? null : await readStyle(ctx);
-  const plan = referencePlan(await readSpecified(ctx, params, SKIN_SPECIFIED), styled?.references ?? []);
+  const specified = await readSpecified(ctx, params, SKIN_SPECIFIED);
+  params = {
+    ...params,
+    production_usage: contentUsage(params.production_usage, [
+      ...specified,
+      ...(styled === null ? [] : [styled.item, ...styled.references]),
+    ]),
+  };
+  const plan = referencePlan(specified, styled?.references ?? []);
   const layout = nativeLayout ?? layoutFor(params);
   const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
   const prompt = styledPrompt(
@@ -1024,6 +1038,7 @@ export function skinImageWork({ params, prompt, layout, purchase, styled }: Skin
       {
         attributes: {
           ...givenAttributes(params),
+          production_usage: params.production_usage,
           ...skinClassificationOf(params),
           ...(upscaledFrom === null
             ? {}
@@ -1080,6 +1095,7 @@ export const uiImageGenerate = defineJob({
   child_types: [IMAGES_GENERATE],
   paid: true,
   errors: [
+    "PIXEL_BUS_USAGE_NOT_ALLOWED",
     "PIXEL_BUS_NO_CANDIDATE",
     "PIXEL_BUS_GRID_UNMET",
     "PIXEL_BUS_PROMPT_TOO_LONG",
@@ -1104,7 +1120,12 @@ export const uiImageGenerate = defineJob({
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const plan = referencePlan(await readSpecified(ctx, params, UI_SPECIFIED), styled.references);
+    const specified = await readSpecified(ctx, params, UI_SPECIFIED);
+    params = {
+      ...params,
+      production_usage: contentUsage(params.production_usage, [styled.item, ...styled.references, ...specified]),
+    };
+    const plan = referencePlan(specified, styled.references);
     const layout = layoutFor(params);
     const notes = params.frame_notes ?? params.states?.map((state) => `the "${state}" state`);
     const prompt = styledPrompt(
@@ -1215,6 +1236,7 @@ export function uiImageWork({ params, prompt, layout, purchase, styled }: UiWork
       {
         attributes: {
           ...givenAttributes(params),
+          production_usage: params.production_usage,
           slice_top: top,
           slice_right: right,
           slice_bottom: bottom,

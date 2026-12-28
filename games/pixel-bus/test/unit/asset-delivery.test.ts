@@ -11,7 +11,7 @@ const item = (
   item_id: "i1",
   product: "p",
   title: "t",
-  attributes: attributes as DeliveryItem["attributes"],
+  attributes: { production_usage: "production", ...attributes } as DeliveryItem["attributes"],
   grade: "none",
   media_type,
   media: { sample_frames: frames },
@@ -45,8 +45,8 @@ test("model metadata follows only the declared single image, product and slot", 
   for (const change of [
     { item_id: "wrong" },
     { product: "audio" },
-    { attributes: { ...image.attributes, target_slot: role + "x" } },
-    { attributes: { ...image.attributes, frames: 2 } },
+    { attributes: { production_usage: "production", ...image.attributes, target_slot: role + "x" } },
+    { attributes: { production_usage: "production", ...image.attributes, frames: 2 } },
   ])
     expect(problems(skinDelivery({ ...image, ...change }, binding))).toEqual(["MODEL_IMAGE_MISMATCH"]);
   expect(problems(skinDelivery(image, { ...binding, target: "b" }))).toEqual(["MODEL_IMAGE_MISMATCH"]);
@@ -55,7 +55,7 @@ test("model metadata follows only the declared single image, product and slot", 
 describe("skinDelivery", () => {
   test("classification stays out of the delivery contract", () => {
     const attrs = { frames: 1, frame_width: 8, width: 8, height: 8 };
-    expect(skinDelivery(item({ ...attrs, usage: "首页插画", theme: "果园" }), slot)).toEqual(
+    expect(skinDelivery(item({ ...attrs, category: "首页插画", theme: "果园" }), slot)).toEqual(
       skinDelivery(item(attrs), slot),
     );
   });

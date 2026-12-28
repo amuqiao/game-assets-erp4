@@ -29,7 +29,7 @@ const solid = (width: number, height: number, alpha = 255) =>
 const REFERENCE: TestInputItem = {
   item_id: "ref-1",
   product: "reference_image",
-  attributes: { name: "参考", width: 2, height: 2 },
+  attributes: { production_usage: "production", name: "参考", width: 2, height: 2 },
   content: solid(2, 2),
   media_type: "image/png",
 };
@@ -37,7 +37,7 @@ const STYLE = { description: "", forbidden: "copying shapes", prompt_prefix: "fl
 const STYLE_ITEM: TestInputItem = {
   item_id: "st-1",
   product: "style",
-  attributes: { name: "玩具", label: "v1", reference_count: 1 },
+  attributes: { production_usage: "production", name: "玩具", label: "v1", reference_count: 1 },
   content: encodeStyle(STYLE),
   media_type: STYLE_MEDIA_TYPE,
 };
@@ -239,7 +239,12 @@ describe("pixel_bus.skin_image_generate", () => {
     );
     const plain = (await base.done).output?.items[0];
     const item = (await classified.done).output?.items[0];
-    expect(item?.attributes).toEqual({ ...plain?.attributes, usage: "首页插画", theme: "自由主题：月下果园" });
+    expect(item?.attributes).toEqual({
+      production_usage: "production",
+      ...plain?.attributes,
+      usage: "首页插画",
+      theme: "自由主题：月下果园",
+    });
     expect(item?.content.bytes).toEqual(plain?.content.bytes);
     expect(classified.calls[0]?.params).toEqual(base.calls[0]?.params);
   });
@@ -274,7 +279,12 @@ describe("pixel_bus.skin_image_generate", () => {
     );
     const [item] = output?.items ?? [];
     // Only GIVEN attributes: width, height and alpha are measured by the server.
-    expect(item?.attributes).toEqual({ target_slot: "bead.run", frames: 4, frame_width: 48 });
+    expect(item?.attributes).toEqual({
+      production_usage: "production",
+      target_slot: "bead.run",
+      frames: 4,
+      frame_width: 48,
+    });
     const strip = decodePng(item?.content.bytes ?? new Uint8Array());
     expect([strip.width, strip.height]).toEqual([192, 48]);
     expect(validateSkinImage(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
@@ -353,6 +363,7 @@ describe("pixel_bus.ui_image_generate", () => {
     expect(prompt).toContain("9-slice");
     const [item] = output?.items ?? [];
     expect(item?.attributes).toEqual({
+      production_usage: "production",
       target_slot: "ui.button",
       frames: 3,
       frame_width: 96,

@@ -20,14 +20,14 @@ const item = (
 ): TestInputItem => ({
   item_id,
   product,
-  attributes,
+  attributes: { production_usage: "production", ...attributes },
   content: encodePng(blankImage(side, side)),
   media_type: "image/png",
 });
 const STYLE: TestInputItem = {
   item_id: "st-1",
   product: "style",
-  attributes: { name: "玩具", label: "v1", reference_count: 1 },
+  attributes: { production_usage: "production", name: "玩具", label: "v1", reference_count: 1 },
   content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat toy style" }),
   media_type: STYLE_MEDIA_TYPE,
 };

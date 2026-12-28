@@ -121,7 +121,7 @@ pnpm --silent erp4 audio batch pixel-bus external --mode conform \
 
 # 外部 WAV、MP3、OGG 保留原件和来源，规整生成候选
 pnpm --silent erp4 audio import pixel-bus external sfx.car.brake ./brake.wav \
-  --style '短促玩具反馈' --origin '自制录音，拥有游戏使用权' --json
+  --style '短促玩具反馈' --production-usage production --origin '自制录音，拥有游戏使用权' --json
 ```
 
 三种模式都返回同一份用途、轮次、子任务和候选清单，并把成功结果关联到原设计方向。`generate` 正式提交须给 `--confirm generate`，它确认可能产生费用，实际金额受当前模型和平台计费控制。`--dry-run` 只校验，不启动生产或更新矩阵。部分候选失败时仍关联成功项，退出码为 1，便于自动化发现不完整批次。
@@ -147,7 +147,7 @@ pnpm --silent erp4 audio apply pixel-bus audition <素材册草稿ID> --confirm 
 
 ```sh
 pnpm --silent erp4 api importItem --param game_id=pixel-bus \
-  --body '{"metadata":{"product_id":"audio","attributes":{"name":"主界面音乐","type":"MUSIC","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
+  --body '{"metadata":{"product_id":"audio","attributes":{"production_usage":"production","name":"主界面音乐","type":"MUSIC","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
   --file content=var/audio/bgm.mp3
 ```
 
@@ -179,7 +179,7 @@ pnpm --silent erp4 api submitJob --param game_id=pixel-bus --param validate_only
   --body '{"type":"pixel_bus.home_image_generate","params":{"theme":"湖泊","artwork":"撑荷叶伞的水獭","direction":"清晨，巴士刚停靠木栈桥"}}'
 ```
 
-正式提交去掉 `--param validate_only=true`。真实供应商会计费。成功后在 Pixel Bus 的「游戏美术图」按用途「首页插画」和主题筛选。画风与指定参考的参数同上，详见[游戏美术图的用途与主题](../../games/pixel-bus/README.md#游戏美术图的用途与主题)。
+正式提交去掉 `--param validate_only=true`。真实供应商会计费。成功后在 Pixel Bus 的「游戏美术图」按分类「首页插画」和主题筛选。画风与指定参考的参数同上，详见[游戏美术图的分类与主题](../../games/pixel-bus/README.md#游戏美术图的分类与主题)。
 
 平台的 `erp4 image generate` 使用 `images.custom`，只接受文字提示，保留出图证据，不自动入库。这些入口都在已登记的游戏下使用，由平台管理供应商、费用和证据。
 

@@ -222,12 +222,37 @@ const batch: Command = {
     return result.entries.some((e) => !e.item_id) ? 1 : 0;
   },
 };
+async function importUsage(c: Call, s: Session) {
+  for (let page = 1; ; page++) {
+    const products = (await request(
+      "GET",
+      `${s.base}/products?page_size=100&page=${page}`,
+    )) as components["schemas"]["ProductPage"];
+    const audio = products.items.find((product) => product.id === "audio");
+    if (audio) {
+      if (audio.attributes.some((field) => field.name === "production_usage"))
+        return { production_usage: required(c, "production-usage") };
+      if (text(c, "production-usage") !== undefined)
+        throw new UsageError("该游戏的音频产品未声明使用用途，不能传 --production-usage");
+      return {};
+    }
+    if (!products.items.length || page * products.page_size >= products.total)
+      throw new Failure("未找到该游戏的音频产品");
+  }
+}
 const external: Command = {
   name: "audio import",
   usage:
-    "audio import <游戏> <方向> <用途> <文件> --origin <来源及授权> [--title <音频名>] [--style <新方向风格>] [--name <方向名>] [--brief <设计说明>] [--request-id <幂等键>] [--timeout <秒>] [--json]",
+    "audio import <游戏> <方向> <用途> <文件> --origin <来源及授权> [--production-usage <使用用途，产品声明时必填>] [--title <音频名>] [--style <新方向风格>] [--name <方向名>] [--brief <设计说明>] [--request-id <幂等键>] [--timeout <秒>] [--json]",
   summary: "导入 WAV、MP3 或 OGG，保留原件并规整成试听候选",
-  options: { ...edit, title: string, origin: string, "request-id": string, timeout: string },
+  options: {
+    ...edit,
+    title: string,
+    origin: string,
+    "production-usage": string,
+    "request-id": string,
+    timeout: string,
+  },
   async run(c) {
     parseTimeout(text(c, "timeout"));
     const s = await read(c, 4);
@@ -240,6 +265,7 @@ const external: Command = {
       [".ogg", "audio/ogg"],
     ]).get(extname(path).toLowerCase());
     if (!mime) throw new UsageError("仅支持 WAV、MP3 或 OGG");
+    const usage = await importUsage(c, s);
     const spec = (await contract(s)).slots
       .flatMap((v) => v.outputs)
       .find((o) => o.key === key && o.product_id === "audio" && o.role === "main")?.spec;
@@ -248,6 +274,7 @@ const external: Command = {
       name: text(c, "title") ?? cue.name,
       description: target.brief,
       origin: required(c, "origin"),
+      ...usage,
       type: spec.type,
       target_slot: key,
     };

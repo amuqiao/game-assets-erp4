@@ -102,7 +102,7 @@ export function validateSkinImage(bytes: Uint8Array, attributes: AttributeValues
     if (bad.length > 0) problems.push(`锚点格式不对（名字@x,y，0–1）：${bad.join("、")}`);
     const names = parsed.flatMap((a) => (a === null ? [] : [a.name]));
     if (new Set(names).size !== names.length) problems.push("锚点名字有重复");
-    if (image && attributes.usage === "首页插画" && HOME_CORNERS.some((name) => names.includes(name))) {
+    if (image && attributes.target_slot === "home.illustration" && HOME_CORNERS.some((name) => names.includes(name))) {
       const [a, b] = parsed;
       if (
         parsed.length !== 2 ||

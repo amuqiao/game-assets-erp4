@@ -32,6 +32,7 @@ const SHEET_ITEM = {
   item_id: "sheet-1",
   product: "asset_sheet",
   attributes: {
+    production_usage: "production",
     label: "第 1 关的车",
     columns: sheetLayout.columns,
     rows: sheetLayout.rows,
@@ -58,7 +59,7 @@ if (typeof sourceColors !== "number") throw new Error("Missing fixture color cou
 const REFERENCE = {
   item_id: "ref-1",
   product: "reference_image",
-  attributes: { name: "参考", width: 2, height: 2 },
+  attributes: { production_usage: "production", name: "参考", width: 2, height: 2 },
   content: encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }),
   media_type: "image/png",
 };
@@ -66,7 +67,7 @@ const REFERENCE = {
 const AUDIO_REFERENCE = {
   item_id: "ra-1",
   product: "audio",
-  attributes: { name: "导入的音频", description: "一段导入的测试音", type: "SFX" },
+  attributes: { production_usage: "production", name: "导入的音频", description: "一段导入的测试音", type: "SFX" },
   content: encodeWav({
     sampleRate: 48_000,
     channels: [0, 1].map(() => Float32Array.from({ length: 57_600 }, (_, i) => 0.3 * Math.sin(i / 8))),
@@ -76,7 +77,7 @@ const AUDIO_REFERENCE = {
 const STYLE_ITEM = {
   item_id: "style-1",
   product: "style",
-  attributes: { name: "暖色", label: "v1", reference_count: 1 },
+  attributes: { production_usage: "production", name: "暖色", label: "v1", reference_count: 1 },
   content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat" }),
   media_type: STYLE_MEDIA_TYPE,
 };
@@ -133,6 +134,7 @@ const selectionCase = (product: string) => {
             media_type: "image/png",
             content: new Uint8Array(),
             attributes: {
+              production_usage: "production",
               ...spec,
               target_slot: slot.target ?? slot.name,
               width: spec.frame_width * spec.frames,
@@ -230,6 +232,7 @@ describeJobContract(pixelBusGame, [
           media_type: "image/png",
           attributes: {
             usage: "首页插画",
+            production_usage: "production",
             frames: 1,
             alpha: false,
             width: 8,

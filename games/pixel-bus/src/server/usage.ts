@@ -15,17 +15,20 @@ const LEVELS_OF: Readonly<Record<Usage, readonly [Usage, ...Usage[]]>> = {
 
 /** 派生用途：不指定时跟画作走；画作不允许时返回原因。 */
 export function derivedUsage(
-  artwork: Usage,
+  artwork: unknown,
   requested: Usage | undefined,
   target: "关卡" | "关卡画作",
 ): { readonly usage: Usage } | { readonly problem: string } {
-  const allowed = LEVELS_OF[artwork];
+  if (typeof artwork !== "string" || !Object.hasOwn(LEVELS_OF, artwork))
+    return { problem: "来源画作缺少有效用途，请先登记用途" };
+  const source = artwork as Usage;
+  const allowed = LEVELS_OF[source];
   const usage = requested ?? allowed[0];
   return allowed.includes(usage)
     ? { usage }
-    : { problem: `「${USAGES[artwork]}」的画作只能生成「${allowed.map((u) => USAGES[u]).join("」「")}」的${target}` };
+    : { problem: `「${USAGES[source]}」的画作只能生成「${allowed.map((u) => USAGES[u]).join("」「")}」的${target}` };
 }
 
-export function levelUsage(artwork: Usage, requested: Usage | undefined) {
+export function levelUsage(artwork: unknown, requested: Usage | undefined) {
   return derivedUsage(artwork, requested, "关卡");
 }

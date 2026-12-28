@@ -34,7 +34,12 @@ async function call(method: "GET" | "POST" | "PUT", url: string, payload?: unkno
 
 async function importAudio(attributes: Json, bytes: Uint8Array, mediaType: string, key: string) {
   const boundary = "----audio";
-  const metadata = { product_id: "audio", attributes, sources: [], import_key: key };
+  const metadata = {
+    product_id: "audio",
+    attributes: { production_usage: "production", ...attributes },
+    sources: [],
+    import_key: key,
+  };
   const payload = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,

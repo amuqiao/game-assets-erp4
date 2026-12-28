@@ -88,7 +88,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   // ① 准入。
   const admitted = await ctx.step("admit", async (): Promise<AdmitStep> => {
     const artwork = await ctx.readInput("artwork");
-    const usage = levelUsage(artwork.attributes.usage as Usage, params.usage);
+    const usage = levelUsage(artwork.attributes.usage, params.usage);
     if ("problem" in usage) return { ok: false, code: "PIXEL_BUS_USAGE_NOT_ALLOWED", detail: usage.problem };
     const outcome = admitLevel(artwork.content, specInput, root, params.mechanisms);
     if (!outcome.ok) return outcome;

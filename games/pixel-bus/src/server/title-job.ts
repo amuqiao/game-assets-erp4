@@ -1,8 +1,10 @@
 import { choice, defineJob, z } from "@erp4/sdk";
 import { GAME_ID, JOB_NAMESPACE } from "../shared/game.ts";
+import { productionUsageParam } from "./content-usage.ts";
 import { TITLE_FONT_SHA256, TITLE_SOURCE_SHA256 } from "./title-release.ts";
 
 export const TitleParams = z.strictObject({
+  production_usage: productionUsageParam,
   text: z
     .string()
     .regex(/^[一-鿿]{2,10}$/)
@@ -58,6 +60,7 @@ export const homeTitleJob = defineJob({
         {
           attributes: {
             target_slot: "home.title",
+            production_usage: p.production_usage,
             frames: 1,
             frame_width: width,
             slice_top: 0,

@@ -44,7 +44,12 @@ async function importImage(
   import_key: string,
 ) {
   const boundary = "----skins";
-  const metadata = { product_id, attributes, sources: [], import_key };
+  const metadata = {
+    product_id,
+    attributes: { production_usage: "production", ...attributes },
+    sources: [],
+    import_key,
+  };
   const payload = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,

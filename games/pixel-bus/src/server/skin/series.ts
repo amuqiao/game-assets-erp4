@@ -1,6 +1,7 @@
 import { choice, defineJob, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { bakePlan } from "../bake-plan.ts";
+import { productionUsageParam } from "../content-usage.ts";
 
 // 对外按一套外观提交。建模与成图原子登记，组合始终经现有的角色与合同校验。
 const recipes = [
@@ -24,6 +25,7 @@ const recipes = [
 const items = z.object({ items: z.array(z.object({ item_id: z.string() })) });
 export const SERIES_JOBS = recipes.flatMap(({ craft, title, product, builder, styles, source }) => {
   const params = z.strictObject({
+    production_usage: productionUsageParam,
     style: choice(styles).meta({ title: title + "款式" }),
     name: z.string().trim().min(1).max(64).meta({ title: "外观名称" }),
   });
@@ -56,7 +58,7 @@ export const SERIES_JOBS = recipes.flatMap(({ craft, title, product, builder, st
       },
     },
     errors: ["PIXEL_BUS_SKIN_SELECTION_INVALID"],
-    async execute(ctx, { style }) {
+    async execute(ctx, { style, production_usage }) {
       const images = ctx.modelSeries;
       const outputs = bakePlan({ craft, style }).outputs;
       if (!images || images.length !== outputs.length) throw Error("Missing model images");
@@ -70,6 +72,7 @@ export const SERIES_JOBS = recipes.flatMap(({ craft, title, product, builder, st
               frames,
               frame_width: width / frames,
               target_slot: target,
+              production_usage,
               ...(layers.length ? { layers } : {}),
               theme: style,
               usage: title + " · " + ({ drive: "关卡图", portrait: "展示图", shine: "光泽图" }[role] ?? role),
@@ -107,7 +110,12 @@ export const SERIES_JOBS = recipes.flatMap(({ craft, title, product, builder, st
       const produced = items.parse(made.result).items;
       if (produced.length !== first.length) throw Error("Incomplete model images");
       const images = Object.fromEntries(first.map((role, i) => [role, z.string().parse(produced[i]?.item_id)]));
-      await ctx.submitChild("compose", compose, { name: p.name, ...images }, { required: true });
+      await ctx.submitChild(
+        "compose",
+        compose,
+        { name: p.name, production_usage: p.production_usage, ...images },
+        { required: true },
+      );
       const finished = (await ctx.awaitChildren(["compose"])).children.compose;
       if (finished?.state !== "SUCCEEDED")
         return ctx.fail("PIXEL_BUS_SKIN_SELECTION_INVALID", "外观组合失败，原图可在素材库复用");

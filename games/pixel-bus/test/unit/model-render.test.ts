@@ -9,7 +9,12 @@ import { skinImage } from "../../src/server/skin/index.ts";
 const imageId = `sha256:${"a".repeat(64)}`;
 const png = encodePng({ width: 4, height: 3, data: new Uint8Array(4 * 3 * 4).fill(255) });
 const rendered = { png, image_id: imageId, width: 4, height: 3 };
-const params = { target_slot: "home.bus", model: "model-1", render_id: "10000000-0000-4000-8000-000000000001" };
+const params = {
+  production_usage: "production" as const,
+  target_slot: "home.bus",
+  model: "model-1",
+  render_id: "10000000-0000-4000-8000-000000000001",
+};
 test("one model product owns its renders and only a model source is attached to skins", () => {
   expect(pixelBusGame.products.map((x) => x.id)).toContain("model_asset");
   expect(pixelBusGame.products.map((x) => x.id)).not.toContain("model_preview");
@@ -30,6 +35,7 @@ test("registering a skin reuses the exact PNG and records render identity", asyn
   expect(readModelRender).toHaveBeenCalledOnce();
   expect(output.items[0]).toMatchObject({
     attributes: {
+      production_usage: "production",
       target_slot: "home.bus",
       frames: 1,
       frame_width: 4,
@@ -60,7 +66,7 @@ test("model render classification is optional and does not change render identit
 test("normal tint slot validation still rejects a colored render", async () => {
   const data = new Uint8Array(4 * 3 * 4);
   for (let i = 0; i < data.length; i += 4) data.set([230, 70, 30, 255], i);
-  const p = { ...params, target_slot: "car.body" };
+  const p = { ...params, production_usage: "production" as const, target_slot: "car.body" };
   const output = await modelSkin(
     createFakeContext({
       params: p,

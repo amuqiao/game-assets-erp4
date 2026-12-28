@@ -13,6 +13,13 @@ export const productionUsageAttribute: AttributeDeclaration = {
   description: "正式制作可交付游戏；实验和竞品对照仅用于各自用途。分类与目标槽另行填写。",
 };
 
+/** 成品库允许未定用途的原件入库，派生和交付均需明确用途。生产任务始终写明。 */
+export const stockUsageAttribute: AttributeDeclaration = {
+  ...productionUsageAttribute,
+  required: false,
+  description: "未指定用途的原件仅可查阅，不能用于派生或交付。正式制作可交付，实验和竞品仅限各自用途。",
+};
+
 export const productionUsageParam = choice(USAGES).default("production").meta({
   title: "使用用途",
   description: "决定作品能否正式交付。派生作品不可把实验或竞品对照来源改为正式制作。",
@@ -49,7 +56,7 @@ export function contentUsage(
         : null;
     if (key === null) continue;
     const value = item.attributes[key];
-    if (typeof value !== "string" || !(value in USAGES))
+    if (typeof value !== "string" || !Object.hasOwn(USAGES, value))
       throw new GameFailure("PIXEL_BUS_USAGE_NOT_ALLOWED", `来源 ${item.item_id} 未明确使用用途，请先完成用途登记`);
     if (value !== "production") restrictions.add(value as Usage);
   }

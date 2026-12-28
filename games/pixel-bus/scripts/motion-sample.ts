@@ -13,23 +13,21 @@ const { values } = parseArgs({
     out: { type: "string" },
     title: { type: "string" },
     "import-key": { type: "string" },
-    source: { type: "string" },
     ink: { type: "string" },
     template: { type: "string", default: "cat_pixel" },
   },
 });
 if (!values.out || !values.title || values.title.length > 80 || !values["import-key"])
   throw new Error(
-    "usage: motion-sample.ts --out <dir> --title <1..80 chars> --import-key <key> [--template <template>] [--ink #rrggbb] [--source <item-id>]",
+    "usage: motion-sample.ts --out <dir> --title <1..80 chars> --import-key <key> [--template <template>] [--ink #rrggbb]",
   );
-if (values.source !== undefined && values.source.length === 0) throw new Error("source must not be empty");
 if (!isMotionTemplate(values.template)) throw new Error("Unknown motion template");
 const content = JSON.stringify(motionConfig(values.template, values.ink), null, 2);
 readMotion(new TextEncoder().encode(content));
 const metadata = {
   product_id: "procedural_motion",
-  attributes: { title: values.title },
-  sources: values.source === undefined ? [] : [{ role: "derived_from_motion", position: null, item_id: values.source }],
+  attributes: { title: values.title, production_usage: "production" },
+  sources: [],
   import_key: values["import-key"],
 };
 const directory = resolve(values.out);

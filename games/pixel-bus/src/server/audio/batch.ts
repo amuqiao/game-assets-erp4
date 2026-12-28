@@ -9,6 +9,7 @@ import {
   z,
 } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
+import { inheritedProductionUsageParam, productionUsageParam } from "../content-usage.ts";
 import design from "../export/audio-design.json" with { type: "json" };
 import { deliveryContract } from "../export/contract.ts";
 import { AudioConformParams, AudioGenerateParams, AudioSynthesizeParams, needsOf } from "./index.ts";
@@ -59,6 +60,7 @@ const shared = {
 };
 const params = z
   .strictObject({
+    production_usage: productionUsageParam,
     ...shared,
     tone: choice({ natural: "自然", soft: "柔和", bright: "明亮" })
       .optional()
@@ -155,6 +157,7 @@ export const audioBatch = defineJob({
         );
         const input = AudioSynthesizeParams.parse({
           target_slot: entry.key,
+          production_usage: p.production_usage,
           recipe: {
             ...recipe,
             layers: recipe.layers.map((layer) => ({ ...layer, attack_seconds: timbre.attack * variation.attack })),
@@ -291,6 +294,7 @@ function generatedInput(style: string, e: z.output<typeof request>, round: numbe
 const unique = (p: { entries: { key: string }[] }) => new Set(p.entries.map((e) => e.key)).size === p.entries.length;
 const generateParams = z
   .strictObject({
+    production_usage: productionUsageParam,
     ...plan,
     rounds: params.shape.rounds.meta({
       title: "每个用途的候选数",
@@ -328,6 +332,7 @@ const generateParams = z
   });
 const conformParams = z
   .strictObject({
+    production_usage: inheritedProductionUsageParam,
     ...plan,
     rounds: z.literal(1).default(1).meta({ title: "每项只规整一次" }),
     entries: z.array(source).min(1).max(50).meta({ title: "规整清单" }),
@@ -369,7 +374,10 @@ export const audioGenerateBatch = defineJob({
     const tasks: Candidate[] = [];
     for (let round = 1; round <= p.rounds; round++)
       for (const [i, e] of p.entries.entries()) {
-        const input = AudioGenerateParams.parse(generatedInput(p.style, e, round));
+        const input = AudioGenerateParams.parse({
+          ...generatedInput(p.style, e, round),
+          production_usage: p.production_usage,
+        });
         const problems = ctx.audioModelProblems(needsOf(input, 0), input.model);
         if (problems.length)
           return ctx.fail("AUDIO_MODEL_UNSUPPORTED", cueOf(e.key).name + " · " + problems.join("；"));
@@ -407,6 +415,7 @@ export const audioConformBatch = defineJob({
       round: 1,
       input: AudioConformParams.parse({
         ...processing(e.key, e.start_ms),
+        ...(p.production_usage === undefined ? {} : { production_usage: p.production_usage }),
         derived_from: [e.source],
         name: cueOf(e.key).name,
       }),

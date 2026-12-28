@@ -19,7 +19,7 @@ test("the public schema supplies the current activation while omission and stale
     default: activation,
     "x-parameter-role": "CONTRACT_ACTIVATION",
   });
-  expect(audioBatch.params.parse(batch())).toEqual(batch());
+  expect(audioBatch.params.parse(batch())).toEqual({ ...batch(), production_usage: "production" });
   const { activation: _activation, ...missing } = batch();
   expect(audioBatch.params.safeParse(missing).success).toBe(false);
   expect(audioBatch.params.safeParse({ ...batch(), activation: "stale" }).success).toBe(false);

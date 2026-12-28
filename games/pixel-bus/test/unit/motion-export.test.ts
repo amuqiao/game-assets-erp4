@@ -25,13 +25,13 @@ test.each(Object.keys(motionTemplates) as MotionTemplate[])(
       });
       if (!check) throw Error("Missing delivery validator");
       const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
-      expect(check(bytes(config), {})).toEqual([]);
+      expect(check(bytes(config), { production_usage: "production" })).toEqual([]);
       for (const bad of [
         version === 1 ? v2 : v1,
         { ...config, source_sha256: "1".repeat(64) },
         { ...config, script: "invalid" },
       ]) {
-        expect(check(bytes(bad), {})).not.toEqual([]);
+        expect(check(bytes(bad), { production_usage: "production" })).not.toEqual([]);
       }
     }
   },

@@ -34,7 +34,7 @@ test("a batch preserves its design and expands distinct reproducible recipes for
       },
     },
   });
-  expect(run.params).toEqual(input());
+  expect(run.params).toEqual({ ...input(), production_usage: "production" });
   const expected = input()
     .entries.flatMap((entry) => [1, 2].map((round) => [entry.key, round]))
     .sort();

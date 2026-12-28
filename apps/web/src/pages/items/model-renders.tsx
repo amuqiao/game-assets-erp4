@@ -210,7 +210,7 @@ function ModelImageDialog({
         )}
         {fields?.usage && (
           <>
-            <label htmlFor="model-art-usage">用途</label>
+            <label htmlFor="model-art-usage">分类</label>
             <Input
               id="model-art-usage"
               placeholder="选填，例如首页插画"

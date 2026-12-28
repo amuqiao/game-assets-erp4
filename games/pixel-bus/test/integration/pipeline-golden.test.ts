@@ -186,7 +186,7 @@ function testsetArtwork(file: string): TestInputItem {
   return {
     item_id: `testset-${file}`,
     product: "artwork",
-    attributes: { title: file },
+    attributes: { title: file, usage: "production" },
     content,
     media_type: "image/png",
   };

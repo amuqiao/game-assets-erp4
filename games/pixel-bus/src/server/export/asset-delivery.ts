@@ -16,6 +16,7 @@ import {
 import { SHADE_LAYERS } from "@erp4/sdk/png";
 import { PALETTE_FACE_FORMAT } from "../../shared/formats.ts";
 import { GAME_ID } from "../../shared/game.ts";
+import { formalContentProblems } from "../content-usage.ts";
 import { hasPaletteFace } from "../skin/content.ts";
 import { ModelImage } from "../skin/slot-spec.ts";
 
@@ -79,6 +80,8 @@ function matchesBakePurpose(slot: DeliverySlot, purpose: string) {
 }
 
 function pngOnly(item: DeliveryItem, slot: DeliverySlot): { problems: DeliveryProblem[] }["problems"] {
+  const usage = formalContentProblems(item.attributes);
+  if (usage.length) return [{ code: "CONTENT_USAGE_NOT_PRODUCTION", message: usage[0] as string }];
   if (item.bake_output) {
     const result = ModelImage.safeParse(modelOutput(item));
     if (
@@ -197,6 +200,8 @@ const AUDIO_TYPES = new Set(["SFX", "MUSIC", "VOICE"]);
 
 /** 音频：只收规范件；循环来自件的 `loopable`，整段循环写 0 到 `sample_frames`。 */
 export const audioDelivery: DeliveryMapping = (item) => {
+  const usage = formalContentProblems(item.attributes);
+  if (usage.length) return problem("CONTENT_USAGE_NOT_PRODUCTION", usage[0] as string);
   if (item.attributes.canonical !== true || item.media_type !== "audio/wav")
     return problem("NOT_CANONICAL", "不是规范件（48 kHz 16 位 PCM WAV），先规整");
   const read = integers(item.attributes, ["sample_rate", "channels", "duration_ms"]);

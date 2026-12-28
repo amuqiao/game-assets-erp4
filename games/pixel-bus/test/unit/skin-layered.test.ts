@@ -16,7 +16,7 @@ const blank = (width: number, height: number) => encodePng({ width, height, data
 const STYLE_ITEM: TestInputItem = {
   item_id: "st-1",
   product: "style",
-  attributes: { name: "玩具", label: "v1", reference_count: 0 },
+  attributes: { production_usage: "production", name: "玩具", label: "v1", reference_count: 0 },
   content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat toy style" }),
   media_type: STYLE_MEDIA_TYPE,
 };

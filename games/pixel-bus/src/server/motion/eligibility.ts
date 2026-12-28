@@ -23,7 +23,9 @@ export function motionDelivery(config: MotionConfig) {
   const bytes = new TextEncoder().encode(JSON.stringify(config));
   return {
     version: config.version,
-    slots: slots.filter(({ check }) => check(bytes, {}).length === 0).map((s) => s.name),
+    slots: slots
+      .filter(({ check }) => check(bytes, { production_usage: "production" }).length === 0)
+      .map((s) => s.name),
   };
 }
 

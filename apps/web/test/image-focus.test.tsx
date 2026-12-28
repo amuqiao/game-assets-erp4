@@ -24,7 +24,7 @@ vi.mock("../src/api/queries/jobs.ts", () => ({
 }));
 const declaration = {
   source: "derived_from_picture",
-  match: { usage: "首页插画", frames: 1, alpha: false },
+  match: { target_slot: "home.illustration", frames: 1, alpha: false },
   anchors: ["focus_min", "focus_max"],
   initial: [0.13, 0.17, 0.87, 0.67],
   guide: [0.15, 0.19, 0.85, 0.65],
@@ -55,7 +55,7 @@ const item = {
   id: "image-1",
   product_id: "picture",
   media_type: "image/png",
-  attributes: { width: 1024, height: 2048, usage: "首页插画", frames: 1, alpha: false },
+  attributes: { width: 1024, height: 2048, target_slot: "home.illustration", frames: 1, alpha: false },
   deleted_at: null,
 };
 function loaded() {
@@ -78,7 +78,7 @@ test("focus declaration is product-bound, data-driven and rejects malformed view
     { product_id: "other" },
     { deleted_at: "2026-12-20" },
     { media_type: "audio/wav" },
-    { attributes: { ...item.attributes, usage: "汽车" } },
+    { attributes: { ...item.attributes, target_slot: "home.bus" } },
   ])
     expect(focusJob([job], { ...item, ...change })).toBeNull();
   expect(() =>

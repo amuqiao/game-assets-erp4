@@ -34,7 +34,7 @@ test("the contract rejects unusable bake parameters before publishing", () => {
           size_bytes: 321,
           grade: "none",
           title: "test",
-          attributes: { target_slot: name === "home.title" ? name : "art.border" },
+          attributes: { production_usage: "production", target_slot: name === "home.title" ? name : "art.border" },
           media_type: "image/png",
           media: { sample_frames: null },
           bake_output: { item: id, model: id, bake: id, source: sha256, sha256, details },

@@ -99,6 +99,7 @@ function delivery(details, receipt, license) {
     label: `${text}标题`,
     license,
     attributes: {
+      production_usage: "production",
       target_slot: slot,
       frames: 1,
       frame_width: width,

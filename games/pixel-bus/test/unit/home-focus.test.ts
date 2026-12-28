@@ -10,6 +10,7 @@ import { homeImageFocus } from "../../src/server/skin/home-focus.ts";
 
 const type = "pixel_bus.home_image_focus";
 const attrs = {
+  production_usage: "production",
   target_slot: "home.illustration",
   usage: "首页插画",
   theme: "湖畔",
@@ -41,7 +42,11 @@ test("focus keeps original pixels and the asset pack carries two normalized anch
   if (!item) throw Error("missing focused item");
   expect(result.submitted).toEqual([]);
   expect(item.content.bytes).toEqual(source.content);
-  expect(item.attributes).toMatchObject({ theme: "湖畔", usage: "首页插画", anchor_names: ["focus_min", "focus_max"] });
+  expect(item.attributes).toMatchObject({
+    theme: "湖畔",
+    usage: "首页插画",
+    anchor_names: ["focus_min", "focus_max"],
+  });
   const mapped = skinDelivery(
     {
       ...source,
@@ -74,7 +79,7 @@ test("focus rejects malformed, inverted or off-image rectangles and non-home ima
   ])
     await expect(run(patch)).rejects.toThrow();
   for (const attr of [
-    { usage: "图标" },
+    { target_slot: "study.icon" },
     { frames: 2 },
     { alpha: true },
     { layers: ["detail"] },
@@ -134,4 +139,11 @@ test("home focus declaration uses the shared guide and all visible-stage samples
     const { title: _, ...sample } = found;
     expect(metadata.views[index]).toMatchObject(sample);
   }
+});
+
+test("focus uses the registered image role regardless of its display category", async () => {
+  expect((await run({}, { usage: "旅行风景" })).output?.items).toHaveLength(1);
+  await expect(run({}, { target_slot: "study.poster" })).rejects.toMatchObject({
+    code: "PIXEL_BUS_HOME_FOCUS_INVALID",
+  });
 });

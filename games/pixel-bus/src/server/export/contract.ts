@@ -1,5 +1,6 @@
 import { defineAssetContract, z } from "@erp4/sdk";
 import type { PackProblem } from "@erp4/sdk/asset-pack";
+import { formalContentProblems } from "../content-usage.ts";
 import { ModelImage } from "../skin/slot-spec.ts";
 import { TitleParams } from "../title-job.ts";
 import { modelOutput } from "./asset-delivery.ts";
@@ -47,6 +48,7 @@ export const deliveryContract = defineAssetContract(definition, (cells) => {
   for (const { slot, item, slot_index, cell_id } of cells) {
     const fail = (reason: string) =>
       problems.push({ slot_index, cell_id, code: "ASSET_ROLE_INVALID", message: `「${slot.name}」${reason}` });
+    for (const message of formalContentProblems(item.attributes)) fail(message);
     if (!registered.has(slot.name)) {
       if (item.bake_output && item.bake_output.sha256 !== item.sha256) fail("储备图与烘焙凭据的摘要不符");
       continue;

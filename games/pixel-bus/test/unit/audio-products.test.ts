@@ -40,7 +40,7 @@ const reference = (pcm: Pcm): TestInputItem => {
   return {
     item_id: "ra-1",
     product: "audio",
-    attributes: { name: "导入的音频", description: "一段导入的测试音", type: "SFX" },
+    attributes: { production_usage: "production", name: "导入的音频", description: "一段导入的测试音", type: "SFX" },
     content,
     media_type: "audio/wav",
   };
@@ -97,7 +97,6 @@ describe("audio content", () => {
     for (const name of ["duration_ms", "channels", "sample_rate", "canonical"])
       expect(byName.get(name)).toMatchObject({ source: "MEASURED", required: true });
     expect(byName.get("model")).toMatchObject({ source: "PRODUCED", required: false });
-    expect(audio.formerly).toEqual(["reference_audio"]);
   });
 });
 
@@ -255,6 +254,7 @@ describe("pixel_bus.audio_synthesize", () => {
     const [item] = output?.items ?? [];
     const chosen = SFX_PRESETS[0];
     expect(item?.attributes).toEqual({
+      production_usage: "production",
       loopable: false,
       name: chosen?.title,
       description: chosen?.description,
@@ -322,7 +322,14 @@ describe("pixel_bus.audio_conform", () => {
       "pixel_bus.audio_conform",
       { target_slot: "sfx.in", category: "toys", derived_from: ["ra-1"], ...extra },
       {
-        inputs: { derived_from: [{ ...reference(pcm), attributes: { ...reference(pcm).attributes, ...attributes } }] },
+        inputs: {
+          derived_from: [
+            {
+              ...reference(pcm),
+              attributes: { production_usage: "production", ...reference(pcm).attributes, ...attributes },
+            },
+          ],
+        },
       },
     );
 
@@ -532,7 +539,7 @@ describe("pixel_bus.audio_generate", () => {
     const picture: TestInputItem = {
       item_id: "ri-1",
       product: "reference_image",
-      attributes: { name: "参考图" },
+      attributes: { production_usage: "production", name: "参考图" },
       content: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]),
       media_type: "image/png",
     };

@@ -36,7 +36,7 @@ const api = (method: "POST" | "GET" | "DELETE", path: string, body?: object, ifM
 async function putItem(content: string, key: string, source?: string) {
   const metadata = {
     product_id: "procedural_motion",
-    attributes: { title: "小猫扑像素" },
+    attributes: { production_usage: "production", title: "小猫扑像素" },
     import_key: key,
     sources: source ? [{ role: "derived_from_motion", item_id: source, position: null }] : [],
   };
@@ -73,10 +73,18 @@ test("motion: import, restore, publish a single selected config and recover orig
   expect(base.statusCode, base.body).toBe(201);
   const id = base.json().id;
   expect((await putItem(raw, "base")).json().id).toBe(id);
-  const variant = await putItem(raw.replace("#ffffff", "#faceaa"), "child", id);
-  expect(variant.statusCode, variant.body).toBe(201);
+  const forgedSource = await putItem(raw.replace("#ffffff", "#faceaa"), "child", id);
+  expect(forgedSource.statusCode).toBe(422);
+  expect(forgedSource.json().errors[0].code).toBe("NOT_ALLOWED");
+  const variant = await api("POST", "/jobs", {
+    type: "pixel_bus.motion_generate",
+    params: { title: "暖色小猫", ink: "#faceaa", derived_from_motion: id },
+  });
+  expect(variant.status, JSON.stringify(variant.body)).toBe(202);
+  const made = await settled(h, variant.body.id, game);
+  expect(made.state, JSON.stringify(made.failure)).toBe("SUCCEEDED");
   expect((await api("DELETE", `/items/${id}`)).body.code).toBe("ITEM_HAS_HOLDERS");
-  const child = variant.json().id;
+  const child = made.result.items[0].item_id;
   expect((await api("DELETE", `/items/${child}`)).status).toBe(204);
   const restored = await api("POST", "/trash-entries:batch-restore", {
     entries: [{ id: child, kind: "ITEM", deletion_generation: 1 }],

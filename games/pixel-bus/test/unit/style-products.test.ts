@@ -24,7 +24,7 @@ const png = (width: number, height: number) =>
 const reference = (id: string, width = 3, height = 2): TestInputItem => ({
   item_id: id,
   product: "reference_image",
-  attributes: { name: `参考 ${id}`, width, height },
+  attributes: { production_usage: "production", name: `参考 ${id}`, width, height },
   content: png(width, height),
   media_type: "image/png",
 });
@@ -33,7 +33,7 @@ const STYLE = { description: "暖色平涂", forbidden: "照搬竞品造型", pr
 const styleItem: TestInputItem = {
   item_id: "st-1",
   product: "style",
-  attributes: { name: "暖色", label: "v1", reference_count: 2 },
+  attributes: { production_usage: "production", name: "暖色", label: "v1", reference_count: 2 },
   content: encodeStyle(STYLE),
   media_type: STYLE_MEDIA_TYPE,
 };
@@ -82,7 +82,7 @@ describe("pixel_bus.style_finalize", () => {
     );
     expect(output?.items).toHaveLength(1);
     const [item] = output?.items ?? [];
-    expect(item?.attributes).toEqual({ name: "暖色", label: "v1", reference_count: 2 });
+    expect(item?.attributes).toEqual({ production_usage: "production", name: "暖色", label: "v1", reference_count: 2 });
     expect(item?.content.media_type).toBe(STYLE_MEDIA_TYPE);
     expect(decodeStyle(item?.content.bytes ?? new Uint8Array())).toEqual(STYLE);
     expect(item?.report?.media_type).toBe(REPORT_MEDIA_TYPE);
@@ -119,7 +119,7 @@ describe("pixel_bus.reference_image_generate", () => {
     expect(calls[0]?.params).toMatchObject({ prompt: "a cat" });
     expect(calls[0]?.params).not.toHaveProperty("references");
     const [item] = output?.items ?? [];
-    expect(item?.attributes).toEqual({ name: "猫" });
+    expect(item?.attributes).toEqual({ production_usage: "production", name: "猫" });
     expect(item?.content.media_type).toBe("image/png");
     const report = reportOf(item?.report?.bytes ?? new Uint8Array());
     expect(JSON.stringify(report)).toContain('"evidence_id":"ev-1"');

@@ -10,6 +10,7 @@ test("the public title production accepts a name and supplies the home cover set
   expect(job.visibility).not.toBe("INTERNAL");
   expect(job.params.parse({ text: "出发啦" })).toEqual({
     text: "出发啦",
+    production_usage: "production",
     style: "marshmallow",
     palette: "original",
     width: 768,

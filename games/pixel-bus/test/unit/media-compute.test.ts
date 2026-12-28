@@ -11,7 +11,7 @@ const tone = Float32Array.from({ length: 44_100 }, (_, i) => 0.15 * Math.sin((2 
 const reference = (samples = tone): TestInputItem => ({
   item_id: "original",
   product: "audio",
-  attributes: { name: "原件", description: "测试声音", type: "SFX" },
+  attributes: { production_usage: "production", name: "原件", description: "测试声音", type: "SFX" },
   content: encodeWav({ sampleRate: 44_100, channels: [samples] }),
   media_type: "audio/wav",
 });
@@ -57,6 +57,7 @@ test("sheet splitting uses a single compute operation and preserves source bytes
     media_type: "image/png",
     content,
     attributes: {
+      production_usage: "production",
       label: "tests",
       columns: 2,
       rows: 1,

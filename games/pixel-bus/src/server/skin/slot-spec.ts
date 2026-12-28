@@ -1,6 +1,7 @@
 // 皮肤图与界面图的槽规格（ADR-0042 §9、§10）：游戏仓库的槽表导出的 `spec` 按这里的 schema 校验，再由 `conditions` 推出
 // 件要满足的条件（放件、候选、分配、发布按它把关）。条件是规格的纯函数，现算、不存。
 import { type Condition, defineSlotSpec, z } from "@erp4/sdk";
+import { formalContentConditions } from "../content-usage.ts";
 import { FRAME_SIDE_MAX, FRAMES_MAX, STATE_NAME, UPSCALE_SIDE_MAX } from "./content.ts";
 import { ANCHORS_MAX } from "./layered.ts";
 
@@ -66,9 +67,9 @@ const SkinSpec = z
   });
 
 /** 帧宽、帧数、高（= 帧高 × 层数）、透明、状态通道各自相等；层名、状态名、锚点名按有序列表相等。 */
-export const SKIN_SLOT_SPEC = defineSlotSpec({
-  schema: SkinSpec,
-  conditions: (spec) => [
+export const skinShapeConditions = (value: unknown): Condition[] => {
+  const spec = SkinSpec.parse(value);
+  return [
     { attribute: "frame_width", op: "EQ", value: spec.frame_width },
     { attribute: "frames", op: "EQ", value: spec.frames },
     { attribute: "height", op: "EQ", value: spec.frame_height * (spec.layers?.length ?? 1) },
@@ -78,7 +79,12 @@ export const SKIN_SLOT_SPEC = defineSlotSpec({
     ...sameList("states", spec.states),
     ...sameList("anchor_names", spec.anchors),
     ...(spec.upscale === true ? [{ attribute: "upscaled_from", op: "EXISTS" as const }] : []),
-  ],
+  ];
+};
+
+export const SKIN_SLOT_SPEC = defineSlotSpec({
+  schema: SkinSpec,
+  conditions: (spec) => [...formalContentConditions, ...skinShapeConditions(spec)],
 });
 
 const UiSpec = z
@@ -119,6 +125,7 @@ const UiSpec = z
 export const UI_SLOT_SPEC = defineSlotSpec({
   schema: UiSpec,
   conditions: (spec) => [
+    ...formalContentConditions,
     { attribute: "frame_width", op: "EQ", value: spec.width },
     { attribute: "height", op: "EQ", value: spec.height },
     { attribute: "alpha", op: "EQ", value: spec.alpha },

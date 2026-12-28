@@ -81,6 +81,7 @@ describe("procedural_motion product", () => {
     const spec = { use: "departure", template: "cat_pixel", version: 1, source_sha256: catV1Sha256 };
     expect(proceduralMotion.slot_spec).toBe(MOTION_SLOT_SPEC);
     expect(MOTION_SLOT_SPEC.conditions(MOTION_SLOT_SPEC.schema.parse(spec))).toEqual([
+      { attribute: "production_usage", op: "EQ", value: "production" },
       { attribute: "use", op: "EQ", value: "departure" },
       { attribute: "template", op: "EQ", value: "cat_pixel" },
       { attribute: "version", op: "EQ", value: 1 },
@@ -111,7 +112,7 @@ describe("procedural_motion product", () => {
       importable: true,
       title_attribute: "title",
       media: { content: ["application/json"], max_bytes: MOTION_MAX_BYTES },
-      sources: [{ role: "derived_from_motion", product: "procedural_motion", required: false }],
+      sources: [{ role: "derived_from_motion", product: "procedural_motion", required: false, production_only: true }],
     });
     expect(proceduralMotion.attributes.find((attribute) => attribute.name === "title")).toMatchObject({
       source: "GIVEN",

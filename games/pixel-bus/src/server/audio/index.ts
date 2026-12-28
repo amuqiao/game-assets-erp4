@@ -41,6 +41,12 @@ import {
 } from "@erp4/sdk/audio";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import {
+  contentUsage,
+  inheritedProductionUsageParam,
+  productionUsageParam,
+  stockUsageAttribute,
+} from "../content-usage.ts";
 import { audioDelivery } from "../export/asset-delivery.ts";
 import { SLOT_NAME } from "../skin/content.ts";
 import { workContext } from "../work.ts";
@@ -111,8 +117,8 @@ export const audio = defineProduct({
   title: "音频",
   description:
     "游戏里的音频，按类型分音效、音乐、语音（引擎的音频总线）：导入的与模型返回的原件原样存，规整后得到 48 kHz 16 位 PCM 的规范 WAV；参考与成品不分，只记来源",
-  formerly: ["reference_audio"],
   attributes: [
+    stockUsageAttribute,
     given(
       {
         name: "name",
@@ -284,7 +290,7 @@ export const audio = defineProduct({
   ],
   title_attribute: "name",
   description_attribute: "description",
-  summary_attributes: ["type", "duration_ms"],
+  summary_attributes: ["production_usage", "type", "duration_ms"],
   media: {
     content: AUDIO_CONTENT_MEDIA_TYPES,
     report: [REPORT_MEDIA_TYPE],
@@ -308,7 +314,7 @@ export const audio = defineProduct({
       required: false,
       many: { min: 1, max: DERIVED_MAX },
     },
-  ],
+  ].map((source) => ({ ...source, production_only: true })),
   slot_attribute: "target_slot",
   slot_spec: AUDIO_SLOT_SPEC,
   delivery: audioDelivery,
@@ -522,6 +528,7 @@ const RecipeParam = z.strictObject({
 
 export const AudioSynthesizeParams = z
   .strictObject({
+    production_usage: productionUsageParam,
     target_slot: slotParam.optional(),
     name: nameParam.optional().meta({ description: "合成预设时默认取预设的标题；配方必填" }),
     description: descriptionParam.optional().meta({ description: "合成预设时默认取预设的描述；配方必填" }),
@@ -595,6 +602,7 @@ export async function synthesizeWork(params: AudioSynthesizeParams): Promise<Pro
       {
         attributes: {
           ...synthesizedIdentity(params, preset),
+          production_usage: params.production_usage,
           type: "SFX",
           loopable: false,
           ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
@@ -628,7 +636,7 @@ export const audioSynthesize = defineJob({
   product: "audio",
   max_items: 1,
   execution: "LEAF",
-  errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioSynthesizeParams,
   examples: [{ title: "乘客落座", params: { target_slot: "sfx.board", preset: "board" } }],
   queue: "jobs.compute",
@@ -800,6 +808,7 @@ async function conformReference(input: ConformInput) {
 // ---- 规整音频 ----------------------------------------------------------------------------------------------------
 
 export const AudioConformParams = z.strictObject({
+  production_usage: inheritedProductionUsageParam,
   derived_from: z
     .array(itemRef("audio"))
     .min(1)
@@ -835,6 +844,7 @@ export async function conformWork({
 }): Promise<ProductionOutput> {
   const ctx = workContext;
 
+  const production_usage = contentUsage(params.production_usage, [source]);
   const type = params.type ?? stringOf(source.attributes.type);
   if (type === undefined || !(type in AUDIO_TARGET_OF)) throw new Error(`source ${source.item_id} has no valid type`);
   const sourceFormat = sniffAudio(source.content) ?? "?";
@@ -864,6 +874,7 @@ export async function conformWork({
       {
         attributes: {
           name: params.name ?? String(source.attributes.name),
+          production_usage,
           description: params.description ?? String(source.attributes.description),
           type,
           ...(category === undefined ? {} : { category }),
@@ -890,7 +901,7 @@ export const audioConform = defineJob({
   max_items: 1,
   execution: "LEAF",
   inputs: ["derived_from"],
-  errors: ["PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioConformParams,
   queue: "jobs.compute",
   async execute(ctx, params: AudioConformParams) {
@@ -916,6 +927,7 @@ const SpeakerParam = z.strictObject({
 
 /** 生成的参数：与平台 `audio.generate` 同名同义（ADR-0042 §7），原样交给它，模型不支持的由受理即拒；再加件的身份与规整。 */
 export const AudioGenerateParams = z.strictObject({
+  production_usage: productionUsageParam,
   type: typeParam,
   prompt: z.string().min(1).max(4000).meta({ title: "提示词" }),
   name: nameParam,
@@ -1060,6 +1072,7 @@ export async function generatedAudioWork({
       {
         attributes: {
           name: params.name,
+          production_usage: contentUsage(params.production_usage, references),
           description: params.description,
           type,
           ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
@@ -1095,7 +1108,12 @@ export const audioGenerate = defineJob({
   inputs: ["image_references"],
   child_types: [AUDIO_GENERATE],
   paid: true,
-  errors: ["PIXEL_BUS_AUDIO_NOT_BOUGHT", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
+  errors: [
+    "PIXEL_BUS_USAGE_NOT_ALLOWED",
+    "PIXEL_BUS_AUDIO_NOT_BOUGHT",
+    "PIXEL_BUS_AUDIO_UNUSABLE",
+    "PIXEL_BUS_AUDIO_RANGE",
+  ],
   params: AudioGenerateParams,
   examples: [
     {
@@ -1116,6 +1134,7 @@ export const audioGenerate = defineJob({
     for (let i = 0; i < (params.image_references?.length ?? 0); i += 1)
       references.push(await ctx.readInput("image_references", i));
     // 先问平台冻结的模型能不能做：不能就用本游戏的码结束，不买、不提交子 Job。
+    contentUsage(params.production_usage, references);
     const problems = ctx.audioModelProblems(needsOf(params, references.length), params.model);
     if (problems.length > 0) return ctx.fail("AUDIO_MODEL_UNSUPPORTED", problems.join("；"));
     const request = {

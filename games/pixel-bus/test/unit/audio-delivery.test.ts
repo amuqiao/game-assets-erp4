@@ -63,7 +63,7 @@ test("looped formal music is normalized after overlap without extending or clipp
           {
             item_id: "source",
             product: "audio",
-            attributes: { type: "MUSIC", name: "Test", description: "test" },
+            attributes: { production_usage: "production", type: "MUSIC", name: "Test", description: "test" },
             content: encodeWav({ sampleRate: rate, channels: [ch, ch.slice()] }),
             media_type: "audio/wav",
           },

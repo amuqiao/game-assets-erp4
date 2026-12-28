@@ -79,7 +79,7 @@ const recipe = {
 } as const;
 const skin = {
   product: "skin_image",
-  attributes: { target_slot: "home.bus", frames: 1, frame_width: 2 },
+  attributes: { production_usage: "production", target_slot: "home.bus", frames: 1, frame_width: 2 },
   type: "image/png",
   ext: "png",
   bytes: Buffer.from(encodePng({ width: 2, height: 1, data: new Uint8Array([180, 10, 20, 255, 0, 0, 0, 0]) })),

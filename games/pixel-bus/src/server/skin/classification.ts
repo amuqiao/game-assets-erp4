@@ -6,13 +6,13 @@ const CLASSIFICATION_MAX = 80;
 export const skinClassificationAttributes: readonly AttributeDeclaration[] = [
   {
     name: "usage",
-    title: "用途",
+    title: "分类",
     type: "STRING",
     constraints: { min_length: 1, max_length: CLASSIFICATION_MAX },
     required: false,
     source: "GIVEN",
     key: true,
-    description: "自由填写用途，如首页插画、场景装饰、角色；仅用于整理与筛选",
+    description: "自由填写分类，如首页插画、场景装饰、角色；仅用于整理与筛选",
   },
   {
     name: "theme",
@@ -28,7 +28,7 @@ export const skinClassificationAttributes: readonly AttributeDeclaration[] = [
 
 export const skinClassificationParams = {
   usage: z.string().min(1).max(CLASSIFICATION_MAX).optional().meta({
-    title: "用途",
+    title: "分类",
     description: "自由填写，如首页插画、场景装饰、角色；写进件的属性，不参与交付",
   }),
   theme: z.string().min(1).max(CLASSIFICATION_MAX).optional().meta({

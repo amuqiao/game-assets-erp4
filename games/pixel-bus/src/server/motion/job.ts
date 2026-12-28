@@ -1,16 +1,23 @@
 import { defineJob, type GameContext, type ProductionOutput, type z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { readMotion } from "../../shared/motion/config.ts";
+import { contentUsage } from "../content-usage.ts";
 import { MotionParams, motionFromParams } from "./params.ts";
 
 export async function generateMotion(
-  _ctx: GameContext<z.output<typeof MotionParams>>,
+  ctx: GameContext<z.output<typeof MotionParams>>,
   params: z.output<typeof MotionParams>,
 ): Promise<ProductionOutput> {
+  const source = await ctx.readOptionalInput("derived_from_motion");
+  const production_usage = contentUsage(params.production_usage, source === null ? [] : [source]);
   const config = motionFromParams(params);
   const bytes = new TextEncoder().encode(`${JSON.stringify(config, null, 2)}\n`);
   readMotion(bytes);
-  return { items: [{ attributes: { title: params.title }, content: { bytes, media_type: "application/json" } }] };
+  return {
+    items: [
+      { attributes: { title: params.title, production_usage }, content: { bytes, media_type: "application/json" } },
+    ],
+  };
 }
 
 export const motionGenerate = defineJob({
@@ -24,6 +31,7 @@ export const motionGenerate = defineJob({
   execution: "LEAF",
   paid: false,
   inputs: ["derived_from_motion"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED"],
   params: MotionParams,
   examples: [{ title: "暖黄线条", params: { title: "小猫扑像素 · 暖黄", template: "cat_pixel", ink: "#FFD36A" } }],
   execute: generateMotion,

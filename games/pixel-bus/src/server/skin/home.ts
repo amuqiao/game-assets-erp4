@@ -1,5 +1,6 @@
 // 首页图是游戏美术图的一种创作入口，复用同一次生产与交付，不新增产品或平台工具。
 import { choice, itemRef, z } from "@erp4/sdk";
+import { productionUsageParam } from "../content-usage.ts";
 import { SKIN_SPECIFIED, specifiedParams, specifiedProblems } from "../style/specified.ts";
 import { HOME_CANVAS, HOME_COMPOSITION } from "./home-composition.ts";
 import { imageTarget } from "./target.ts";
@@ -20,6 +21,7 @@ const creativeText = (title: string, description: string, examples: string[]) =>
 
 export const HomeImageGenerateParams = z
   .strictObject({
+    production_usage: productionUsageParam,
     theme: z
       .string()
       .trim()

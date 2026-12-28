@@ -22,7 +22,10 @@ const view = {
   workspace,
 };
 beforeEach(() =>
-  server.use(http.get(`${base}/audio-workspace`, () => HttpResponse.json(view, { headers: { ETag: '"v1"' } }))),
+  server.use(
+    audioProducts(true),
+    http.get(`${base}/audio-workspace`, () => HttpResponse.json(view, { headers: { ETag: '"v1"' } })),
+  ),
 );
 function execute(...args: string[]) {
   const t = io();
@@ -68,7 +71,18 @@ test("a concurrent edit stops selection with no blind retry", async () => {
   expect(count).toBe(1);
   expect(match).toBe('"v1"');
 });
-test("external imports preserve the source and link only the conformed item", async () => {
+function audioProducts(declared: boolean) {
+  return http.get(`${base}/products`, () =>
+    HttpResponse.json({
+      items: [{ id: "audio", attributes: declared ? [{ name: "production_usage" }] : [] }],
+      total: 1,
+      page: 1,
+      page_size: 100,
+    }),
+  );
+}
+test.each([true, false])("external import respects the product's purpose declaration (%s)", async (declared) => {
+  server.use(audioProducts(declared));
   const file = io({ binaries: { "one.ogg": new Uint8Array([1, 2]) } });
   let metadata: unknown;
   let params: unknown;
@@ -110,11 +124,26 @@ test("external imports preserve the source and link only the conformed item", as
     }),
   );
   const code = await run(
-    ["audio", "import", "demo", "toy", "click", "one.ogg", "--origin", "self", "--json"],
+    [
+      "audio",
+      "import",
+      "demo",
+      "toy",
+      "click",
+      "one.ogg",
+      "--origin",
+      "self",
+      ...(declared ? ["--production-usage", "experiment"] : []),
+      "--json",
+    ],
     file.value,
   );
   expect(code, file.err.join("")).toBe(0);
-  expect(metadata).toMatchObject({ attributes: { target_slot: "click", origin: "self", type: "SFX" } });
+  expect(metadata).toMatchObject({
+    attributes: { target_slot: "click", origin: "self", type: "SFX" },
+  });
+  if (declared) expect(metadata).toMatchObject({ attributes: { production_usage: "experiment" } });
+  else expect(metadata).not.toHaveProperty("attributes.production_usage");
   expect(params).toMatchObject({ type: "demo.audio_conform", params: { derived_from: ["raw"], target_slot: "click" } });
   expect(saved).toMatchObject({
     activation: "active",
@@ -122,6 +151,21 @@ test("external imports preserve the source and link only the conformed item", as
   });
 });
 
+test.each([true, false])("purpose input must match the product before uploading (%s)", async (declared) => {
+  server.use(audioProducts(declared));
+  const result = await execute(
+    "import",
+    "demo",
+    "toy",
+    "click",
+    "one.wav",
+    "--origin",
+    "self",
+    ...(declared ? [] : ["--production-usage", "experiment"]),
+  );
+  expect(result.code).toBe(2);
+  expect(result.err.join("")).toContain("--production-usage");
+});
 test("invalid import timeout cannot write the source", async () => {
   const t = await execute("import", "demo", "toy", "click", "one.ogg", "--origin", "self", "--timeout", "bad");
   expect(t.code).toBe(2);
@@ -163,15 +207,32 @@ test("repeated external import reuses both source identity and conformance job",
     ),
     http.put(`${base}/audio-workspace`, () => HttpResponse.json(view)),
   );
-  for (let n = 0; n < 2; n++) {
+  for (const usage of ["experiment", "experiment", "production"]) {
     const t = io({ binaries: { "one.ogg": new Uint8Array([1, 2]) } });
     expect(
-      await run(["audio", "import", "demo", "toy", "click", "one.ogg", "--origin", "self", "--json"], t.value),
+      await run(
+        [
+          "audio",
+          "import",
+          "demo",
+          "toy",
+          "click",
+          "one.ogg",
+          "--origin",
+          "self",
+          "--production-usage",
+          usage,
+          "--json",
+        ],
+        t.value,
+      ),
       t.err.join(""),
     ).toBe(0);
   }
-  expect(new Set(sourceKeys).size).toBe(1);
-  expect(new Set(jobKeys).size).toBe(1);
+  expect(sourceKeys[0]).toBe(sourceKeys[1]);
+  expect(sourceKeys[0]).not.toBe(sourceKeys[2]);
+  expect(jobKeys[0]).toBe(jobKeys[1]);
+  expect(jobKeys[0]).not.toBe(jobKeys[2]);
   expect(jobKeys[0]).toBeTruthy();
 });
 
@@ -279,9 +340,24 @@ test("a failed conformance reports retained source and job for recovery", async 
     ),
   );
   const t = io({ binaries: { "one.wav": new Uint8Array([1, 2]) } });
-  expect(await run(["audio", "import", "demo", "toy", "click", "one.wav", "--origin", "self", "--json"], t.value)).toBe(
-    1,
-  );
+  expect(
+    await run(
+      [
+        "audio",
+        "import",
+        "demo",
+        "toy",
+        "click",
+        "one.wav",
+        "--origin",
+        "self",
+        "--production-usage",
+        "experiment",
+        "--json",
+      ],
+      t.value,
+    ),
+  ).toBe(1);
   expect(t.err.join("")).toContain("raw-retained");
   expect(t.err.join("")).toContain("job-failed");
   expect(t.out).toEqual([]);

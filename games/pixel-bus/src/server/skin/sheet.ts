@@ -47,6 +47,12 @@ import {
 import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import {
+  contentUsage,
+  inheritedProductionUsageParam,
+  productionUsageAttribute,
+  productionUsageParam,
+} from "../content-usage.ts";
 import { styledPrompt } from "../style/content.ts";
 import {
   REFERENCE_ROLE,
@@ -320,9 +326,9 @@ export const assetSheet = defineProduct({
   title: "组图",
   description:
     "一张透明底大图按网格画多个物体（一关的车与小人、整车与零件），由组图切分落成一块一件的游戏美术图或界面图",
-  attributes: sheetAttributes,
+  attributes: [productionUsageAttribute, ...sheetAttributes],
   title_attribute: "label",
-  summary_attributes: ["columns", "rows", "width", "height"],
+  summary_attributes: ["production_usage", "columns", "rows", "width", "height"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [
     { role: "style", title: "画风", product: "style", required: true },
@@ -342,7 +348,7 @@ export const assetSheet = defineProduct({
       many: { min: 1, max: 2 },
       reference: true,
     },
-  ],
+  ].map((source) => ({ ...source, production_only: true })),
   validate_content: validateAssetSheet,
   measure_content: measureStrip,
   appearance: { icon: "APPSTORE", color: "CYAN" },
@@ -373,6 +379,7 @@ const Cell = z.strictObject({
 
 export const AssetSheetGenerateParams = z
   .strictObject({
+    production_usage: productionUsageParam,
     label: z.string().min(1).max(80).meta({ title: "名称", description: "这张组图画的是什么；写进件的属性" }),
     alpha: z
       .boolean()
@@ -603,7 +610,12 @@ export const assetSheetGenerate = defineJob({
   inputs: ["style", ...SHEET_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_PROMPT_TOO_LONG", "PIXEL_BUS_REFERENCE_UNUSABLE"],
+  errors: [
+    "PIXEL_BUS_USAGE_NOT_ALLOWED",
+    "PIXEL_BUS_NO_CANDIDATE",
+    "PIXEL_BUS_PROMPT_TOO_LONG",
+    "PIXEL_BUS_REFERENCE_UNUSABLE",
+  ],
   params: AssetSheetGenerateParams,
   examples: [
     {
@@ -622,7 +634,12 @@ export const assetSheetGenerate = defineJob({
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const plan = referencePlan(await readSpecified(ctx, params, SHEET_SPECIFIED), styled.references);
+    const specified = await readSpecified(ctx, params, SHEET_SPECIFIED);
+    params = {
+      ...params,
+      production_usage: contentUsage(params.production_usage, [styled.item, ...styled.references, ...specified]),
+    };
+    const plan = referencePlan(specified, styled.references);
     const layout = sheetLayout(params);
     const prompt = styledPrompt(
       styled.content,
@@ -693,6 +710,7 @@ export function sheetGenerateWork({ params, prompt, layout, purchase, styled }: 
       {
         attributes: {
           label: params.label,
+          production_usage: params.production_usage,
           columns: layout.columns,
           rows: layout.rows,
           cells: cells.map(formatCell),
@@ -794,6 +812,7 @@ const frameSide = (title: string) =>
 
 export const AssetSheetSliceParams = z
   .strictObject({
+    production_usage: inheritedProductionUsageParam,
     sliced_from: sheetRef,
     mode: cutMode,
     item_classifications: z
@@ -806,7 +825,7 @@ export const AssetSheetSliceParams = z
       .min(1)
       .max(SHEET_CELLS_MAX)
       .optional()
-      .meta({ title: "逐件分类", description: "按目标槽填写游戏美术图的用途与主题；没列出的件不填分类" }),
+      .meta({ title: "逐件分类", description: "按目标槽填写游戏美术图的分类与主题；没列出的件不填分类" }),
     padding,
     scale: z
       .number()
@@ -1021,6 +1040,7 @@ export function sliceSkinWork({
     return {
       attributes: {
         target_slot: cell.slot,
+        production_usage: contentUsage(params.production_usage, [source]),
         ...skinClassificationOf(params.item_classifications?.find((c) => c.target_slot === cell.slot) ?? {}),
         frames: 1,
         frame_width: image.width,
@@ -1044,7 +1064,7 @@ export const assetSheetSlice = defineJob({
   max_items: SHEET_CELLS_MAX,
   execution: "LEAF",
   inputs: ["sliced_from"],
-  errors: ["PIXEL_BUS_SHEET_UNMET"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_SHEET_UNMET"],
   params: AssetSheetSliceParams,
   timeout_ms: 120_000,
   queue: "jobs.compute",
@@ -1081,6 +1101,7 @@ const UiTarget = z
 
 export const AssetSheetSliceUiParams = z
   .strictObject({
+    production_usage: inheritedProductionUsageParam,
     sliced_from: sheetRef,
     mode: cutMode,
     padding,
@@ -1143,6 +1164,7 @@ export function sliceUiWork({
       return {
         attributes: {
           target_slot: cell.slot,
+          production_usage: contentUsage(params.production_usage, [source]),
           frames: 1,
           frame_width: target.frame_width,
           slice_top: 0,
@@ -1195,6 +1217,7 @@ export function sliceUiWork({
     return {
       attributes: {
         target_slot: cell.slot,
+        production_usage: contentUsage(params.production_usage, [source]),
         frames: 1,
         frame_width: target.frame_width,
         slice_top: top,
@@ -1218,7 +1241,7 @@ export const assetSheetSliceUi = defineJob({
   max_items: SHEET_CELLS_MAX,
   execution: "LEAF",
   inputs: ["sliced_from"],
-  errors: ["PIXEL_BUS_SHEET_UNMET"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_SHEET_UNMET"],
   params: AssetSheetSliceUiParams,
   timeout_ms: 120_000,
   queue: "jobs.compute",

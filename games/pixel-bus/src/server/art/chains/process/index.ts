@@ -132,7 +132,7 @@ export const artProcess = defineJob({
       const original =
         role === "painting" && item.attributes.usage === undefined ? "experiment" : item.attributes.usage;
       if (typeof original !== "string" || !Object.hasOwn(USAGES, original)) return ctx.fail(error, "原件用途无效");
-      const allowed = derivedUsage(original as Usage, p.usage, "关卡画作");
+      const allowed = derivedUsage(original, p.usage, "关卡画作");
       if ("problem" in allowed) return ctx.fail(error, allowed.problem);
       usage = allowed.usage;
       const image = readImage(item.content);

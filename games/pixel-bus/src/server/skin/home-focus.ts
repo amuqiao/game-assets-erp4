@@ -2,11 +2,12 @@
 
 import { defineJob, formatAnchor, itemRef, z } from "@erp4/sdk";
 import { JOB_NAMESPACE } from "../../shared/game.ts";
+import { contentUsage, inheritedProductionUsageParam } from "../content-usage.ts";
 import { HOME_CORNERS as anchorNames, FRAME_SIDE_MAX } from "./content.ts";
 
 import { HOME_COMPOSITION, HOME_FOCUS_SAMPLES, HOME_FOCUS_VIEWS } from "./home-composition.ts";
 
-const match = { usage: "首页插画", frames: 1, alpha: false } as const;
+const match = { target_slot: "home.illustration", frames: 1, alpha: false } as const;
 // 来自 Pixel Bus 的可见舞台样本。top/bottom 是扣除安全区和出发键以后的主体边界。
 const preview = {
   source: "derived_from_skin",
@@ -20,6 +21,7 @@ const preview = {
 const edge = z.int().min(0).max(FRAME_SIDE_MAX);
 const params = z
   .strictObject({
+    production_usage: inheritedProductionUsageParam,
     derived_from_skin: z
       .array(itemRef("skin_image"))
       .length(1)
@@ -45,7 +47,7 @@ export const homeImageFocus = defineJob({
   max_items: 1,
   paid: false,
   inputs: ["derived_from_skin"],
-  errors: [invalid],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", invalid],
   params,
   async execute(ctx, p) {
     const item = await ctx.readInput("derived_from_skin", 0);
@@ -53,7 +55,7 @@ export const homeImageFocus = defineJob({
     const { width, height, target_slot, theme } = a;
     if (
       item.media_type !== "image/png" ||
-      a.usage !== match.usage ||
+      a.target_slot !== match.target_slot ||
       a.frames !== 1 ||
       a.alpha !== false ||
       a.layers !== undefined ||
@@ -81,7 +83,8 @@ export const homeImageFocus = defineJob({
         {
           attributes: {
             target_slot,
-            usage: match.usage,
+            production_usage: contentUsage(p.production_usage, [item]),
+            ...(typeof a.usage === "string" ? { usage: a.usage } : {}),
             ...(typeof theme === "string" ? { theme } : {}),
             frames: 1,
             frame_width: width,

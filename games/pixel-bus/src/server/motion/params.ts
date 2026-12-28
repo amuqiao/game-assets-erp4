@@ -1,6 +1,7 @@
 // 生产与 Agent 计划共用同一组字段。画法参数由 shared 的范围约束维护。
 import { choice, itemRef, z } from "@erp4/sdk";
 import { draftMotion, tuningLimits } from "../../shared/motion/config.ts";
+import { inheritedProductionUsageParam } from "../content-usage.ts";
 import { draftDelivery, previewFields, templateChoices } from "./eligibility.ts";
 
 const percent = (key: keyof typeof tuningLimits, title: string, description: string) =>
@@ -11,6 +12,7 @@ const percent = (key: keyof typeof tuningLimits, title: string, description: str
   });
 
 export const MotionParams = z.strictObject({
+  production_usage: inheritedProductionUsageParam,
   title: z
     .string()
     .trim()

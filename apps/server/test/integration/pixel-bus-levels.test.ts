@@ -175,9 +175,42 @@ test("studio crop uses the same tools and jobs, keeps immutable parent links, ap
   const preview = await call("POST", "/tools/art_crop_candidates:call", { input: { image, ...frame, suggest: true } });
   expect(preview.body.output.problems).toEqual([]);
   const type = "pixel_bus.art_process";
-  const first = await run(type, { ...frame, image, title: "第一幅", source: "测试", usage: "benchmark" });
+  const local = { ...frame, image, title: "本地预览", source: "测试", usage: "benchmark" };
+  expect((await call("POST", "/jobs?validate_only=true", { type, params: local })).status).toBe(422);
+  const trial = await run(type, { ...local, usage: "experiment" });
+  expect(trial.state, JSON.stringify(trial.failure)).toBe("SUCCEEDED");
+  expect((await itemOf(trial.result.items[0].item_id)).attributes.usage).toBe("experiment");
+  const form = new FormData();
+  form.append(
+    "metadata",
+    JSON.stringify({
+      product_id: "source_artwork",
+      attributes: { name: "母版", usage: "benchmark" },
+      sources: [],
+      import_key: randomUUID(),
+    }),
+  );
+  form.append("content", new Blob([Buffer.from(image, "base64")], { type: "image/png" }), "sample.png");
+  const request = new Request("http://localhost", { method: "POST", body: form });
+  const contentType = request.headers.get("content-type");
+  if (!contentType) throw Error("Missing form content type");
+  const imported = await app.inject({
+    method: "POST",
+    url: `/api/games/${GAME}/items:import`,
+    headers: { ...HOST, "x-client": "WORKBENCH", "content-type": contentType },
+    payload: Buffer.from(await request.arrayBuffer()),
+  });
+  expect(imported.statusCode, imported.body).toBe(201);
+  const painting = imported.json().id;
+  expect((await call("PUT", `/items/${painting}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
+  const first = await run(type, { ...frame, painting, title: "母版取景" });
   expect(first.state, JSON.stringify(first.failure)).toBe("SUCCEEDED");
   const parent = first.result.items[0].item_id;
+  expect(await itemOf(parent)).toMatchObject({
+    attributes: { usage: "benchmark" },
+    review: { status: "PENDING" },
+    sources: [{ role: "painting", item: { id: painting } }],
+  });
   const entry = { ...frame, parent, title: "再取景" };
   expect(await call("POST", "/jobs?validate_only=true", { type, params: entry })).toMatchObject({
     status: 422,
@@ -200,35 +233,6 @@ test("studio crop uses the same tools and jobs, keeps immutable parent links, ap
   expect((await call("POST", "/tools/artwork_decode:call", { input: { data } })).body.output.rows).toEqual(
     preview.body.output.rows,
   );
-  const form = new FormData();
-  form.append(
-    "metadata",
-    JSON.stringify({
-      product_id: "source_artwork",
-      attributes: { name: "母版" },
-      sources: [],
-      import_key: randomUUID(),
-    }),
-  );
-  form.append("content", new Blob([Buffer.from(image, "base64")], { type: "image/png" }), "sample.png");
-  const request = new Request("http://localhost", { method: "POST", body: form });
-  const contentType = request.headers.get("content-type");
-  if (!contentType) throw Error("Missing form content type");
-  const imported = await app.inject({
-    method: "POST",
-    url: `/api/games/${GAME}/items:import`,
-    headers: { ...HOST, "x-client": "WORKBENCH", "content-type": contentType },
-    payload: Buffer.from(await request.arrayBuffer()),
-  });
-  expect(imported.statusCode, imported.body).toBe(201);
-  const painting = imported.json().id;
-  expect((await call("PUT", `/items/${painting}/review`, { status: "APPROVED", revision: 0 })).status).toBe(204);
-  const made = await run(type, { ...frame, painting, title: "母版取景" });
-  expect(made.state, JSON.stringify(made.failure)).toBe("SUCCEEDED");
-  expect(await itemOf(made.result.items[0].item_id)).toMatchObject({
-    review: { status: "PENDING" },
-    sources: [{ role: "painting", item: { id: painting } }],
-  });
 });
 
 test("an imported rival picture is reviewed like any other but never makes a production level", async () => {

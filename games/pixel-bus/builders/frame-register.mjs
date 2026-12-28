@@ -18,7 +18,14 @@ async function register(root, originalId) {
     operation: "BORDER",
     label: `${name}画框`,
     license: "Pixel Bus 项目原创，仅供项目使用。",
-    attributes: { target_slot: slot, frames: 1, frame_width: width, usage: "画框", theme: name },
+    attributes: {
+      target_slot: slot,
+      frames: 1,
+      frame_width: width,
+      usage: "画框",
+      production_usage: "production",
+      theme: name,
+    },
     details: { theme, name, pattern, skylineEnd, geometry },
   });
 }

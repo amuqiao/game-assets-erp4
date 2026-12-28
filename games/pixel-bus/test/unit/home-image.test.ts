@@ -14,7 +14,7 @@ const PNG = solid(1024, 2048);
 const REFERENCE: TestInputItem = {
   item_id: "reference-1",
   product: "reference_image",
-  attributes: { name: "构图参考" },
+  attributes: { production_usage: "production", name: "构图参考" },
   media_type: "image/png",
   content: solid(2, 2),
 };
@@ -22,13 +22,13 @@ const SKIN: TestInputItem = {
   ...REFERENCE,
   item_id: "skin-1",
   product: "skin_image",
-  attributes: { target_slot: "scene.reference", frames: 1, frame_width: 3 },
+  attributes: { production_usage: "production", target_slot: "scene.reference", frames: 1, frame_width: 3 },
   content: solid(3, 2),
 };
 const STYLE: TestInputItem = {
   item_id: "style-1",
   product: "style",
-  attributes: { name: "柔光", label: "v1" },
+  attributes: { production_usage: "production", name: "柔光", label: "v1" },
   media_type: STYLE_MEDIA_TYPE,
   content: encodeStyle({ description: "", prompt_prefix: "soft toy world", forbidden: "harsh shadows" }),
 };
@@ -103,7 +103,7 @@ describe("home image input and composition", () => {
     { theme: "湖泊", alpha: true },
     { theme: "湖泊", frames: 2 },
     { theme: "湖泊", frame_width: 100 },
-    { theme: "湖泊", usage: "角色" },
+    { theme: "湖泊", unknown_field: "角色" },
     { theme: "湖泊", quality: "ultra" },
     { theme: "湖泊", style: null },
     { theme: "湖泊", target_slot: "bad slot" },
@@ -249,6 +249,7 @@ describe("home image production", () => {
     expect(result.output.items).toHaveLength(1);
     const item = result.output.items[0];
     expect(item?.attributes).toEqual({
+      production_usage: "production",
       target_slot: "home.illustration",
       frames: 1,
       frame_width: 1024,
@@ -361,7 +362,11 @@ describe("home image production", () => {
   test("layered art is rejected as reference before buying", async () => {
     const { calls, done } = run(
       { theme: "雪山", derived_from_skin: [SKIN.item_id] },
-      { derived_from_skin: [{ ...SKIN, attributes: { ...SKIN.attributes, layers: ["detail"] } }] },
+      {
+        derived_from_skin: [
+          { ...SKIN, attributes: { production_usage: "production", ...SKIN.attributes, layers: ["detail"] } },
+        ],
+      },
     );
     await expect(done).rejects.toMatchObject({ code: "PIXEL_BUS_REFERENCE_UNUSABLE" });
     expect(calls).toEqual([]);

@@ -8,6 +8,12 @@ import { JOB_NAMESPACE } from "../../shared/game.ts";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
 import {
+  contentUsage,
+  inheritedProductionUsageParam,
+  productionUsageAttribute,
+  productionUsageParam,
+} from "../content-usage.ts";
+import {
   encodeStyle,
   measureReferenceImage,
   STYLE_FIELDS,
@@ -43,6 +49,7 @@ export const referenceImage = defineProduct({
   description: "导入或生成的参考原画，用于画风、引导生图及原图转换，不直接交付游戏",
   attributes: [
     name,
+    productionUsageAttribute,
     {
       name: "width",
       title: "宽",
@@ -65,7 +72,7 @@ export const referenceImage = defineProduct({
     },
   ],
   title_attribute: "name",
-  summary_attributes: ["width", "height"],
+  summary_attributes: ["production_usage", "width", "height"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 生成时带的画风（可选）：来源链看得出这张参考按哪版画风生成；导入的参考没有。派生自的参考图是指定参考（ADR-0042 §6）。
   sources: [
@@ -78,7 +85,7 @@ export const referenceImage = defineProduct({
       many: { min: 1, max: 2 },
       reference: true,
     },
-  ],
+  ].map((source) => ({ ...source, production_only: true })),
   validate_content: validateReferenceImage,
   measure_content: measureReferenceImage,
   importable: true,
@@ -91,6 +98,7 @@ export const style = defineProduct({
   description: "定版的画风：选中的参考图与描述、禁止事项、提示词前缀；件 id 就是版本，改画风 = 再定版一件",
   attributes: [
     name,
+    productionUsageAttribute,
     {
       name: "label",
       title: "版本标签",
@@ -113,7 +121,7 @@ export const style = defineProduct({
     },
   ],
   title_attribute: "name",
-  summary_attributes: ["label", "reference_count"],
+  summary_attributes: ["production_usage", "label", "reference_count"],
   media: { content: [STYLE_MEDIA_TYPE], report: [REPORT_MEDIA_TYPE], fields: STYLE_FIELDS },
   sources: [
     {
@@ -125,7 +133,7 @@ export const style = defineProduct({
       required_on_restore: true,
       propagate: true,
     },
-  ],
+  ].map((source) => ({ ...source, production_only: true })),
   validate_content: validateStyleContent,
   appearance: { icon: "EXPERIMENT", color: "MAGENTA" },
 });
@@ -134,6 +142,7 @@ const text = (title: string, description: string) =>
   z.string().max(STYLE_TEXT_MAX).default("").meta({ title, description });
 
 export const StyleFinalizeParams = z.strictObject({
+  production_usage: inheritedProductionUsageParam,
   name: z.string().min(1).max(NAME_MAX).meta({ title: "名称" }),
   label: z.string().min(1).max(LABEL_MAX).meta({ title: "版本标签", description: "只给人读，如 v1、偏暖" }),
   references: z
@@ -203,6 +212,7 @@ export const styleFinalize = defineJob({
   max_items: 1,
   execution: "LEAF",
   inputs: ["references"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED"],
   params: StyleFinalizeParams,
   async execute(ctx, params) {
     // 读实际绑定的参考（直到没有），张数写进属性；与参数里的件数对不上是平台违约，不落件。
@@ -222,7 +232,12 @@ export const styleFinalize = defineJob({
     return {
       items: [
         {
-          attributes: { name: params.name, label: params.label, reference_count: references.length },
+          attributes: {
+            name: params.name,
+            label: params.label,
+            reference_count: references.length,
+            production_usage: contentUsage(params.production_usage, references),
+          },
           content: { bytes: encodeStyle(content), media_type: STYLE_MEDIA_TYPE },
           report: report(finalizeReport(references, content)),
         },
@@ -234,6 +249,7 @@ export const styleFinalize = defineJob({
 export const ReferenceGenerateParams = z
   .strictObject({
     ...originalImageParams,
+    production_usage: productionUsageParam,
     prompt: z.string().min(1).max(STYLE_TEXT_MAX).meta({ title: "画面", description: "这张参考图画什么" }),
   })
   .superRefine((p, issue) => {
@@ -252,11 +268,28 @@ export const referenceImageGenerate = defineJob({
   inputs: ["style", REFERENCE_ROLE.role],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_REFERENCE_UNUSABLE"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_NO_CANDIDATE", "PIXEL_BUS_REFERENCE_UNUSABLE"],
   params: ReferenceGenerateParams,
   examples: [{ title: "独立角色参考图", params: { name: "车站小猫", prompt: "一只圆头橘猫，浅色背景，柔和黏土质感" } }],
   timeout_ms: 600_000,
-  run: (ctx, params) => generateOriginalImage(ctx, params, params.prompt),
+  async run(ctx, params) {
+    const inputs: InputItem[] = [];
+    const sourceStyle = await ctx.readOptionalInput("style");
+    if (sourceStyle !== null) inputs.push(sourceStyle);
+    for (const role of ["style.references", "derived_from_reference"]) {
+      for (let i = 0; ; i++) {
+        const item = await ctx.readOptionalInput(role, i);
+        if (item === null) break;
+        inputs.push(item);
+      }
+    }
+    const usage = contentUsage(params.production_usage, inputs);
+    const result = await generateOriginalImage(ctx, params, params.prompt);
+    return {
+      ...result,
+      items: result.items.map((item) => ({ ...item, attributes: { ...item.attributes, production_usage: usage } })),
+    };
+  },
 });
 
 export const STYLE_PRODUCTS = [referenceImage, style] as const;

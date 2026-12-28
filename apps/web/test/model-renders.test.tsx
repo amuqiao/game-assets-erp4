@@ -209,7 +209,7 @@ test("art registration submits only classification fields declared by the job", 
   show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "用作游戏图片" }));
   fireEvent.change(screen.getByLabelText("目标槽"), { target: { value: "home.bus" } });
-  fireEvent.change(await screen.findByLabelText("用途"), { target: { value: " 首页插画 " } });
+  fireEvent.change(await screen.findByLabelText("分类"), { target: { value: " 首页插画 " } });
   fireEvent.change(screen.getByLabelText("主题"), { target: { value: " 橘园海岸 " } });
   fireEvent.click(screen.getByRole("button", { name: "登记游戏美术图" }));
   await screen.findByText("渲染任务已受理");
@@ -249,7 +249,7 @@ test("skin registration retry reuses its admission key after a lost response", a
   fireEvent.click(screen.getByRole("button", { name: "登记游戏美术图" }));
   await waitFor(() => expect(keys).toHaveLength(1));
   await screen.findByText(/无法连接 api/);
-  expect(screen.queryByLabelText("用途")).toBeNull();
+  expect(screen.queryByLabelText("分类")).toBeNull();
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "登记游戏美术图" }).hasAttribute("disabled")).toBe(false),
   );
@@ -456,10 +456,10 @@ test("official renders can be registered as single UI images without art classif
   show(<ModelRenders gameId="card-lab" modelId={model} title="模型" deleted={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "用作游戏图片" }));
   fireEvent.click(screen.getByRole("radio", { name: "游戏美术图" }));
-  expect(screen.getByLabelText("用途")).toBeDefined();
+  expect(screen.getByLabelText("分类")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "徽章" }));
   expect(screen.queryByRole("radio")).toBeNull();
-  expect(screen.queryByLabelText("用途")).toBeNull();
+  expect(screen.queryByLabelText("分类")).toBeNull();
   expect((screen.getByLabelText("目标槽") as HTMLInputElement).value).toBe("home.badge");
   fireEvent.click(screen.getByRole("button", { name: "登记界面图" }));
   await waitFor(() =>
