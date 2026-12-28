@@ -25,7 +25,7 @@
 </aside>
 <section class="workspace">
   <div class="tools"><h2 id="name">选择一张原图</h2><span id="dimensions"></span><div class="spacer"></div>
-  <button type="button" id="compare" title="并排查看原图和成图" disabled>对照</button>
+  <button type="button" id="compare" title="拖动分隔线比较同一取景的原图和成图" disabled>对照</button>
   <label><input id="ruler" type="checkbox" checked> 标尺</label>
   <label><input id="codes" type="checkbox"> 色号</label>
   <label><input id="grid" type="checkbox" checked> 网格</label>
@@ -51,20 +51,25 @@
   </div>
   <div class="coords"><strong id="windowSize"></strong><label>X <input id="x" type="number" min="0" value="0"></label><label>Y <input id="y" type="number" min="0" value="0"></label><button type="button" id="center">居中</button><span class="spacer"></span><span id="cursor"></span></div>
   <div id="paintbar" hidden>
-    <div id="editstate"><b id="ink"></b><span id="dirty"></span><button type="button" id="deselect" hidden>取消选区</button><button type="button" class="link" id="discard">还原取景</button></div>
+    <div id="editstate"><b id="ink"></b><span id="dirty"></span><button type="button" id="deselect" hidden>取消选区</button><button type="button" class="link" id="discard">还原取景</button><button type="button" class="link" id="suggest" disabled>候选取景</button></div>
     <div id="palette"></div>
+    <div id="choices"></div>
   </div>
-  <div class="suggestions" id="suggestions"><h3>候选取景 <small>滚轮缩放 · 空格拖动 · 双击复位</small><button type="button" class="link" id="suggest" disabled>生成候选</button></h3>
-  <div id="choices">选好画幅后可比较多个位置，点击候选应用。</div></div>
 </section>
 <aside class="result">
  <div class="scroll">
  <h2>关卡画作 <span id="status" role="status">未取景</span></h2>
  <div class="preview"><canvas id="result" hidden aria-label="成图预览"></canvas><span id="placeholder">成图预览</span></div>
  <div id="swatches"></div>
- <details id="counts" hidden><summary>用色统计</summary><div id="usageList"></div></details>
+ <div id="planbar"><button type="button" id="pinFrame" disabled>暂存此框</button><button type="button" id="plans">对比取景方案</button></div>
+ <details id="counts" hidden><summary id="countLabel">用色统计</summary><div id="usageList"></div></details>
+ <details id="structure" hidden><summary>形状与色块 · v1　成图读数</summary><div id="measures"></div>
+ <label class="singleSwitch"><input type="checkbox" id="locateSingles"> 在画布标出孤立格</label>
+ <p>上下左右相邻且同色算一块。孤立格指只有一格的色块。a+b 是黑和炭黑。空格不计色，面积占比按整幅计算。读数仅供观察。</p></details>
+ <details id="lines" hidden><summary id="rowLabel">逐行用色</summary>
+ <p>按格数从多到少排列，右侧为色数与最大单色占整行比例。移到条带上定位原行。</p><p id="rowHints" hidden></p><div id="strips"></div></details>
  <div id="issues" role="alert"></div>
- <details id="report" hidden><summary id="summary"></summary><div id="checks"></div></details>
+ <details id="report" hidden><summary id="summary"></summary><div id="checks"></div><div id="delta"></div></details>
  <h3>目标画幅</h3><div id="sizes"></div>
  <label class="row">构图<select id="composition"><option value="PRESET">按画幅默认</option><option value="SUBJECT">主体 · 可留空</option><option value="SCENE">场景 · 铺满</option></select></label>
  <div class="options">
@@ -91,13 +96,37 @@
 </main>
 <dialog id="importDialog">
   <h2>导入原料<button type="button" class="link" data-close>关闭</button></h2>
+  <p class="sub">单张图片先预览，可手动预裁剪或整图导入。<br>多张图片与母版 ZIP 直接批量导入。</p>
   <button type="button" data-input="pixel"><b>像素画 · 母版包</b><small>PNG / ZIP · 保留原格、原色和透明区域</small></button>
-  <button type="button" data-input="photo"><b>普通图片 · 插画</b><small>JPG / WebP / PNG · 最长边缩至 320 px，按格采样、映射与合色</small></button>
+  <button type="button" data-input="photo"><b>普通图片 · 插画</b><small>JPG / WebP / PNG · 最长边不超过 320 px，按格采样、映射与合色</small></button>
+</dialog>
+<dialog id="cropDialog">
+  <h2>导入预览 · 预裁剪 <small id="rawSize"></small><button type="button" class="link" id="closeTrim">关闭</button></h2>
+  <div class="trimFields"><select id="inputKind" aria-label="图片类型"><option value="pixel">像素画 · 原格保留</option><option value="photo">普通图片 · 等比缩小</option></select><span class="sub">先选原图范围，导入后再取景。框外内容不会进入工作图。</span></div>
+  <div class="trimFields"><select id="ratio" aria-label="裁剪比例"><option value="free">自由裁剪</option><option value="1:1">正方形 1:1</option><option value="4:3">横向 4:3</option><option value="3:4">竖向 3:4</option></select>
+    <label>X <input type="number" id="trimX" min="0"></label>
+    <label>Y <input type="number" id="trimY" min="0"></label>
+    <label>宽 <input type="number" id="trimW" min="1"></label>
+    <label>高 <input type="number" id="trimH" min="1"></label>
+    <button id="trimReset" type="button">重置</button>
+  </div>
+  <div id="trimArea"><canvas id="trimImage"></canvas><div id="trimBox"><i></i></div></div>
+  <p class="sub">拖动原图框选 · 框内移动 · 拖右下角缩放 · 框外重新画框</p>
+  <div class="actions"><span id="trimInfo" role="status"></span><span class="spacer"></span>
+   <button type="button" id="cancelTrim">取消</button><button type="button" id="whole">整图导入</button><button type="button" id="acceptTrim" class="primary">裁剪并导入</button></div>
 </dialog>
 <dialog id="inspect">
   <h2><span id="inspectTitle"></span><button type="button" class="link" data-close>关闭</button></h2>
+  <div id="wipe" hidden><div id="compareLabels"><span>取景原图</span><span>当前成图</span></div>
+  <div id="split"><canvas id="before"></canvas><img id="after" alt="当前成图"><i></i><input id="divider" type="range" min="0" max="100" value="50" aria-label="拖动比较原图与成图"></div>
+  <button type="button" id="parallel">并排查看</button></div>
   <div id="pair"></div>
   <button type="button" id="apply" class="primary">使用此图</button>
+</dialog>
+<dialog id="planDialog">
+  <h2>取景方案对比<button type="button" class="link" data-close>关闭</button></h2>
+  <p class="sub">保存在本机浏览器。使用方案会打开独立副本，原方案保持不变。</p>
+  <p id="planEmpty">在右侧点击「暂存此框」，换个位置后再次暂存，即可并排查看。</p><div id="snapshots"></div>
 </dialog>
 <dialog id="history">
   <h2>本机草稿<button type="button" class="link" data-close>关闭</button></h2>

@@ -48,6 +48,9 @@ try {
   const ready = () =>
     page.waitForFunction(() => ["通过准入", "未通过"].includes(document.querySelector("#status").textContent));
   await find("files").setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: Buffer.from(png) });
+  await find("cropDialog").waitFor();
+  assert.equal(await page.locator(".tile[aria-pressed=true]").count(), 0);
+  await find("whole").click();
   await ready();
   assert.equal(await find("x").inputValue(), "5");
   assert.equal(await find("y").inputValue(), "5");
@@ -92,7 +95,15 @@ try {
   assert(await find("inspect").isVisible());
   await page.locator("#inspect [data-close]").click();
   await find("compare").click();
-  assert.equal(await page.locator("#pair img").count(), 2);
+  const split = await find("split").boundingBox();
+  await page.mouse.move(split.x + split.width / 2, split.y + split.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(split.x + split.width * 0.2, split.y + split.height / 2);
+  await page.mouse.up();
+  assert(Math.abs(Number(await find("divider").inputValue()) - 20) <= 1);
+  assert.deepEqual(await find("before").evaluate((c) => [c.width, c.height]), [38, 52]);
+  await find("parallel").click();
+  assert.equal(await page.locator("#pair img:visible").count(), 2);
   await page.locator("#inspect [data-close]").click();
   await find("center").click();
   await ready();
@@ -101,13 +112,19 @@ try {
     const b = await find("frame").boundingBox();
     await page.mouse.click(b.x + ((x + 0.5) * b.width) / 38, b.y + ((y + 0.5) * b.height) / 52);
   };
+  await find("frame").hover();
+  assert.equal(await page.locator("#palette .tracked").count(), 1);
+  assert.equal(await page.locator("#strips>div").count(), 52);
+  assert.equal(await page.locator("#measures b").count(), 8);
+  assert.equal(await page.locator("#usageList button b").count(), 12);
+  assert.equal(await page.locator("#delta>div").count(), 1);
   await tool("pick");
   await cell(1, 1);
   assert.equal(await page.locator("#tools [aria-pressed=true]").textContent(), "画笔");
   assert.match(await find("ink").textContent(), /^f/);
   await cell(0, 0);
   await ready();
-  assert(await find("x").isDisabled());
+  assert(await find("x").isEnabled(), "edited frame must support reframing");
   await find("copy").click();
   const edited = await read();
   assert.deepEqual(edited.params.edits, [{ x: 0, y: 0, color: "f" }]);
@@ -159,8 +176,35 @@ try {
   await cell(0, 0);
   await ready();
   assert.equal(await find("status").textContent(), "未通过");
-  await find("undo").click();
+  assert(await page.locator('#sizes [data-key="s24x28"]').isEnabled());
+  await find("composition").selectOption("SUBJECT");
   await ready();
+  assert.match(await find("summary").textContent(), /空格 1 /);
+  assert.equal(await page.locator("#strips .warn").count(), 0);
+  assert(await find("undo").isEnabled());
+  await find("composition").selectOption("SCENE");
+  await ready();
+  assert.equal(await find("status").textContent(), "未通过");
+  assert.match(await find("summary").textContent(), /空格 1 /);
+  await page.locator('#palette button[data-key="f"]').click();
+  await tool("fill");
+  await cell(0, 0);
+  await ready();
+  await tool("frame");
+  await page.locator('#sizes [data-key="s24x28"]').click();
+  await ready();
+  assert.equal(await find("result").evaluate((c) => c.width), 24);
+  await find("drafts").click();
+  await page.locator("#records button").filter({ hasText: "1 格修改" }).first().click();
+  await ready();
+  await find("copy").click();
+  assert.deepEqual((await read()).params.edits, edited.params.edits);
+  await tool("frame");
+  await find("frame").press("ArrowLeft");
+  await ready();
+  assert.equal(await find("x").inputValue(), "4");
+  await find("copy").click();
+  assert.equal((await read()).params.edits, undefined);
   await page.locator("[data-kind=artwork]").click();
   const response = page.waitForResponse(
     (r) => r.url().includes("items:search") && r.request().postData()?.includes("s38x52"),
@@ -180,6 +224,7 @@ try {
       mimeType: "image/" + type,
       buffer: Buffer.from(data, "base64"),
     });
+    await find("whole").click();
     await page.waitForFunction(
       (type) => document.querySelector(".tile[aria-pressed=true]")?.title === `fixture-${type}.png`,
       type,
@@ -209,6 +254,92 @@ try {
     }
     console.log("checked master PNGs:", count);
   }
+  await find("open").click();
+  assert.match(await find("importDialog").innerText(), /预裁剪/);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-input=pixel]").click()]);
+  await chooser.setFiles({ name: "region.png", mimeType: "image/png", buffer: Buffer.from(png) });
+  await find("ratio").selectOption("1:1");
+  assert.equal(await find("trimW").inputValue(), "48");
+  assert.equal(await find("trimH").inputValue(), "48");
+  const handle = await page.locator("#trimBox i").boundingBox();
+  await page.mouse.move(handle.x + 7, handle.y + 7);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 38, handle.y - 38);
+  await page.mouse.up();
+  const side = Number(await find("trimW").inputValue());
+  assert(side < 48 && side > 30);
+  assert.equal(Number(await find("trimH").inputValue()), side);
+  await find("acceptTrim").click();
+  await page.getByText("region", { exact: true }).first().waitFor();
+  await page.waitForFunction(
+    (side) => document.querySelector("#dimensions").textContent === side + " × " + side + " px",
+    side,
+  );
+  await ready();
+  assert.equal(await page.locator("#sizes button").count(), SIZE_PRESETS.length);
+  // 拖入单图同样先在本机预览。取消不新增原料，也不覆盖当前工作图。
+  const initialCount = await page.locator(".tile").count();
+  const drop = async (data) =>
+    page.evaluate(
+      (bytes) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(bytes)], "dropped.png", { type: "image/png" }));
+        document.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer }));
+      },
+      [...data],
+    );
+  await drop(png);
+  await find("cropDialog").waitFor();
+  const area = await find("trimArea").boundingBox();
+  await page.mouse.move(area.x + 8, area.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(area.x + area.width * 0.8, area.y + area.height * 0.8);
+  await page.mouse.up();
+  assert(Number(await find("trimW").inputValue()) < 48);
+  await find("inputKind").selectOption("photo");
+  await find("cancelTrim").click();
+  assert.equal(await page.locator(".tile").count(), initialCount);
+  assert.equal(await find("dimensions").innerText(), `${side} × ${side} px`);
+  const nearRows = [...extra, ...rows, ...extra];
+  nearRows[8] = "aaaaaKNa" + nearRows[8].slice(8);
+  await drop(artworkPng({ width: 48, height: 62, rows: nearRows }));
+  await find("whole").click();
+  await page.waitForFunction(() => document.getElementById("name").textContent === "dropped");
+  await ready();
+  await find("structure").locator("summary").click();
+  const guides = () => find("guides").evaluate((c) => c.toDataURL());
+  const unmarked = await guides();
+  await find("locateSingles").check();
+  assert.notEqual(await guides(), unmarked);
+  await find("locateSingles").uncheck();
+  assert.equal(await guides(), unmarked);
+  const merge = page.locator("#delta button").filter({ hasText: "将 K 换为 N" });
+  await merge.click();
+  await ready();
+  assert.equal(await merge.count(), 0);
+  assert.match(await find("dirty").innerText(), /修改 1 格/);
+  await find("undo").click();
+  await ready();
+  assert(await merge.isVisible());
+  await merge.click();
+  await ready();
+  await find("pinFrame").click();
+  await page.waitForFunction(() => document.querySelector("#plans").textContent.includes("(1)"));
+  await find("frame").press("ArrowLeft");
+  await ready();
+  await find("pinFrame").click();
+  await page.waitForFunction(() => document.querySelector("#plans").textContent.includes("(2)"));
+  await page.reload();
+  await find("plans").click();
+  await find("planDialog").waitFor();
+  const cards = page.locator("#snapshots article");
+  assert.equal(await cards.count(), 2);
+  assert.match(await cards.first().innerText(), /X 4 Y 5/);
+  await cards.last().getByText("使用副本").click();
+  await page.waitForFunction(() => document.querySelector("#dirty").textContent.includes("修改 1 格"));
+  await ready();
+  assert.equal(await find("x").inputValue(), "5");
+  assert.equal(await merge.count(), 0);
   assert.deepEqual(errors, []);
   console.log("PASS: preview, CLI payload, validate_only, five sizes, drag, keyboard, candidates, zoom, grid");
 } finally {

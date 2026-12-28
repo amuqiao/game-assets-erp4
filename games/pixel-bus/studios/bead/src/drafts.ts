@@ -4,6 +4,7 @@ export type Draft = {
   id: string;
   asset: Asset;
   time: number;
+  snapshot?: { image: string; admitted: boolean; colors: number; beads: number };
   title: string;
   source: string;
   usage: string;

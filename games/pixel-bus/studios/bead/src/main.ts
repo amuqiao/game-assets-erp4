@@ -1,12 +1,15 @@
-import { PALETTE, paletteColor } from "../../../src/shared/core/palette.ts";
+import { paletteColor } from "../../../src/shared/core/palette.ts";
 import { JOB_NAMESPACE } from "../../../src/shared/game.ts";
 import { DEFAULT_SIZE, SIZE_PRESETS, sizePreset } from "../../../src/shared/sizes.ts";
 import { produce, register, type Submission, tool } from "./api.ts";
 import { type Draft, drafts, removeDraft, saveDraft } from "./drafts.ts";
 import { type Asset, el, input, inspect, library, showError, url } from "./library.ts";
+import { framePlans } from "./plans.ts";
+import { type Analysis, showReadings } from "./readings.ts";
 import { viewport } from "./viewport.ts";
 
 type Preview = {
+  analysis: Analysis | null;
   rows: string[];
   colors: number;
   empty: number;
@@ -28,7 +31,21 @@ let key = crypto.randomUUID(),
 let pending: Draft | undefined,
   draftId: string = crypto.randomUUID(),
   initializing = false;
-const view = viewport((editing) => schedule(false, editing));
+let storedEdit: Draft | undefined;
+function canReframe() {
+  if (!view.edit.dirty() || submitted || storedEdit?.id === draftId) return true;
+  showError("当前修整尚未保存，请在本机草稿保存成功后换框。也可撤销或主动放弃修改。");
+  return false;
+}
+const view = viewport(
+  (editing) => schedule(false, editing),
+  canReframe,
+  () => {
+    // 一切修改都已在落笔时按旧坐标写进旧稿。改变取景从这里分出新稿。
+    draftId = crypto.randomUUID();
+    el("saved").textContent = "原稿保留在本机草稿";
+  },
+);
 const result = el("result") as HTMLCanvasElement;
 const approx = () => input("map").checked;
 const scale = () => (approx() ? Number(input("scale").value) : 1);
@@ -111,11 +128,17 @@ function candidates(list: Preview["candidates"]) {
     );
     button.append(label);
     button.title = `四边颜色跳变 ${entry.cuts} 次`;
-    button.onclick = () => view.place(entry.x, entry.y);
+    button.onclick = () => {
+      choices.replaceChildren();
+      el("suggest").textContent = "候选取景";
+      view.place(entry.x, entry.y);
+    };
     choices.append(button);
   }
+  el("suggest").textContent = "返回色板";
   if (!list.length) choices.textContent = "没有可预览的候选，请检查画幅和色卡。";
 }
+let shown: Analysis | null = null;
 function display(preview: Preview) {
   valid = preview.problems.length === 0 && !!preview.rows.length;
   el("issues").textContent = preview.problems.join(" · ");
@@ -123,7 +146,7 @@ function display(preview: Preview) {
   el("status").classList.toggle("ok", valid);
   if (preview.rows.length) {
     result.hidden = false;
-    input("compare").disabled = false;
+    input("pinFrame").disabled = input("compare").disabled = false;
     el("counts").hidden = false;
     el("usageList").replaceChildren();
     el("placeholder").hidden = true;
@@ -138,21 +161,13 @@ function display(preview: Preview) {
       el("checks").append(line);
     }
     el("checks").append(preview.merges.join("，"));
-    const cells = preview.rows.join("");
-    for (const c of PALETTE) {
-      const n = cells.split(c.key).length - 1;
-      if (!n) continue;
-      const swatch = document.createElement("button");
-      swatch.onclick = () => view.edit.choose(c.key);
-      const line = document.createElement("button");
-      line.textContent = c.key + " · " + c.title + " × " + n;
-      line.style.borderLeft = "12px solid " + c.hex;
-      line.onclick = swatch.onclick;
-      el("usageList").append(line);
-      swatch.style.backgroundColor = c.hex;
-      swatch.title = `${c.key} · ${c.title} × ${n}`;
-      el("swatches").append(swatch);
-    }
+    const analysis = preview.analysis;
+    if (!analysis) throw Error("成图缺少用色分析");
+    el("structure").hidden = el("lines").hidden = false;
+    shown = analysis;
+    view.markSingles(analysis.single_cells);
+    showReadings(preview.rows, analysis, view.edit.choose, view.focus, view.edit.replaceColor);
+    if (analysis.pairs.some((p) => p.delta_e < analysis.threshold)) (el("report") as HTMLDetailsElement).open = true;
   }
   controls();
 }
@@ -160,27 +175,33 @@ const memo = new Map<string, Preview>();
 function schedule(suggest: boolean, editing = false) {
   const token = ++revision;
   clearTimeout(timer);
-  valid = false;
-  changed();
-  if (editing) cache();
-  el("issues").textContent = "";
-  result.hidden = true;
-  input("compare").disabled = true;
-  el("counts").hidden = true;
-  el("placeholder").hidden = false;
-  el("report").hidden = true;
-  el("swatches").replaceChildren();
-  el("status").classList.remove("ok");
-  if (!asset) return;
-  el("status").textContent = "检查中…";
-  if (asset.width < size.width || asset.height < size.height) {
-    input("suggest").disabled = true;
-    el("status").textContent = "原图太小";
-    el("issues").textContent = "原图无法容纳最小画幅，请换用更大的母版。";
-    return;
+  if (!suggest) {
+    valid = false;
+    changed();
+    if (editing) cache();
+    el("issues").textContent = "";
+    result.hidden = true;
+    input("pinFrame").disabled = input("compare").disabled = true;
+    shown = null;
+    view.markSingles([]);
+    el("structure").hidden = el("lines").hidden = el("counts").hidden = true;
+    view.focus();
+    el("placeholder").hidden = false;
+    el("report").hidden = true;
+    el("swatches").replaceChildren();
+    el("status").classList.remove("ok");
+    if (!asset) return;
+    el("status").textContent = "检查中…";
+    if (asset.width < size.width || asset.height < size.height) {
+      input("suggest").disabled = true;
+      el("status").textContent = "原图太小";
+      el("issues").textContent = "原图无法容纳最小画幅，请换用更大的母版。";
+      return;
+    }
   }
-  input("suggest").disabled = suggest || view.edit.dirty();
-  const options = { ...settings(), ...patch(), suggest };
+  if (!asset) return;
+  input("suggest").disabled = true;
+  const options = { ...settings(), ...(suggest ? {} : patch()), suggest };
   const data = { image: asset.image, ...options };
   const memoKey = JSON.stringify(options);
   const cachePosition = !initializing && !editing && !suggest;
@@ -195,7 +216,7 @@ function schedule(suggest: boolean, editing = false) {
       if (memo.size >= 24 && !oldest.done) memo.delete(oldest.value);
       memo.set(memoKey, preview);
       if (!editing && !suggest) view.edit.reset(preview.rows);
-      display(preview);
+      if (!suggest) display(preview);
       if (restoring) {
         const d = restoring;
         if (d.base && view.edit.base() !== d.base) throw Error("重新取景结果与草稿不同，未应用修改");
@@ -203,6 +224,10 @@ function schedule(suggest: boolean, editing = false) {
       }
       if (suggest) candidates(preview.candidates);
     } catch (e) {
+      if (token === revision && suggest) {
+        showError(e);
+        return;
+      }
       if (token === revision) {
         valid = false;
         controls();
@@ -210,7 +235,7 @@ function schedule(suggest: boolean, editing = false) {
         el("status").textContent = "检查失败";
       }
     } finally {
-      if (token === revision) input("suggest").disabled = view.edit.dirty() || !view.edit.base();
+      if (token === revision) input("suggest").disabled = !view.edit.base();
     }
   }, 120);
 }
@@ -232,7 +257,7 @@ function reset(newImage = false) {
   el("scaleRow").hidden = el("mapping").hidden = !approx();
   for (const b of el("sizes").querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(b.dataset.key === size.key));
-  el("choices").textContent = "选好画幅后可比较多个位置，点击候选应用。";
+  el("choices").textContent = "";
   view.setFrame(size.width, size.height, scale(), newImage);
 }
 for (const s of SIZE_PRESETS) {
@@ -242,12 +267,30 @@ for (const s of SIZE_PRESETS) {
   b.dataset.key = s.key;
   b.title = `${s.colors.min}–${s.colors.max} 色 · ${s.fill === "sparse" ? "可留空" : "默认铺满"}`;
   b.onclick = () => {
+    if (size === s || !canReframe()) return;
     size = s;
     reset();
   };
   el("sizes").append(b);
 }
-for (const id of ["map", "scale", "merge", "composition", "limit"]) input(id).onchange = () => reset();
+input("composition").onchange = () => {
+  // 主体与场景只影响准入，保留同一框内的修整和撤销记录。
+  el("choices").replaceChildren();
+  el("suggest").textContent = "候选取景";
+  schedule(false, !!view.edit.base());
+};
+for (const id of ["map", "scale", "merge", "limit"] as const)
+  input(id).onchange = () => {
+    if (!canReframe()) {
+      if (lastEdit) {
+        if (id === "map" || id === "merge") input(id).checked = lastEdit.params[id];
+        else input(id).value = String(lastEdit.params[id] ?? size.colors.max);
+        el("limitValue").textContent = input("limit").value + " 色";
+      }
+      return;
+    }
+    reset();
+  };
 input("limit").oninput = () => {
   el("limitValue").textContent = input("limit").value + " 色";
 };
@@ -256,7 +299,12 @@ for (const id of ["title", "source", "usage"])
     changed();
     cache();
   };
-el("suggest").onclick = () => schedule(true);
+el("suggest").onclick = () => {
+  if (el("choices").hasChildNodes()) {
+    el("choices").replaceChildren();
+    el("suggest").textContent = "候选取景";
+  } else schedule(true);
+};
 function link(path: string, text: string) {
   const a = document.createElement("a");
   a.target = "_blank";
@@ -267,7 +315,7 @@ function link(path: string, text: string) {
 }
 for (const [key, title] of Object.entries(USAGES)) el("filterUsage").append(new Option(title, key));
 const restore = library<Draft>((next, draft) => {
-  if (!submitted && !view.edit.leave()) return false;
+  if (!canReframe()) return false;
   memo.clear();
   draftId = draft?.id ?? crypto.randomUUID();
   initializing = true;
@@ -290,7 +338,7 @@ const restore = library<Draft>((next, draft) => {
       ? link(`items/${asset.item.id}`, isParent() ? "继承原件用途 · 查看原件" : "查看来源画作")
       : next.photo
         ? "普通图片 · 使用等比转换后的工作 PNG。登记和生产均使用这份副本。"
-        : "像素画 · 保留原始 PNG，不自动登记原图。",
+        : "像素画 · 保留工作图原格，不自动登记原图。",
   );
   const available = SIZE_PRESETS.filter((s) => s.width <= next.width && s.height <= next.height);
   size = available.at(-1) ?? sizePreset(DEFAULT_SIZE);
@@ -310,22 +358,30 @@ const restore = library<Draft>((next, draft) => {
     input("limit").value = String(d.limit ?? size.colors.max);
     el("limitValue").textContent = input("limit").value + " 色";
     pending = draft;
-    view.place(d.x, d.y);
+    view.place(d.x, d.y, true);
   } else reset(true);
   initializing = false;
   el("saved").textContent = draft ? "已打开草稿" : "";
   return true;
 });
 el("compare").onclick = () => {
-  if (asset && !result.hidden) inspect(asset.title, url(asset.image), result.toDataURL());
+  if (asset && !result.hidden) {
+    const { x, y } = view.coords(),
+      s = scale();
+    inspect(asset.title, url(asset.image), result.toDataURL(), undefined, {
+      x,
+      y,
+      w: size.width * s,
+      h: size.height * s,
+    });
+  }
 };
 let saving = 0;
-function cache() {
-  if (!asset || initializing || pending) return;
-  const id = draftId,
-    stamp = ++saving;
-  const data: Draft = {
-    id,
+let lastEdit: Draft | undefined;
+function currentDraft(): Draft {
+  if (!asset) throw Error("请选择原图");
+  return {
+    id: draftId,
     asset,
     time: Date.now(),
     title: input("title").value,
@@ -335,13 +391,37 @@ function cache() {
     base: view.edit.base(),
     edits: view.edit.edits(),
   };
+}
+framePlans(
+  currentDraft,
+  () => {
+    if (!shown) throw Error("请等待成图检查完成");
+    return {
+      image: result.toDataURL(),
+      admitted: valid,
+      colors: new Set(view.edit.cells().filter((c) => c !== ".")).size,
+      beads: shown.beads,
+    };
+  },
+  restore,
+);
+function cache() {
+  if (!asset || initializing || pending) return;
+  const data = currentDraft();
+  const id = data.id,
+    stamp = ++saving;
+  lastEdit = data;
+  storedEdit = undefined;
   el("saved").textContent = "保存中…";
   void saveDraft(data)
     .then(() => {
-      if (id === draftId && stamp === saving) el("saved").textContent = "已存本机";
+      if (id === draftId && stamp === saving) {
+        storedEdit = data;
+        el("saved").textContent = "已存本机";
+      }
     })
     .catch((e) => {
-      el("saved").textContent = "缓存失败";
+      el("saved").textContent = "缓存失败，请勿关闭页面";
       showError(e);
     });
 }
@@ -351,6 +431,7 @@ el("drafts").onclick = async () => {
       records = el("records");
     records.replaceChildren();
     for (const d of await drafts()) {
+      if (d.snapshot) continue;
       const row = document.createElement("div"),
         pic = new Image(),
         open = document.createElement("button"),
@@ -360,6 +441,11 @@ el("drafts").onclick = async () => {
         d.title +
         " · " +
         d.params.size.slice(1) +
+        " · (" +
+        d.params.x +
+        "," +
+        d.params.y +
+        ")" +
         " · " +
         d.edits.length +
         " 格修改 · " +
@@ -374,7 +460,10 @@ el("drafts").onclick = async () => {
         try {
           await removeDraft(d.id);
           row.remove();
-          if (d.id === draftId) el("saved").textContent = "草稿已删除";
+          if (d.id === draftId) {
+            storedEdit = undefined;
+            el("saved").textContent = "草稿已删除";
+          }
         } catch (e) {
           dialog.close();
           showError(e);

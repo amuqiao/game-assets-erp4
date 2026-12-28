@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file.ts";
 import { artProcess, artProcessBatch } from "../../../src/server/art/chains/process/index.ts";
-import { cropTool } from "../../../src/server/tools/art-crop-candidates.ts";
+import { cropTool, readings } from "../../../src/server/tools/art-crop-candidates.ts";
 import { runLeaf } from "../support/jobs.ts";
 import { PRESET_SIZES, presetGrid } from "../support/presets.ts";
 
@@ -106,4 +106,27 @@ test("the optional merge cap belongs to the target format, before manual edits",
   expect(artProcess.params.safeParse({ ...params, ...frame, limit: 7, merge: true }).success).toBe(false);
   const preview = cropTool.run(cropTool.input.parse({ ...frame, merge: true }));
   expect(preview.colors).toBe(2);
+});
+
+test("preview readings use four neighbors, exclude empty cells and expose actual nearest colors", () => {
+  const a = readings({ width: 3, height: 3, rows: ["aa.", ".af", "a.f"] });
+  expect(a).toMatchObject({
+    beads: 6,
+    regions: 3,
+    largest: 3,
+    singles: 1,
+    single_cells: [6],
+    pairs: [{ a: "a", b: "f" }],
+  });
+  expect(a.pairs[0]?.delta_e).toBeGreaterThan(a.threshold);
+  const b = readings({ width: 2, height: 1, rows: ["KN"] });
+  expect(b.pairs[0]?.delta_e).toBeLessThan(b.threshold);
+  expect(readings({ width: 2, height: 1, rows: [".."] })).toMatchObject({
+    beads: 0,
+    largest: 0,
+    regions: 0,
+    singles: 0,
+    single_cells: [],
+    pairs: [],
+  });
 });

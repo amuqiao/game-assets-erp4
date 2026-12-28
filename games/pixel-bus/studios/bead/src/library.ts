@@ -156,17 +156,25 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
         page = 1;
         void refresh();
       };
+  let importing = false;
   async function ingest(files: File[], type = "auto") {
     if (!files.length) return;
+    if (importing || document.querySelector("dialog[open]")) {
+      showError("请先完成当前操作再导入");
+      return;
+    }
+    importing = true;
     try {
       const entries: (Local & { photo?: boolean })[] = [];
       for (const file of files) {
-        const photo = type === "photo" || (type === "auto" && /\.(jpe?g|webp)$/i.test(file.name));
-        const image = photo ? await picture(file) : await encoded(file);
-        if (/\.zip$/i.test(file.name)) {
-          const zip = await tool<{ entries: Local[] }>("art_unpack", { archive: image });
+        if (/\.zip$/i.test(file.name) && type !== "photo") {
+          const zip = await tool<{ entries: Local[] }>("art_unpack", { archive: await encoded(file) });
           entries.push(...zip.entries);
-        } else if (photo || /\.png$/i.test(file.name)) {
+        } else {
+          const asPhoto = type === "photo" || (type === "auto" && /\.(jpe?g|webp)$/i.test(file.name));
+          const prepared = await picture(file, asPhoto, files.length === 1);
+          if (!prepared) return;
+          const { image, photo } = prepared;
           entries.push({
             image,
             photo,
@@ -176,7 +184,7 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
               .replace(/--[a-z][a-z0-9_-]*$/, "")
               .slice(0, 20),
           });
-        } else throw Error("请选择像素 PNG 或 ZIP，普通图片请用图片导入");
+        }
       }
       const batch = entries.map((e) => ({ ...e, width: 0, height: 0, key: crypto.randomUUID() }));
       local.unshift(...batch);
@@ -184,6 +192,8 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
       if (batch[0]) await open(batch[0]);
     } catch (error) {
       showError(error);
+    } finally {
+      importing = false;
     }
   }
   input("files").onchange = (e) => {
@@ -216,7 +226,13 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
   };
 }
 
-export function inspect(title: string, src: string, output?: string, apply?: () => void) {
+export function inspect(
+  title: string,
+  src: string,
+  output?: string,
+  apply?: () => void,
+  frame?: { x: number; y: number; w: number; h: number },
+) {
   const dialog = el("inspect") as HTMLDialogElement;
   el("inspectTitle").textContent = title;
   el("pair").replaceChildren();
@@ -234,6 +250,52 @@ export function inspect(title: string, src: string, output?: string, apply?: () 
   }
   add(src, "原料");
   if (output) add(output, "关卡画作");
+  const wipe = el("wipe"),
+    pair = el("pair");
+  wipe.hidden = !frame;
+  pair.hidden = !!frame;
+  if (frame && output) {
+    const { x, y, w, h } = frame;
+    const before = el("before") as HTMLCanvasElement,
+      after = el("after") as HTMLImageElement;
+    before.width = w;
+    before.height = h;
+    const ctx = before.getContext("2d");
+    if (!ctx) throw Error("无法预览取景");
+    ctx.drawImage(el("photo") as HTMLImageElement, x, y, w, h, 0, 0, w, h);
+    after.src = output;
+    const split = el("split"),
+      divider = input("divider");
+    split.style.aspectRatio = w + "/" + h;
+    split.style.width = `min(72vw, ${(62 * w) / h}vh)`;
+    const adjust = () => split.style.setProperty("--cut", divider.value + "%");
+    divider.value = "50";
+    divider.oninput = adjust;
+    adjust();
+    const slide = (e: PointerEvent) => {
+      const rect = split.getBoundingClientRect();
+      divider.value = String(Math.round(((e.clientX - rect.left) * 100) / rect.width));
+      adjust();
+    };
+    divider.onpointerdown = (e) => {
+      e.preventDefault();
+      divider.focus();
+      divider.setPointerCapture(e.pointerId);
+      slide(e);
+    };
+    divider.onpointermove = (e) => {
+      if (divider.hasPointerCapture(e.pointerId)) slide(e);
+    };
+    const swap = el("parallel");
+    swap.textContent = "并排查看完整原图";
+    split.hidden = false;
+    el("compareLabels").hidden = false;
+    swap.onclick = () => {
+      pair.hidden = !pair.hidden;
+      split.hidden = el("compareLabels").hidden = !pair.hidden;
+      swap.textContent = pair.hidden ? "并排查看完整原图" : "返回滑动对照";
+    };
+  }
   el("apply").hidden = !apply;
   el("apply").onclick = () => {
     dialog.close();

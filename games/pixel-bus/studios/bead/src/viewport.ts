@@ -1,8 +1,9 @@
 import { paletteColor } from "../../../src/shared/core/palette.ts";
 import { type Cell, editor } from "./editor.ts";
 import { el, input } from "./library.ts";
+import { highlight } from "./readings.ts";
 
-export function viewport(update: (edit: boolean) => void) {
+export function viewport(update: (edit: boolean) => void, mayMove: () => boolean, fork: () => void) {
   const board = el("board"),
     stage = el("stage"),
     box = el("frame"),
@@ -27,6 +28,8 @@ export function viewport(update: (edit: boolean) => void) {
     panY = 0,
     left = 0,
     top = 0;
+  let isolated: number[] = [];
+  let hot: string | undefined, markedRow: number | undefined;
   let hover: Cell | undefined,
     space = false;
   let drag: { id: number; mode: string; x: number; y: number } | undefined;
@@ -73,6 +76,32 @@ export function viewport(update: (edit: boolean) => void) {
         ctx.fillText(key, a + ((i % cols) + 0.5) * d, b + (Math.floor(i / cols) + 0.5) * d);
       });
     }
+    if (hot) {
+      ctx.fillStyle = "#091022b5";
+      cells.forEach((key, i) => {
+        if (!hot?.includes(key)) ctx.fillRect(a + (i % cols) * d, b + Math.floor(i / cols) * d, d, d);
+      });
+    }
+    if (markedRow !== undefined) {
+      ctx.fillStyle = "#091022aa";
+      ctx.fillRect(a, b, w * factor, markedRow * d);
+      ctx.fillRect(a, b + (markedRow + 1) * d, w * factor, h * factor - (markedRow + 1) * d);
+      ctx.strokeStyle = "#62ffdf";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(a, b + markedRow * d, w * factor, d);
+    }
+    if (input("locateSingles").checked && isolated.length) {
+      ctx.fillStyle = "#10172d99";
+      ctx.fillRect(a, b, w * factor, h * factor);
+      for (const i of isolated) {
+        const u = a + (i % cols) * d,
+          v = b + Math.floor(i / cols) * d;
+        ctx.clearRect(u, v, d, d);
+        ctx.strokeStyle = "#ffdf40";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(u, v, d, d);
+      }
+    }
     const region = edit.selection();
     if (region) {
       const { from: p, to: q } = region;
@@ -88,10 +117,16 @@ export function viewport(update: (edit: boolean) => void) {
       ctx.strokeRect(rx, ry, rw, rh);
       ctx.setLineDash([]);
     }
-    let note = edit.mode() === "frame" ? "拖框取景 · 方向键微调" : "滚轮缩放 · 空格拖动";
+    let note =
+      edit.mode() !== "frame"
+        ? "滚轮缩放 · 空格拖动"
+        : width === w && height === h
+          ? "已覆盖整图 · 无移动余量"
+          : "拖框取景 · 方向键微调";
     if (hover) {
       const p = local(hover);
       const color = p && cells[p.y * cols + p.x];
+      highlight(color, p?.y);
       note =
         `原图 ${hover.x}, ${hover.y}` +
         (p ? `　格 ${p.x}, ${p.y}` : "") +
@@ -110,6 +145,7 @@ export function viewport(update: (edit: boolean) => void) {
         ctx.strokeRect(px, py, d, d);
       }
     }
+    if (!hover) highlight();
     el("cursor").textContent = note;
     if (!pad) return;
     ctx.font = "11px ui-monospace,monospace";
@@ -176,10 +212,24 @@ export function viewport(update: (edit: boolean) => void) {
     draw();
     overlay();
   }
-  function place(u: number, v: number) {
-    if (edit.dirty()) return;
-    x = Math.max(0, Math.min(width - w, Math.round(u)));
-    y = Math.max(0, Math.min(height - h, Math.round(v)));
+  function place(u: number, v: number, force = false) {
+    const nx = Math.max(0, Math.min(width - w, Math.round(u))),
+      ny = Math.max(0, Math.min(height - h, Math.round(v)));
+    if (!force && nx === x && ny === y) {
+      input("x").value = String(x);
+      input("y").value = String(y);
+      return;
+    }
+    if (!mayMove()) {
+      input("x").value = String(x);
+      input("y").value = String(y);
+      return;
+    }
+    if (edit.dirty()) fork();
+    hot = undefined;
+    markedRow = undefined;
+    x = nx;
+    y = ny;
     input("x").value = String(x);
     input("y").value = String(y);
     edit.reset([]);
@@ -196,7 +246,7 @@ export function viewport(update: (edit: boolean) => void) {
     input("y").max = String(height - h);
     box.hidden = w > width || h > height;
     el("windowSize").textContent = `${w} × ${h} px`;
-    place(cx - w / 2, cy - h / 2);
+    place(cx - w / 2, cy - h / 2, true);
   }
   function source(url: string, iw: number, ih: number) {
     edit.reset([]);
@@ -338,5 +388,15 @@ export function viewport(update: (edit: boolean) => void) {
   });
   window.addEventListener("blur", release);
   new ResizeObserver(layout).observe(stage);
-  return { place, setFrame, source, edit, coords: () => ({ x, y }) };
+  function focus(key?: string, row?: number) {
+    hot = key;
+    markedRow = row;
+    overlay();
+  }
+  input("locateSingles").onchange = overlay;
+  function markSingles(indices: number[]) {
+    isolated = indices;
+    overlay();
+  }
+  return { place, setFrame, source, edit, focus, markSingles, coords: () => ({ x, y }) };
 }

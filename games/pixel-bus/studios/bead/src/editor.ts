@@ -31,30 +31,21 @@ export function editor(render: () => void, refresh: () => void) {
   const index = ({ x, y }: Cell) => y * w + x;
   const buttons = el("tools").querySelectorAll("button");
   function sync() {
-    const locked = dirty();
+    const modified = dirty();
     for (const b of buttons) {
       b.setAttribute("aria-pressed", String(b.dataset.tool === mode));
-      b.disabled = b.dataset.tool === "frame" ? locked : b.dataset.tool !== "pan" && !base;
+      b.disabled = !["frame", "pan"].includes(String(b.dataset.tool)) && !base;
     }
-    for (const id of ["x", "y", "center", "merge", "composition", "suggest"])
-      input(id).disabled = locked || (!base && id === "suggest");
-    for (const b of document.querySelectorAll<HTMLButtonElement>("#sizes button, #map, #scale, #limit")) {
-      if (locked && !b.disabled) {
-        b.disabled = true;
-        b.dataset.locked = "true";
-      }
-      if (!locked && b.dataset.locked) {
-        b.disabled = false;
-        delete b.dataset.locked;
-      }
-    }
+
     input("undo").disabled = !undo.length;
     input("redo").disabled = !redo.length;
     el("deselect").hidden = !selection;
-    el("discard").textContent = locked ? "放弃修改" : "返回取景";
-    el("dirty").textContent = locked ? `修改 ${edits().length} 格 · 取景已锁定` : selection ? "仅编辑选区" : "";
-    el("paintbar").hidden = mode === "frame" || (!locked && mode === "pan");
-    el("suggestions").hidden = !el("paintbar").hidden;
+    el("discard").textContent = modified ? "放弃修改" : "返回取景";
+    el("discard").hidden = !modified && mode === "frame";
+    el("dirty").textContent = modified ? `修改 ${edits().length} 格 · 换框保留原稿` : selection ? "仅编辑选区" : "";
+    el("paintbar").hidden = el("board").hidden;
+    if (mode !== "frame" && mode !== "pan") el("choices").replaceChildren();
+    el("suggest").textContent = el("choices").hasChildNodes() ? "返回色板" : "候选取景";
     el("stage").dataset.tool = mode;
     el("ink").textContent = ink + " · " + paletteColor(ink).title;
     for (const b of el("palette").querySelectorAll("button"))
@@ -104,7 +95,7 @@ export function editor(render: () => void, refresh: () => void) {
     }
     if (!inside(at)) return;
     stroke = { before: cells.join(""), last: p };
-    if (mode === "replace") cells = cells.map((k, i) => (k === old && inside(i) ? ink : k));
+    if (mode === "replace") recolor(old, ink);
     else if (mode === "fill" && old !== ink) {
       const todo = [at];
       while (todo.length) {
@@ -117,6 +108,18 @@ export function editor(render: () => void, refresh: () => void) {
       }
     } else move(p);
     render();
+  }
+  function recolor(from: string, to: string) {
+    cells = cells.map((k, i) => (k === from && inside(i) ? to : k));
+  }
+  function replaceColor(from: string, to: string) {
+    if (stroke || !cells.some((k, i) => k === from && inside(i))) return false;
+    undo.push(cells.join(""));
+    redo.length = 0;
+    recolor(from, to);
+    sync();
+    refresh();
+    return true;
   }
   function move(p: Cell) {
     if (mode === "select" && selection) {
@@ -210,6 +213,7 @@ export function editor(render: () => void, refresh: () => void) {
     reset,
     leave,
     choose,
+    replaceColor,
     edits,
     dirty,
     restore,

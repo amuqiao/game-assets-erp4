@@ -628,10 +628,13 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 #paintbar {
+  height: 100px;
+  flex: none;
   border-top: 1px solid var(--line);
-  padding: 8px 0;
+  padding: 4px 0;
 }
 #editstate {
+  min-height: 26px;
   font-size: 12px;
   gap: 12px;
   margin-bottom: 6px;
@@ -668,22 +671,6 @@ footer {
 #swatches button:hover,
 #palette button:hover {
   transform: scale(1.16);
-}
-#usageList {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  margin-block: 6px;
-}
-#usageList button {
-  text-align: left;
-  font-size: 12px;
-  padding: 4px;
-}
-#counts {
-  font-size: 12px;
-  color: #51627e;
-  margin-bottom: 6px;
 }
 .asset {
   position: relative;
@@ -804,4 +791,312 @@ figure img {
 }
 #limitValue {
   min-width: 36px;
+}
+#palette button.tracked,
+#swatches button.tracked {
+  outline: 2px dashed #132342;
+  outline-offset: 2px;
+  box-shadow: inset 0 0 0 2px white;
+  transform: translateY(-2px);
+}
+#usageList .tracked,
+#strips .tracked,
+#strips > div:hover {
+  background: #e4efff;
+  color: #154cae;
+}
+#usageList {
+  display: grid;
+  margin-block: 6px;
+  grid-template-columns: 1fr;
+  gap: 1px;
+}
+#usageList button {
+  display: grid;
+  grid-template-columns: 13px 56px 1fr 31px 49px;
+  align-items: center;
+  gap: 5px;
+  text-align: right;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+  padding: 4px;
+  font-size: 12px;
+}
+#usageList button:hover {
+  background: #f0f5ff;
+}
+#usageList span,
+#strips span {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #edf0f6;
+}
+#usageList i,
+#strips i,
+#delta i {
+  display: block;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+#usageList button > i,
+#delta i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+#usageList span i {
+  min-width: 1px;
+}
+#structure,
+#lines,
+#report,
+#counts {
+  font-size: 12px;
+  color: #425373;
+  margin: 0;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+#measures {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  margin-top: 8px;
+}
+#measures span {
+  padding: 5px 6px;
+  display: flex;
+  justify-content: space-between;
+  background: #f3f6fa;
+  border-radius: 4px;
+}
+#structure p,
+#lines p,
+#delta p {
+  margin: 6px 0;
+  color: #677387;
+}
+#strips > div {
+  display: grid;
+  grid-template-columns: 27px 1fr 36px 34px;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 3px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#strips .warn {
+  box-shadow: inset 3px 0 #db8218;
+  padding-left: 5px;
+  color: #924500;
+}
+#lines #rowHints {
+  color: #924500;
+}
+#strips {
+  max-height: 38vh;
+  overflow: auto;
+}
+#delta > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: #f1f8f5;
+  border-radius: 4px;
+  margin-bottom: 3px;
+}
+#delta .fail {
+  background: #fff1ed;
+  color: #a83b21;
+}
+#delta strong {
+  margin-left: auto;
+}
+#choices:empty {
+  display: none;
+}
+#compareLabels {
+  display: flex;
+  justify-content: space-between;
+  color: #546783;
+  font-size: 13px;
+  margin: 10px auto;
+}
+#split {
+  position: relative;
+  margin: 0 auto 10px;
+  background: repeating-conic-gradient(#e3e6ec 0 25%, white 0 50%) center / 16px 16px;
+}
+#split > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+#split #before {
+  clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+}
+#split #after {
+  clip-path: inset(0 0 0 var(--cut));
+}
+#split #divider {
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: none;
+}
+#split:focus-within {
+  outline: 2px solid var(--blue);
+}
+#split i {
+  left: var(--cut);
+  width: 2px;
+  background: white;
+  box-shadow: 0 0 4px #10243a;
+}
+#split i:after {
+  content: "↔";
+  position: absolute;
+  left: -15px;
+  top: calc(50% - 16px);
+  width: 32px;
+  line-height: 32px;
+  text-align: center;
+  border-radius: 50%;
+  background: white;
+  color: #204fbd;
+  box-shadow: 0 1px 6px #24355188;
+  font-size: 19px;
+}
+#suggest {
+  margin-left: auto;
+}
+#paintbar:has(#choices:not(:empty)) #palette {
+  display: none;
+}
+#trimArea {
+  margin: 14px auto;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  background: #e7ecf4;
+}
+#trimImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#trimBox {
+  position: absolute;
+  outline: 2px solid #46e8db;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1500px #0a15269c;
+  cursor: move;
+}
+#trimBox i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: white;
+  border: 2px solid var(--blue);
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.trimFields {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.trimFields input {
+  width: 76px;
+}
+#acceptTrim {
+  flex: none;
+}
+#cropDialog {
+  width: min(820px, 90vw);
+}
+#usageList b,
+#strips b {
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+#usageList b:last-child,
+#strips b:last-child {
+  color: #52637c;
+}
+#strips span {
+  height: 11px;
+}
+#strips i {
+  flex-shrink: 0;
+}
+#paintbar:has(#choices:empty) #palette {
+  margin-top: 4px;
+}
+#cropDialog {
+  width: 780px;
+}
+#cropDialog .trimFields {
+  margin-bottom: 10px;
+}
+#cropDialog .actions button {
+  flex: none;
+}
+#trimBox.full {
+  cursor: crosshair;
+}
+#trimInfo {
+  color: #425373;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#trimImage {
+  image-rendering: pixelated;
+}
+#planbar,
+#delta section,
+#snapshots article div {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+#planbar button,
+#delta button,
+#snapshots button {
+  flex: 1;
+  font-size: 12px;
+}
+#planDialog {
+  width: 960px;
+}
+#snapshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+#snapshots article {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+#snapshots img {
+  object-fit: contain;
+  width: 100%;
+  height: min(42vh, 320px);
+  image-rendering: pixelated;
+  background: repeating-conic-gradient(#eef1f6 0 25%, white 0 50%) center / 16px 16px;
+  border-radius: 8px;
+}
+.singleSwitch {
+  display: block;
+  margin: 8px 0;
+  cursor: pointer;
+  color: var(--blue);
 }
