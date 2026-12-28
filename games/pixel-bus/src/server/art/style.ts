@@ -5,9 +5,10 @@
 //   硬边占比 = 四邻里有珠子与自己明度 L* 差 ≥ `HARD_EDGE_LIGHTNESS` 的珠子占比：明暗硬边（hard edge）铺得多，画面就
 //     处处抢眼、主体跳不出来；竞品用色相多、明度近的色块铺背景，强明暗只留给主体（RS 结论见 B2-0006 §9.1）。
 // 纯函数、确定。
+
+import { paletteDistance, rgbToLab } from "../../shared/artwork/color.ts";
+import type { Grid } from "../../shared/artwork/image.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/core/palette.ts";
-import { paletteDistance, rgbToLab } from "./color.ts";
-import type { Grid } from "./image.ts";
 
 export interface Style {
   /** 色，两位小数。 */

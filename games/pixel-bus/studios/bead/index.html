@@ -25,6 +25,7 @@
 </aside>
 <section class="workspace">
   <div class="tools"><h2 id="name">选择一张原图</h2><span id="dimensions"></span><div class="spacer"></div>
+  <button type="button" id="recrop" disabled>重新预裁剪</button>
   <button type="button" id="compare" title="拖动分隔线比较同一取景的原图和成图" disabled>对照</button>
   <label><input id="ruler" type="checkbox" checked> 标尺</label>
   <label><input id="codes" type="checkbox"> 色号</label>
@@ -73,18 +74,19 @@
  <h3>目标画幅</h3><div id="sizes"></div>
  <label class="row">构图<select id="composition"><option value="PRESET">按画幅默认</option><option value="SUBJECT">主体 · 可留空</option><option value="SCENE">场景 · 铺满</option></select></label>
  <div class="options">
- <label title="取每格中心，匹配游戏色卡"><input id="map" type="checkbox"> 采样映射</label>
+ <label title="关闭后每格取一个原像素。开启后取每格中心并匹配游戏色卡。"><input id="map" type="checkbox"> 采样取景</label>
  <label title="合并近色及超过画幅上限的颜色"><input id="merge" type="checkbox"> 自动合色</label>
  </div>
  <label class="row" id="limitRow" hidden>合色上限<input type="range" id="limit"><output id="limitValue" for="limit"></output></label>
- <label class="row" id="scaleRow" hidden>每格像素边长<input type="number" min="1" value="1" id="scale"></label>
+ <label class="row" id="scaleRow" hidden>每格边长（px）<input type="number" min="1" value="1" id="scale"></label>
+ <input type="range" min="1" id="spanScale" aria-label="调整取景范围" hidden>
  <div id="mapping" class="sub" hidden>中心采样，匹配游戏色卡。半透明按 128 分界。</div>
  <hr>
  <label class="row">名称<input id="title" maxlength="20" placeholder="新画作名称"></label>
  <label class="row">用途<select id="usage"></select></label>
  <div id="local" hidden>
  <label class="row">授权<input id="source" maxlength="500" placeholder="填写来源与授权"></label>
- <button type="button" id="register" class="link">将原料单独存为待审画作</button>
+ <button type="button" id="register" class="link">将工作图登记为待审画作</button>
  </div>
  <div class="sub" id="origin"></div>
  </div>
@@ -123,7 +125,7 @@
         <label>高 <input type="number" id="trimH" min="1"></label>
       </div>
       <strong>导入分辨率</strong>
-      <div class="trimSizes">
+      <div class="trimSizes" id="resChoices">
         <label><input type="radio" name="resolution" id="keepSize" checked> 保留原分辨率</label>
         <label><input type="radio" name="resolution" id="shrink"> 等比缩小</label>
       </div>
@@ -132,7 +134,7 @@
         <select id="longSide"><option>256</option><option selected>320</option><option>512</option><option>1024</option><option value="custom">自定义</option></select>
         <input type="number" min="1" id="customSide" aria-label="自定义最长边" hidden> px
       </div>
-      <label class="trimKind">图片类型<select id="inputKind"><option value="pixel">像素画</option><option value="photo">普通图片</option></select></label>
+      <p id="lockInfo" class="sub" hidden>库存原件保留原分辨率和来源。此处只选择区域，不修改原件。</p><label class="trimKind" id="inputKindRow">图片类型<select id="inputKind"><option value="pixel">像素画</option><option value="photo">普通图片</option></select></label>
       <p class="sub" id="kindHelp"></p>
       <div class="trimResult">
         <strong id="trimInfo"></strong>
@@ -141,7 +143,7 @@
       </div>
     </div>
   </div>
-  <div class="actions"><span class="sub">导入后再选关卡画幅。裁剪不会改动原文件。</span><span class="spacer"></span>
+  <div class="actions"><span class="sub">原文件保留在本机，之后可重新预裁剪。</span><span class="spacer"></span>
    <button type="button" id="cancelTrim">取消</button><button type="button" class="primary" id="whole">整图导入</button><button type="button" id="acceptTrim" class="primary">裁剪并导入</button></div>
 </dialog>
 <dialog id="inspect">

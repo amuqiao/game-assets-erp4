@@ -11,6 +11,7 @@ import {
   type ReportBlock,
   type z,
 } from "@erp4/sdk";
+import { type ArtSize, resolveArtSize } from "../../../shared/artwork/sizes.ts";
 import { SplitMix64, splitMix64 } from "../../../shared/core/random.ts";
 import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { ArtProceduralParams } from "../../job-schemas.ts";
@@ -19,7 +20,6 @@ import { artworkPng } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import { type ChainInfo, candidateItem, type Evaluated, inspectCandidate } from "../candidate.ts";
 import { routeRows } from "../chains/routes.ts";
-
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
@@ -32,7 +32,6 @@ import {
   pictureRow,
   step,
 } from "../report-parts.ts";
-import { type ArtSize, resolveArtSize } from "../sizes.ts";
 import { type Generated, generate } from "./generate.ts";
 import { type Knobs, resolveKnobs, SYMMETRY_TITLES, type Symmetry } from "./knobs.ts";
 

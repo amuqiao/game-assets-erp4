@@ -3,9 +3,9 @@ import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { evaluate } from "../../../src/server/art/evaluate.ts";
 import { pictureModelRef } from "../../../src/server/art/picture/index.ts";
-import { artSizeByKey } from "../../../src/server/art/sizes.ts";
-import { textureOf } from "../../../src/server/art/texture.ts";
 import { artworkEvaluateTool } from "../../../src/server/tools/artwork-evaluate.ts";
+import { artSizeByKey } from "../../../src/shared/artwork/sizes.ts";
+import { textureOf } from "../../../src/shared/artwork/texture.ts";
 
 /** 38×52 铺满：上下两半各三条竖带，6 色。 */
 const rows = Array.from({ length: 52 }, (_, y) =>

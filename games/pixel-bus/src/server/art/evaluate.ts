@@ -1,11 +1,12 @@
 // 评估器（B2-0006 §9）：所有出画链路共用的同一把尺子。一张候选网格 → 准入逐条 + 画面模型的读数、损失与命中 + 结构
 // 读数 + 参考分布距离（与竞品合并分布比，§9.1）。纯函数、确定；各链路直接调它，工具 `artwork_evaluate` 只是对外入口。保真分没有原图可比时传 null（缺项）。
+
+import { admissionChecks, type Check, failedChecks } from "../../shared/artwork/admission.ts";
+import type { Grid } from "../../shared/artwork/image.ts";
+import type { ArtSize } from "../../shared/artwork/sizes.ts";
 import { type StructureReadings, structureReadings } from "../../shared/features/index.ts";
-import { admissionChecks, type Check, failedChecks } from "./admission.ts";
-import type { Grid } from "./image.ts";
 import { assessPicture, type PictureAssessment } from "./picture/index.ts";
 import type { ReferenceDistances } from "./reference.ts";
-import type { ArtSize } from "./sizes.ts";
 
 export interface Evaluation {
   /** 准入逐条（B2-0005 §5）。 */

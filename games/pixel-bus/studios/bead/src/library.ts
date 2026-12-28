@@ -1,6 +1,9 @@
+import { ARCHIVE_BYTES } from "../../../src/shared/artwork/limits.ts";
+import type { Pixels } from "../../../src/shared/artwork/pixels.ts";
 import { encoded, type Item, type Local, original, search, tool } from "./api.ts";
 import { picture } from "./import.ts";
-import { MAX_SIDE } from "./work-image.ts";
+import { trim } from "./trim.ts";
+import { MAX_SIDE, type Rect } from "./work-image.ts";
 export function el(id: string) {
   const node = document.getElementById(id);
   if (!node) throw Error(`缺少工作台元素 #${id}`);
@@ -16,18 +19,35 @@ export type Asset = {
   image: string;
   item?: Item;
   photo?: boolean;
+  file?: File;
+  work?: Blob;
+  area?: Rect;
   key: string;
   width: number;
   height: number;
 };
 export const url = (image: string) => `data:image/png;base64,${image}`;
-export function library<Draft extends { asset: Asset }>(select: (asset: Asset, draft?: Draft) => boolean) {
+export function thumbnail(img: HTMLImageElement, entry: Asset) {
+  if (!entry.work) {
+    img.src = url(entry.image);
+    return;
+  }
+  const src = URL.createObjectURL(entry.work);
+  const release = () => URL.revokeObjectURL(src);
+  img.addEventListener("load", release, { once: true });
+  img.addEventListener("error", release, { once: true });
+  img.src = src;
+}
+export function library<Draft extends { asset: Asset }>(
+  select: (asset: Asset, pixels: Pixels, draft?: Draft) => boolean,
+) {
   let kind = "artwork",
     page = 1,
     selected = "",
     listing = 0,
     opening = 0;
   const local: Asset[] = [];
+  let active: Asset | undefined;
   const list = el("list");
   function mark() {
     for (const b of list.querySelectorAll<HTMLButtonElement>(".tile"))
@@ -36,19 +56,39 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
   async function open(entry: Asset, draft?: Draft) {
     const token = ++opening;
     try {
-      let image = entry.image;
-      if (entry.item) {
+      let image = entry.work ? await encoded(entry.work) : entry.image;
+      let file = entry.file;
+      if (entry.item && (!entry.area || draft)) {
         const response = await fetch(original(entry.item.id));
         if (!response.ok) throw Error(`读取原件失败 ${response.status}`);
-        image = await encoded(await response.blob());
+        const blob = await response.blob();
+        const originalImage = await encoded(blob);
+        if (draft && originalImage !== (file ? await encoded(file) : image)) throw Error("原件已变，无法恢复草稿");
+        file = new File([blob], entry.title + ".png", { type: "image/png" });
+        if (!entry.area) image = originalImage;
       }
+      if (!file)
+        file = new File([Uint8Array.from(atob(image), (c) => c.charCodeAt(0))], entry.title + ".png", {
+          type: "image/png",
+        });
       const img = new Image();
       img.src = url(image);
       await img.decode();
       if (token !== opening) return;
       if (img.naturalWidth > MAX_SIDE || img.naturalHeight > MAX_SIDE) throw Error(`原图边长不能超过 ${MAX_SIDE} 像素`);
-      if (draft && draft.asset.image !== image) throw Error("原件已变，无法恢复草稿");
-      if (!select({ ...entry, image, width: img.naturalWidth, height: img.naturalHeight }, draft)) return;
+      const canvas = document.createElement("canvas");
+      const { naturalWidth: width, naturalHeight: height } = img;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error("无法读取工作图像素");
+      ctx.drawImage(img, 0, 0);
+      const pixels = { width, height, data: new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer) };
+      canvas.width = canvas.height = 0;
+      const next = { ...entry, image, file, width, height, work: entry.work ?? file };
+      if (!select(next, pixels, draft)) return;
+      active = next;
+      input("recrop").disabled = false;
       selected = entry.key;
       mark();
     } catch (error) {
@@ -61,7 +101,8 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
     b.dataset.key = entry.key;
     const img = new Image();
     img.loading = "lazy";
-    img.src = entry.item ? original(entry.item.id) : url(entry.image);
+    if (entry.item) img.src = original(entry.item.id);
+    else thumbnail(img, entry);
     const label = document.createElement("span");
     label.textContent = entry.title;
     b.title = entry.name;
@@ -79,7 +120,11 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
     card.className = "asset";
     preview.className = "peek";
     preview.textContent = "预览";
-    preview.onclick = () => inspect(entry.title, img.src, undefined, () => void open(entry));
+    preview.onclick = () => {
+      const src = entry.work ? URL.createObjectURL(entry.work) : img.src;
+      if (entry.work) el("inspect").addEventListener("close", () => URL.revokeObjectURL(src), { once: true });
+      inspect(entry.title, src, undefined, () => void open(entry));
+    };
     card.append(b, preview);
     list.append(card);
   }
@@ -166,19 +211,19 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
     }
     importing = true;
     try {
-      const entries: (Local & { photo?: boolean })[] = [];
+      const entries: (Local & Pick<Asset, "photo" | "file" | "area" | "work">)[] = [];
       for (const file of files) {
         if (/\.zip$/i.test(file.name) && type !== "photo") {
+          if (file.size > ARCHIVE_BYTES) throw Error("ZIP 超过 512 KiB");
           const zip = await tool<{ entries: Local[] }>("art_unpack", { archive: await encoded(file) });
           entries.push(...zip.entries);
         } else {
           const asPhoto = type === "photo" || (type === "auto" && /\.(jpe?g|webp)$/i.test(file.name));
           const prepared = await picture(file, asPhoto, files.length === 1);
           if (!prepared) return;
-          const { image, photo } = prepared;
+          const { photo } = prepared;
           entries.push({
-            image,
-            photo,
+            ...prepared,
             name: photo ? file.name.replace(/\.\w+$/, ".png") : file.name,
             title: file.name
               .replace(/\.\w+$/i, "")
@@ -197,6 +242,40 @@ export function library<Draft extends { asset: Asset }>(select: (asset: Asset, d
       importing = false;
     }
   }
+  el("recrop").onclick = async () => {
+    if (importing || !active?.file) return;
+    importing = true;
+    const entry = active,
+      file = active.file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const longest = Math.max(entry.width, entry.height);
+        const previousLimit = entry.area && longest < Math.max(entry.area.w, entry.area.h) ? longest : undefined;
+        const chosen = await trim(bitmap, file, !!entry.photo, entry.area, !!entry.item, previousLimit);
+        if (!chosen || active !== entry) return;
+        const next = {
+          ...entry,
+          area: chosen.area,
+          image: "",
+          work: chosen.blob,
+          photo: chosen.photo,
+          key: crypto.randomUUID(),
+        };
+        if (!entry.item) {
+          local.unshift(next);
+          change("local");
+        }
+        await open(next);
+      } finally {
+        bitmap.close();
+      }
+    } catch (error) {
+      showError(error);
+    } finally {
+      importing = false;
+    }
+  };
   input("files").onchange = (e) => {
     const field = e.target as HTMLInputElement;
     if (field.files) void ingest(Array.from(field.files), field.dataset.input);

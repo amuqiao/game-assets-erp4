@@ -3,11 +3,11 @@
 // 入参只收行字符串，宽高由行推出；算法的前置条件（行数、等宽、键合法、至少一颗珠子）全部在入参校验里写全，
 // 调用方的错误得 422 而不是 500；边长上限保证一次调用在 api 进程里很快算完（工具没有超时）。
 import { defineTool, z } from "@erp4/sdk";
+import { textureOf } from "../../shared/artwork/texture.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/core/palette.ts";
 import { pictureReadings } from "../../shared/features/picture.ts";
 import { structureReadings } from "../../shared/features/structure.ts";
 import { referenceDistances } from "../art/reference.ts";
-import { textureOf } from "../art/texture.ts";
 
 const KEYS = PALETTE.map((c) => c.key).join("");
 /**

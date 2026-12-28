@@ -3,10 +3,10 @@
 // 只做无损读取，不清理、不换色、不缩放：评估器要量的就是这张图本身。颜色不在调色板里、透明度不是 0 或 255 的 PNG
 // 读不了，按入参错误返回（422），由调用方先映射到调色板。
 import { defineTool, z } from "@erp4/sdk";
+import { ART_SIZES } from "../../shared/artwork/sizes.ts";
 import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { SIZE_KEYS, type SizeKey } from "../../shared/sizes.ts";
 import { readArtworkPng } from "../art/artwork-file.ts";
-import { ART_SIZES } from "../art/sizes.ts";
 
 /** 一张 PNG 的 base64 上限：64×64 的调色板 PNG 远小于它。 */
 const DATA_MAX = 256 * 1024;

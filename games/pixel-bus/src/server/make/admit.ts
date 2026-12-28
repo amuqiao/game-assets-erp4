@@ -6,6 +6,9 @@
 //   → 由根种子在所选难度区间（取自难度模型） [lo + ε, hi − ε] 内抽目标点。胜率没有事前判据，准入不判不可达（B2-0010 §2）；
 //   `ceiling_dock` 只进报告。规格摘要对生效规格求（按尺寸解析后 + 模型名、版本、难度区间与 ε，B2-0008 §3）。
 import { createHash } from "node:crypto";
+import { admissionChecks, failedChecks, gridStats } from "../../shared/artwork/admission.ts";
+import { type MergeStep, mergeToN } from "../../shared/artwork/merge.ts";
+import { artSizeByKey, withTransparent } from "../../shared/artwork/sizes.ts";
 import {
   artworkFeatures,
   beadCounts,
@@ -29,10 +32,7 @@ import {
   slotRange,
   specKeyOf,
 } from "../../shared/index.ts";
-import { admissionChecks, failedChecks, gridStats } from "../art/admission.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
-import { type MergeStep, mergeToN } from "../art/merge.ts";
-import { artSizeByKey, withTransparent } from "../art/sizes.ts";
 import { DIFFICULTY_RULERS } from "../registries.ts";
 import { parseSpec } from "../spec.ts";
 

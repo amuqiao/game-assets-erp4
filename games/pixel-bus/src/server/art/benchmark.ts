@@ -2,10 +2,10 @@
 // 是数据常量（`reference-data.ts` 的 `RIVAL_BENCHMARK`）。报告用它画「与竞品对比」：每项读数换算到竞品区间上（P10 = 0、
 // P90 = 1），一眼看出哪项差、差多少。只作参照，不参与判定（判定是画面模型的区间）。
 import type { ReportBlock } from "@erp4/sdk";
+import type { Grid } from "../../shared/artwork/image.ts";
+import { textureOf } from "../../shared/artwork/texture.ts";
 import type { Evaluation } from "./evaluate.ts";
-import type { Grid } from "./image.ts";
 import { RIVAL_BENCHMARK } from "./reference-data.ts";
-import { textureOf } from "./texture.ts";
 
 export const BENCHMARK_TOPICS = ["画作可选色", "每层可选色", "区域分块", "纹理", "画风", "锁"] as const;
 export type BenchmarkTopic = (typeof BENCHMARK_TOPICS)[number];

@@ -1,6 +1,7 @@
 // 直接在目标格中心判定轮廓和色块，描边按格计算。小图省去细碎反光，大图保留宽色带。
+
+import type { Grid } from "../../../../shared/artwork/image.ts";
 import { EMPTY_CELL } from "../../../../shared/core/palette.ts";
-import type { Grid } from "../../image.ts";
 
 export const MOTIFS = { ladybug: "瓢虫", strawberry: "草莓", heart: "爱心", star: "星星" } as const;
 export type Motif = keyof typeof MOTIFS;

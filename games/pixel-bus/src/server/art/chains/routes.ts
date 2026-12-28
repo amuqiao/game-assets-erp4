@@ -1,5 +1,5 @@
 // 分类只用于检索、出处说明和对照。执行和入参仍由各自的 Job 声明负责。编号沿用历史登记，停用的编号不复用。
-import type { ART_CRAFT_SIZES } from "../sizes.ts";
+import type { ART_CRAFT_SIZES } from "../../../shared/artwork/sizes.ts";
 
 const families = { A: "外部成品", D: "程序绘制", E: "取景加工" } as const;
 type Reference = { name: string; url: string; use: string };

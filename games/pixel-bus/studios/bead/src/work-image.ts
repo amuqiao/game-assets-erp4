@@ -1,8 +1,8 @@
-import { MAX_WORK_BYTES } from "./api.ts";
+import { WORK_BYTES, WORK_SIDE } from "../../../src/shared/artwork/limits.ts";
 
 export type Rect = { x: number; y: number; w: number; h: number };
-export const MAX_SIDE = 2048;
-export const LIMIT_NOTE = `工作图单边最多 ${MAX_SIDE} px，PNG 最多 ${MAX_WORK_BYTES / 1024} KiB`;
+export const MAX_SIDE = WORK_SIDE;
+export const LIMIT_NOTE = `工作图单边最多 ${MAX_SIDE} px，PNG 最多 ${WORK_BYTES / 1024 / 1024} MiB`;
 
 export function workSize({ w, h }: Rect, limit?: number) {
   const scale = limit === undefined ? 1 : Math.min(1, limit / Math.max(w, h));

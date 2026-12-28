@@ -2,11 +2,11 @@
 // 判定与结构读数，所有出画链路的候选都用同一把尺子。只是一层声明，管线直接调函数，不调本工具。
 // 网格须等于预设尺寸（`picture_readings` 收任意网格；本工具要判准入与画面区间，所以要尺寸）。
 import { defineTool, z } from "@erp4/sdk";
+import { artSizeByKey, withTransparent } from "../../shared/artwork/sizes.ts";
+import { textureOf } from "../../shared/artwork/texture.ts";
 import { SIZE_KEYS, type SizeKey } from "../../shared/sizes.ts";
 import { evaluate } from "../art/evaluate.ts";
 import { PICTURE_KEYS, pictureModelRef } from "../art/picture/index.ts";
-import { artSizeByKey, withTransparent } from "../art/sizes.ts";
-import { textureOf } from "../art/texture.ts";
 import { Rows } from "./picture-readings.ts";
 
 const Input = z

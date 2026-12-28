@@ -1,11 +1,11 @@
 // 程序 Q 版（B2-0016 §7）：同参数同种子同网格；铺满、调色板键合法、颜色数等于给定值；
 // 给定的旋钮原样使用，不填的按画幅预算在推荐区间里；17×18 以原格头像保留透明边界与五官。
 import { describe, expect, test } from "vitest";
-import { admissionChecks } from "../../../src/server/art/admission.ts";
 import { readArtworkPng } from "../../../src/server/art/artwork-file.ts";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, generateChibi } from "../../../src/server/art/chains/chibi/generate.ts";
 import { artChibi, chibiColorRange, chibiKnobs } from "../../../src/server/art/chains/chibi/index.ts";
-import { ART_SIZES, artSizeByKey } from "../../../src/server/art/sizes.ts";
+import { admissionChecks } from "../../../src/shared/artwork/admission.ts";
+import { ART_SIZES, artSizeByKey } from "../../../src/shared/artwork/sizes.ts";
 import { PALETTE } from "../../../src/shared/core/palette.ts";
 import { SplitMix64 } from "../../../src/shared/core/random.ts";
 import { runLeaf } from "../support/jobs.ts";

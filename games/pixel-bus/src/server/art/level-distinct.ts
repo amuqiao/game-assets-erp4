@@ -1,8 +1,9 @@
 // 关卡同图色差检查（B2-0005 §3）：一关里用到的颜色两两 CIEDE2000 是否 ≥ `PICTURE_MIN_DELTA_E`。出关阶段由
 // `mergeToN` 保证；本函数用来核对已发布的关卡（只报告，不改关、不删关），并列出重新出关时 `mergeToN` 会做的合并。
+
+import type { Grid } from "../../shared/artwork/image.ts";
+import { closestPair, type MergeStep, mergeToN } from "../../shared/artwork/merge.ts";
 import { PICTURE_MIN_DELTA_E } from "../../shared/limits.ts";
-import type { Grid } from "./image.ts";
-import { closestPair, type MergeStep, mergeToN } from "./merge.ts";
 
 export interface LevelDistinctReading {
   readonly id: number;

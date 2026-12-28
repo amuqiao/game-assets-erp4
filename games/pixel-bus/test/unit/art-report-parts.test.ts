@@ -3,7 +3,7 @@ import type { ReportBlock } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { evaluate } from "../../src/server/art/evaluate.ts";
 import { numberSteps, pictureMetricsTable, pictureRow, step } from "../../src/server/art/report-parts.ts";
-import { artSizeByKey } from "../../src/server/art/sizes.ts";
+import { artSizeByKey } from "../../src/shared/artwork/sizes.ts";
 import { calmBackdropGrid } from "./support/layer-grids.ts";
 
 const picture = evaluate(calmBackdropGrid(38, 52), artSizeByKey("s38x52"), null).picture;

@@ -3,15 +3,16 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
+import { accentColors, admissionChecks, failedChecks, gridStats } from "../../shared/artwork/admission.ts";
+import type { Grid } from "../../shared/artwork/image.ts";
+import { readArtworkImage } from "../../shared/artwork/pixels.ts";
+import { ART_SIZES, type ArtSize, withTransparent } from "../../shared/artwork/sizes.ts";
+import { textureOf } from "../../shared/artwork/texture.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/core/palette.ts";
 import { artworkFeatures, OCCLUSION_SCALE, structureReadings } from "../../shared/features/index.ts";
 import type { Usage } from "../usage.ts";
-import { accentColors, admissionChecks, failedChecks, gridStats } from "./admission.ts";
-import type { Grid } from "./image.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment } from "./picture/index.ts";
 import { referenceDistances } from "./reference.ts";
-import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
-import { textureOf } from "./texture.ts";
 
 export const PNG_MEDIA_TYPE = "image/png";
 
@@ -28,9 +29,6 @@ export function artworkPng(grid: Grid): Uint8Array {
   return encodePng({ width: grid.width, height: grid.height, data });
 }
 
-const byRgb = new Map(PALETTE.map((c) => [(c.rgb[0] << 16) | (c.rgb[1] << 8) | c.rgb[2], c.key]));
-const SHOWN = 3;
-
 /** 读回画作 PNG 的网格，或它不是画作的原因（坏文件是原因，不抛错）。 */
 export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: string[] } {
   let image: ReturnType<typeof decodePng>;
@@ -41,31 +39,6 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
     throw error;
   }
   return readArtworkImage(image);
-}
-
-export function readArtworkImage(image: ReturnType<typeof decodePng>): { grid: Grid } | { problems: string[] } {
-  const rows: string[] = [];
-  const bad: string[] = [];
-  let badCount = 0;
-  for (let y = 0; y < image.height; y++) {
-    let row = "";
-    for (let x = 0; x < image.width; x++) {
-      const o = (y * image.width + x) * 4;
-      const [r, g, b, a] = [image.data[o], image.data[o + 1], image.data[o + 2], image.data[o + 3]] as number[];
-      const key = a === 255 ? byRgb.get(((r as number) << 16) | ((g as number) << 8) | (b as number)) : undefined;
-      if (a === 0) row += EMPTY_CELL;
-      else if (key !== undefined) row += key;
-      else {
-        badCount += 1;
-        if (bad.length < SHOWN) bad.push(`(${x},${y}) rgba(${r},${g},${b},${a})`);
-        row += EMPTY_CELL;
-      }
-    }
-    rows.push(row);
-  }
-  if (badCount > 0)
-    return { problems: [`${badCount} 个像素既不是不透明的调色板颜色，也不是全透明，如 ${bad.join("、")}`] };
-  return { grid: { width: image.width, height: image.height, rows } };
 }
 
 /** 画作来源（B2-0005 §3，R23）：现行为外部导入或程序画，其余只见于旧件。 */

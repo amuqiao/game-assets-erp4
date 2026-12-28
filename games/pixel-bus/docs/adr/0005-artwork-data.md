@@ -70,7 +70,7 @@
 
 旧件另有 `generated`（AI 整图）与 `composed`（角色与背景合成），只供查看、审核和出关。准入不过以 `PIXEL_BUS_ARTWORK_NOT_ADMITTED` 失败，逐条写原因，不可重试。集成与端到端用 `art_import` 导入夹具画作再出关，外部 HTTP 一律 msw。
 
-### 4. 合并颜色（纯函数，`src/server/art/merge.ts`）
+### 4. 合并颜色（纯函数，`src/shared/artwork/merge.ts`）
 
 程序画落件时合并到该尺寸的颜色上限并消掉同图近色，出关时用同一判据合并到 N（R28）。导入的画作不经这一步，入库时逐格不变。**不因珠子少而合并**。
 

@@ -1,7 +1,7 @@
 import { jsonSchemaOf } from "@erp4/sdk";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../module.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "../../src/server/art/sizes.ts";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../../src/shared/artwork/sizes.ts";
 import { SIZE_KEYS } from "../../src/shared/sizes.ts";
 
 test("artwork capabilities use the same supported sizes as production parameters", () => {

@@ -3,9 +3,9 @@
 // 叶子键整体替换、只能换难度区间；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
-import { artSizeByKey } from "../../src/server/art/sizes.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import { parseSpec } from "../../src/server/spec.ts";
+import { artSizeByKey } from "../../src/shared/artwork/sizes.ts";
 import {
   BLIND_MAX_DEFAULT,
   checkSpec,

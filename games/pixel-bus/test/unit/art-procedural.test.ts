@@ -9,8 +9,8 @@ import {
   proceduralCandidates,
   resolveKnobs,
 } from "../../src/server/art/procedural/index.ts";
-import { ART_SIZES } from "../../src/server/art/sizes.ts";
 import { ArtProceduralParams, artProcedural, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
+import { ART_SIZES } from "../../src/shared/artwork/sizes.ts";
 import { PALETTE } from "../../src/shared/core/palette.ts";
 import { SplitMix64 } from "../../src/shared/core/random.ts";
 import { runLeaf } from "./support/jobs.ts";

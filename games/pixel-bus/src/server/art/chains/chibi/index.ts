@@ -2,8 +2,8 @@
 // 叠在色带与远景物件组成的背景上。做法与旋钮见 `generate.ts`。纯程序、免费、确定。
 // 绘制继续使用分层形状与自动描边，不依赖额外的通用渲染库。
 import { z } from "@erp4/sdk";
+import { ART_CRAFT_SIZES, type ArtSize, artSizeByKey } from "../../../../shared/artwork/sizes.ts";
 import { SplitMix64, splitMix64 } from "../../../../shared/core/random.ts";
-import { ART_CRAFT_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain } from "../kit.ts";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, type ChibiKnobs, generateChibi } from "./generate.ts";
 

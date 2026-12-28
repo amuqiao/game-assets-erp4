@@ -11,14 +11,22 @@ import {
   type ReportBlock,
   z,
 } from "@erp4/sdk";
+import type { Grid } from "../../../shared/artwork/image.ts";
+import { mergeToN } from "../../../shared/artwork/merge.ts";
+import {
+  type ArtSize,
+  artSizeByKey,
+  artSizeTitle,
+  type Composition,
+  type ImportComposition,
+  resolveArtSize,
+} from "../../../shared/artwork/sizes.ts";
 import { JOB_NAMESPACE } from "../../../shared/game.ts";
 import { DEFAULT_SIZE } from "../../../shared/sizes.ts";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
 import { artworkPng } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import { type ChainCandidate, type ChainInfo, candidateItem, type Evaluated, inspectCandidate } from "../candidate.ts";
-import type { Grid } from "../image.ts";
-import { mergeToN } from "../merge.ts";
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
@@ -34,14 +42,6 @@ import {
   pictureRow,
   step,
 } from "../report-parts.ts";
-import {
-  type ArtSize,
-  artSizeByKey,
-  artSizeTitle,
-  type Composition,
-  type ImportComposition,
-  resolveArtSize,
-} from "../sizes.ts";
 import { routeRows } from "./routes.ts";
 
 export type { ChainCandidate, ChainInfo } from "../candidate.ts";

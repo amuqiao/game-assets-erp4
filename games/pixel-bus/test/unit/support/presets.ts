@@ -2,7 +2,7 @@
 // 不依赖生图。17×18 取留空的单主体（cat，3 色）；其余取铺满的场景（14×19，7 色），38×42 与 38×52 再把右半边的
 // 每种颜色换成与全图所有颜色色差都不小于 `PICTURE_MIN_DELTA_E` 的新键（颜色翻倍到 14 色），让颜色数落进该尺寸的区间。
 import { readFileSync } from "node:fs";
-import { paletteDistance } from "../../../src/server/art/color.ts";
+import { paletteDistance } from "../../../src/shared/artwork/color.ts";
 import { PALETTE, type SizeKey, sizePreset } from "../../../src/shared/index.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
 

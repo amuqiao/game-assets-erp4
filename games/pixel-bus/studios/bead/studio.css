@@ -1168,3 +1168,8 @@ figure img {
   cursor: pointer;
   color: var(--blue);
 }
+
+#spanScale {
+  width: 100%;
+  margin: 4px 0;
+}

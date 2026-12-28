@@ -1,7 +1,9 @@
+import { decodePng, encodePng } from "@erp4/sdk/png";
 import { expect, test } from "vitest";
 import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file.ts";
 import { artProcess, artProcessBatch } from "../../../src/server/art/chains/process/index.ts";
-import { cropTool, readings } from "../../../src/server/tools/art-crop-candidates.ts";
+import { cropTool } from "../../../src/server/tools/art-crop-candidates.ts";
+import { preview as localPreview, readings, sample } from "../../../src/shared/artwork/crop.ts";
 import { runLeaf } from "../support/jobs.ts";
 import { PRESET_SIZES, presetGrid } from "../support/presets.ts";
 
@@ -129,4 +131,71 @@ test("preview readings use four neighbors, exclude empty cells and expose actual
     single_cells: [],
     pairs: [],
   });
+});
+
+test("local samples replay mapping, merges and edits exactly without the working PNG", async () => {
+  const grid = presetGrid("s17x18");
+  const doubled = grid.rows.flatMap((row) => Array(2).fill([...row].map((c) => c + c).join("")));
+  const image = decodePng(artworkPng({ width: 34, height: 36, rows: doubled }));
+  const frame = cropTool.input.parse({
+    image: params.image,
+    x: 0,
+    y: 0,
+    size: grid.size,
+    scale: 2,
+    map: true,
+    merge: true,
+    edits: [{ x: 0, y: 0, color: "a" }],
+  });
+  const { image: _, suggest: __, ...settings } = frame;
+  const result = localPreview(image, settings);
+  const raw = sample(image, settings);
+  if (typeof raw === "string") throw Error(raw);
+  const samples = { width: 3000, height: 2000, rgba: Buffer.from(raw).toString("base64") };
+  const payload = { ...settings, x: 2350, y: 1940, title: "取景", source: "自绘", samples, expected_rows: result.rows };
+  const [item] = (await runLeaf(artProcess, payload)).items;
+  if (!item) throw Error("Missing output");
+  expect(readArtworkPng(item.content.bytes)).toMatchObject({ grid: { rows: result.rows } });
+  for (const bad of [
+    { source: "" },
+    { x: 2980 },
+    { image: params.image },
+    { samples: { ...samples, rgba: "AAAA" } },
+    { expected_rows: ["wrong"] },
+  ]) {
+    expect(artProcess.params.safeParse({ ...payload, ...bad }).success).toBe(false);
+  }
+});
+
+test("registered pre-crop uses original coordinates and stays within its selected area", async () => {
+  const grid = presetGrid("s17x18");
+  const source = decodePng(artworkPng(grid));
+  const data = new Uint8Array(2051 * 18 * 4);
+  for (let y = 0; y < 18; y++) data.set(source.data.subarray(y * 68, (y + 1) * 68), (2051 * y + 2034) * 4);
+  const content = encodePng({ width: 2051, height: 18, data, max_dimension: 4096 });
+  const painting = {
+    item_id: "source",
+    product: "source_artwork",
+    media_type: "image/png",
+    attributes: { name: "原图" },
+    content,
+  };
+  const payload = {
+    title: "取景",
+    area: { x: 2033, y: 0, width: 18, height: 18 },
+    x: 1,
+    y: 0,
+    size: grid.size,
+    expected_rows: grid.rows,
+  };
+  const [item] = (await runLeaf(artProcess, payload, { inputs: { painting: [painting] } })).items;
+  if (!item) throw Error("Missing output");
+  expect(readArtworkPng(item.content.bytes)).toMatchObject({ grid: { rows: grid.rows } });
+  expect(artProcess.params.safeParse({ ...payload, painting: "source", x: 2 }).success).toBe(false);
+  await expect(
+    runLeaf(artProcess, { ...payload, expected_rows: ["wrong"] }, { inputs: { painting: [painting] } }),
+  ).rejects.toThrow(/格阵不一致/);
+  await expect(
+    runLeaf(artProcess, { ...payload, area: { ...payload.area, x: 2034 } }, { inputs: { painting: [painting] } }),
+  ).rejects.toThrow(/超出原件/);
 });

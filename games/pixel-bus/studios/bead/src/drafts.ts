@@ -22,7 +22,7 @@ export type Draft = {
   edits: { x: number; y: number; color: string }[];
 };
 
-// 只存工作副本。按原料分开，下次打开必须重新通过工具预览。
+// 原文件和工作 PNG 用 File/Blob 持久化，避免每次拖动都复制 Base64 文本。恢复时重新计算预览。
 let db: Promise<IDBDatabase> | undefined;
 function database() {
   db ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -42,7 +42,10 @@ async function run<T>(mode: IDBTransactionMode, query: (store: IDBObjectStore) =
     tx.onabort = () => reject(tx.error);
   });
 }
-export const saveDraft = (draft: Draft) => run("readwrite", (s) => s.put(draft, draft.id));
+export const saveDraft = (draft: Draft) =>
+  run("readwrite", (s) =>
+    s.put(draft.asset.work ? { ...draft, asset: { ...draft.asset, image: "" } } : draft, draft.id),
+  );
 export const removeDraft = (id: string) => run("readwrite", (s) => s.delete(id));
 export const drafts = async () =>
   ((await run("readonly", (s) => s.getAll())) as Draft[]).sort((a, b) => b.time - a.time);

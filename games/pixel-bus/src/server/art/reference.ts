@@ -1,7 +1,8 @@
 // 与竞品参考分布的距离（B2-0006 §9.1）：定义在 `shared/features/reference.ts`，竞品合并分布是数据（`reference-data.ts`）。
 // 画面模型（38 宽两档作上限守卫）、评估器、画作属性与工具共用这一处。
+
+import type { Grid } from "../../shared/artwork/image.ts";
 import { areaW1, patternKl } from "../../shared/features/index.ts";
-import type { Grid } from "./image.ts";
 import { RIVAL_REFERENCE } from "./reference-data.ts";
 
 export interface ReferenceDistances {

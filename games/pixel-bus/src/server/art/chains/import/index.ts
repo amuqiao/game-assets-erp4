@@ -2,16 +2,21 @@
 
 import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngArchiveError, PngError } from "@erp4/sdk/png";
+import { admissionChecks, failedChecks, gridStats } from "../../../../shared/artwork/admission.ts";
+import type { Grid } from "../../../../shared/artwork/image.ts";
+import { readArtworkImage } from "../../../../shared/artwork/pixels.ts";
+import {
+  ART_SIZES,
+  IMPORT_COMPOSITION,
+  type ImportComposition,
+  resolveArtSize,
+} from "../../../../shared/artwork/sizes.ts";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { SIZE_PRESETS, type SizeKey, sizeOf } from "../../../../shared/sizes.ts";
 import { ART_TITLE_MAX } from "../../../job-schemas.ts";
 import { USAGES } from "../../../usage.ts";
-import { admissionChecks, failedChecks, gridStats } from "../../admission.ts";
 import { BASE64_MAX, IMPORT_BATCH_MAX, IMPORT_PNG_MAX, unpackPictures } from "../../archive.ts";
-import { readArtworkImage } from "../../artwork-file.ts";
-import type { Grid } from "../../image.ts";
 import { step } from "../../report-parts.ts";
-import { ART_SIZES, IMPORT_COMPOSITION, type ImportComposition, resolveArtSize } from "../../sizes.ts";
 import { type ChainInfo, finishSingle } from "../kit.ts";
 import { type BeadOutput, readBeadOutput, traceStep } from "./trace.ts";
 

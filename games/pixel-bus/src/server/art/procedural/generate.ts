@@ -9,10 +9,11 @@
 //          之后有未用的颜色，就按序号把它指派给「块数最多的颜色里可保留内核最大的一块」（不描边时仍选最小块）（平局取色序号小、块序号小），直到每色一块。
 //   描边   1：每对四邻异色格里改一格为墙色——竖向改上格，横向改离中轴远的那格（左右对称不被破坏）；2：两格都改。
 // 描边吃空某块、某色因此消失时不补，交出时如实报颜色数（链路据此拒收）。
+
+import { PALETTE_LAB, paletteDistance } from "../../../shared/artwork/color.ts";
+import type { Grid } from "../../../shared/artwork/image.ts";
 import { EMPTY_CELL, PALETTE } from "../../../shared/core/palette.ts";
 import { SplitMix64, splitMix64 } from "../../../shared/core/random.ts";
-import { PALETTE_LAB, paletteDistance } from "../color.ts";
-import type { Grid } from "../image.ts";
 import { type Knobs, unit } from "./knobs.ts";
 
 /** Gibbs 采样的轮数。 */

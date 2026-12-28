@@ -14,7 +14,14 @@ for (const p of SIZE_PRESETS)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
 
 // 在原文件坐标中选区。只用缩略画布显示，输出直接从原始位图截取一次。
-export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<Prepared | null> {
+export function trim(
+  bitmap: ImageBitmap,
+  file: File,
+  photo: boolean,
+  previous?: Rect,
+  registered = false,
+  previousLimit?: number,
+): Promise<Prepared | null> {
   const { width: W, height: H } = bitmap;
   const dialog = element("cropDialog") as HTMLDialogElement,
     area = element("trimArea"),
@@ -48,7 +55,7 @@ export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<P
   const result = new Promise<Prepared | null>((done) => {
     resolve = done;
   });
-  const output = resolution(file, bitmap, photo, (value) => finish(value));
+  const output = resolution(file, bitmap, photo, (value) => finish(value), registered, previousLimit);
   function finish(value: Prepared | null) {
     observer.disconnect();
     output.stop();
@@ -151,6 +158,7 @@ export function trim(bitmap: ImageBitmap, file: File, photo: boolean): Promise<P
   };
   ratio.value = "free";
   reset();
+  if (previous) show(previous);
   element("closeTrim").onclick = element("cancelTrim").onclick = () => finish(null);
   dialog.oncancel = (e) => {
     e.preventDefault();

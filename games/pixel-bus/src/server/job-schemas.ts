@@ -2,10 +2,10 @@
 // `pixel-bus-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, itemRef, z } from "@erp4/sdk";
+import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle, resolveArtSize } from "../shared/artwork/sizes.ts";
 import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
 import { PICK_CRAFTS } from "./art/pick-craft.ts";
 import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
-import { ART_CRAFT_SIZES, ART_SIZES, artSizeByKey, artSizeTitle, resolveArtSize } from "./art/sizes.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { USAGES } from "./usage.ts";
 

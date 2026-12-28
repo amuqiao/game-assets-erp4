@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { deltaE2000, type Lab } from "../../src/server/art/color.ts";
 import { readLevelDistinct } from "../../src/server/art/level-distinct.ts";
+import { deltaE2000, type Lab } from "../../src/shared/artwork/color.ts";
 import { PALETTE } from "../../src/shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../src/shared/limits.ts";
 

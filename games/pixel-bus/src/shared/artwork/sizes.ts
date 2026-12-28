@@ -2,7 +2,7 @@
 // 这里只补画作独有的构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）。颜色上限约束用色与合色；下限是
 // 「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在画作阶段只用于属性 `accent_colors` 与特征（按预设默认
 // Smax，S4）。
-import { SIZE_KEYS, SIZE_PRESETS, type SizeKey } from "../../shared/sizes.ts";
+import { SIZE_KEYS, SIZE_PRESETS, type SizeKey } from "../sizes.ts";
 
 /** 构图：`SUBJECT` 单主体留空，`SCENE` 铺满场景。 */
 export type Composition = "SUBJECT" | "SCENE";

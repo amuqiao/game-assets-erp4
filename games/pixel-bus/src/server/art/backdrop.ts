@@ -1,14 +1,14 @@
 // 旧背景件的内容校验（B2-0017）：铺满的调色板像素画，格数等于预设尺寸，原件同画作（`artworkPng`）。已停止生产，读数只用来
 // 核对库存件的属性与原件一致。
 import type { AttributeValues } from "@erp4/sdk";
+import { gridStats } from "../../shared/artwork/admission.ts";
+import type { Grid } from "../../shared/artwork/image.ts";
+import { ART_SIZES } from "../../shared/artwork/sizes.ts";
+import { textureOf } from "../../shared/artwork/texture.ts";
 import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { isolatedShare } from "../../shared/features/index.ts";
-import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
-import type { Grid } from "./image.ts";
-import { ART_SIZES } from "./sizes.ts";
 import { styleOf } from "./style.ts";
-import { textureOf } from "./texture.ts";
 
 /** 由网格量得的背景读数。 */
 export function backdropReadings(grid: Grid) {

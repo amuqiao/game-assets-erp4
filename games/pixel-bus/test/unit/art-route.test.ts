@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../module.ts";
 import { routeInfo, routeRows } from "../../src/server/art/chains/routes.ts";
-import { ART_CRAFT_SIZES } from "../../src/server/art/sizes.ts";
+import { ART_CRAFT_SIZES } from "../../src/shared/artwork/sizes.ts";
 
 test("every registered art method has a unique route and usable reference notes", () => {
   const codes = new Set<string>();

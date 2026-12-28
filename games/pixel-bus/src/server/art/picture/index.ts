@@ -3,15 +3,15 @@
 // 进损失的项（`keys`），不进损失的读数只记录。现行模型只有一个（`PICTURE_MODEL`，普通常量，不登记：ADR-0027 §10），
 // 身份 `picture_model/key@版本` 写进画作属性与报告；换口径即换名（读数不再与旧件可比）。
 
+import type { Grid } from "../../../shared/artwork/image.ts";
+import type { ArtSize, Composition } from "../../../shared/artwork/sizes.ts";
+import { ART_CELLS_MAX } from "../../../shared/artwork/sizes.ts";
+import { textureOf } from "../../../shared/artwork/texture.ts";
 import { PALETTE_SIZE } from "../../../shared/core/limits.ts";
 import { AREA_BINS, CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
-import type { Grid } from "../image.ts";
 import { referenceDistances } from "../reference.ts";
-import type { ArtSize, Composition } from "../sizes.ts";
-import { ART_CELLS_MAX } from "../sizes.ts";
 import { styleOf } from "../style.ts";
-import { textureOf } from "../texture.ts";
 
 /** 可以进损失的读数（全集）；哪些进由模型的 `keys` 定。 */
 export const PICTURE_KEYS = [

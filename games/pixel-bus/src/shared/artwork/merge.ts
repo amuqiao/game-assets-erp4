@@ -6,8 +6,8 @@
 //   `PICTURE_MIN_DELTA_E`（调色板里有近似色，B2-0005 §3）；颜色数已够但还有近似色对时，只在近似色对里挑。
 // 不因珠子少而合并（点缀色原样保留）。每一步记保真分：与输入网格逐格一致的珠子格占全部珠子格的比例。
 
-import { EMPTY_CELL, PALETTE } from "../../shared/core/palette.ts";
-import { PICTURE_MIN_DELTA_E } from "../../shared/limits.ts";
+import { EMPTY_CELL, PALETTE } from "../core/palette.ts";
+import { PICTURE_MIN_DELTA_E } from "../limits.ts";
 import { paletteDistance } from "./color.ts";
 import type { Grid } from "./image.ts";
 

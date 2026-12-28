@@ -1,8 +1,9 @@
 import { PngArchiveError, readPngArchive } from "@erp4/sdk/png";
+import { ARCHIVE_BYTES } from "../../shared/artwork/limits.ts";
 import { ART_TITLE_MAX } from "../job-schemas.ts";
 
 /** 单张上限（PNG 字节）：成品每格一像素，正常只有几 KB。 */
-export const IMPORT_PNG_MAX = 512 * 1024;
+export const IMPORT_PNG_MAX = ARCHIVE_BYTES;
 export const BASE64_MAX = Math.ceil(IMPORT_PNG_MAX / 3) * 4;
 /** 一批至多几张。 */
 export const IMPORT_BATCH_MAX = 50;

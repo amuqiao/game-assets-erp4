@@ -5,7 +5,6 @@
 import { type AnyJobDeclaration, defineGame, modelAsset, type ProductionMethod } from "@erp4/sdk";
 import { artProcess, artProcessBatch } from "./src/server/art/chains/process/index.ts";
 import { routeInfo } from "./src/server/art/chains/routes.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "./src/server/art/sizes.ts";
 import { audioBatch, audioConformBatch, audioDesign, audioGenerateBatch } from "./src/server/audio/batch.ts";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import { PIXEL_BUS_ERRORS } from "./src/server/errors.ts";
@@ -34,6 +33,7 @@ import { STUDIOS } from "./src/server/studios.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { homeTitleJob } from "./src/server/title-job.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
+import { ART_CRAFT_SIZES, artSizeByKey } from "./src/shared/artwork/sizes.ts";
 import { GAME_ID } from "./src/shared/game.ts";
 
 // 外部（apps/server 测试、游戏测试）按这些名字引用声明，保持从 module.ts 可取。

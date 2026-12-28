@@ -4,7 +4,7 @@
 //   平坦区孤点占比 = 孤立珠（四邻都不同色，空格与画外算不同）里四邻同为一种颜色的比例（B2-0006 §9.1）：竞品的孤点多在
 //                    描边、花纹交界处，往平坦色块里撒点凑孤立像素率时它会显著变大。没有孤立珠时为 0。
 // 开发库 26 张场景画边界密度 0.24–0.50、平均块 4–18 珠；B2-0006 的遮挡特征在它们上面全部饱和，分不出这两类。
-import { EMPTY_CELL } from "../../shared/core/palette.ts";
+import { EMPTY_CELL } from "../core/palette.ts";
 import type { Grid } from "./image.ts";
 
 export interface Texture {

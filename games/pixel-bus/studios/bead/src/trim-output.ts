@@ -1,10 +1,17 @@
+import { WORK_BYTES } from "../../../src/shared/artwork/limits.ts";
 import { SIZE_PRESETS } from "../../../src/shared/sizes.ts";
-import { MAX_WORK_BYTES } from "./api.ts";
 import { LIMIT_NOTE, MAX_SIDE, type Rect, workImage, workSize } from "./work-image.ts";
 
-export type Prepared = { blob: Blob; photo: boolean };
+export type Prepared = { blob: Blob; photo: boolean; area: Rect };
 
-export function resolution(file: File, bitmap: ImageBitmap, photo: boolean, finish: (value: Prepared) => void) {
+export function resolution(
+  file: File,
+  bitmap: ImageBitmap,
+  photo: boolean,
+  finish: (value: Prepared) => void,
+  registered: boolean,
+  previousLimit?: number,
+) {
   const control = (id: string) => document.getElementById(id) as HTMLInputElement;
   const keep = control("keepSize"),
     shrink = control("shrink"),
@@ -19,10 +26,21 @@ export function resolution(file: File, bitmap: ImageBitmap, photo: boolean, fini
   let token = 0,
     timer = 0;
   keep.checked = true;
+  control("resChoices").hidden = registered;
+  control("inputKindRow").hidden = registered;
+  control("lockInfo").hidden = !registered;
   kind.value = photo ? "photo" : "pixel";
   cap.value = "320";
   custom.value = "512";
   custom.max = String(MAX_SIDE);
+  if (previousLimit && !registered) {
+    shrink.checked = true;
+    cap.value = String(previousLimit);
+    if (!cap.value) {
+      cap.value = "custom";
+      custom.value = String(previousLimit);
+    }
+  }
   function stop() {
     token++;
     clearTimeout(timer);
@@ -34,6 +52,7 @@ export function resolution(file: File, bitmap: ImageBitmap, photo: boolean, fini
     const isPhoto = kind.value === "photo";
     const complete = rect.w === bitmap.width && rect.h === bitmap.height;
     const limit = keep.checked ? undefined : Number(cap.value === "custom" ? custom.value : cap.value);
+    control("kindHelp").hidden = registered;
     control("kindHelp").textContent = isPhoto
       ? "缩小时平滑采样。取景时默认映射色卡、合色。"
       : "缩小时取最近像素。取景时默认保留原色。";
@@ -78,10 +97,13 @@ export function resolution(file: File, bitmap: ImageBitmap, photo: boolean, fini
       try {
         const blob = await workImage(file, bitmap, rect, isPhoto, limit);
         if (request !== token) return;
-        const bytes = `PNG ${(blob.size / 1024).toFixed(1)} KiB`;
-        if (blob.size > MAX_WORK_BYTES) {
-          const target = Math.min(longest - 1, Math.floor(longest * Math.sqrt(MAX_WORK_BYTES / blob.size) * 0.94));
-          warn(`${bytes}，超过 ${MAX_WORK_BYTES / 1024} KiB。可裁剪或缩小。`, Math.max(1, target));
+        const bytes =
+          blob.size >= 1024 * 1024
+            ? `PNG ${(blob.size / 1024 / 1024).toFixed(2)} MiB`
+            : `PNG ${(blob.size / 1024).toFixed(1)} KiB`;
+        if (!registered && blob.size > WORK_BYTES) {
+          const target = Math.min(longest - 1, Math.floor(longest * Math.sqrt(WORK_BYTES / blob.size) * 0.94));
+          warn(`${bytes}，超过 16 MiB，请缩小选区。`, Math.max(1, target));
           return;
         }
         const fits = SIZE_PRESETS.some((s) => s.width <= size.w && s.height <= size.h);
@@ -89,7 +111,7 @@ export function resolution(file: File, bitmap: ImageBitmap, photo: boolean, fini
           bytes + (!fits ? " · 小于最小画幅" : limit && size.scale === 1 ? " · 未超过上限，保持原尺寸" : "");
         const active = complete ? whole : accept;
         active.disabled = false;
-        active.onclick = () => finish({ blob, photo: isPhoto });
+        active.onclick = () => finish({ blob, photo: isPhoto, area: rect });
       } catch (error) {
         if (request === token) warn(error instanceof Error ? error.message : String(error));
       }

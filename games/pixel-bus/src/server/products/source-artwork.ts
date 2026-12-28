@@ -1,6 +1,7 @@
 import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
+import { decodePng, PngError } from "@erp4/sdk/png";
 import { hasPngTrace } from "@erp4/sdk/png/trace";
-import { measureReferenceImage, validateReferenceImage } from "../style/content.ts";
+import { WORK_SIDE } from "../../shared/artwork/limits.ts";
 
 /** 外部画好的高清画作，导入后独立审核。采用只批准这张图，不自动批准关卡画作。`artwork` 的来源角色 `painting` 指向它。 */
 export const sourceArtwork = defineProduct({
@@ -25,7 +26,7 @@ export const sourceArtwork = defineProduct({
       name: "width",
       title: "宽",
       type: "INTEGER",
-      constraints: { min: 1, max: 2048 },
+      constraints: { min: 1, max: WORK_SIDE },
       unit: "px",
       required: true,
       source: "MEASURED",
@@ -35,7 +36,7 @@ export const sourceArtwork = defineProduct({
       name: "height",
       title: "高",
       type: "INTEGER",
-      constraints: { min: 1, max: 2048 },
+      constraints: { min: 1, max: WORK_SIDE },
       unit: "px",
       required: true,
       source: "MEASURED",
@@ -59,14 +60,17 @@ export const sourceArtwork = defineProduct({
   ],
   importable: true,
   validate_content(bytes) {
-    const problems = validateReferenceImage(bytes);
-    if (problems.length) return problems;
     try {
+      decodePng(bytes, { max_dimension: WORK_SIDE });
       return hasPngTrace(bytes) ? ["请导入原始 PNG，已带来源的成品请用「导入关卡画作」"] : [];
     } catch (error) {
+      if (error instanceof PngError) return [`不是可用的 PNG：${error.message}`];
       return [error instanceof Error ? error.message : "无效的来源记录"];
     }
   },
-  measure_content: measureReferenceImage,
+  measure_content(bytes) {
+    const { width, height } = decodePng(bytes, { max_dimension: WORK_SIDE });
+    return { width, height };
+  },
   appearance: { icon: "PICTURE", color: "GEEKBLUE" },
 });

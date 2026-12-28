@@ -1,13 +1,13 @@
 // 旧角色件的内容校验（B2-0017）：画面大小的透明层，一格一珠，原件同画作（`artworkPng`，空格透明）。已停止生产，读数只用来
 // 核对库存件的属性与原件一致。
 import type { AttributeValues } from "@erp4/sdk";
+import { gridStats } from "../../shared/artwork/admission.ts";
+import { lightness } from "../../shared/artwork/color.ts";
+import type { Grid } from "../../shared/artwork/image.ts";
+import { ART_SIZES } from "../../shared/artwork/sizes.ts";
 import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { isolatedShare } from "../../shared/features/index.ts";
-import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
-import { lightness } from "./color.ts";
-import type { Grid } from "./image.ts";
-import { ART_SIZES } from "./sizes.ts";
 
 /** 明度（L*）低于它的颜色算深色描边。 */
 const OUTLINE_LIGHTNESS = 35;

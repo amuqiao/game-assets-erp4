@@ -1,7 +1,7 @@
 import { choice, defineJob, type GameContext, type z } from "@erp4/sdk";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../../../../shared/artwork/sizes.ts";
 import { JOB_NAMESPACE } from "../../../../shared/game.ts";
 import { step } from "../../report-parts.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "../../sizes.ts";
 import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 import { drawIcon, MOTIFS, type Motif } from "./draw.ts";
 export const ICON: ChainInfo = { key: "art_icon", title: "像素图标绘制", version: 1, source_kind: "procedural" };

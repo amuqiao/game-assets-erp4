@@ -1,23 +1,20 @@
+import { preview as computePreview, sample } from "../../../src/shared/artwork/crop.ts";
+import { INLINE_BYTES } from "../../../src/shared/artwork/limits.ts";
+import type { Pixels } from "../../../src/shared/artwork/pixels.ts";
+import type { ImportComposition } from "../../../src/shared/artwork/sizes.ts";
 import { paletteColor } from "../../../src/shared/core/palette.ts";
 import { JOB_NAMESPACE } from "../../../src/shared/game.ts";
 import { DEFAULT_SIZE, SIZE_PRESETS, sizePreset } from "../../../src/shared/sizes.ts";
-import { produce, register, type Submission, tool } from "./api.ts";
+import { produce, register, type Submission } from "./api.ts";
 import { type Draft, drafts, removeDraft, saveDraft } from "./drafts.ts";
-import { type Asset, el, input, inspect, library, showError, url } from "./library.ts";
+import { type Asset, el, input, inspect, library, showError, thumbnail, url } from "./library.ts";
 import { framePlans } from "./plans.ts";
 import { type Analysis, showReadings } from "./readings.ts";
 import { viewport } from "./viewport.ts";
 
-type Preview = {
-  analysis: Analysis | null;
-  rows: string[];
-  colors: number;
-  empty: number;
-  problems: string[];
-  merges: string[];
-  checks: { title: string; ok: boolean; actual: string; expected: string }[];
-  candidates: { x: number; y: number; admitted: boolean; rows: string[]; colors: number; cuts: number }[];
-};
+type Preview = ReturnType<typeof computePreview>;
+let pixels: Pixels | undefined;
+let expectedRows: string[] = [];
 declare const USAGES: Record<string, string>;
 for (const [key, title] of Object.entries(USAGES)) el("usage").append(new Option(title, key));
 let asset: Asset | undefined,
@@ -54,7 +51,7 @@ function settings() {
   return {
     ...view.coords(),
     size: size.key,
-    composition: input("composition").value,
+    composition: input("composition").value as ImportComposition,
     map: approx(),
     scale: scale(),
     merge: input("merge").checked,
@@ -84,14 +81,29 @@ function changed() {
   controls();
 }
 function body(): Submission {
-  if (!asset) throw Error("请选择原图");
-  const origin = asset.item
-    ? { [isParent() ? "parent" : "painting"]: asset.item.id }
-    : { image: asset.image, source: input("source").value.trim() };
+  if (!asset || !pixels || !valid) throw Error("请等待成图通过准入");
+  const { image, area } = asset;
+  const bytes = asset.work?.size;
+  let origin: Submission["params"];
+  if (asset.item) origin = { [isParent() ? "parent" : "painting"]: asset.item.id };
+  else {
+    const source = input("source").value.trim();
+    if (bytes !== undefined && bytes <= INLINE_BYTES) origin = { source, image };
+    else {
+      const raw = sample(pixels, settings());
+      if (typeof raw === "string") throw Error(raw);
+      origin = {
+        source,
+        samples: { width: pixels.width, height: pixels.height, rgba: btoa(String.fromCharCode(...raw)) },
+      };
+    }
+  }
   return {
     type: `${JOB_NAMESPACE}.art_process`,
     params: {
       ...origin,
+      ...(area ? { area: { x: area.x, y: area.y, width: area.w, height: area.h } } : {}),
+      expected_rows: expectedRows,
       ...settings(),
       ...patch(),
       title: input("title").value.trim(),
@@ -140,6 +152,7 @@ function candidates(list: Preview["candidates"]) {
 }
 let shown: Analysis | null = null;
 function display(preview: Preview) {
+  expectedRows = preview.rows;
   valid = preview.problems.length === 0 && !!preview.rows.length;
   el("issues").textContent = preview.problems.join(" · ");
   el("status").textContent = valid ? "通过准入" : "未通过";
@@ -202,15 +215,16 @@ function schedule(suggest: boolean, editing = false) {
   if (!asset) return;
   input("suggest").disabled = true;
   const options = { ...settings(), ...(suggest ? {} : patch()), suggest };
-  const data = { image: asset.image, ...options };
+  const source = pixels;
+  if (!source) return;
   const memoKey = JSON.stringify(options);
   const cachePosition = !initializing && !editing && !suggest;
   const restoring = pending;
   pending = undefined;
-  timer = window.setTimeout(async () => {
+  timer = window.setTimeout(() => {
     try {
       if (cachePosition) cache();
-      const preview = memo.get(memoKey) ?? (await tool<Preview>("art_crop_candidates", data));
+      const preview = memo.get(memoKey) ?? computePreview(source, options, suggest);
       if (token !== revision) return;
       const oldest = memo.keys().next();
       if (memo.size >= 24 && !oldest.done) memo.delete(oldest.value);
@@ -237,7 +251,7 @@ function schedule(suggest: boolean, editing = false) {
     } finally {
       if (token === revision) input("suggest").disabled = !view.edit.base();
     }
-  }, 120);
+  }, 35);
 }
 function reset(newImage = false) {
   const range = input("limit");
@@ -254,10 +268,16 @@ function reset(newImage = false) {
   input("scale").disabled = max <= 1;
   if (newImage || !approx()) input("scale").value = newImage && approx() ? String(Math.max(1, max)) : "1";
   else input("scale").value = String(Math.max(1, Math.min(max, Math.round(scale()))));
+  const slider = input("spanScale");
+  slider.max = input("scale").max;
+  slider.value = input("scale").value;
+  slider.disabled = max <= 1;
+  slider.hidden = !approx();
   el("scaleRow").hidden = el("mapping").hidden = !approx();
   for (const b of el("sizes").querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(b.dataset.key === size.key));
   el("choices").textContent = "";
+  el("suggest").textContent = "候选取景";
   view.setFrame(size.width, size.height, scale(), newImage);
 }
 for (const s of SIZE_PRESETS) {
@@ -291,6 +311,14 @@ for (const id of ["map", "scale", "merge", "limit"] as const)
     }
     reset();
   };
+input("spanScale").oninput = () => {
+  if (!canReframe()) {
+    input("spanScale").value = input("scale").value;
+    return;
+  }
+  input("scale").value = input("spanScale").value;
+  reset();
+};
 input("limit").oninput = () => {
   el("limitValue").textContent = input("limit").value + " 色";
 };
@@ -314,31 +342,33 @@ function link(path: string, text: string) {
   return a;
 }
 for (const [key, title] of Object.entries(USAGES)) el("filterUsage").append(new Option(title, key));
-const restore = library<Draft>((next, draft) => {
+const restore = library<Draft>((next, raster, draft) => {
   if (!canReframe()) return false;
   memo.clear();
   draftId = draft?.id ?? crypto.randomUUID();
   initializing = true;
   el("saved").textContent = "";
   view.edit.reset([]);
+  const sameFile = !draft && asset?.file && next.file === asset.file;
+  pixels = raster;
   asset = next;
   const parent = next.item?.product_id === "artwork" ? next.item : undefined;
   el("name").textContent = asset.title;
-  input("title").value = asset.title.slice(0, 20);
+  if (!sameFile) input("title").value = asset.title.slice(0, 20);
   input("map").disabled = isParent();
   input("map").checked = !!next.photo;
   input("merge").checked = !!next.photo;
   input("composition").value = parent ? (parent.attributes.transparent ? "SUBJECT" : "SCENE") : "PRESET";
   input("usage").disabled = isParent();
-  input("usage").value = parent ? String(parent.attributes.usage) : "production";
+  if (!sameFile) input("usage").value = parent ? String(parent.attributes.usage) : "production";
   el("local").hidden = !!asset.item;
-  input("source").value = "";
+  if (!sameFile) input("source").value = "";
   el("origin").replaceChildren(
     asset.item
       ? link(`items/${asset.item.id}`, isParent() ? "继承原件用途 · 查看原件" : "查看来源画作")
-      : next.photo
-        ? "普通图片 · 登记和生产使用导入时确认的工作 PNG。"
-        : "像素画 · 保留工作图原格，不自动登记原图。",
+      : next.work && next.work.size > INLINE_BYTES
+        ? "大图仅提交框内采样。要保留可追溯的母版，请先登记工作图并通过审核。"
+        : "生产时提交工作 PNG。原文件保留在本机，可重新预裁剪。",
   );
   const available = SIZE_PRESETS.filter((s) => s.width <= next.width && s.height <= next.height);
   size = available.at(-1) ?? sizePreset(DEFAULT_SIZE);
@@ -362,6 +392,7 @@ const restore = library<Draft>((next, draft) => {
   } else reset(true);
   initializing = false;
   el("saved").textContent = draft ? "已打开草稿" : "";
+  if (!draft && next.area) cache();
   return true;
 });
 el("compare").onclick = () => {
@@ -436,7 +467,7 @@ el("drafts").onclick = async () => {
         pic = new Image(),
         open = document.createElement("button"),
         del = document.createElement("button");
-      pic.src = url(d.asset.image);
+      thumbnail(pic, d.asset);
       open.textContent =
         d.title +
         " · " +

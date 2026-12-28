@@ -1,10 +1,10 @@
 // 画作候选只在这里变成产品。测量、报告和 PNG 使用同一份最终网格，审核状态由平台维护。
 import type { ProducedFile, ProducedItem } from "@erp4/sdk";
+import type { Grid } from "../../shared/artwork/image.ts";
+import type { ArtSize } from "../../shared/artwork/sizes.ts";
 import type { Usage } from "../usage.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "./artwork-file.ts";
 import { type Evaluation, evaluate } from "./evaluate.ts";
-import type { Grid } from "./image.ts";
-import type { ArtSize } from "./sizes.ts";
 
 /** 链路的身份：Job 类型是 `pixel_bus.<key>`，画作属性 `chain` 记 key、`chain_version` 记版本（改生成算法即 +1）。 */
 export interface ChainInfo {

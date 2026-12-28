@@ -15,10 +15,12 @@ try {
   page.setDefaultTimeout(6500);
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = "http://127.0.0.1:5400";
-  let posted;
+  let posted,
+    previewRequests = 0;
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith("art_crop_candidates:call")) previewRequests++;
     if (path.endsWith("/jobs")) {
       posted = req.postDataJSON();
       assert(req.headers()["idempotency-key"]);
@@ -60,6 +62,7 @@ try {
   const read = async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
   const request = await read();
   assert.equal(request.type, `${JOB_NAMESPACE}.art_process`);
+  assert.deepEqual(request.params.expected_rows, grid.rows);
   assert.equal(request.params.image, Buffer.from(png).toString("base64"));
   await find("submit").click();
   await page.locator('#message a[href$="/preview-only"]').waitFor();
@@ -86,6 +89,7 @@ try {
   assert.equal(await page.locator("#choices button").count(), 3);
   await page.locator("#choices button").last().click();
   await ready();
+  assert.equal(previewRequests, 0, "candidate search and edits should be local");
   await find("plus").click();
   assert((await find("frame").boundingBox()).width > box.width);
   await find("fit").click();
@@ -240,6 +244,10 @@ try {
     assert.equal(await find("dimensions").innerText(), type === "jpeg" ? "480 × 620 px" : "248 × 320 px");
     await ready();
     assert(await find("map").isChecked());
+    await find("spanScale").press("ArrowLeft");
+    assert.equal(await find("scale").inputValue(), type === "jpeg" ? "10" : "5");
+    await find("spanScale").press("ArrowRight");
+    await ready();
     assert.equal(await find("scale").inputValue(), type === "jpeg" ? "11" : "6");
     assert(await find("result").isVisible());
   }
@@ -318,6 +326,19 @@ try {
   );
   await ready();
   assert.equal(await page.locator("#sizes button").count(), SIZE_PRESETS.length);
+  await page.waitForFunction(() => document.getElementById("saved").textContent === "已存本机");
+  await page.reload();
+  await find("drafts").click();
+  await page.locator("#records button").filter({ hasText: "region" }).first().click();
+  await ready();
+  await find("recrop").click();
+  await find("cropDialog").waitFor();
+  assert.equal(Number(await find("trimW").inputValue()), side);
+  await find("ratio").selectOption("original");
+  assert.equal(await find("trimH").inputValue(), "62");
+  await find("whole").click();
+  await page.waitForFunction(() => document.querySelector("#dimensions").textContent === "48 × 62 px");
+  await ready();
   // 拖入单图同样先在本机预览。取消不新增原料，也不覆盖当前工作图。
   const initialCount = await page.locator(".tile").count();
   const drop = async (data) =>
@@ -333,15 +354,15 @@ try {
   for (const noise of [false, true]) {
     const data = await page.evaluate((noise) => {
       const c = document.createElement("canvas");
-      c.width = noise ? 680 : 3000;
-      c.height = noise ? 640 : 1200;
+      c.width = noise ? 3000 : 4800;
+      c.height = noise ? 1550 : 1000;
       const g = c.getContext("2d");
       if (noise) {
         const pixels = g.createImageData(c.width, c.height);
         let seed = 42;
         for (let i = 0; i < pixels.data.length; i++) {
           seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-          pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+          pixels.data[i] = seed >>> 24;
         }
         g.putImageData(pixels, 0, 0);
       } else g.fillRect(0, 0, c.width, c.height);
@@ -355,7 +376,7 @@ try {
     await find("suggestSize").waitFor();
     assert(await find("keepSize").isChecked());
     assert(await find("whole").isDisabled());
-    assert.match(await find("sizeNotice").innerText(), noise ? /超过 512 KiB/ : /2048 px/);
+    assert.match(await find("sizeNotice").innerText(), noise ? /超过 16 MiB/ : /4096 px/);
     await find("suggestSize").click();
     assert(await find("shrink").isChecked());
     await page.waitForFunction(() => !document.getElementById("whole").disabled);
@@ -372,7 +393,7 @@ try {
   await find("inputKind").selectOption("photo");
   await find("cancelTrim").click();
   assert.equal(await page.locator(".tile").count(), initialCount);
-  assert.equal(await find("dimensions").innerText(), `${side} × ${side} px`);
+  assert.equal(await find("dimensions").innerText(), "48 × 62 px");
   const nearRows = [...extra, ...rows, ...extra];
   nearRows[8] = "aaaaaKNa" + nearRows[8].slice(8);
   await drop(artworkPng({ width: 48, height: 62, rows: nearRows }));
@@ -413,6 +434,44 @@ try {
   await ready();
   assert.equal(await find("x").inputValue(), "5");
   assert.equal(await merge.count(), 0);
+  // 大图留在本地。采样点复现已知画面，其余像素用随机噪声覆盖，确保超过内联阈值。
+  const large = await page.evaluate(async (raw) => {
+    const pic = new Image();
+    pic.src = "data:image/png;base64," + raw;
+    await pic.decode();
+    const c = document.createElement("canvas");
+    c.width = 760;
+    c.height = 1040;
+    const ctx = c.getContext("2d");
+    const data = ctx.createImageData(760, 1040);
+    let seed = 42;
+    for (let i = 0; i < data.data.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      data.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+    }
+    ctx.putImageData(data, 0, 0);
+    for (let y = 0; y < 52; y++)
+      for (let x = 0; x < 38; x++) ctx.drawImage(pic, x + 5, y + 5, 1, 1, x * 20 + 10, y * 20 + 10, 1, 1);
+    return c.toDataURL().split(",")[1];
+  }, request.params.image);
+  const buffer = Buffer.from(large, "base64");
+  assert(buffer.length > 512 * 1024);
+  await find("files").setInputFiles({ name: "local-large.png", mimeType: "image/png", buffer });
+  await find("inputKind").selectOption("photo");
+  await find("whole").click();
+  await page.waitForFunction(() => document.getElementById("name").textContent === "local-large");
+  await ready();
+  await find("source").fill("本地测试");
+  await find("copy").click();
+  const compact = await read();
+  assert(!("image" in compact.params));
+  assert.equal(compact.params.scale, 20);
+  assert.deepEqual(compact.params.expected_rows, grid.rows);
+  assert.equal(Buffer.from(compact.params.samples.rgba, "base64").length, 38 * 52 * 4);
+  await find("submit").click();
+  await page.locator('#message a[href$="/preview-only"]').waitFor();
+  assert.deepEqual(posted, compact);
+  assert.equal(previewRequests, 0);
   assert.deepEqual(errors, []);
   console.log("PASS: preview, CLI payload, validate_only, five sizes, drag, keyboard, candidates, zoom, grid");
 } finally {

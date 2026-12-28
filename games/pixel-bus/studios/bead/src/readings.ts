@@ -1,16 +1,9 @@
+import type { readings } from "../../../src/shared/artwork/crop.ts";
 import { paletteColor } from "../../../src/shared/core/palette.ts";
 import { sizePreset } from "../../../src/shared/sizes.ts";
 import { el } from "./library.ts";
 
-export interface Analysis {
-  beads: number;
-  regions: number;
-  largest: number;
-  singles: number;
-  single_cells: number[];
-  threshold: number;
-  pairs: { a: string; b: string; delta_e: number }[];
-}
+export type Analysis = ReturnType<typeof readings>;
 function tally(cells: string) {
   const counts = new Map<string, number>();
   for (const key of cells) if (key !== ".") counts.set(key, (counts.get(key) ?? 0) + 1);

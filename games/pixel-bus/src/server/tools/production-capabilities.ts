@@ -1,6 +1,6 @@
 import { defineTool, z } from "@erp4/sdk";
+import { ART_CRAFT_SIZES, artSizeByKey } from "../../shared/artwork/sizes.ts";
 import { DEFAULT_SIZE, PRODUCT_GRID_LIMITS, SIZE_PRESETS } from "../../shared/sizes.ts";
-import { ART_CRAFT_SIZES, artSizeByKey } from "../art/sizes.ts";
 
 export const productionCapabilitiesTool = defineTool({
   name: "production_capabilities",
