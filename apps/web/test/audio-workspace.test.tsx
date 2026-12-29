@@ -149,7 +149,11 @@ test("an external source can be conformed in its matrix cell and the resulting i
   fireEvent.click(await screen.findByRole("button", { name: "将规整结果加入本格候选" }));
   expect(submitted).toMatchObject({
     type: "example.audio_conform",
-    params: { target_slot: "sfx.one", derived_from: [itemId(1)] },
+    params: {
+      target_slot: "sfx.one",
+      derived_from: [itemId(1)],
+      selection: { start_ms: 0, end_ms: 100, fade_in_ms: 0, fade_out_ms: 0, loopable: false },
+    },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存设计与候选" }));
   await waitFor(() => expect(current.workspace.directions[0]?.cells[0]?.items).toContain(itemId(3)));
@@ -312,6 +316,47 @@ test("the picker protects favorites and candidates used by other mixes", async (
   for (const label of ["已收藏，先取消收藏", "组合「另一组合」正在使用"]) {
     const row = (await screen.findByText(label)).closest("tr");
     expect(row?.querySelector("input")?.disabled).toBe(true);
+  }
+  expect(writes).toHaveLength(0);
+});
+
+test("cutting a clip opens the original directly and keeps selection independent", async () => {
+  renderApp("/games/example/audio");
+  fireEvent.click(await screen.findByRole("button", { name: "试听 声音 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "选段与规整" }));
+  expect(await screen.findByText(`编辑音频 · ${initial().design.cues[0]?.name}`)).toBeTruthy();
+  expect(media.state.paused).toBe(true);
+  expect(await screen.findByRole("button", { name: "试听原声" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "播放选区" })).toBeTruthy();
+  expect(screen.getByText("精确截取")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "区间循环" })).toBeTruthy();
+  expect(writes).toHaveLength(0);
+});
+
+test("reopening a clip restores the edit on its original without writing to the workspace", async () => {
+  const previous = job(90, {
+    type: "example.audio_conform",
+    state: "SUCCEEDED",
+    params: {
+      derived_from: [itemId(1)],
+      selection: { start_ms: 12, end_ms: 85, fade_in_ms: 3, fade_out_ms: 4, loopable: false },
+    },
+  });
+  const clip = {
+    ...audio(2),
+    producer_job_id: previous.id,
+    attributes: { ...audio(2).attributes, loopable: false, duration_ms: 73 },
+  };
+  server.use(
+    http.get("/api/games/:game/jobs/:jobId", () => HttpResponse.json(previous)),
+    http.post("/api/games/:game/items:search", () => HttpResponse.json(page([audio(1), clip]))),
+  );
+  renderApp("/games/example/audio");
+  fireEvent.click(await screen.findByRole("button", { name: "试听 声音 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "选段与规整" }));
+  await screen.findByText(/已从「声音 2」恢复原声/);
+  for (const [label, value] of Object.entries({ "起点 A": 12, "终点 B": 85, 淡入: 3, 淡出: 4 })) {
+    expect((screen.getByLabelText(`${label}毫秒`) as HTMLInputElement).value).toBe(String(value));
   }
   expect(writes).toHaveLength(0);
 });

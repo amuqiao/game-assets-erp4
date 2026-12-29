@@ -107,3 +107,44 @@ export function loopCrossfade(pcm: Pcm, crossfadeMs: number): { pcm: Pcm; readin
     },
   };
 }
+
+export const AUDIO_SELECTION_PROCESS = Object.freeze({ id: "audio_select_range", version: 1 });
+export interface AudioSelection {
+  readonly start_ms: number;
+  readonly end_ms: number;
+  readonly fade_in_ms: number;
+  readonly fade_out_ms: number;
+}
+
+/** 手工指定 [A,B)，已按目标采样率对齐。淡入和淡出只改选区内的振幅。 */
+export function selectAudio(pcm: Pcm, selection: AudioSelection): Pcm {
+  checkPcm(pcm);
+  const { start_ms: a, end_ms: b, fade_in_ms: attack, fade_out_ms: release } = selection;
+  const rate = pcm.sampleRate;
+  const start = frames(a, rate);
+  const end = frames(b, rate);
+  const head = frames(attack, rate);
+  const tail = frames(release, rate);
+  if (
+    ![a, b, attack, release].every(Number.isSafeInteger) ||
+    a < 0 ||
+    end <= start ||
+    end > frameCount(pcm) ||
+    attack < 0 ||
+    release < 0 ||
+    head + tail > end - start
+  )
+    throw new RangeError("选区超出音源或淡入淡出相互重叠");
+  return {
+    sampleRate: rate,
+    channels: pcm.channels.map((channel) => {
+      const samples = channel.slice(start, end);
+      for (let i = 0; i < head; i++) samples[i] = ((samples[i] as number) * i) / head;
+      for (let i = 0; i < tail; i++) {
+        const k = samples.length - i - 1;
+        samples[k] = ((samples[k] as number) * i) / tail;
+      }
+      return samples;
+    }),
+  };
+}

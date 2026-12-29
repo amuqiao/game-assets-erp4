@@ -1,137 +1,324 @@
+import { CompressOutlined, ExpandOutlined } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
-import { Alert, Button, Checkbox, Flex, InputNumber, Modal, Typography } from "antd";
-import { useState } from "react";
+import { Alert, Button, Checkbox, Flex, InputNumber, Modal, Segmented, Skeleton, Typography } from "antd";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { errorTitle } from "../../api/client.ts";
 import type { AudioCue } from "../../api/queries/audio-workspace.ts";
 import { useJobTypes } from "../../api/queries/games.ts";
-import type { ItemRow } from "../../api/queries/items.ts";
+import { type ItemRow, useItemsByIds } from "../../api/queries/items.ts";
 import { isUnfinished, useJob, useSubmitJob } from "../../api/queries/jobs.ts";
+import { useListen } from "../../components/content/audio-listen.tsx";
+import { itemContentUrl } from "../../lib/urls.ts";
+import "./editor.css";
 
-export function ConformDialog({
+const WaveformEditor = lazy(() => import("./waveform-editor.tsx").then((m) => ({ default: m.WaveformEditor })));
+const recipe = z.object({
+  derived_from: z.tuple([z.string()]),
+  selection: z
+    .object({
+      start_ms: z.number(),
+      end_ms: z.number(),
+      fade_in_ms: z.number(),
+      fade_out_ms: z.number(),
+      loopable: z.boolean(),
+    })
+    .optional(),
+  trim: z.object({ start_ms: z.number(), length_ms: z.number(), fade_ms: z.number() }).optional(),
+  loop: z.object({ crossfade_ms: z.number() }).optional(),
+});
+type Recipe = z.infer<typeof recipe>;
+type Props = {
+  gameId: string;
+  cue: AudioCue;
+  source: ItemRow;
+  missingUsage: boolean;
+  spec?: Record<string, unknown>;
+  onClose: () => void;
+  onProduced: (id: string) => void;
+};
+
+export function ConformDialog(props: Props) {
+  const { gameId, source, onClose } = props;
+  const previous = useJob(
+    gameId,
+    source.attributes.loopable !== undefined ? (source.producer_job_id ?? undefined) : undefined,
+  );
+  const type = `${gameId.replaceAll("-", "_")}.audio_conform`;
+  const derived = previous.data?.type === type;
+  const prior = derived ? recipe.safeParse(previous.data?.params).data : undefined;
+  const originId = prior?.derived_from[0];
+  const originals = useItemsByIds(gameId, originId ? [originId] : []);
+  const raw = originId ? originals.data?.get(originId) : source;
+  const loading = previous.isLoading || originals.isLoading;
+  if (loading || previous.error || originals.error || !raw || (derived && !prior))
+    return (
+      <Modal open title="读取音源" onCancel={onClose} footer={null}>
+        {loading ? (
+          <Skeleton active />
+        ) : (
+          <Alert
+            type="error"
+            title={
+              previous.error || originals.error
+                ? errorTitle(previous.error ?? originals.error)
+                : "来源或编辑参数不可用，请检查生产记录"
+            }
+          />
+        )}
+      </Modal>
+    );
+  return <Editor {...props} raw={raw} prior={prior} jobType={type} />;
+}
+
+function Editor({
   gameId,
   cue,
+  raw,
   source,
+  missingUsage,
   spec,
   onClose,
   onProduced,
-}: {
-  readonly gameId: string;
-  readonly cue: AudioCue;
-  readonly source: ItemRow;
-  readonly spec?: Record<string, unknown>;
-  readonly onClose: () => void;
-  readonly onProduced: (id: string) => void;
-}) {
+  prior,
+  jobType,
+}: Props & { raw: ItemRow; prior: Recipe | undefined; jobType: string }) {
+  const [full, setFull] = useState(false);
   const types = useJobTypes(gameId);
-  const jobType = `${gameId.replaceAll("-", "_")}.audio_conform`;
-  const available = types.data?.items.some((type) => type.type === jobType);
-  const [trim, setTrim] = useState(false);
-  const [start, setStart] = useState(0);
-  const [length, setLength] = useState(typeof spec?.max_duration_ms === "number" ? spec.max_duration_ms : 200);
-  const [loop, setLoop] = useState(spec?.loop === true);
-  const [crossfade, setCrossfade] = useState(100);
-  const [key] = useState(() => crypto.randomUUID());
+  const available = types.data?.items.some((t) => t.type === jobType);
+  const max = typeof spec?.max_duration_ms === "number" ? spec.max_duration_ms : undefined;
+  const [duration, setDuration] = useState(Number(raw.attributes.duration_ms ?? 0));
+  const [mode, setMode] = useState(prior?.trim || prior?.loop ? "智能截取" : "精确截取");
+  const exact = mode === "精确截取";
+  const initial = prior?.selection?.start_ms ?? prior?.trim?.start_ms ?? 0;
+  const [range, setRange] = useState({
+    start: initial,
+    end:
+      prior?.selection?.end_ms ?? (prior?.trim ? initial + prior.trim.length_ms : Math.min(duration, max ?? duration)),
+  });
+  const { start, end } = range;
+  const length = end - start;
+  const [attack, setAttack] = useState(prior?.selection?.fade_in_ms ?? 0);
+  const [fade, setFade] = useState(prior?.selection?.fade_out_ms ?? prior?.trim?.fade_ms ?? 0);
+  const [loop, setLoop] = useState(prior ? !!(prior.selection?.loopable || prior.loop) : spec?.loop === true);
+  const [crossfade, setCrossfade] = useState(prior?.loop?.crossfade_ms ?? 100);
+  const { state, release, seek } = useListen();
+  const stopRef = useRef<(() => void) | null>(null);
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const [jobId, setJobId] = useState<string>();
   const submit = useSubmitJob(gameId);
   const job = useJob(gameId, jobId);
   const [error, setError] = useState<unknown>();
   const result = z.object({ items: z.array(z.object({ item_id: z.string() })).min(1) }).safeParse(job.data?.result);
   const itemId = result.success ? result.data.items[0]?.item_id : undefined;
-  return (
-    <Modal open title={`规整「${source.title}」用于${cue.name}`} width={620} onCancel={onClose} footer={null}>
-      <Flex vertical gap="middle">
-        <Typography.Text type="secondary">
-          保存新的规范 WAV 并保留原件来源。可先裁掉多余段落，再按目标用途统一声道和响度。
-        </Typography.Text>
-        <Typography.Text>
-          用途 {cue.key}
-          {typeof spec?.max_duration_ms === "number" ? ` · 最长 ${spec.max_duration_ms} ms` : ""}
-        </Typography.Text>
-        <Checkbox checked={trim} onChange={(e) => setTrim(e.target.checked)} disabled={jobId !== undefined}>
-          截取片段
-        </Checkbox>
-        {trim && (
-          <Flex gap="small" align="center" wrap>
-            <Typography.Text>起点</Typography.Text>
-            <InputNumber
-              aria-label="截取起点毫秒"
-              min={0}
-              value={start}
-              onChange={(v) => {
-                if (v !== null) setStart(v);
-              }}
-              suffix="ms"
-            />
-            <Typography.Text>目标长度</Typography.Text>
-            <InputNumber
-              aria-label="截取长度毫秒"
-              min={50}
-              value={length}
-              onChange={(v) => {
-                if (v !== null) setLength(v);
-              }}
-              suffix="ms"
-            />
-          </Flex>
-        )}
-        <Checkbox checked={loop} onChange={(e) => setLoop(e.target.checked)} disabled={jobId !== undefined}>
-          制作整段循环（用于配乐等循环用途）
-        </Checkbox>
-        {loop && (
-          <InputNumber
-            aria-label="循环交叉淡化毫秒"
-            min={1}
-            max={30000}
-            value={crossfade}
-            onChange={(v) => {
-              if (v !== null) setCrossfade(v);
-            }}
-            suffix="ms 交叉淡化"
-          />
-        )}
-        <Button
-          type="primary"
-          loading={submit.isPending || (job.data !== undefined && isUnfinished(job.data))}
-          disabled={jobId !== undefined || !available}
-          onClick={() => {
-            void submit
-              .mutateAsync({
-                key,
-                submission: {
-                  type: jobType,
-                  params: {
-                    target_slot: cue.key,
-                    derived_from: [source.id],
-                    name: `${source.title} · 规整`,
-                    ...(trim ? { trim: { start_ms: start, length_ms: length } } : {}),
-                    ...(loop ? { loop: { crossfade_ms: crossfade } } : {}),
-                  },
-                },
-              })
-              .then((j) => setJobId(j.id))
-              .catch(setError);
+  const preview = itemId ? itemContentUrl(gameId, itemId) : undefined;
+  const stopOther = () => {
+    if (preview) release(preview);
+  };
+  useEffect(
+    () => () => {
+      if (preview) release(preview);
+    },
+    [preview, release],
+  );
+  const locked = jobId !== undefined || submit.isPending;
+  const invalid = start < 0 || end > duration || length <= 0;
+  const reason = missingUsage
+    ? "原件未指定使用用途，请明确用途后重新导入"
+    : invalid
+      ? "请将 A、B 设在原声内，且 B 晚于 A"
+      : exact && max && length > max
+        ? "选区超过用途上限，请缩短选区"
+        : attack + fade > length && exact
+          ? "淡入与淡出不能重叠"
+          : !exact && (length < 50 || fade > length || fade > 5000)
+            ? "智能截取至少 50 ms，淡出不能超过选区或 5000 ms"
+            : !exact && loop && 2 * crossfade > length
+              ? "交叉淡化不能超过选区长度的一半"
+              : undefined;
+  const usage = source.attributes.production_usage;
+  const failed = job.data?.state === "FAILED" || job.data?.state === "CANCELED";
+  const submitCut = () => {
+    stopRef.current?.();
+    setError(undefined);
+    const name = `${Array.from(raw.title).slice(0, 26).join("")} · ${start}–${end}ms`;
+    const edit = exact
+      ? { selection: { start_ms: start, end_ms: end, fade_in_ms: attack, fade_out_ms: fade, loopable: loop } }
+      : {
+          trim: { start_ms: start, length_ms: length, fade_ms: fade },
+          ...(loop ? { loop: { crossfade_ms: crossfade } } : {}),
+        };
+    void submit
+      .mutateAsync({
+        key,
+        submission: {
+          type: jobType,
+          params: {
+            target_slot: cue.key,
+            derived_from: [raw.id],
+            name,
+            ...(typeof usage === "string" ? { production_usage: usage } : {}),
+            ...(typeof spec?.type === "string" ? { type: spec.type } : {}),
+            ...edit,
+          },
+        },
+      })
+      .then((j) => setJobId(j.id))
+      .catch(setError);
+  };
+  function number(label: string, value: number, change: (n: number) => void, min = 0, limit = duration) {
+    return (
+      <Flex align="center" gap="small">
+        <span>{label}</span>
+        <InputNumber
+          aria-label={`${label}毫秒`}
+          min={min}
+          max={limit}
+          precision={0}
+          disabled={locked}
+          value={value}
+          onChange={(n) => {
+            stopRef.current?.();
+            if (n !== null) change(n);
           }}
-        >
-          规整为本用途候选
-        </Button>
-        {(error ?? job.error) !== undefined && (error ?? job.error) !== null && (
-          <Alert type="error" showIcon title={errorTitle(error ?? job.error)} />
+          suffix="ms"
+          style={{ width: 127 }}
+        />
+      </Flex>
+    );
+  }
+  return (
+    <Modal
+      open
+      className={full ? "audioCut audioCutFull" : "audioCut"}
+      title={
+        <Flex gap="small" align="center">
+          <span>编辑音频 · {cue.name}</span>
+          <Button
+            type="text"
+            size="small"
+            aria-label={full ? "退出全屏" : "全屏编辑"}
+            icon={full ? <CompressOutlined /> : <ExpandOutlined />}
+            onClick={() => setFull(!full)}
+          />
+        </Flex>
+      }
+      width={full ? "100vw" : 1080}
+      style={{ top: full ? 0 : "5vh" }}
+      onCancel={onClose}
+      footer={null}
+    >
+      <Flex vertical gap="middle">
+        <Flex justify="space-between" align="center" wrap gap="small">
+          <div>
+            <Typography.Text strong>{raw.title}</Typography.Text>　{(duration / 1000).toFixed(3)} s ·{" "}
+            {String(raw.attributes.sample_rate ?? "—")} Hz
+          </div>
+          <Segmented
+            options={["精确截取", "智能截取"]}
+            value={mode}
+            disabled={locked}
+            onChange={(m) => {
+              stopRef.current?.();
+              setMode(m);
+            }}
+          />
+        </Flex>
+        {prior && <Typography.Text type="secondary">已从「{source.title}」恢复原声及上次的编辑参数。</Typography.Text>}
+        <Suspense fallback={<Skeleton active />}>
+          <WaveformEditor
+            src={itemContentUrl(gameId, raw.id)}
+            range={range}
+            setRange={setRange}
+            locked={locked}
+            attack={attack}
+            release={fade}
+            exact={exact}
+            invalid={invalid || (exact && attack + fade > length)}
+            stopOther={stopOther}
+            stopRef={stopRef}
+            onDuration={(ms) => {
+              setDuration(ms);
+              setRange((r) => (r.end >= duration && !prior ? { ...r, end: Math.min(ms, max ?? ms) } : r));
+            }}
+          />
+        </Suspense>
+        <Typography.Text type="secondary">
+          滚轮缩放 · 拖空白划定选区 · 拖边缘调整 A / B · 拖选区整体移动 · 空格播放或暂停
+        </Typography.Text>
+        <Flex vertical gap="middle" className="audioCutFields">
+          <Flex wrap gap="middle" align="center">
+            {number("起点 A", start, (v) => setRange({ start: v, end }))}
+            {number("终点 B", end, (v) => setRange({ start, end: v }))}
+            <Typography.Text strong>选区 {length} ms</Typography.Text>
+            {max && <Typography.Text type={length > max ? "warning" : "secondary"}>用途上限 {max} ms</Typography.Text>}
+          </Flex>
+          <Flex wrap gap="middle" align="center">
+            {exact && number("淡入", attack, setAttack)}
+            {number("淡出", fade, setFade)}
+            <Checkbox disabled={locked} checked={loop} onChange={(e) => setLoop(e.target.checked)}>
+              {exact ? "标记为循环候选" : "制作交叉淡化循环"}
+            </Checkbox>
+            {!exact && loop && number("交叉淡化", crossfade, setCrossfade, 1, 30000)}
+          </Flex>
+          <Typography.Text type="secondary">
+            {exact
+              ? "严格保留 A 到 B 的长度与静音。区间循环只影响试听，循环候选另验接缝。"
+              : "从 A 开始，在选区末段自动找低能量截点。试听为原声范围，实际时长以规整结果为准。"}
+          </Typography.Text>
+        </Flex>
+        {reason && <Alert type="warning" title={reason} />}
+        {(error || job.error || types.error) && (
+          <Alert type="error" title={errorTitle(error ?? job.error ?? types.error)} />
         )}
-        {job.data && (
-          <>
-            <Typography.Text>
-              {isUnfinished(job.data) ? "正在处理，可从生产记录恢复查看" : `处理结果 ${job.data.state}`}
-            </Typography.Text>
-            <Link to="/games/$gameId/jobs/$jobId" params={{ gameId, jobId: job.data.id }}>
-              查看规整参数与结果
+        {failed && (
+          <Alert type="error" title={job.data?.failure?.title ?? "规整未完成"} description={job.data?.failure?.hint} />
+        )}
+        {state.failed && state.src === preview && <Alert type="error" title="成品读取失败" />}
+        <Flex gap="small" justify="end" align="center" wrap>
+          {jobId && (
+            <Link to="/games/$gameId/jobs/$jobId" params={{ gameId, jobId }}>
+              查看生产记录
             </Link>
-          </>
-        )}
-        {itemId && <Button onClick={() => onProduced(itemId)}>将规整结果加入本格候选</Button>}
-        {job.data?.state === "FAILED" && (
-          <Alert type="error" showIcon title={job.data.failure?.title ?? "规整失败，请查看生产记录中的具体原因"} />
-        )}
+          )}
+          {locked && job.data && !isUnfinished(job.data) && (
+            <Button
+              onClick={() => {
+                stopOther();
+                setJobId(undefined);
+                setKey(crypto.randomUUID());
+              }}
+            >
+              继续调整
+            </Button>
+          )}
+          {preview && (
+            <Button
+              onClick={() => {
+                stopRef.current?.();
+                if (state.src === preview && state.playing) release(preview);
+                else seek(preview, 0);
+              }}
+            >
+              {state.src === preview && state.playing ? "停止成品" : "试听规整结果"}
+            </Button>
+          )}
+          <Button onClick={onClose}>关闭</Button>
+          {itemId ? (
+            <Button type="primary" onClick={() => onProduced(itemId)}>
+              将规整结果加入本格候选
+            </Button>
+          ) : (
+            <Button
+              type="primary"
+              disabled={locked || !!reason || !available}
+              loading={submit.isPending || (!!job.data && isUnfinished(job.data))}
+              onClick={submitCut}
+            >
+              规整为本用途候选
+            </Button>
+          )}
+        </Flex>
       </Flex>
     </Modal>
   );

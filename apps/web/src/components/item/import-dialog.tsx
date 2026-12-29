@@ -29,7 +29,7 @@ export function importFormats(mediaTypes: readonly string[]) {
   return mediaTypes.map((type) => (type === "image/png" ? ".png" : (FILE_EXTENSIONS[type] ?? type))).join("、");
 }
 
-function fileForImport(file: File, mediaTypes: readonly string[]): File {
+export function fileForImport(file: File, mediaTypes: readonly string[]): File {
   if (file.type === "audio/x-wav" && mediaTypes.includes("audio/wav"))
     return new File([file], file.name, { type: "audio/wav" });
   if (file.type !== "" && file.type !== "application/octet-stream") return file;

@@ -313,7 +313,7 @@ node "$builder" --replay var/frames/winter var/frames/winter-check
 | `artwork` 关卡画作 | PNG（调色板像素，一像素一珠，透明为空格） | 现行画作没有来源件，旧画作可能指向创意卡、角色、背景或参考图 |
 | `sprite` 画作角色、`backdrop` 画作背景 | 旧分层画作的透明层与背景 PNG，已停止生产，只供追溯 | 无 |
 | `source_artwork` 画作 | 外部导入的高清 PNG，独立审核，不直接用于出关 | 可选创意卡、画风、参考图 |
-| `audio` 音频 | 规范音频与用途、声道、响度和循环声明 | 外部导入、模型生成或合成，可通过 `derived_from` 追溯 |
+| `audio` 音频 | 规范音频与用途、声道、响度和循环声明 | 外部导入和 AI 生成保留完整原声，规整件通过 `derived_from` 回查原声。也可本地合成 |
 | `vehicle_skin` 车辆外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait |
 | `passenger_skin` 乘客外观 | 声明成套交付角色的 JSON 选件原件 | 引用 `skin_image` 的 drive、portrait、shine |
 | `level` 关卡 | JSON `pixel-bus-level@2`（含获胜见证） | `artwork` |
@@ -470,7 +470,10 @@ node games/pixel-bus/scripts/motion-sample.ts --out var/motion-example-white \
 - [合同快照](src/server/export/contract.json)由游戏仓提供。合同不包含选件、UI 路径或册号。修改槽位要升版本、同步快照、重新加载游戏模块，并建立新册。其他 Cocos 游戏在自己的游戏模块注册 `defineAssetContract`，声明产品的交付映射和必要的成组校验。平台按游戏及合同摘要核对发布和导出。已停用的合同不再导出。历史册、原件和既有包按原样保留。
 - 关卡只放独立关卡册，导出 `pixel-bus.client` 客户端包。程序动效以参数 JSON 参与素材册。合同 v3 同册登记背景音乐和短音。
 - 原件可以跨册共用。模型交接包、预览图、单件下载仅用于生产或复查。原图被册引用时，源模型也受保护。
-- 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。规整试样须独立审阅。
+- 音频按混音稿保留原有相对响度时，可在槽规格声明 `mix_lufs`，沿用统一容差和规范 WAV 要求。不指定时继续使用类型目标。正式交付只导出册内选中的件。
+- 音频工作台的动作行「＋」支持仅导入和导入并编辑。文件拖到某个格子时沿用所在设计方向。填好来源与使用用途后保留整份音源。已有音源从「管理候选 → 全部音源」选取，其他动作的音源通过规整派生到本动作。
+- 打开「选段与规整」，滚轮缩放，拖总览移动视窗，拖空白新建选区，拖边缘微调。修改时不会发声。点击「播放选区」或按空格，循环间隔与试听音量只在本次编辑生效。「试听淡入淡出」预听包络，响度、采样率等以 Job 成品为准。试听规整结果后，加入当前格并保存候选。打开剪辑会从来源件恢复上次参数。
+- CLI 单件生产依次使用 `pixel_bus.audio_generate` 和 `pixel_bus.audio_conform`。规整输入 `derived_from` 指定一个原件，`target_slot` 指定用途。精确截取例如 `"selection":{"start_ms":100,"end_ms":389,"fade_in_ms":4,"fade_out_ms":10}`，长度恰为 289 ms。选择 `loopable` 只标记循环候选，接缝由交付规则核验。自动化智能截取可用 `trim` 和 `loop`，与 `selection` 互斥，可能缩短成品。
 
 ### 用 CLI 预演换件
 

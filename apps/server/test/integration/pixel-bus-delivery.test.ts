@@ -222,9 +222,8 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   ]);
   const audio = await apply("asset-pack", audioManifest);
   expect(audio.status, JSON.stringify(audio.body)).toBe(201);
-  // The synthesized click is too quiet for the SFX target (its short transient hits the true-peak limit first), so
-  // the fake model's clip, normalized by the conform step to the target loudness, is the sound for the slot.
-  await run("pixel_bus.audio_generate", {
+  // 本地合成的短音达不到音效响度目标。改用假模型的原声，再规整到目标响度入册（原声不能直接交付，ADR-0042 §11）。
+  const original = await run("pixel_bus.audio_generate", {
     type: "SFX",
     prompt: "a short pop",
     name: "啵",
@@ -232,6 +231,7 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
     duration_ms: 500,
     target_slot: "sfx.ui",
   });
+  await run("pixel_bus.audio_conform", { derived_from: [original.result.items[0].item_id] });
   await allocateAndPublish(audio.body.album.id);
   const sfx = await exportPack(audio.body.album.id);
   expect(sfx.pack).toMatchObject({ delivery: true, pack: "toy.sfx" });

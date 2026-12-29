@@ -25,6 +25,7 @@ export function ReviewInspector({
   choose,
   clear,
   manage,
+  cut,
   details,
   busy,
   expanded,
@@ -37,6 +38,7 @@ export function ReviewInspector({
   readonly star: (id: string) => void;
   readonly choose: (take: Take) => void;
   readonly clear: () => void;
+  readonly cut: () => void;
   readonly manage: () => void;
   readonly details: () => void;
   readonly busy: boolean;
@@ -114,6 +116,9 @@ export function ReviewInspector({
               </Link>
             </div>
           </div>
+          <Button block disabled={busy} onClick={cut}>
+            选段与规整
+          </Button>
           <div className="compareTitle">
             <b>对比试听</b>
             <Button

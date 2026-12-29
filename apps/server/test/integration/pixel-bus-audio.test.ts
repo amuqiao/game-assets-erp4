@@ -320,7 +320,9 @@ test("audio groups route a generated cue into a separately traceable free confor
     ],
   });
   const music = await itemOf(done.result.entries[1].item_id);
-  expect(music.attributes).toMatchObject({ target_slot: "music.bgm", loopable: true, channels: 2 });
+  expect(music.attributes).toMatchObject({ target_slot: "music.bgm", channels: 2 });
+  // 模型原声不声明可循环，由后续规整确定（ADR-0042 §11）。
+  expect(music.attributes).not.toHaveProperty("loopable");
   const source = done.result.entries[0].item_id;
   const generated = await itemOf(source);
   expect(generated.attributes).toMatchObject({ model: "fake-audio", canonical: true, target_slot: "sfx.board" });

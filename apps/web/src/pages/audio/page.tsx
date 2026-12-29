@@ -28,7 +28,7 @@ import {
   useSaveAudioWorkspace,
 } from "../../api/queries/audio-workspace.ts";
 import { useProducts } from "../../api/queries/games.ts";
-import { useItemsByIds } from "../../api/queries/items.ts";
+import { type ItemRow, useItemsByIds } from "../../api/queries/items.ts";
 import { PageContainer } from "../../components/page-container.tsx";
 import { ApplyDialog } from "./apply-dialog.tsx";
 import { BatchDialog } from "./batch-dialog.tsx";
@@ -39,6 +39,7 @@ import { candidateKeys, combinationSnapshot, matchesBatchDesign, setChoice } fro
 import { Review } from "./review.tsx";
 import type { Take } from "./review-grid.tsx";
 import { SceneDialog } from "./scene-dialog.tsx";
+import { SlotImport, type SlotTarget } from "./slot-import.tsx";
 import { StarPreview } from "./star-preview.tsx";
 
 const route = getRouteApi("/games/$gameId/audio");
@@ -79,7 +80,8 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
   const listen = useMatrixListen(gameId);
   const [combinationId, setCombinationId] = useState(w.combinations.at(-1)?.id);
   const [editDirection, setEditDirection] = useState<Direction | "new">();
-  const [editCell, setEditCell] = useState<{ cue: AudioCue; direction: Direction }>();
+  const [target, setTarget] = useState<SlotTarget>();
+  const [editCell, setEditCell] = useState<{ cue: AudioCue; direction: Direction; source?: ItemRow | undefined }>();
   const [editingAt, setEditingAt] = useState(head.etag);
   const [detail, setDetail] = useState<AudioCue>();
   const spec = detail && specFor(detail.key);
@@ -258,9 +260,13 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
             setEditingAt(head.etag);
             setEditDirection(d);
           }}
-          manage={(cue, direction) => {
+          importSlot={(cue, direction, file) => {
             setEditingAt(head.etag);
-            setEditCell({ cue, direction });
+            setTarget({ cue, direction, file });
+          }}
+          manage={(cue, direction, source) => {
+            setEditingAt(head.etag);
+            setEditCell({ cue, direction, source });
           }}
           details={setDetail}
           batch={() => setBatchOpen(true)}
@@ -327,11 +333,47 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
           }}
         />
       )}
+      {target && audioProduct && (
+        <SlotImport
+          gameId={gameId}
+          product={audioProduct}
+          target={target}
+          directions={w.directions}
+          type={specFor(target.cue.key)?.type as string | undefined}
+          onClose={() => setTarget(undefined)}
+          onLibrary={(direction) => {
+            setTarget(undefined);
+            setEditCell({ cue: target.cue, direction });
+          }}
+          onAdded={async (item, direction, edit) => {
+            if (editingAt !== head.etag) throw new Error("工作区已更新，请从素材库重新关联已导入的原声");
+            const cue = target.cue;
+            const cell = direction.cells.find((c) => c.key === cue.key);
+            const updated = {
+              ...direction,
+              cells: [
+                ...direction.cells.filter((c) => c.key !== cue.key),
+                { key: cue.key, brief: cell?.brief ?? cue.purpose, items: [...(cell?.items ?? []), item.id] },
+              ],
+            };
+            const fresh = await save.mutateAsync({
+              head,
+              workspace: { ...w, directions: w.directions.map((d) => (d.id === direction.id ? updated : d)) },
+            });
+            setTarget(undefined);
+            setEditingAt(fresh.etag);
+            void message.success(`已加入「${direction.name}」的${cue.name}候选`);
+            if (edit) setEditCell({ cue, direction: updated, source: item });
+          }}
+        />
+      )}
       {editCell && (
         <CellEditor
           gameId={gameId}
           cue={editCell.cue}
           direction={editCell.direction}
+          initialSource={editCell.source}
+          stop={listen.stop}
           {...(specFor(editCell.cue.key) ? { spec: specFor(editCell.cue.key) } : {})}
           onListen={(id, title) => listen.play([{ id, label: title }])}
           protectedIds={protectedIds}

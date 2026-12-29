@@ -74,7 +74,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `AudioToggle` | `components/content/` | 行内与缩略格的播放 / 暂停小按钮，经同一个试听上下文；列表、对比、证据、选件弹窗共用 | 80 | antd、@ant-design/icons |
 | `ReportAudio` | `components/report/` | 报告 `AUDIO` 块：每段一行标签 + `AudioToggle` + 时长 | 120 | antd |
 
-音频试听全页共用一个原生 `<audio>`（`preload="none"`），不引新库；界面图九宫格边距预览（ADR-0042 §12）实现时登记进本表。
+矩阵、原件与报告试听共用一个原生 `<audio>`（`preload="none"`）。精修弹窗按需加载 WaveSurfer 和 Web Audio，打开先停止矩阵播放，关闭释放上下文。界面图九宫格边距预览（ADR-0042 §12）实现时登记进本表。
 
 行数上限按文件计：位置写到目录时，部件的文件名以部件名的 kebab-case 开头（`ConditionBuilder` → `condition-builder.tsx`，拆出的行编辑与组编辑为 `condition-builder-value.tsx`、`condition-builder-group.tsx`），每个文件各守上限；由 `tooling/test/unit/component-lines.test.ts` 按本表检查。
 

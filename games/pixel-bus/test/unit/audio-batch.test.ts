@@ -174,25 +174,21 @@ test("a later unsupported cue prevents the first purchase and overflowing prompt
   ).rejects.toThrow();
   expect(calls).toEqual([]);
 });
-test("loop requests leave room for phrase trimming before any purchase", async () => {
-  const calls: ChildCall[] = [];
-  const make = (duration_ms: number) =>
-    runJob(
-      pixelBusGame,
-      paidType,
-      {
-        ...plan(),
-        rounds: 1,
-        entries: [plan().entries[0], { ...plan().entries[1], duration_ms }],
-      },
-      {
-        stubs: { [paid]: ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
-        observe: { submitted: (c) => calls.push(c) },
-      },
-    );
-  for (const ms of [500, 714]) await expect(make(ms)).rejects.toThrow();
-  expect(calls).toEqual([]);
-  expect((await make(715)).submitted).toHaveLength(2);
+test("generated sources keep the requested model duration independently of slot length", async () => {
+  const { submitted } = await runJob(
+    pixelBusGame,
+    paidType,
+    { ...plan(), rounds: 1, entries: plan().entries.map((e) => ({ ...e, duration_ms: 30000 })) },
+    {
+      stubs: { [paid]: ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
+    },
+  );
+  expect(submitted).toHaveLength(2);
+  for (const c of submitted) {
+    expect(c.params.duration_ms).toBe(30000);
+    expect(c.params.trim).toBeUndefined();
+    expect(c.params.loop).toBeUndefined();
+  }
 });
 
 test("paid candidates expand their design and stop the batch on an uncertain purchase", async () => {
@@ -214,7 +210,7 @@ test("paid candidates expand their design and stop the batch on an uncertain pur
   const ok = await runJob(pixelBusGame, paidType, plan(), {
     stubs: { [paid]: ({ callKey }) => ({ result: { items: [{ item_id: callKey }] } }) },
   });
-  expect(ok.submitted[1]?.params).toMatchObject({ type: "MUSIC", target_slot: "music.bgm", loop: expect.any(Object) });
+  expect(ok.submitted[1]?.params).toMatchObject({ type: "MUSIC", target_slot: "music.bgm" });
   expect(ok.submitted[2]?.params.prompt).not.toEqual(ok.submitted[0]?.params.prompt);
 });
 test("a shared timbre changes actual sound at equal seed and target length", async () => {

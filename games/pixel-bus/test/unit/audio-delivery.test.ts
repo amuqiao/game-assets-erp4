@@ -105,7 +105,7 @@ test("music may be generated before looping while a wrong type is refused before
   const common = { target_slot: "music.bgm", name: "待循环候选", description: "后续规整", prompt: "instrumental" };
   const { output } = await runJob(pixelBusGame, "pixel_bus.audio_generate", { ...common, type: "MUSIC" }, { stubs });
   expect(output?.items).toHaveLength(1);
-  expect(output?.items[0]?.attributes).toHaveProperty("loopable", false);
+  expect(output?.items[0]?.attributes.loopable).toBeUndefined();
   let purchased = false;
   await expect(
     runJob(

@@ -333,6 +333,28 @@ describe("pixel_bus.audio_conform", () => {
       },
     );
 
+  test("exact selection preserves silence and millisecond boundaries independently of source rate", async () => {
+    const pcm = tone(1, 44100, 0.2);
+    for (const channel of pcm.channels) {
+      channel.fill(0, 0, 8820);
+      channel.fill(0, 13230);
+    }
+    const selection = { start_ms: 100, end_ms: 389, fade_in_ms: 5, fade_out_ms: 15 };
+    const { output } = await run(pcm, { selection });
+    const wav = output?.items[0]?.content.bytes ?? new Uint8Array();
+    expect(wav.byteLength).toBe(44 + 289 * 48 * 2);
+    expect(measureAudio(wav).head_silence_ms).toBeGreaterThan(90);
+    expect(measureAudio(wav).tail_silence_ms).toBeGreaterThan(80);
+    await expect(run(pcm, { selection: { ...selection, end_ms: 1050 } })).rejects.toMatchObject({
+      code: "PIXEL_BUS_AUDIO_RANGE",
+    });
+    await expect(
+      run(pcm, { selection: { ...selection, end_ms: 995 }, target_slot: "sfx.car.start" }),
+    ).rejects.toMatchObject({ code: "PIXEL_BUS_AUDIO_RANGE" });
+    await expect(run(pcm, { selection, trim: { start_ms: 0, length_ms: 500 } })).rejects.toThrow();
+    await expect(run(pcm, { selection: { ...selection, fade_out_ms: 300 } })).rejects.toThrow();
+  });
+
   test("a 44.1 kHz stereo sound becomes a canonical mono SFX (the source's type); the report records the source format and rates", async () => {
     const { output } = await run(tone(0.8, 44_100, 0.1));
     const [item] = output?.items ?? [];
@@ -461,12 +483,12 @@ describe("pixel_bus.audio_generate", () => {
     },
   });
 
-  test("buys one clip, conforms it to a canonical WAV and records the model; the report holds the request and the returned text", async () => {
+  test("preserves the full purchased clip byte for byte and records the model; the report holds the request and the returned text", async () => {
     const calls: unknown[] = [];
     const { output, submitted } = await runJob(
       pixelBusGame,
       "pixel_bus.audio_generate",
-      { ...params, duration_ms: 30_000, bpm: 100, loop: { crossfade_ms: 300 } },
+      { ...params, duration_ms: 30_000, bpm: 100 },
       {
         stubs: {
           "audio.generate": (call) => {
@@ -484,9 +506,11 @@ describe("pixel_bus.audio_generate", () => {
     expect(submitted).toHaveLength(1);
     const [item] = output?.items ?? [];
     expect(item?.attributes).toMatchObject({
-      ...{ name: params.name, type: "MUSIC", model: "lyria-3.5", loopable: true, bpm: 100 },
+      ...{ name: params.name, type: "MUSIC", model: "lyria-3.5", bpm: 100 },
     });
-    expect(measureAudio(item?.content.bytes ?? new Uint8Array()).channels).toBe(AUDIO_TOKENS.music.channels);
+    expect(item?.attributes.loopable).toBeUndefined();
+    expect(item?.content.media_type).toBe("audio/wav");
+    expect(Buffer.compare(item?.content.bytes ?? new Uint8Array(), encodeWav(tone(3, 44_100, 0.2)))).toBe(0);
     const report = JSON.stringify(reportOf(item?.report?.bytes ?? new Uint8Array()));
     expect(report).toContain("ev-1");
     expect(report).toContain("[Verse]");
@@ -529,8 +553,8 @@ describe("pixel_bus.audio_generate", () => {
       transcript: "欢迎来到 Pixel Bus",
       model: "gemini-3.8-flash-tts",
     });
-    expect(measureAudio(output?.items[0]?.content.bytes ?? new Uint8Array()).channels).toBe(
-      AUDIO_TOKENS.voice.channels,
+    expect(Buffer.compare(output?.items[0]?.content.bytes ?? new Uint8Array(), encodeWav(tone(1, 24_000, 0.2)))).toBe(
+      0,
     );
   });
 

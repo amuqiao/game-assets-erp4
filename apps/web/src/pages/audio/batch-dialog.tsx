@@ -105,7 +105,7 @@ export function BatchDialog({
           type="info"
           showIcon
           title="本地合成，不调用付费模型"
-          description="共同风格和单项设计会随任务保存。预设与音色共同控制本地声音，每轮有细微变化。AI 生成和已有音频批量规整从新建生产发起，可在下方恢复结果。"
+          description="共同风格和单项设计会随任务保存。预设与音色共同控制本地声音，每轮有细微变化。AI 生成保留完整原声。可从新建生产发起生成或批量规整，在这里恢复结果，试听后再选段。"
         />
         <Flex gap="middle" wrap>
           {batchKinds

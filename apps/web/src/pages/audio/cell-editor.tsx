@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Alert, App, Button, Flex, Input, Modal, Table, Typography } from "antd";
+import { Alert, App, Button, Flex, Input, Modal, Segmented, Table, Typography } from "antd";
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import type { AudioCue, Direction } from "../../api/queries/audio-workspace.ts";
 import { useProducts } from "../../api/queries/games.ts";
-import { type ItemRow, useImportItem, useItemSearch } from "../../api/queries/items.ts";
-import { ImportDialog } from "../../components/item/import-dialog.tsx";
+import { type ItemRow, useItemSearch } from "../../api/queries/items.ts";
 import { ConformDialog } from "./conform-dialog.tsx";
+import { SlotImport } from "./slot-import.tsx";
 
 export function CellEditor({
   gameId,
@@ -18,6 +18,8 @@ export function CellEditor({
   onClose,
   onSave,
   onListen,
+  initialSource,
+  stop,
   spec,
 }: {
   readonly gameId: string;
@@ -28,6 +30,8 @@ export function CellEditor({
   readonly busy: boolean;
   readonly spec?: Record<string, unknown> | undefined;
   readonly onClose: () => void;
+  readonly initialSource: ItemRow | undefined;
+  readonly stop: () => void;
   readonly onListen: (id: string, title: string) => void;
   readonly onSave: (brief: string, items: string[]) => Promise<void>;
 }) {
@@ -36,8 +40,8 @@ export function CellEditor({
   const [selected, setSelected] = useState<string[]>(cell?.items ?? []);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [conformSource, setConformSource] = useState<ItemRow>();
-  const importItem = useImportItem(gameId);
+  const [conformSource, setConformSource] = useState<ItemRow | undefined>(initialSource);
+  const [all, setAll] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<unknown>();
   const products = useProducts(gameId);
@@ -47,14 +51,14 @@ export function CellEditor({
     product_id: "audio",
     page,
     page_size: 10,
-    conditions: [{ attribute: "target_slot", op: "EQ", value: cue.key }],
+    conditions: all ? [] : [{ attribute: "target_slot", op: "EQ", value: cue.key }],
     ...(search ? { q: search } : {}),
   });
   const { message } = App.useApp();
   return (
     <>
       <Modal
-        open
+        open={!conformSource && !importing}
         title={`${direction.name} · ${cue.name}`}
         width={760}
         okText="保存设计与候选"
@@ -77,9 +81,17 @@ export function CellEditor({
           />
           <Flex gap="small" align="center" wrap>
             <Typography.Text strong>候选 {selected.length} 件</Typography.Text>
+            <Segmented
+              value={all ? "全部音源" : "本动作"}
+              options={["本动作", "全部音源"]}
+              onChange={(v) => {
+                setAll(v === "全部音源");
+                setPage(1);
+              }}
+            />
             <Input.Search
               aria-label="查找音频候选"
-              placeholder="查找本用途音频"
+              placeholder={all ? "搜索全部音源" : "查找本用途音频"}
               onSearch={(v) => {
                 setSearch(v);
                 setPage(1);
@@ -89,7 +101,7 @@ export function CellEditor({
             <Button
               disabled={!audioProduct?.importable}
               onClick={() => {
-                importItem.reset();
+                stop();
                 setImporting(true);
               }}
             >
@@ -122,7 +134,10 @@ export function CellEditor({
                 setSelected((previous) => [
                   ...new Set([...previous.filter((id) => protectedIds.has(id)), ...keys.map(String)]),
                 ]),
-              getCheckboxProps: (item) => ({ disabled: occupied.includes(item.id) || protectedIds.has(item.id) }),
+              getCheckboxProps: (item) => ({
+                disabled:
+                  item.attributes.target_slot !== cue.key || occupied.includes(item.id) || protectedIds.has(item.id),
+              }),
             }}
             columns={[
               {
@@ -131,6 +146,9 @@ export function CellEditor({
                 render: (title: string, item) => (
                   <Flex vertical>
                     <Typography.Text>{title}</Typography.Text>
+                    {item.attributes.target_slot !== cue.key && (
+                      <Typography.Text type="secondary">其他用途 · 规整后可加入「{cue.name}」</Typography.Text>
+                    )}
                     {protectedIds.has(item.id) && (
                       <Typography.Text type="secondary">{protectedIds.get(item.id)}</Typography.Text>
                     )}
@@ -155,7 +173,10 @@ export function CellEditor({
                       title={
                         usage && !item.attributes[usage.name] ? "原件未指定使用用途，请明确用途后重新导入" : undefined
                       }
-                      onClick={() => setConformSource(item)}
+                      onClick={() => {
+                        stop();
+                        setConformSource(item);
+                      }}
                     >
                       规整
                     </Button>
@@ -181,8 +202,9 @@ export function CellEditor({
           gameId={gameId}
           cue={cue}
           source={conformSource}
+          missingUsage={!!usage && !conformSource.attributes[usage.name]}
           {...(spec ? { spec } : {})}
-          onClose={() => setConformSource(undefined)}
+          onClose={() => (initialSource === conformSource ? onClose() : setConformSource(undefined))}
           onProduced={(id) => {
             setSelected((s) => [...new Set([...s, id])]);
             setConformSource(undefined);
@@ -192,19 +214,24 @@ export function CellEditor({
         />
       )}
       {importing && audioProduct && (
-        <ImportDialog
-          importItem={importItem}
-          errorTitle={errorTitle}
+        <SlotImport
+          gameId={gameId}
+          target={{ cue, direction }}
+          directions={[direction]}
+          type={typeof spec?.type === "string" ? spec.type : undefined}
           product={audioProduct}
-          fixedAttributes={{ target_slot: cue.key, ...(typeof spec?.type === "string" ? { type: spec.type } : {}) }}
-          initialAttributes={{ name: cue.name, description: brief }}
-          requiredAttributes={["origin", "production_usage"]}
           onClose={() => setImporting(false)}
-          onImported={(id, title) => {
-            setSelected((s) => [...s, id]);
+          onLibrary={() => {
+            setAll(true);
+            setPage(1);
             setImporting(false);
+          }}
+          onAdded={async (item, _d, edit) => {
+            setSelected((s) => [...new Set([...s, item.id])]);
+            setImporting(false);
+            if (edit) setConformSource(item);
             void items.refetch();
-            void message.success(`已加入「${title}」，保存后核对交付资格`);
+            void message.success("原声已入库，保存后加入本格候选");
           }}
         />
       )}

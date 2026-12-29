@@ -1,0 +1,60 @@
+.audioCut .audioOverview,
+.audioCut .audioPrecision {
+  background: #f6f9ff;
+  border: 1px solid #dce5f3;
+  border-radius: 6px;
+  min-height: 44px;
+  overflow: hidden;
+}
+.audioCut .audioPrecision {
+  min-height: 159px;
+  cursor: crosshair;
+}
+.audioCut .audioPrecision ::part(region) {
+  border-inline: 2px solid #2363d9;
+  cursor: grab;
+}
+.audioCut .audioPrecision ::part(region-handle-left),
+.audioCut .audioPrecision ::part(region-handle-right) {
+  min-width: 8px;
+  background: #2363d944;
+}
+.audioCut .audioCutFields {
+  background: #f6f8fc;
+  border-radius: 8px;
+  padding: 16px;
+}
+.audioCutFull.ant-modal {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+}
+.audioCutFull .ant-modal-container {
+  min-height: 100dvh;
+  border-radius: 0;
+}
+.audioCut .audioOverview {
+  cursor: ew-resize;
+  touch-action: none;
+}
+.audioOverview > * {
+  pointer-events: none;
+}
+.audioPrecision ::part(region-handle-left)::before,
+.audioPrecision ::part(region-handle-right)::before {
+  position: absolute;
+  top: 2px;
+  background: #215bbb;
+  color: white;
+  font: 600 12px / 18px system-ui;
+  padding: 0 4px;
+  pointer-events: none;
+}
+.audioPrecision ::part(region-handle-left)::before {
+  content: "A";
+  left: 0;
+}
+.audioPrecision ::part(region-handle-right)::before {
+  content: "B";
+  right: 0;
+}

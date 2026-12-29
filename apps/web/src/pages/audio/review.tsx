@@ -29,6 +29,7 @@ export function Review({
   choose,
   star,
   edit,
+  importSlot,
   manage,
   details,
   batch,
@@ -43,7 +44,8 @@ export function Review({
   readonly choose: (key: string, take?: Take) => void;
   readonly star: (id: string) => void;
   readonly edit: (d: Direction | "new") => void;
-  readonly manage: (cue: AudioCue, d: Direction) => void;
+  readonly importSlot: (cue: AudioCue, d: Direction, file?: File) => void;
+  readonly manage: (cue: AudioCue, d: Direction, source?: ItemRow) => void;
   readonly details: (c: AudioCue) => void;
   readonly batch: () => void;
 }) {
@@ -279,6 +281,12 @@ export function Review({
                 focus(cue.key);
                 manage(cue, d);
               }}
+              importSlot={(cue, d, file) =>
+                open(() => {
+                  focus(cue.key);
+                  importSlot(cue, d, file);
+                })
+              }
               keys={keys}
             />
           ) : (
@@ -309,6 +317,9 @@ export function Review({
             star={favorite}
             choose={select}
             clear={() => select()}
+            cut={() => {
+              if (active?.item) open(() => manage(row.cue, active.direction, active.item));
+            }}
             manage={() => {
               const d = active?.direction ?? dirs[0];
               if (d) open(() => manage(row.cue, d));

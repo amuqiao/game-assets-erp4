@@ -80,7 +80,7 @@ test("sheet splitting uses a single compute operation and preserves source bytes
   expect(content).toEqual(before);
 });
 
-test("AI audio processing runs during output materialization without a binary compute checkpoint", async () => {
+test("AI audio keeps the complete provider file without a conformance compute checkpoint", async () => {
   const input = reference();
   const computed: string[] = [];
   const result = await runJob(
@@ -102,7 +102,8 @@ test("AI audio processing runs during output materialization without a binary co
       observe: { computed: (c) => computed.push(c.jobType) },
     },
   );
-  expect(computed).toEqual(["pixel_bus.audio_generate"]);
+  expect(computed).toEqual([]);
+  expect(Buffer.compare(result.output?.items[0]?.content.bytes ?? new Uint8Array(), input.content)).toBe(0);
   expect(result.output?.items[0]?.attributes.model).toBe("FAKE");
   expect(result.steps.some((s) => s.startsWith("compute:"))).toBe(false);
 });

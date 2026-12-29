@@ -29,7 +29,7 @@
 | 素材 | `skin_image` 游戏美术图 | 游戏美术图生产 Job，或组图切分 | `style`（游戏美术图生成可选，零件套必选，切出的块通过组图追溯）；`sliced_from` → `asset_sheet`；`derived_from_skin` → `skin_image`、`derived_from_reference` → `reference_image`，多件可选 | `target_slot`、用途与主题（可选）、帧数、帧宽、状态通道与状态名（可选）、层名、锚点、零件套（可选） G；宽、高、透明 M；放大自、放大工序 P（仅放大的件） | `image/png`（单图或横条；分层时各层按行叠放） | 美术包 |
 | 素材 | `ui_image` 界面图 | 界面图生产 Job，或组图切分 | 直接生成必选 `style`，可加 `derived_from_ui` 和 `derived_from_reference`；切出的块通过 `sliced_from` 追溯组图 | `target_slot`、帧数、帧宽、九宫格边距上右下左、状态通道与状态名（可选） G；宽、高、透明 M | `image/png`（单图或横条） | 界面包 |
 | 素材 | `asset_sheet` 组图 | 组图生成 Job | `style` 必填 | 名称、行、列、格（`产品:目标槽`）、锚点（`槽:名字@x,y`，可选）、键色（可选）、零件套（可选） G；宽、高、透明 M | `image/png`（透明底大图） | 不进，只作来源 |
-| 素材 | `audio` 音频 | 生成 Job（`audio_generate`，模型生成）、规整 Job（`audio_conform`，任一音频规整为规范件）、本地合成 Job（`audio_synthesize`，SFX）；导入（`importable`） | `image_references` → `reference_image`，多件可选（生成时带的图，只对能收图的模型，§6）；`derived_from` → `audio`，多件可选（规整与衍生的来源） | 名称 G、描述 G、`type` G（SFX / MUSIC / VOICE）、`target_slot` G（可选）、`category` G（可选）、`origin` G（可选）、`loopable` G（可选）、`bpm` G、`musical_key` G（可选）、`speaker`、`voice`、`language`、`transcript` G（可选，语音）；`model` 只读（`PRODUCED`，可选，由产件 Job 写入，§1、§4）；时长、声道、采样率、`canonical`（规范格式）M（读文件头）；积分响度、真峰值、首尾静音、波形 M（可选，只有规范件）；`seam_level_db`、`seam_jump` M（可选，只有 `loopable` 为真的规范件）。格式与大小不设属性，用件的 `media_type` 与 `size_bytes` | `audio/wav`、`audio/mpeg`、`audio/ogg`（导入与生成的原样；规整产出的规范件为 `audio/wav`）；`media.max_bytes` 64 MiB | 音效包（`type` 为 SFX）、音乐包（`type` 为 MUSIC）；语音包在阶段 3b（§19） |
+| 素材 | `audio` 音频 | 生成 Job（`audio_generate`，模型原声）、规整 Job（`audio_conform`，任一音频规整为规范件）、本地合成 Job（`audio_synthesize`，SFX）；导入（`importable`） | `image_references` → `reference_image`，多件可选（生成时带的图，只对能收图的模型，§6）；`derived_from` → `audio`，多件可选（规整与衍生的来源） | 名称 G、描述 G、`type` G（SFX / MUSIC / VOICE）、`target_slot` G（可选）、`category` G（可选）、`origin` G（可选）、`loopable` G（可选）、`bpm` G、`musical_key` G（可选）、`speaker`、`voice`、`language`、`transcript` G（可选，语音）；`model` 只读（`PRODUCED`，可选，由产件 Job 写入，§1、§4）；时长、声道、采样率、`canonical`（规范格式）M（读文件头）；积分响度、真峰值、首尾静音、波形 M（可选，只有规范件）；`seam_level_db`、`seam_jump` M（可选，只有 `loopable` 为真的规范件）。格式与大小不设属性，用件的 `media_type` 与 `size_bytes` | `audio/wav`、`audio/mpeg`、`audio/ogg`（导入与生成的原样；规整产出的规范件为 `audio/wav`）；`media.max_bytes` 64 MiB | 音效包（`type` 为 SFX）、音乐包（`type` 为 MUSIC）；语音包在阶段 3b（§19） |
 | 宣发 | `promo_image` 宣发图 | 宣发图生产 Job（**上架前实现**） | `style` 必填；`derived_from_skin` 多件可选 | `target_slot`、平台 G；宽、高 M | `image/png` | 宣发包 |
 
 分层仅为说明：代码与界面里没有「层」的概念，产品平铺声明；产品之间的关系由来源角色（被谁引用）与册位绑定（进哪本册）体现，层可以由这两者推出，不另存（AGENTS §8「能推出的不存」）。
@@ -67,7 +67,7 @@
   - 九宫格边距（上、右、下、左）是 `GIVEN` 属性，取自槽的规格；册位规格与条件都包含边距。生产时按交付尺寸与边距生成，四角与边带由工序规整。
   - **状态**：沿用游戏现有皮肤合同。默认一张图，按下等效果由程序表现；设计上需要不同外观的状态（如 disabled、checked、按比例选帧）用可选的帧数与状态通道表达，交付成横条，与皮肤图的横条合同一致。
 - **音频**（`audio`，用户 2026-12-13「按照行业来…完全不区分参考音频和音频,都属于音频,只需要记录来源即可」）：一个产品，参考与成品不分。来源（导入、生成、规整、合成）记在 `producer_job_id` 与来源链上；件进哪个包由 `type` 决定，不由「是不是参考」决定。游戏侧音效槽可以是运行时合成、音频文件或文件的变体（§13）；运行时合成的槽不进 ERP4。
-- **短乐与循环**：模型一次出一段定长（Lyria Clip 为 30 秒），要短乐（胜利、失败，2–4 秒）时由「按乐句截取」工序取一段并淡出；要循环时由「循环交叉淡化」工序把尾部叠进开头（§7）。循环开关是 `loopable`。
+- **原声与选段**　单次和成组模型生成都按模型返回的媒体类型和字节保存完整音频件，生产报告保留提示词、模型与证据。生成时长只表达创作意图。试听后用 `audio_conform` 选段或规整整段，可另做循环。每次产出新件，用 `derived_from` 指回原声。同一原声允许产生多份剪辑。
 - **音频的属性**（用户 2026-12-13「音频没法一目了然……如何去描述一段音频,增加音频描述属性呢,不然都不知道这段音频是干嘛的」，选「名称+描述，槽要求归槽表」「导入必填」（均推荐））：音频不像图片打开就看得懂，件上写「这段声音是什么」，槽的要求留在槽表。
   - `name` 名称（必填，标题属性，短名，如「豆子落盒啵」）与 `description` 描述（必填，一两句话写听起来是什么，上限与生成提示词的描述段一致）；`target_slot` 仍是关键属性；`origin` 来路（可选，如 gaa 的项目、键与版本），原先写在名称里的来路移到这里。
   - 按行业规范分四层（用户 2026-12-13「我打开音频抽屉详情我看哪些数据……有哪些属性,怎么展示」「这些都是有行业规范的,我没必要自研」，选「全部按这个定」）：**身份**照 UCS（Universal Category System，商业音效库主流标准）——`name` 即短名，`description_attribute` 指向描述；`type` 类型（`ENUM` 必填，`key`：`SFX` 音效、`MUSIC` 音乐、`VOICE` 语音，即引擎的音频总线，Wwise、FMOD、Unity 的混音总线同一划分）；`category` 分类（`ENUM`，可选，取值照 UCS、写在游戏数据文件 `audio-categories.json`，改取值按 ADR-0043 当作约束变化处理）；**形态**——`loopable` 可循环（`BOOLEAN`，`GIVEN`，可选，`key`，进关键属性条，多见于音乐，`media.loop` 指向它；不填即单发）；`bpm`、`musical_key` 调性（`GIVEN`，多见于音乐，来自提示词或来源清单，给不出就空；自动检测延后）；语音另有 `speaker`、`voice`、`language`、`transcript`（`GIVEN`，可选）；**听感读数**照 EBU R128（积分响度、真峰值、首尾静音、波形，`MEASURED`，可选，只有规范件才有）与循环接缝（`seam_level_db` 首尾电平差、`seam_jump` 拼接处的样本跳变，`MEASURED`，可选，只有 `loopable` 为真的规范件才有）；**技术参数**照引擎音频资源属性（时长、声道、采样率，`MEASURED`，读文件头）与 `canonical` 规范格式（布尔，`MEASURED`，只看格式：48 kHz 16 位 PCM WAV，§8）；格式与大小不另设属性，取件的 `media_type` 与 `size_bytes`。`model` 生成模型（`PRODUCED`，可选，只读，§1）。
@@ -110,14 +110,14 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `FAKE` | `fake-audio` | 全部 | 任意 | 规范 WAV（确定性） | 免费 | 测试与种子 |
 | `GEMINI` | `lyria-3-clip-preview` | SFX（有音高的短提示音）、MUSIC | 固定 30 秒 | MP3（`response_format` 可选 WAV） | 按次 $0.04 | 短乐素材、短循环 |
-| `GEMINI` | `lyria-3.5`（官方推荐的新一代） | SFX、MUSIC | 字典给上限 180 秒，超出由规整截断；首次调用核对 | WAV 或 MP3（以字典为准） | 按次 $0.08 | 背景音乐 |
+| `GEMINI` | `lyria-3.5`（官方推荐的新一代） | SFX、MUSIC | 请求上限 180 秒，实际长度以返回为准 | WAV 或 MP3（以字典为准） | 按次 $0.08 | 背景音乐 |
 | `GEMINI` | `lyria-3-pro-preview`（预览版） | MUSIC | 同 3.5，未核对 | MP3 或 WAV（首次调用核对） | 按次 $0.08 | 备选，核对后再开批量 |
 | `GEMINI` | `gemini-3.8-flash-tts` | VOICE | 按音频 token 计，25 token/s | WAV，24 kHz 单声道 | 文本输入 $0.50/1M token；音频输出 $9.00/1M token（2026 年内，2027 起加倍） | 语音 |
 
   - 密钥 `ERP4_GEMINI_API_KEY`（可选 `ERP4_GEMINI_BASE_URL`）进严格配置；客户端在 `@erp4/platform/gemini`，用官方 SDK `@google/genai`，入口用 Interactions API：`client.interactions.create`（REST `POST /v1beta/interactions`，请求头 `Api-Revision: 2026-05-20`；`@google/genai` 3.6.1 已含它）。官方文档只在这个入口写了 Lyria 与 TTS，`generateContent` 没有 Lyria 的文档，所以不用它。SDK 的重试与续传全部关掉：`maxRetries: 0`、`store: false`、不用后台（background）、不自动续传；重试只由 Job 引擎决定；用 msw 测「返回 503 只发出 1 个请求」。
   - **官方核对（2026-12-13，接入生成 Job 前）**：
-    - Lyria 只生成音乐；Gemini API 与 Vertex 都没有写实音效模型。所以 `type: SFX` 经模型只用于**有音高的短提示音**（奖励、胜利、失败这类短乐），做法是 Clip 出 30 秒，再按乐句截取；写实音效（碰撞、开关门）走本地合成或导入后规整，不经模型。
-    - 价格与字典一致：Clip 每次 $0.04，3.5 与 Pro 每次 $0.08，只有付费层可用；TTS 按 token 计价。官方没写 3.5 与 Pro 的最长时长，字典保留 180 秒上限，超出的由规整截断，第一次真实调用时核对。
+    - Lyria 的音效请求可能返回带节拍的音乐。按用途试听并筛选片段，写实动作也可以采用本地合成或导入。
+    - 价格与字典一致：Clip 每次 $0.04，3.5 与 Pro 每次 $0.08，只有付费层可用；TTS 按 token 计价。官方没写 3.5 与 Pro 的最长时长，字典保留 180 秒上限，按模型实际返回保存原声。
     - 采样率各页写法不一（44.1 kHz 与 48 kHz）。规整一律重采样到 48 kHz，所以不影响。
     - 第一次真实调用要用户批准。每个模型各核对一次（Clip、3.5、Pro、`gemini-3.8-flash-tts`；`gemini-3.8-flash-lite-tts` 核实价格前不进字典）：入口、实际时长、返回格式与 token 用量都记下；未核对的模型不开批量。
     - 不接（写明原因）：音频输入（Gemini 没有收音频输入的生成模型；未来接入的供应商另加授予键 `audio_references`，§16）；种子与负面提示词（Gemini API 文档没有给 Lyria 这两项）；延长与编辑（单轮，不做）；`lyria-realtime-exp`（2026-12-15 停用）；Voices API 的声音设计与克隆（后做，§16）；声音风格（§15）。
@@ -253,7 +253,7 @@ Pixel Bus 的整册交付使用游戏提供的版本化合同。合同声明稳�
 
 ### 11. 解码、交付编码与新依赖
 
-- 生成与规整的音频件存规范格式（§8）。模型返回的 MP3 与导入的 MP3、OGG、任意 WAV 都由游戏 Job 里的规整工序解码；解码只在 Job 进程，api 进程不解码（导入时只读文件头，§8）。
+- 模型原声与外部导入都保留源格式。规整 Job 负责解码并另存规范 WAV（§8）。`canonical` 只说明格式符合要求。模型原声不声明 `loopable`，即使碰巧是规范 WAV 也须先规整。交付另按用途、循环与读数核验。
 - 交付包带规范 WAV（源格式，ADR-0044）；运行时编码由引擎侧导入决定，小游戏推荐 MP3：微信小游戏 `InnerAudioContext` 的格式表里 iOS、Android 都支持 mp3、m4a、aac、wav，ogg 只有 Android 支持；抖音小游戏官方文档未列格式，同为 `tt.` 接口的飞书文档列 MP3、WAV、M4A。MP3 是两端都有依据的公共格式，落地前在两端真机各验一次。
 - ERP4 不转运行时编码：Unity 收 WAV 源自己压缩，Phaser 与 Cocos 由游戏的导入器或构建步骤转码（ADR-0044 §8）。
 - 新运行时依赖都**过 ADR-0004 门槛**（锁精确版本、复核许可）；要求 JS 或内联 WASM 的 npm 包，不用 ffmpeg 等外部二进制：
@@ -471,6 +471,6 @@ Pixel Bus 的整册交付使用游戏提供的版本化合同。合同声明稳�
 
 游戏声明可为一份素材合同登记声音设计。按游戏、方向和用途管理设计描述及候选，工作区持久化同一游戏的收藏、组合和试听意见。使用现有产品、批次编排、件引用和册操作。单人本机范围，采用带 If-Match 的工作区整体更新，避免为每个单元格增加资源接口。登记版本变化或并发修改必须重新读取。若多人协同或工作区规模使整体提交不再适用，再拆写入粒度。
 
-音频工作台是素材件的应用层。矩阵按动作和方向引用件，试听焦点、A/B 参照和队列只留在页面。收藏与组合分别保存，选用只更改当前组合的一个动作。移出候选只解除关联，仍有收藏或组合引用时先处理引用。生产与导入通过已有入口创建素材件，规整产出新件，选用不更改原件。
+音频工作台是素材件的应用层。矩阵按动作和方向引用件，试听焦点、A/B 参照和队列只留在页面。收藏与组合分别保存，选用只更改当前组合的一个动作。移出候选只解除关联，仍有收藏或组合引用时先处理引用。生产与导入通过已有入口创建素材件，规整产出新件，选用不更改原件。 手动选段由浏览器解码，在本地定位与循环试听。精确截取以原声时间轴的毫秒区间 [A, B) 为准，保留静音与时长，淡入淡出在区间内处理，超出目标拒绝。循环试听不改变素材。智能截取保留低能量截断与可选交叉淡化。剪辑来源与生产参数由来源引用和关联 Job 记录，重新编辑时回到来源时间轴。
 
 导入原件保留来源，按用途规整后选用。技术不合格件仅供试听与加工。设计方向和星标不决定交付。正式册按用途格原子换件，审核核对完整组合，发布仍使用原技术合同和审核摘要。独立试玩不能替代发布。游戏不依赖 ERP4 运行。

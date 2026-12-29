@@ -85,8 +85,8 @@ export const AUDIO_ERRORS = defineErrors([
     // Raised by the game's normalising step (`@erp4/sdk/audio`), registered here with the other audio codes.
     code: "AUDIO_SILENT",
     status: null,
-    title: "音频是全静音",
-    hint: "换提示词或重新生成",
+    title: "音频片段没有可用声音",
+    hint: "请调整截取起点或长度，或更换音源",
     retryable: false,
   },
 ]);

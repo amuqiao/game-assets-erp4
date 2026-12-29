@@ -157,6 +157,8 @@ M11 阶段 3a（`audio`）：Lyria 与 TTS 用官方 SDK `@google/genai` 3.6.1�
 | OGG Vorbis 解码 | `@wasm-audio-decoders/ogg-vorbis` | 封装 MIT；libvorbis 为 BSD-3 |
 | MP3 编码 | `@breezystack/lamejs`（纯 JS）；`@mediabunny/mp3-encoder`（LAME 编译成 WASM） | LGPL-3.0；封装 MPL-2.0、LAME 部分 LGPL |
 
+音频工作台按需加载 [wavesurfer.js](https://wavesurfer.xyz/docs/) 7.12.12（BSD-3-Clause，2026-12-29 用户同意）。Regions、Timeline、Minimap 与 Zoom 负责单轨精修。播放调度使用浏览器 Web Audio，保存仍走规整任务。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

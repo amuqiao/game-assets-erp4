@@ -7,7 +7,7 @@ import {
   PlusOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import { Tooltip } from "antd";
+import { App, Tooltip } from "antd";
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef } from "react";
 import type { AudioCue, Direction } from "../../api/queries/audio-workspace.ts";
 import type { ItemRow } from "../../api/queries/items.ts";
@@ -59,6 +59,7 @@ export function ReviewGrid({
   focus,
   edit,
   manage,
+  importSlot,
   keys,
 }: {
   readonly rows: readonly Row[];
@@ -70,8 +71,10 @@ export function ReviewGrid({
   readonly focus: (key: string) => void;
   readonly edit: (d: Direction) => void;
   readonly manage: (cue: AudioCue, d: Direction) => void;
+  readonly importSlot: (cue: AudioCue, d: Direction, file?: File) => void;
   readonly keys: (e: KeyboardEvent) => void;
 }) {
+  const { message } = App.useApp();
   const grid = useRef<HTMLDivElement>(null);
   const current = active?.id ?? row.cue.key;
   useEffect(() => {
@@ -101,7 +104,29 @@ export function ReviewGrid({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr className={row === r ? "active" : ""} key={r.cue.key}>
+            <tr
+              className={row === r ? "active" : ""}
+              key={r.cue.key}
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) {
+                  e.preventDefault();
+                  e.currentTarget.classList.add("dropTarget");
+                }
+              }}
+              onDragLeave={(e) => {
+                if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+                  e.currentTarget.classList.remove("dropTarget");
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.currentTarget.classList.remove("dropTarget");
+                const cell = (e.target as HTMLElement).closest("td")?.cellIndex;
+                const direction = (cell ? dirs[cell - 1] : active?.direction) ?? dirs[0];
+                if (direction && e.dataTransfer.files.length === 1)
+                  importSlot(r.cue, direction, e.dataTransfer.files[0]);
+                else if (e.dataTransfer.files.length > 1) void message.warning("每次请拖入一个音频文件");
+              }}
+            >
               <th scope="row">
                 <button
                   type="button"
@@ -117,6 +142,19 @@ export function ReviewGrid({
                   <strong>{r.cue.name}</strong>
                   {r.selected && <CheckCircleFilled className="check" />}
                 </button>
+                <Tooltip title="导入本动作音频，也可拖入文件">
+                  <button
+                    type="button"
+                    className="slotImport"
+                    aria-label={`导入音频 ${r.cue.name}`}
+                    onClick={() => {
+                      const d = active?.direction ?? dirs[0];
+                      if (d) importSlot(r.cue, d);
+                    }}
+                  >
+                    <PlusOutlined />
+                  </button>
+                </Tooltip>
               </th>
               {r.parts
                 .filter((part) => dirs.includes(part.direction))

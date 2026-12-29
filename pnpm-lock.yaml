@@ -384,6 +384,9 @@ importers:
       react-resizable:
         specifier: 4.0.2
         version: 4.0.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      wavesurfer.js:
+        specifier: 7.12.12
+        version: 7.12.12
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -5390,6 +5393,9 @@ packages:
     engines: {node: ^22.13||^24||>=26}
     hasBin: true
 
+  wavesurfer.js@7.12.12:
+    resolution: {integrity: sha512-fyKNuREQTliCl4b9w7pUzpFXQIkX5tcdYu1o6vBdH+NlUXvTxshvfbG2hj8OxDevzQNZlDTHzZGyAT3FhuutWw==}
+
   web-streams-polyfill@3.3.3:
     resolution: {integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==}
     engines: {node: '>= 8'}
@@ -9935,6 +9941,8 @@ snapshots:
       xml-name-validator: 5.0.0
 
   watskeburt@6.0.0: {}
+
+  wavesurfer.js@7.12.12: {}
 
   web-streams-polyfill@3.3.3: {}
 

@@ -1,6 +1,6 @@
 // 音频产品与它的 Job（ERP4 ADR-0042 §1、§3、§4、§7、§8、§12，M11 阶段 3c）：一个产品 `audio`，按 `type`（音效 SFX、音乐 MUSIC、
-// 语音 VOICE，即引擎的音频总线）分，参考与成品不分、只记来源。三个 Job：`audio_generate`（模型生成，编排子 `audio.generate`，
-// 再规整成规范件、写 `model`）、`audio_synthesize`（本地合成音效，免费）、`audio_conform`（任一音频规整成新的规范件，可截取、可循环）。
+// 语音 VOICE，即引擎的音频总线）分，原声与剪辑共用产品，通过来源关联。三个 Job：`audio_generate`（模型生成，编排子 `audio.generate`，
+// 原样保存模型返回的原声、写 `model`）、`audio_synthesize`（本地合成音效，免费）、`audio_conform`（任一音频规整成新的规范件，可截取、可循环）。
 // 规整的目标与上限是游戏令牌（`data/audio-conform.json`，每种 `type` 一份）；工序身份与参数、原格式、增益与读数都写进报告
 // （ADR-0023 §2：先结论，再按链路一步一节）。导入的与模型返回的原件原样存，规范件由规整产出。
 
@@ -11,7 +11,6 @@ import {
   defineJob,
   defineProduct,
   type Evidence,
-  type GameContext,
   type InputItem,
   itemRef,
   type ProductionOutput,
@@ -22,10 +21,12 @@ import {
 import {
   AUDIO_LOOP_PROCESS,
   AUDIO_NORMALIZE_PROCESS,
+  AUDIO_SELECTION_PROCESS,
   AUDIO_SYNTH_PROCESS,
   AUDIO_TRIM_PROCESS,
   AudioError,
   type AudioReadings,
+  CANONICAL_SAMPLE_RATE,
   type ConformOptions,
   type ConformReadings,
   conformAudio,
@@ -34,7 +35,9 @@ import {
   loopCrossfade,
   measureAudio,
   type Pcm,
+  resample,
   seam,
+  selectAudio,
   sniffAudio,
   synthesize,
   trimPhrase,
@@ -116,7 +119,7 @@ export const audio = defineProduct({
   id: "audio",
   title: "音频",
   description:
-    "游戏里的音频，按类型分音效、音乐、语音（引擎的音频总线）：导入的与模型返回的原件原样存，规整后得到 48 kHz 16 位 PCM 的规范 WAV；参考与成品不分，只记来源",
+    "游戏里的音频，按类型分音效、音乐、语音（引擎的音频总线）：导入的与模型返回的原件原样存，规整后得到 48 kHz 16 位 PCM 的规范 WAV；可从同一原声反复选段",
   attributes: [
     stockUsageAttribute,
     given(
@@ -636,7 +639,7 @@ export const audioSynthesize = defineJob({
   product: "audio",
   max_items: 1,
   execution: "LEAF",
-  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE", "AUDIO_SILENT"],
   params: AudioSynthesizeParams,
   examples: [{ title: "乘客落座", params: { target_slot: "sfx.board", preset: "board" } }],
   queue: "jobs.compute",
@@ -645,7 +648,7 @@ export const audioSynthesize = defineJob({
   },
 });
 
-// ---- 规整与生成共用的工序 ----------------------------------------------------------------------------------------
+// ---- 规整工序 ----------------------------------------------------------------------------------------
 
 const TrimParam = z
   .strictObject({
@@ -702,7 +705,22 @@ function targetConformOptions(type: AudioType, slot: string | undefined): Confor
     : options;
 }
 
+const SelectionParam = z
+  .strictObject({
+    start_ms: z.int().min(0).meta({ title: "起点 A（毫秒）" }),
+    end_ms: z.int().positive().meta({ title: "终点 B（毫秒）" }),
+    fade_in_ms: z.int().min(0).default(0).meta({ title: "淡入（毫秒）" }),
+    fade_out_ms: z.int().min(0).default(0).meta({ title: "淡出（毫秒）" }),
+    loopable: z
+      .boolean()
+      .default(false)
+      .meta({ title: "标记为循环候选", description: "保持选区长度，交付时另验接缝。" }),
+  })
+  .meta({ title: "精确截取", description: "保留原声时间轴上的完整选区，不能与按乐句截取或交叉淡化同时使用。" })
+  .optional();
+
 interface ConformInput {
+  readonly selection: z.output<typeof SelectionParam>;
   readonly target_slot: string | undefined;
   readonly type: AudioType;
   /** 要规整的音频原件（WAV、MP3 或 OGG）。 */
@@ -713,13 +731,32 @@ interface ConformInput {
   readonly origin: ReportBlock;
 }
 
-/** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。生成与规整两条来路共用。 */
+/** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。 */
 async function conformReference(input: ConformInput) {
   const options = targetConformOptions(input.type, input.target_slot);
+  const selection = input.selection;
+  if (selection) {
+    const length = selection.end_ms - selection.start_ms;
+    const limit = targetAudioSpec(input.type, input.target_slot)?.max_duration_ms ?? options.max_duration_ms;
+    if (length > limit || length > options.max_duration_ms) throw new RangeError("选区超出目标用途允许的时长");
+  }
   const decoded = await decodeAudio(input.bytes);
   const steps: ReportBlock[] = [];
   let pcm: Pcm = decoded.pcm;
-  if (input.trim !== undefined) {
+  if (selection) {
+    pcm = selectAudio(resample(pcm, CANONICAL_SAMPLE_RATE), selection);
+    steps.push(
+      step("精确截取", `从 ${selection.start_ms} ms 取到 ${selection.end_ms} ms，保留区间内静音`, [
+        table("工序", [
+          ["工序", processText(AUDIO_SELECTION_PROCESS)],
+          ["起点（ms）", selection.start_ms],
+          ["终点（ms）", selection.end_ms],
+          ["淡入（ms）", selection.fade_in_ms],
+          ["淡出（ms）", selection.fade_out_ms],
+        ]),
+      ]),
+    );
+  } else if (input.trim !== undefined) {
     const trim = input.trim;
     const trimmed = trimPhrase(pcm, trim);
     pcm = trimmed.pcm;
@@ -740,7 +777,16 @@ async function conformReference(input: ConformInput) {
     );
   }
   const before = pcm;
-  const conformed = conformAudio(before, options);
+  const conformed = conformAudio(
+    before,
+    selection
+      ? {
+          ...options,
+          max_head_silence_ms: options.max_duration_ms,
+          max_tail_silence_ms: options.max_duration_ms,
+        }
+      : options,
+  );
   const conformedPcm = conformed.pcm;
   pcm = conformedPcm;
   if (input.loop !== undefined) {
@@ -796,7 +842,7 @@ async function conformReference(input: ConformInput) {
   return {
     bytes,
     blocks: [
-      conclusionTable(conclusionRows(options, final, input.loop !== undefined)),
+      conclusionTable(conclusionRows(options, final, selection?.loopable ?? input.loop !== undefined)),
       levelRuler(levelSpec(options), conformed.readings, final),
       input.origin,
       ...steps,
@@ -807,23 +853,33 @@ async function conformReference(input: ConformInput) {
 
 // ---- 规整音频 ----------------------------------------------------------------------------------------------------
 
-export const AudioConformParams = z.strictObject({
-  production_usage: inheritedProductionUsageParam,
-  derived_from: z
-    .array(itemRef("audio"))
-    .min(1)
-    .max(1)
-    .meta({ title: "来源音频", description: "要规整的那一件音频（导入的、模型生成的或已规整的）" }),
-  type: typeParam.optional().meta({ description: "不填就继承来源音频的类型" }),
-  target_slot: slotParam.optional(),
-  name: nameParam.optional().meta({ description: "不填就继承来源音频的名称" }),
-  description: descriptionParam.optional().meta({ description: "不填就继承来源音频的描述" }),
-  category: categoryParam.optional().meta({ description: "不填就继承来源音频的分类（它有的话）" }),
-  bpm: bpmParam,
-  musical_key: keyParam,
-  trim: TrimParam,
-  loop: LoopParam,
-});
+export const AudioConformParams = z
+  .strictObject({
+    production_usage: inheritedProductionUsageParam,
+    derived_from: z
+      .array(itemRef("audio"))
+      .min(1)
+      .max(1)
+      .meta({ title: "来源音频", description: "要规整的那一件音频（导入的、模型生成的或已规整的）" }),
+    type: typeParam.optional().meta({ description: "不填就继承来源音频的类型" }),
+    target_slot: slotParam.optional(),
+    name: nameParam.optional().meta({ description: "不填就继承来源音频的名称" }),
+    description: descriptionParam.optional().meta({ description: "不填就继承来源音频的描述" }),
+    category: categoryParam.optional().meta({ description: "不填就继承来源音频的分类（它有的话）" }),
+    bpm: bpmParam,
+    musical_key: keyParam,
+    selection: SelectionParam,
+    trim: TrimParam,
+    loop: LoopParam,
+  })
+  .superRefine(({ selection, trim, loop }, ctx) => {
+    if (!selection) return;
+    if (trim || loop)
+      ctx.addIssue({ code: "custom", path: ["selection"], message: "精确截取不能同时使用自动截取或交叉淡化" });
+    const length = selection.end_ms - selection.start_ms;
+    if (length <= 0 || selection.fade_in_ms + selection.fade_out_ms > length)
+      ctx.addIssue({ code: "custom", path: ["selection", "end_ms"], message: "终点须晚于起点，淡入与淡出不能重叠" });
+  });
 type AudioConformParams = z.output<typeof AudioConformParams>;
 
 const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -853,6 +909,7 @@ export async function conformWork({
       type: type as AudioType,
       target_slot: params.target_slot ?? stringOf(source.attributes.target_slot),
       bytes: source.content,
+      selection: params.selection,
       trim: params.trim,
       loop: params.loop,
       origin: step("来源", `音频「${String(source.attributes.name)}」`, [
@@ -868,7 +925,7 @@ export async function conformWork({
   const model = stringOf(source.attributes.model);
   const category = params.category ?? stringOf(source.attributes.category);
   const slot = params.target_slot ?? stringOf(source.attributes.target_slot);
-  const loopable = params.loop !== undefined;
+  const loopable = params.selection?.loopable ?? params.loop !== undefined;
   return {
     items: [
       {
@@ -901,7 +958,7 @@ export const audioConform = defineJob({
   max_items: 1,
   execution: "LEAF",
   inputs: ["derived_from"],
-  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE"],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_UNUSABLE", "PIXEL_BUS_AUDIO_RANGE", "AUDIO_SILENT"],
   params: AudioConformParams,
   queue: "jobs.compute",
   async execute(ctx, params: AudioConformParams) {
@@ -925,7 +982,7 @@ const SpeakerParam = z.strictObject({
   voice: z.string().min(1).max(40).meta({ title: "音色标识" }),
 });
 
-/** 生成的参数：与平台 `audio.generate` 同名同义（ADR-0042 §7），原样交给它，模型不支持的由受理即拒；再加件的身份与规整。 */
+/** 生成的参数：与平台 `audio.generate` 同名同义（ADR-0042 §7），原样交给它，模型不支持的由受理即拒；另记件的身份。 */
 export const AudioGenerateParams = z.strictObject({
   production_usage: productionUsageParam,
   type: typeParam,
@@ -940,7 +997,12 @@ export const AudioGenerateParams = z.strictObject({
     .max(VOICE_FIELD_MAX)
     .optional()
     .meta({ title: "语言", description: "语音件的语言，如 zh-CN" }),
-  duration_ms: z.int().min(1).max(600_000).optional().meta({ title: "时长（毫秒）", description: "模型支持时才能给" }),
+  duration_ms: z
+    .int()
+    .min(1)
+    .max(600_000)
+    .optional()
+    .meta({ title: "期望原声时长（毫秒）", description: "仅限支持时长参数的模型，保留实际返回的整段原声" }),
   lyrics: z.string().min(1).max(4000).optional().meta({ title: "歌词" }),
   instrumental: z.boolean().optional().meta({ title: "纯器乐" }),
   sections: z.array(SectionParam).min(1).max(32).optional().meta({ title: "按时间的段落" }),
@@ -961,8 +1023,6 @@ export const AudioGenerateParams = z.strictObject({
     .max(IMAGE_REFERENCES_MAX)
     .optional()
     .meta({ title: "图片参考", description: "只对能收图的模型；记成新件的来源" }),
-  trim: TrimParam,
-  loop: LoopParam,
 });
 type AudioGenerateParams = z.output<typeof AudioGenerateParams>;
 
@@ -1021,51 +1081,30 @@ type AudioGenerateInput = {
   clip: Evidence;
   references: InputItem[];
 };
-export const audioGenerateTask = defineComputeTask<AudioGenerateInput, ProductionOutput>({
-  id: JOB_NAMESPACE + ".audio_generated_process",
-  file: import.meta.url,
-  export: "generatedAudioWork",
-  transfer: ({ clip }) => [clip.content.buffer as ArrayBuffer],
-});
-/** 已购买的证据原样保留，规整工序从保存步骤交给线程池，重放不重新购买。 */
-export async function generatedAudioWork({
-  params,
-  bought,
-  clip,
-  references,
-}: AudioGenerateInput): Promise<ProductionOutput> {
-  const ctx = workContext;
+/** 生成只登记完整原声。后续每次选段单独提交规整任务，原声和生成报告保持不变。 */
+function generatedSource({ params, bought, clip, references }: AudioGenerateInput): ProductionOutput {
   const type = params.type;
-  const done = await failing(ctx, () =>
-    conformReference({
-      type,
-      target_slot: params.target_slot,
-      bytes: clip.content,
-      trim: params.trim,
-      loop: params.loop,
-      origin: step("生成", `${TYPE_TITLES[type]}，模型 ${bought.model}`, [
-        {
-          kind: "AUDIO",
-          title: "生成的原始音频",
-          clips: [{ label: "模型返回", source: { kind: "AUDIO_EVIDENCE", evidence_id: bought.evidence_id } }],
-        },
-        requestTable(params, references),
-        table("结果", [
-          ["模型", bought.model],
-          ["格式", clip.media_type],
+  const origin = step("生成", `${TYPE_TITLES[type]}，模型 ${bought.model}`, [
+    {
+      kind: "AUDIO",
+      title: "生成的原始音频",
+      clips: [{ label: "模型返回", source: { kind: "AUDIO_EVIDENCE", evidence_id: bought.evidence_id } }],
+    },
+    requestTable(params, references),
+    table("结果", [
+      ["模型", bought.model],
+      ["格式", clip.media_type],
+    ]),
+    ...(bought.text === undefined
+      ? []
+      : [
+          {
+            kind: "LIST",
+            title: "模型返回的歌词与结构",
+            entries: bought.text.split("\n").filter((line) => line.trim() !== ""),
+          } as const,
         ]),
-        ...(bought.text === undefined
-          ? []
-          : [
-              {
-                kind: "LIST",
-                title: "模型返回的歌词与结构",
-                entries: bought.text.split("\n").filter((line) => line.trim() !== ""),
-              } as const,
-            ]),
-      ]),
-    }),
-  );
+  ]);
   const speaker = params.speakers?.[0];
   return {
     items: [
@@ -1077,7 +1116,6 @@ export async function generatedAudioWork({
           type,
           ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
           ...(params.category === undefined ? {} : { category: params.category }),
-          loopable: params.loop !== undefined,
           ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
           ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
           ...(type === "VOICE"
@@ -1089,8 +1127,8 @@ export async function generatedAudioWork({
             : {}),
           model: bought.model,
         },
-        content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
-        report: report(done.blocks),
+        content: { bytes: clip.content, media_type: clip.media_type },
+        report: report([origin]),
       },
     ],
   };
@@ -1100,7 +1138,7 @@ export const audioGenerate = defineJob({
   type: `${JOB_NAMESPACE}.audio_generate`,
   title: "AI 生成音频",
   description:
-    "描述想听到的声音，选择音效、音乐或语音，由对应模型生成并规整为 WAV。使用真实供应商会产生费用，模型与请求可在生产记录中追溯。",
+    "描述想听到的声音，选择音效、音乐或语音，完整保留模型原声，可在音频工作台试听后另行截取和规整。使用真实供应商会产生费用，模型与请求可在生产记录中追溯。",
   kind: "PRODUCTION",
   product: "audio",
   max_items: 1,
@@ -1108,12 +1146,7 @@ export const audioGenerate = defineJob({
   inputs: ["image_references"],
   child_types: [AUDIO_GENERATE],
   paid: true,
-  errors: [
-    "PIXEL_BUS_USAGE_NOT_ALLOWED",
-    "PIXEL_BUS_AUDIO_NOT_BOUGHT",
-    "PIXEL_BUS_AUDIO_UNUSABLE",
-    "PIXEL_BUS_AUDIO_RANGE",
-  ],
+  errors: ["PIXEL_BUS_USAGE_NOT_ALLOWED", "PIXEL_BUS_AUDIO_NOT_BOUGHT", "PIXEL_BUS_AUDIO_RANGE"],
   params: AudioGenerateParams,
   examples: [
     {
@@ -1128,7 +1161,7 @@ export const audioGenerate = defineJob({
   ],
   timeout_ms: 1_200_000,
   async run(ctx, params: AudioGenerateParams) {
-    // 用途类型在购买前核对。未处理成可循环的候选仍保留为来源，由后续规整交付。
+    // 购买前核对用途与类型，交付时长和循环只约束后续剪辑。
     await failing(ctx, () => targetAudioSpec(params.type, params.target_slot));
     const references: InputItem[] = [];
     for (let i = 0; i < (params.image_references?.length ?? 0); i += 1)
@@ -1173,13 +1206,7 @@ export const audioGenerate = defineJob({
     }
     const bought = GenerateResult.parse(child.result);
     const clip = await ctx.readAudioEvidence(bought.evidence_id);
-    return async (compute: GameContext<unknown>["compute"]) =>
-      compute(audioGenerateTask, {
-        params,
-        bought,
-        clip: { ...clip, content: Uint8Array.from(clip.content) },
-        references: references.map((r) => ({ ...r, content: new Uint8Array() })),
-      });
+    return async () => generatedSource({ params, bought, clip, references });
   },
 });
 

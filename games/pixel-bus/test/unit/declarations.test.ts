@@ -161,7 +161,14 @@ describe("game", () => {
         ].includes(error.code),
       );
     for (const error of pixelBusGame.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
-    for (const job of pixelBusGame.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
+    // 生产任务可显式声明平台码。按任务核对完整清单，避免静音被包装成内部错误。
+    const platformCodes = pixelBusGame.jobs.flatMap((job) =>
+      (job.errors ?? []).filter((code) => !codes.includes(code)).map((code) => [job.type, code]),
+    );
+    expect(platformCodes.sort()).toEqual([
+      ["pixel_bus.audio_conform", "AUDIO_SILENT"],
+      ["pixel_bus.audio_synthesize", "AUDIO_SILENT"],
+    ]);
   });
 });
 

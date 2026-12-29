@@ -243,8 +243,6 @@ const request = z.strictObject({
 });
 const plan = { ...shared, style: z.string().trim().min(1).max(4000).meta({ title: "共同风格" }) };
 const LOOP_FADE_MS = 250;
-// trimPhrase 最早从目标时长的 70% 处截断。预留两段交叉淡化，实际波形仍由工序验收。
-const MIN_LOOP_MS = Math.ceil((2 * LOOP_FADE_MS) / 0.7);
 const variants = [
   "忠实呈现设计要求",
   "保持辨识度，变化音色质感",
@@ -280,10 +278,11 @@ function generatedInput(style: string, e: z.output<typeof request>, round: numbe
     variants[round - 1],
     cue.loop
       ? "纯音乐，可无缝循环，结尾与开头自然衔接"
-      : `只制作一次独立音效，起音紧凑，主要动作控制在 ${cue.limit} 毫秒内`,
+      : `制作可独立截取的短音效，留出清晰间隔，不加背景配乐。单个动作目标约 ${cue.limit} 毫秒，保留自然尾音`,
   ].join("。");
   return {
-    ...processing(e.key),
+    target_slot: e.key,
+    type: cue.type,
     name: `${cue.name} · 第 ${round} 轮`,
     description: cue.purpose,
     prompt,
@@ -309,14 +308,6 @@ const generateParams = z
       return;
     }
     p.entries.forEach((entry, i) => {
-      if (cueOf(entry.key).loop && entry.duration_ms !== undefined && entry.duration_ms < MIN_LOOP_MS) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["entries", i, "duration_ms"],
-          message: `循环音乐需要预留截取与交叉淡化时间，请至少填写 ${MIN_LOOP_MS} 毫秒`,
-        });
-        return;
-      }
       for (let round = 1; round <= p.rounds; round++) {
         const checked = AudioGenerateParams.safeParse(generatedInput(p.style, entry, round));
         if (!checked.success) {
@@ -352,7 +343,8 @@ export const audioGenerateBatch = defineJob({
   type: JOB_NAMESPACE + ".audio_generate_batch",
   title: "模型成组生成音频",
   paid: true,
-  description: "按声音合同拼接共同风格、用途设计和轮次提示，逐件生成音效或音乐。每轮每项都可能计费，失败即停止。",
+  description:
+    "按声音合同拼接共同风格、用途设计和轮次提示，逐件生成音效或音乐。每项保留完整原声，试听后另行规整。逐项计费，失败即停止。",
   child_types: [generateType],
   params: generateParams,
   examples: [
