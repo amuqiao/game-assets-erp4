@@ -132,7 +132,7 @@ export function ReviewGrid({
                         const info = [
                           item?.title,
                           typeof ms === "number" ? durationLabel(ms) : "",
-                          !item ? "素材尚未读取" : !eligible ? "待规整" : "",
+                          !item ? "素材尚未读取" : !eligible ? "仅供试听" : "",
                           chosen ? "已选用" : "",
                           starred ? "已收藏" : "",
                         ]

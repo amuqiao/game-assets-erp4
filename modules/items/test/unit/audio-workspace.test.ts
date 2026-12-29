@@ -152,3 +152,44 @@ test("ownership, duplicate slots and broken combination references are refused",
     expect(() => validateWorkspace(w, ["launch"])).toThrow();
   }
 });
+
+test("an ineligible saved choice does not prevent adding candidates or editing stars", async () => {
+  const h = harness();
+  h.store.read.mockResolvedValue({ workspace: state(), revision: 0 });
+  vi.mocked(meetConditions).mockResolvedValue(new Set());
+  const workspace = state();
+  const extra = "00000000-0000-7000-8000-000000000002";
+  first(first(workspace.directions).cells).items.push(extra);
+  workspace.stars = [extra];
+  h.items.lockAlive.mockResolvedValue([item, extra].map((id) => ({ id, product_id: "audio" })));
+  h.items.records.mockResolvedValue(
+    [item, extra].map((id) => ({ id, product_id: "audio", attributes: { target_slot: "launch" } })),
+  );
+  const input = { activation: h.activation, workspace };
+  await expect(saveAudioWorkspace(tx, h.services, "g", input, h.etag)).resolves.toMatchObject({ eligible_ids: [] });
+  expect(h.store.save).toHaveBeenCalledWith(tx, "g", workspace, 1, [item, extra]);
+  first(first(workspace.combinations).choices).item_id = extra;
+  await expect(saveAudioWorkspace(tx, h.services, "g", input, h.etag)).rejects.toMatchObject({
+    code: "VALIDATION_FAILED",
+  });
+  expect(h.store.save).toHaveBeenCalledOnce();
+});
+
+test("copying a stale choice or moving it to another direction requires fresh eligibility", async () => {
+  const h = harness();
+  h.store.read.mockResolvedValue({ workspace: state(), revision: 0 });
+  vi.mocked(meetConditions).mockResolvedValue(new Set());
+  const workspace = state();
+  const input = { activation: h.activation, workspace };
+  first(workspace.combinations).id = "copy";
+  await expect(saveAudioWorkspace(tx, h.services, "g", input, h.etag)).rejects.toMatchObject({
+    code: "VALIDATION_FAILED",
+  });
+  first(workspace.combinations).id = "mixed";
+  first(workspace.directions).id = "other";
+  first(first(workspace.combinations).choices).direction_id = "other";
+  await expect(saveAudioWorkspace(tx, h.services, "g", input, h.etag)).rejects.toMatchObject({
+    code: "VALIDATION_FAILED",
+  });
+  expect(h.store.save).not.toHaveBeenCalled();
+});

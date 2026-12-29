@@ -53,7 +53,9 @@ export function StarPreview({
       <Alert
         showIcon
         type={unresolved.length ? "warning" : "info"}
-        title={unresolved.length ? "存在多个收藏或待规整件，请先逐行明确选用" : "无收藏的用途保持当前选择，范围外不变"}
+        title={
+          unresolved.length ? "存在多个收藏或仅供试听的候选，请先逐行明确选用" : "无收藏的用途保持当前选择，范围外不变"
+        }
       />
       <Flex vertical gap="small" style={{ marginBlock: 12 }}>
         <Select
@@ -96,7 +98,7 @@ export function StarPreview({
                 ? row.candidates
                     .map(
                       (v) =>
-                        `${items.get(v.item_id)?.title ?? v.item_id}${eligible.has(v.item_id) ? "" : "（待规整）"}`,
+                        `${items.get(v.item_id)?.title ?? v.item_id}${eligible.has(v.item_id) ? "" : "（仅供试听）"}`,
                     )
                     .join("、")
                 : "保持原样",

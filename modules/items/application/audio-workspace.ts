@@ -29,7 +29,7 @@ function unique(values: readonly string[], path: string) {
 export function workspaceItemIds(workspace: AudioWorkspaceState) {
   return workspace.directions.flatMap((d) => d.cells.flatMap((c) => c.items)).toSorted();
 }
-/** 纯关系检查与数据库资格检查分开，候选可待加工，组合必须全部合格。 */
+/** 纯关系检查与数据库资格检查分开，候选可仅供试听，新选入组合的声音必须合格。 */
 export function validateWorkspace(workspace: AudioWorkspaceState, keys: readonly string[]) {
   const allowed = new Set(keys);
   unique(
@@ -139,10 +139,16 @@ export async function saveAudioWorkspace(
   checkIfMatch(ifMatch, etagOf(gameId, activation, current.revision));
   const allowed = await eligible(tx, services, gameId, parsed.workspace);
   const eligibleIds = new Set(allowed);
-  for (const combination of parsed.workspace.combinations)
-    for (const choice of combination.choices)
-      if (!eligibleIds.has(choice.item_id))
-        invalid(`组合 ${combination.name} 的 ${choice.key} 不满足当前交付规格，需先规整`);
+  // 资格随合同和素材变化。保留原选择不授予资格，只有该组合原位置未改动的引用允许留存。
+  const saved = new Map(current.workspace.combinations.map((c) => [c.id, c]));
+  for (const combination of parsed.workspace.combinations) {
+    const previous = saved.get(combination.id);
+    for (const choice of combination.choices) {
+      if (eligibleIds.has(choice.item_id)) continue;
+      if (!previous?.choices.some((original) => isDeepStrictEqual(original, choice)))
+        invalid(`组合 ${combination.name} 的 ${choice.key} 不满足当前交付规格，请检查素材用途和音频规格`);
+    }
+  }
   const changed = !isDeepStrictEqual(current.workspace, parsed.workspace);
   const revision = current.revision + Number(changed);
   if (changed) {

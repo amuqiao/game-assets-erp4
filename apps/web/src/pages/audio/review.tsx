@@ -294,7 +294,7 @@ export function Review({
               <StarFilled className="gold" /> 已收藏
             </span>
             <span>
-              <ExclamationCircleOutlined className="warn" /> 待规整
+              <ExclamationCircleOutlined className="warn" /> 仅供试听
             </span>
           </div>
         </section>

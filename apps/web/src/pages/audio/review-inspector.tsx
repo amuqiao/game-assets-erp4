@@ -51,7 +51,7 @@ export function ReviewInspector({
   const item = active?.item;
   const chosen = selected === active;
   const decision = !active?.eligible
-    ? "待规整，暂不可选用"
+    ? "仅供试听，不可选用"
     : chosen
       ? "已选用 · 撤销"
       : selected
