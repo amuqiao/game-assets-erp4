@@ -17,7 +17,7 @@
       "key": "vehicles",
       "title": "车辆",
       "ucs": "VEHICLES",
-      "covers": "sfx.car.start、sfx.car.roll、sfx.car.brake、sfx.car.toot、sfx.car.creak、sfx.car.load、sfx.depart、sfx.honk、sfx.reject.honk"
+      "covers": "sfx.car.start、sfx.car.roll、sfx.car.brake、sfx.car.toot、sfx.car.creak、sfx.car.load、sfx.car.depart、sfx.honk、sfx.reject.honk"
     },
     {
       "key": "doors",

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "game_id": "pixel-bus",
   "contract_id": "pixel-bus",
-  "revision": 2,
+  "revision": 3,
   "intent": "轻松的玩具巴士旅程。先听懂操作有没有生效，再听出乘客依次落座和整车出发。配乐留出听清这些动作的空间。",
   "cues": [
     {
@@ -64,6 +64,16 @@
       "requirements": ["短促闭合，与开门成对"],
       "avoid": ["和满座声混成一声"],
       "acceptance": ["连续听满座、关门和离站，能听出闭合时点"]
+    },
+    {
+      "key": "sfx.car.depart",
+      "name": "车辆驶离",
+      "group": "车辆",
+      "trigger": "车辆释放泊位，开始驶离",
+      "purpose": "提示车辆离开，泊位再次可用",
+      "requirements": ["起音对齐驶离动作，引擎尾声逐渐远去"],
+      "avoid": ["用鸣笛代替驶离", "尾声掩盖下一辆车的起步声"],
+      "acceptance": ["满座和关门时不抢响，驶离时响一次，不连带触发鸣笛"]
     },
     {
       "key": "sfx.car.toot",

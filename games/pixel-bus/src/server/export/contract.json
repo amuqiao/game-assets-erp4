@@ -1,7 +1,7 @@
 {
   "game_id": "pixel-bus",
   "id": "pixel-bus",
-  "version": 4,
+  "version": 6,
   "slots": [
     {
       "name": "home.illustration",
@@ -231,6 +231,18 @@
       }
     },
     {
+      "name": "sfx.car.depart",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.car.depart",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 2600
+      }
+    },
+    {
       "name": "sfx.car.toot",
       "product_id": "audio",
       "spec": {
@@ -433,6 +445,13 @@
         "main": "sfx.door.close"
       },
       "optional": true
+    },
+    {
+      "position": "sfx.car.depart",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.car.depart"
+      }
     },
     {
       "position": "sfx.car.toot",
