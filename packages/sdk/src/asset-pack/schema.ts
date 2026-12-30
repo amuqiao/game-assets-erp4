@@ -152,7 +152,7 @@ export const AlbumBlock = z.looseObject({
 
 export const GeneratorBlock = z.looseObject({ name: z.string().min(1), contract: z.string().min(1) });
 
-export const SelectionBlock = z.strictObject({
+const SelectedPosition = z.strictObject({
   position: z.string().min(1),
   product_id: z.string().min(1),
   item_id: z.string().min(1),
@@ -160,6 +160,13 @@ export const SelectionBlock = z.strictObject({
     .array(z.strictObject({ role: z.string().min(1), key: z.string().min(1), item_id: z.string().min(1) }))
     .min(1),
 });
+export const SelectionBlock = z.union([
+  SelectedPosition,
+  SelectedPosition.extend({
+    item_id: z.null(),
+    outputs: SelectedPosition.shape.outputs.element.array().length(0),
+  }),
+]);
 export type AssetPackSelection = z.output<typeof SelectionBlock>;
 
 const headerFields = {

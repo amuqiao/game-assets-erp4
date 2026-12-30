@@ -261,7 +261,7 @@ export function CreateAlbumDialog({
                     aria-label="素材合同"
                     options={contracts.map((c) => ({
                       value: c.digest,
-                      label: `${c.id} v${c.version} · ${c.slots.length} 个必需位置`,
+                      label: `${c.id} v${c.version} · ${c.slots.filter((s) => !s.optional).length} 个必需位置 · ${c.slots.filter((s) => s.optional).length} 个可选位置`,
                     }))}
                   />
                 </Form.Item>
@@ -269,7 +269,7 @@ export function CreateAlbumDialog({
                 {contract && (
                   <Flex vertical gap="middle">
                     <Typography.Text type="secondary">
-                      必需位置由合同创建，每个位置选一件成品。储备件随包交付，游戏只替换已登记的输出。
+                      合同创建所有位置。必需位置各选一件，可选位置留空将清除上次交付的内容。储备件随包交付，游戏只替换已登记的输出。
                     </Typography.Text>
                     {unavailable.length > 0 && (
                       <Alert

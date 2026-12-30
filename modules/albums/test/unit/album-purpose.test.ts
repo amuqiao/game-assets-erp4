@@ -90,6 +90,7 @@ test("G7 exposes one selectable product with the exact named output specificatio
   const output = exporterRows(game).find((row) => row.format === "asset-pack")?.contracts?.[0];
   expect(output?.slots).toEqual([
     {
+      optional: false,
       name: "vehicle",
       product_id: "vehicle",
       outputs: [

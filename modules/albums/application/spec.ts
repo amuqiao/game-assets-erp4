@@ -7,7 +7,7 @@ import type { GameDeclaration } from "@erp4/sdk";
 import type { Album } from "../contract/schemas.ts";
 import type { PublishChecks } from "../domain/rules.ts";
 import type { SlotInput } from "../domain/structure.ts";
-import { deliveryProblems } from "./asset-pack.ts";
+import { deliveryProblems, optionalSlotIds } from "./asset-pack.ts";
 import { type AlbumsDeps, issuesError, requireGame } from "./deps.ts";
 import { hasExporter } from "./operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
@@ -116,6 +116,7 @@ export async function publishChecks(
   );
   const unapproved = await unapprovedCells(tx, deps, album.game_id, cells);
   return {
+    optionalSlotIds: optionalSlotIds(game, album, slots, cells),
     stale: slots.flatMap((s, i) => (s.state === "STALE" ? [{ slot_index: i, name: s.name }] : [])),
     unmet: cells.flatMap((c) =>
       unmet.has(c.id)

@@ -107,7 +107,15 @@ test("all batch kinds restore to their original direction and a previous associa
         resolve = done;
       }),
   );
-  render(<BatchDialog gameId="example" head={head()} onClose={() => undefined} onAssociate={associate} />);
+  render(
+    <BatchDialog
+      effectKeys={["sfx.one"]}
+      gameId="example"
+      head={head()}
+      onClose={() => undefined}
+      onAssociate={associate}
+    />,
+  );
   expect(fixture.query).toHaveBeenLastCalledWith(
     expect.objectContaining({
       type: ["example.audio_batch", "example.audio_generate_batch", "example.audio_conform_batch"],
@@ -139,10 +147,14 @@ test("all batch kinds restore to their original direction and a previous associa
 test("restored results with a changed contract cannot be associated", async () => {
   const associate = vi.fn(async () => undefined);
   const props = { gameId: "example", head: head(), onClose: () => undefined, onAssociate: associate };
-  const view = render(<BatchDialog {...props} />);
+  const view = render(<BatchDialog effectKeys={["sfx.one"]} {...props} />);
   await choose("恢复最近的成组任务", "AI 生成 · 付费 · 12345678 · 已完成");
   view.rerender(
-    <BatchDialog {...props} head={{ ...props.head, data: { ...props.head.data, activation: "changed" } }} />,
+    <BatchDialog
+      effectKeys={["sfx.one"]}
+      {...props}
+      head={{ ...props.head, data: { ...props.head.data, activation: "changed" } }}
+    />,
   );
   expect(screen.getByText("原设计方向、合同或设计说明已变化")).toBeTruthy();
   expect((screen.getByRole("button", { name: /将 1 个成功结果加入原设计方向$/ }) as HTMLButtonElement).disabled).toBe(
@@ -153,7 +165,15 @@ test("restored results with a changed contract cannot be associated", async () =
 
 test("local submission carries its selected tone and never submits a paid batch", async () => {
   fixture.submit.mockResolvedValue({ id: "local-job" });
-  render(<BatchDialog gameId="example" head={head()} onClose={() => undefined} onAssociate={async () => undefined} />);
+  render(
+    <BatchDialog
+      effectKeys={["sfx.one"]}
+      gameId="example"
+      head={head()}
+      onClose={() => undefined}
+      onAssociate={async () => undefined}
+    />,
+  );
   await choose("本地合成音色", "柔和");
   await choose("敲击合成预设", "轻敲");
   fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));

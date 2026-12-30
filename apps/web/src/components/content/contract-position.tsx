@@ -17,11 +17,12 @@ export function ContractPosition({
 }) {
   const product = products.find((p) => p.id === position.product_id);
   return (
-    <Flex vertical gap={4} role="group" aria-label={`必需位置 ${position.name}`}>
+    <Flex vertical gap={4} role="group" aria-label={`${position.optional ? "可选" : "必需"}位置 ${position.name}`}>
       <Flex justify="space-between" gap="small">
         <Typography.Text code>{position.name}</Typography.Text>
         <Typography.Text>
-          {product?.title ?? position.product_id} · 选 1 件 · {position.outputs.length} 项输出
+          {product?.title ?? position.product_id} · {position.optional ? "可留空" : "选 1 件"} ·{" "}
+          {position.outputs.length} 项输出
         </Typography.Text>
       </Flex>
       <SharedOutputs contract={contract} name={position.name} />

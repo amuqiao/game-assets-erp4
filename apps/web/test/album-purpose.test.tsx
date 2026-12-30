@@ -17,6 +17,7 @@ const contract = {
   slots: [
     {
       name: "vehicle",
+      optional: false,
       product_id: "card",
       outputs: [
         { role: "drive", key: "vehicle.drive", product_id: "card", spec: { width: 64, height: 64 } },
@@ -25,6 +26,7 @@ const contract = {
     },
     {
       name: "vehicle.blue",
+      optional: false,
       product_id: "card",
       outputs: [
         { role: "drive", key: "blue.drive", product_id: "card", spec: { width: 72 } },

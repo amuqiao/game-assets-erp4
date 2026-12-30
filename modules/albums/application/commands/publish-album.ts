@@ -1,4 +1,4 @@
-// A8 (ADR-0026 §2): only a full draft (at least one cell, every cell holding an item) is published; revision +1. The
+// A8 (ADR-0026 §2): only a draft satisfying its contract is published; revision +1. The
 // cells are read under the album row lock, so a concurrent `:set-cells` is either wholly before or wholly after.
 import type { Tx } from "@erp4/platform";
 import { publishRefusal } from "../../domain/rules.ts";

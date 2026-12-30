@@ -14,7 +14,7 @@ const input = () => ({
   rounds: 2,
   entries: [
     { key: "sfx.car.start", preset: "car_roll", brief: "短促前进，不遮住落座声" },
-    { key: "sfx.board.2", preset: "board", brief: "第二位乘客轻轻落座" },
+    { key: "sfx.board", preset: "board", brief: "单个乘客轻轻落座" },
   ],
 });
 function results(value: unknown) {
@@ -66,7 +66,7 @@ test("a partial failure leaves successful candidates and the exact failed purpos
   const run = await runJob(pixelBusGame, audioBatch.type, input(), {
     stubs: {
       [synth]: (call) => {
-        if (!failure && call.params.target_slot === "sfx.board.2") {
+        if (!failure && call.params.target_slot === "sfx.board") {
           failure = call;
           return { failed: "PIXEL_BUS_AUDIO_RANGE" };
         }
@@ -80,7 +80,7 @@ test("a partial failure leaves successful candidates and the exact failed purpos
   expect(rows.filter((r) => r.item_id !== null)).toHaveLength(3);
   expect(rows.filter((r) => r.item_id === null)).toEqual([
     expect.objectContaining({
-      key: "sfx.board.2",
+      key: "sfx.board",
       round: 1,
       code: "PIXEL_BUS_AUDIO_RANGE",
       job_id: expect.any(String),

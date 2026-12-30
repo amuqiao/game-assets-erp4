@@ -213,7 +213,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
         {contract ? (
           <Typography.Paragraph type="secondary">
             {contract.id} v{contract.version} ·
-            必需位置及规格由游戏登记。储备位置独立配置，只能选直出产品。储备件随包交付，游戏不安装。
+            合同位置及规格由游戏登记，可选位置允许留空。储备位置独立配置，只能选直出产品。储备件随包交付，游戏不安装。
           </Typography.Paragraph>
         ) : levels ? (
           <Typography.Paragraph type="secondary">

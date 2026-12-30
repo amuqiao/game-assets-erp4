@@ -118,3 +118,27 @@ test("extra direct items ship without adding choices and cannot shadow outputs o
     } else expect(result.problems).toMatchObject([{ cell_id: "extra", code: "CONTRACT_SELECTION_INVALID" }]);
   }
 });
+
+test("empty direct positions retain their identities and cannot hide a required choice", () => {
+  const names = ["cover", "icon", "required"];
+  const direct = defineAssetContract({
+    game_id: "test",
+    id: "direct",
+    version: 1,
+    slots: names.map((name) => ({ name, product_id: "image", spec: {} })),
+    selections: names.map((position) => ({
+      position,
+      product_id: "image",
+      outputs: { main: position },
+      optional: position !== "required",
+    })),
+  });
+  const result = expandDeliverySelections(direct, [], products, new Map(), new Map());
+  expect(result.cells).toEqual([]);
+  expect(result.problems).toMatchObject([
+    { code: "CONTRACT_SELECTION_INVALID", message: expect.stringContaining("required") },
+  ]);
+  expect(result.selections).toEqual(
+    ["cover", "icon"].map((position) => ({ position, product_id: "image", item_id: null, outputs: [] })),
+  );
+});

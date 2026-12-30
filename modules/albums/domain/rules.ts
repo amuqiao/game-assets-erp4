@@ -71,6 +71,7 @@ export function isFull(cells: readonly { readonly item_id: string | null }[]): b
 
 /** What publishing checks besides the filling (ADR-0042 §9), judged by the use case from the slots and the items. */
 export interface PublishChecks {
+  readonly optionalSlotIds?: ReadonlySet<string>;
   /** Slots the manifest no longer lists. */
   readonly stale: readonly { readonly slot_index: number; readonly name: string }[];
   /** Cells whose item does not satisfy its slot's conditions. */
@@ -92,19 +93,19 @@ export const NO_PUBLISH_CHECKS: PublishChecks = {
 };
 
 /**
- * Only a full draft is published, in this order: filled → no stale slot (ALBUM_SLOTS_STALE) → every item meets its
+ * Only a draft with all required positions filled is published, in this order: filled → no stale slot (ALBUM_SLOTS_STALE) → every item meets its
  * slot's conditions (ALBUM_SPEC_UNMET) → every item and direct source is approved (ALBUM_ITEMS_NOT_APPROVED) → the
  * delivery mappings accept every item (ALBUM_DELIVERY_UNMET) → the delivery exporter still exists (EXPORTER_NOT_FOUND).
  */
 export function publishRefusal(
   album: AlbumFacts,
-  cells: readonly { readonly item_id: string | null }[],
+  cells: readonly { readonly item_id: string | null; readonly slot_id?: string }[],
   checks: PublishChecks = NO_PUBLISH_CHECKS,
 ): Refusal | null {
   if (album.deleted) return refuse("ALBUM_DELETED");
   if (album.state === "PUBLISHED") return refuse("ALBUM_PUBLISHED");
   if (cells.length === 0) return refuse("ALBUM_NOT_FULL", "册没有格");
-  const empty = emptyCellCount(cells);
+  const empty = emptyCellCount(cells.filter((c) => !c.slot_id || !checks.optionalSlotIds?.has(c.slot_id)));
   if (empty > 0) return refuse("ALBUM_NOT_FULL", `还有 ${empty} 格未填`);
   if (checks.stale.length > 0)
     return refuse(

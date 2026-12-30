@@ -74,6 +74,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
   const audioProduct = useProducts(gameId).data?.items.find((p) => p.id === "audio");
 
   const contract = exporters.data?.items.flatMap((e) => e.contracts ?? []).find((c) => c.id === design.contract_id);
+  const optionalKeys = useMemo(() => new Set(contract?.slots.filter((s) => s.optional).map((s) => s.name)), [contract]);
   const specFor = (key: string) =>
     contract?.slots.find((s) => s.name === key)?.outputs.find((o) => o.key === key)?.spec;
   const { message } = App.useApp();
@@ -247,6 +248,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
         {itemQuery.isError && <Alert type="error" showIcon title={errorTitle(itemQuery.error)} />}
         {listen.failed && <Alert type="error" showIcon title="声音播放失败，请检查素材是否仍可读取或换浏览器重试" />}
         <Review
+          optionalKeys={optionalKeys}
           gameId={gameId}
           view={head.data}
           items={items}
@@ -282,7 +284,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
           }}
         >
           <Typography.Paragraph type="secondary">
-            选用只改变当前组合。未选的动作沿用游戏声音，应用到册时会另行核对目标草稿。
+            选用只改变当前组合。组合只替换选中的动作。要静音，请在目标册清空可选位置，再发布整册。
           </Typography.Paragraph>
           {listen.failed && <Alert type="error" title="声音播放失败，请检查素材件" />}
           <Flex vertical gap="middle">
@@ -293,7 +295,9 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
               return (
                 <Flex key={cue.key} gap="small" justify="space-between" align="center">
                   <Flex vertical style={{ minWidth: 0 }}>
-                    <Typography.Text strong>{cue.name}</Typography.Text>
+                    <Typography.Text strong>
+                      {cue.name} · {optionalKeys.has(cue.key) ? "可选" : "必填"}
+                    </Typography.Text>
                     <Typography.Text type="secondary" ellipsis>
                       {choice ? (item?.title ?? "候选素材尚未读取") : "沿用"}
                     </Typography.Text>
@@ -424,6 +428,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
         <BatchDialog
           gameId={gameId}
           head={head}
+          effectKeys={design.cues.filter((c) => specFor(c.key)?.type === "SFX").map((c) => c.key)}
           onClose={() => setBatchOpen(false)}
           onAssociate={async (directionId, entries, basis) => {
             const direction = w.directions.find((d) => d.id === directionId);

@@ -224,7 +224,7 @@ test("formal audio slots reject wrong targets, loops and imported channels befor
       changes: [{ cell_id: key(target), expected_item_id: null, item_id: item }],
     });
   for (const preview of [true, false]) {
-    const wrong = await write("sfx.board.2", id, preview);
+    const wrong = await write("sfx.ui.select", id, preview);
     expect(wrong.status, JSON.stringify(wrong.body)).toBe(409);
     expect(JSON.stringify(wrong.body)).toContain("CELL_SPEC_MISMATCH");
   }
@@ -232,41 +232,54 @@ test("formal audio slots reject wrong targets, loops and imported channels befor
   expect(good.status, JSON.stringify(good.body)).toBe(200);
   const raw = await harness.app.inject({ method: "GET", url: `/api/games/${GAME}/items/${id}/content`, headers: HOST });
   expect(raw.statusCode).toBe(200);
-  const mono = raw.rawPayload;
+  const mono = encodeWav(
+    conformAudio(
+      { sampleRate: 48000, channels: [Float32Array.from({ length: 5760 }, (_, i) => Math.sin(i * 0.092) * 0.4)] },
+      {
+        channels: 1,
+        target_lufs: -20,
+        true_peak_ceiling_db: -1,
+        max_limiter_gain_db: 8,
+        max_head_silence_ms: 0,
+        max_tail_silence_ms: 0,
+        max_duration_ms: 180,
+      },
+    ).pcm,
+  );
   for (const attributes of [{ loopable: true }, {}]) {
     const candidate = await importAudio(
-      { ...IDENTITY, ...attributes, target_slot: "sfx.board.2" },
+      { ...IDENTITY, ...attributes, target_slot: "sfx.ui.select" },
       mono,
       "audio/wav",
       "external-" + ("loopable" in attributes ? "loop" : "unspecified"),
     );
     expect(candidate.status).toBe(201);
     for (const preview of [true, false]) {
-      const refused = await write("sfx.board.2", candidate.body.id, preview);
+      const refused = await write("sfx.ui.select", candidate.body.id, preview);
       expect(refused.status).toBe(409);
       expect(JSON.stringify(refused.body)).toContain("CELL_SPEC_MISMATCH");
     }
   }
   const external = await importAudio(
-    { ...IDENTITY, name: "外部导入上车变体", loopable: false, target_slot: "sfx.board.2" },
+    { ...IDENTITY, name: "外部导入选中音", loopable: false, target_slot: "sfx.ui.select" },
     mono,
     "audio/wav",
-    "external-variant",
+    "external-select",
   );
   expect(external.status, JSON.stringify(external.body)).toBe(201);
-  expect((await write("sfx.board.2", external.body.id)).status).toBe(200);
+  expect((await write("sfx.ui.select", external.body.id)).status).toBe(200);
   const stereo = encodeWav({
     sampleRate: 48000,
     channels: [new Float32Array(6000).fill(0.15), new Float32Array(6000).fill(0.15)],
   });
   const badChannels = await importAudio(
-    { ...IDENTITY, loopable: false, target_slot: "sfx.board.3" },
+    { ...IDENTITY, loopable: false, target_slot: "sfx.ui.open" },
     stereo,
     "audio/wav",
     "wrong-channels",
   );
   expect(badChannels.status).toBe(201);
-  expect((await write("sfx.board.3", badChannels.body.id)).status).toBe(409);
+  expect((await write("sfx.ui.open", badChannels.body.id)).status).toBe(409);
   const unfinished = await run("pixel_bus.audio_generate", {
     type: "MUSIC",
     target_slot: "music.bgm",
@@ -304,7 +317,7 @@ test("formal audio slots reject wrong targets, loops and imported channels befor
   expect(spoofed.status, JSON.stringify(spoofed.body)).toBe(201);
   expect((await write("music.bgm", spoofed.body.id)).status).toBe(409);
   const after = (await call("GET", `${path}/cells`)).body.cells as Json[];
-  expect(after.find((c) => c.id === key("sfx.board.3"))?.item).toBeNull();
+  expect(after.find((c) => c.id === key("sfx.ui.open"))?.item).toBeNull();
 });
 
 test("audio groups route a generated cue into a separately traceable free conform job", async () => {
@@ -328,9 +341,9 @@ test("audio groups route a generated cue into a separately traceable free confor
   expect(generated.attributes).toMatchObject({ model: "fake-audio", canonical: true, target_slot: "sfx.board" });
   const made = await run("pixel_bus.audio_conform_batch", {
     ...common,
-    entries: [{ key: "sfx.board.2", brief: "再次落座", source }],
+    entries: [{ key: "sfx.ui.select", brief: "再次落座", source }],
   });
   const conformed = await itemOf(made.result.entries[0].item_id);
-  expect(conformed.attributes).toMatchObject({ canonical: true, target_slot: "sfx.board.2" });
+  expect(conformed.attributes).toMatchObject({ canonical: true, target_slot: "sfx.ui.select" });
   expect(conformed.sources).toMatchObject([{ role: "derived_from", item: { id: source } }]);
 });

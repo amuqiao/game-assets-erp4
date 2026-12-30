@@ -33,55 +33,110 @@
       "minItems": 1,
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "position": {
-            "type": "string",
-            "minLength": 1
-          },
-          "product_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "item_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "outputs": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "role": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "key": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "item_id": {
-                  "type": "string",
-                  "minLength": 1
-                }
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "string",
+                "minLength": 1
               },
-              "required": [
-                "role",
-                "key",
-                "item_id"
-              ],
-              "additionalProperties": false
-            }
+              "product_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "outputs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "item_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "key",
+                    "item_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "position",
+              "product_id",
+              "item_id",
+              "outputs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "string",
+                "minLength": 1
+              },
+              "product_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "item_id": {
+                "type": "null"
+              },
+              "outputs": {
+                "minItems": 0,
+                "maxItems": 0,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "item_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "key",
+                    "item_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "position",
+              "product_id",
+              "item_id",
+              "outputs"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "position",
-          "product_id",
-          "item_id",
-          "outputs"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "asset_contract": {

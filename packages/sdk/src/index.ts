@@ -17,6 +17,7 @@ export type {
   AttributeValues,
   EnumValue,
 } from "./attributes.ts";
+export { AUDIO_LOOP_LIMITS, AudioDeliverySpec, AudioSlotSpec, audioSlotConditions } from "./audio-contract.ts";
 export { type AudioDesign, AudioDesignSchema, audioActivation, checkAudioDesign } from "./audio-design.ts";
 export {
   type AttributeCheckSpec,

@@ -3081,11 +3081,6 @@ export interface components {
                     requirements: string[];
                     avoid: string[];
                     acceptance: string[];
-                    variant?: {
-                        family: string;
-                        /** Format: int64 */
-                        order: number;
-                    };
                 }[];
             };
             workspace: components["schemas"]["AudioWorkspace"];
@@ -3352,6 +3347,7 @@ export interface components {
                 digest: string;
                 slots: {
                     name: string;
+                    optional: boolean;
                     product_id: string;
                     outputs: {
                         role: string;

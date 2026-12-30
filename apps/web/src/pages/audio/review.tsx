@@ -19,6 +19,7 @@ import { ReviewInspector } from "./review-inspector.tsx";
 import { Transport } from "./transport.tsx";
 
 export function Review({
+  optionalKeys,
   gameId,
   view,
   items,
@@ -34,6 +35,7 @@ export function Review({
   details,
   batch,
 }: {
+  readonly optionalKeys: ReadonlySet<string>;
   readonly gameId: string;
   readonly view: AudioWorkspaceView;
   readonly items: ReadonlyMap<string, ItemRow>;
@@ -78,12 +80,13 @@ export function Review({
       }));
       return {
         cue,
+        optional: optionalKeys.has(cue.key),
         parts,
         all: parts.flatMap((p) => p.takes),
         selected: mix?.choices.find((c) => c.key === cue.key)?.item_id,
       };
     });
-  }, [design, w, mix, eligible_ids, items, product]);
+  }, [design, w, mix, eligible_ids, items, product, optionalKeys]);
   const dirs = w.directions.filter((d) => !visible.length || visible.includes(d.id));
   const shown = rows.filter(
     ({ cue, selected, all }) =>

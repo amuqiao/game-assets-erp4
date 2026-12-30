@@ -18,9 +18,13 @@ export function expandDeliverySelections(
   const selections: AssetPackSelection[] = [];
   const problems: PackProblem[] = [];
   const positions = contractPositions(contract, products);
-  for (const { slot: expected, outputs: bindings } of positions) {
+  for (const { slot: expected, outputs: bindings, optional } of positions) {
     const matches = selected.filter((c) => c.slot.name === expected.name);
     const picked = matches[0];
+    if (!picked && optional) {
+      selections.push({ position: expected.name, product_id: expected.product_id, item_id: null, outputs: [] });
+      continue;
+    }
     const fail = (message: string) =>
       problems.push({
         ...(picked ? { cell_id: picked.cell_id, slot_index: picked.slot_index } : {}),
@@ -96,7 +100,7 @@ export function expandDeliverySelections(
       });
     else cells.push({ ...extra, slot: { ...extra.slot, reserve: true } });
   }
-  const selectedIds = selections.map((s) => s.item_id);
+  const selectedIds = selections.flatMap((s) => (s.item_id === null ? [] : [s.item_id]));
   if (new Set(selectedIds).size !== selectedIds.length)
     problems.push({
       code: "CONTRACT_SELECTION_INVALID",

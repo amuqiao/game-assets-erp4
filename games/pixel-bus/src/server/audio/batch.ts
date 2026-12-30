@@ -1,5 +1,6 @@
 // 每轮每个用途一个稳定子任务。根任务冻结设计，子任务保留实际展开的配方。
 import {
+  AudioDeliverySpec,
   AudioDesignSchema,
   audioActivation,
   choice,
@@ -13,7 +14,7 @@ import { inheritedProductionUsageParam, productionUsageParam } from "../content-
 import design from "../export/audio-design.json" with { type: "json" };
 import { deliveryContract } from "../export/contract.ts";
 import { AudioConformParams, AudioGenerateParams, AudioSynthesizeParams, needsOf } from "./index.ts";
-import { AudioSpec } from "./slot-spec.ts";
+
 import { presetRecipe, SFX_PRESETS } from "./tokens.ts";
 
 export const audioDesign = AudioDesignSchema.parse(design);
@@ -21,7 +22,7 @@ export const activation = audioActivation(audioDesign, deliveryContract);
 const cues = new Map(
   audioDesign.cues.map((cue) => {
     const slot = deliveryContract.definition.slots.find((s) => s.name === cue.key && s.product_id === "audio");
-    const spec = AudioSpec.parse(slot?.spec);
+    const spec = AudioDeliverySpec.parse(slot?.spec);
     if (!spec.max_duration_ms) throw Error("Missing audio duration");
     return [cue.key, { ...cue, ...spec, limit: spec.max_duration_ms }] as const;
   }),
@@ -124,7 +125,7 @@ export const audioBatch = defineJob({
         rounds: 2,
         entries: [
           { key: "sfx.car.start", preset: "car_roll", brief: "轻快滚动，短促收尾" },
-          { key: "sfx.board.2", preset: "board", brief: "第二位乘客落座" },
+          { key: "sfx.board", preset: "board", brief: "单个乘客落座" },
         ],
       },
     },

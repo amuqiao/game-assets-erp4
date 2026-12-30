@@ -17,6 +17,7 @@ export interface ContractDefinition {
 }
 export interface ContractSelection {
   readonly position: string;
+  readonly optional?: boolean;
   readonly product_id: string;
   readonly outputs: Readonly<Record<string, string>>;
 }
@@ -27,7 +28,7 @@ export function contractPositions(contract: AssetContract, products: readonly Pr
   const leaves = new Map(slots.map((s) => [s.name, s]));
   const declared = new Map(products.map((p) => [p.id, p]));
   const direct = new Set<string>();
-  return selections.map(({ position, product_id, outputs: bindings }) => {
+  return selections.map(({ position, product_id, outputs: bindings, optional = false }) => {
     const product = declared.get(product_id);
     const roles = product?.delivery_roles;
     const invalid = (reason: string) =>
@@ -35,6 +36,7 @@ export function contractPositions(contract: AssetContract, products: readonly Pr
         `Invalid asset contract ${contract.definition.id}@${contract.definition.version} / ${position} (${product_id}): ${reason}`,
       );
     if (!product || Boolean(product.delivery) === Boolean(roles)) throw invalid("expected exactly one delivery mode");
+    if (optional && roles) throw invalid("optional positions must be direct");
     const keys = Object.keys(bindings);
     if (
       roles
@@ -72,7 +74,7 @@ export function contractPositions(contract: AssetContract, products: readonly Pr
           spec: { outputs: Object.fromEntries(outputs.map((o) => [o.role, o.slot.spec])) },
         }
       : { ...first, name: position, target: first.target ?? first.name };
-    return { slot, outputs };
+    return { slot, outputs, optional };
   });
 }
 
@@ -95,6 +97,14 @@ export function defineAssetContract(definition: ContractDefinition, check?: Asse
     selections.some(
       (s) =>
         !validKey(s.position) ||
+        (s.optional !== undefined && typeof s.optional !== "boolean") ||
+        (s.optional &&
+          (!s.outputs.main ||
+            Object.keys(s.outputs).length !== 1 ||
+            definition.slots.find((slot) => slot.name === s.outputs.main)?.product_id !== s.product_id ||
+            selections.some(
+              (other) => other !== s && Object.values(other.outputs).includes(s.outputs.main as string),
+            ))) ||
         !s.product_id ||
         !Object.keys(s.outputs).length ||
         Object.entries(s.outputs).some(([role, key]) => !/^[a-z][a-z0-9_]*$/.test(role) || !keys.has(key)),
@@ -114,9 +124,11 @@ export function defineAssetContract(definition: ContractDefinition, check?: Asse
 
 export function contractProblems(contract: AssetContract, cells: readonly PackCell[]): PackProblem[] {
   const problems: PackProblem[] = [];
+  const optional = new Set(contract.definition.selections.filter((s) => s.optional).map((s) => s.outputs.main));
   for (const expected of contract.definition.slots) {
     const matches = cells.filter((c) => c.slot.name === expected.name);
     const c = matches[0];
+    if (!c && optional.has(expected.name)) continue;
     if (
       !c ||
       matches.length !== 1 ||

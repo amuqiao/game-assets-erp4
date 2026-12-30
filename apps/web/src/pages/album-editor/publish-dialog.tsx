@@ -70,9 +70,13 @@ export function PublishDialog({
           {
             title: "选择的件",
             render: (_, cell) => (
-              <Typography.Text copyable={{ text: cell.item?.id ?? "" }}>
+              <Typography.Text copyable={cell.item ? { text: cell.item.id } : false}>
                 {cell.item === null ? (
-                  "未选件"
+                  cell.product_id === "audio" ? (
+                    "静音（清除原声）"
+                  ) : (
+                    "留空（清除原资源）"
+                  )
                 ) : cell.item.purged ? (
                   "已清除的件"
                 ) : (

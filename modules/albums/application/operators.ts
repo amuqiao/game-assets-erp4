@@ -132,7 +132,8 @@ export function exporterRows(game: GameDeclaration): Exporter[] {
               digest: contract.digest,
               id: contract.definition.id,
               version: contract.definition.version,
-              slots: contractPositions(contract, game.products).map(({ slot, outputs }) => ({
+              slots: contractPositions(contract, game.products).map(({ slot, outputs, optional }) => ({
+                optional,
                 name: slot.name,
                 product_id: slot.product_id,
                 outputs: outputs.map(({ role, slot: leaf }) => ({

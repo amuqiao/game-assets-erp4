@@ -29,12 +29,14 @@ const basisSchema = z.object({
 });
 
 export function BatchDialog({
+  effectKeys,
   gameId,
   head,
   onClose,
   onAssociate,
 }: {
   readonly gameId: string;
+  readonly effectKeys: readonly string[];
   readonly head: AudioHead;
   readonly onClose: () => void;
   readonly onAssociate: (
@@ -158,7 +160,7 @@ export function BatchDialog({
           size="small"
           rowKey="key"
           pagination={false}
-          dataSource={head.data.design.cues.filter((c) => c.key !== "music.bgm")}
+          dataSource={head.data.design.cues.filter((c) => effectKeys.includes(c.key))}
           rowSelection={{ selectedRowKeys: keys, onChange: (next) => setKeys(next.map(String)) }}
           columns={[
             { title: "用途", dataIndex: "name" },

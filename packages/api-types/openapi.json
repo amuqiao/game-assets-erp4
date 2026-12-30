@@ -7372,25 +7372,6 @@
                         "type": "string",
                         "pattern": "\\S"
                       }
-                    },
-                    "variant": {
-                      "type": "object",
-                      "properties": {
-                        "family": {
-                          "type": "string",
-                          "pattern": "\\S"
-                        },
-                        "order": {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "format": "int64"
-                        }
-                      },
-                      "required": [
-                        "family",
-                        "order"
-                      ],
-                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -8571,6 +8552,9 @@
                       "name": {
                         "type": "string"
                       },
+                      "optional": {
+                        "type": "boolean"
+                      },
                       "product_id": {
                         "type": "string"
                       },
@@ -8608,6 +8592,7 @@
                     },
                     "required": [
                       "name",
+                      "optional",
                       "product_id",
                       "outputs"
                     ],

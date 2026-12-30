@@ -23,7 +23,13 @@ import {
 } from "../domain/export.ts";
 import { exportRefusal } from "../domain/rules.ts";
 import { orderCells } from "../domain/structure.ts";
-import { ASSET_PACK, contractExportRefusal, exportImageAssetPack, type ImageEncoder } from "./asset-pack.ts";
+import {
+  ASSET_PACK,
+  contractExportRefusal,
+  exportImageAssetPack,
+  type ImageEncoder,
+  optionalSlotIds,
+} from "./asset-pack.ts";
 import { type AlbumsDeps, issuesError, notFound, refusalError, requireGame } from "./deps.ts";
 import { mediaOf } from "./media.ts";
 import { exporterOf } from "./operators.ts";
@@ -196,10 +202,14 @@ export async function readContents(tx: Tx, deps: ExportDeps, album: AlbumRecord,
   const game = requireGame(deps, gameId);
   const exporter = exporterOf(game, format);
   const slots = await deps.store.slots(tx, album.id);
-  const cells = orderCells(slots, await deps.store.cells(tx, album.id)).map((c) => {
-    if (c.item_id === null) throw new Error(`Published album ${album.id} has an empty cell ${c.id}`);
-    return { id: c.id, slot_id: c.slot_id, item_id: c.item_id, product_id: c.product_id };
-  });
+  const ordered = orderCells(slots, await deps.store.cells(tx, album.id));
+  const optional = optionalSlotIds(game, album, slots, ordered);
+  const cells = ordered
+    .filter((c) => c.item_id !== null || !optional.has(c.slot_id))
+    .map((c) => {
+      if (c.item_id === null) throw new Error(`Published album ${album.id} has an empty cell ${c.id}`);
+      return { id: c.id, slot_id: c.slot_id, item_id: c.item_id, product_id: c.product_id };
+    });
   const ids = cells.map((c) => c.item_id);
   const sourceParents = needsSources(exporter)
     ? ids

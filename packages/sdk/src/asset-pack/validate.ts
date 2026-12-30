@@ -163,10 +163,10 @@ export function selectionProblems(
   const items = new Set<string>();
   const leaves = new Map(entries.map((e) => [e.key, e.item_id]));
   for (const selection of selections) {
-    if (positions.has(selection.position) || items.has(selection.item_id))
+    if (positions.has(selection.position) || (selection.item_id !== null && items.has(selection.item_id)))
       problems.push({ code: "SELECTION_DUPLICATE", message: `位置「${selection.position}」或成品被重复选择` });
     positions.add(selection.position);
-    items.add(selection.item_id);
+    if (selection.item_id !== null) items.add(selection.item_id);
     const roles = new Set<string>();
     for (const { role, key, item_id } of selection.outputs) {
       if (roles.has(role) || leaves.get(key) !== item_id)

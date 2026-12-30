@@ -2,7 +2,7 @@
   "schema_version": 1,
   "game_id": "pixel-bus",
   "contract_id": "pixel-bus",
-  "revision": 1,
+  "revision": 2,
   "intent": "轻松的玩具巴士旅程。先听懂操作有没有生效，再听出乘客依次落座和整车出发。配乐留出听清这些动作的空间。",
   "cues": [
     {
@@ -28,7 +28,7 @@
     {
       "key": "sfx.door.open",
       "name": "开门",
-      "group": "车门",
+      "group": "车辆",
       "trigger": "到站后打开车门",
       "purpose": "乘客可以开始上车",
       "requirements": ["轻巧展开，与关门构成一对"],
@@ -37,50 +37,18 @@
     },
     {
       "key": "sfx.board",
-      "name": "乘客上车 1",
+      "name": "乘客上车",
       "group": "乘客",
-      "trigger": "乘客入座批次轮到第 1 声",
-      "purpose": "听到上车进度与节奏",
-      "requirements": ["建立落座的基本音色"],
-      "avoid": ["尖锐叠加或听成奖励提示"],
-      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
-      "variant": {
-        "family": "boarding",
-        "order": 1
-      }
-    },
-    {
-      "key": "sfx.board.2",
-      "name": "乘客上车 2",
-      "group": "乘客",
-      "trigger": "乘客入座批次轮到第 2 声",
-      "purpose": "听到上车进度与节奏",
-      "requirements": ["有细微变化，仍像同一个动作"],
-      "avoid": ["尖锐叠加或听成奖励提示"],
-      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
-      "variant": {
-        "family": "boarding",
-        "order": 2
-      }
-    },
-    {
-      "key": "sfx.board.3",
-      "name": "乘客上车 3",
-      "group": "乘客",
-      "trigger": "乘客入座批次轮到第 3 声",
-      "purpose": "听到上车进度与节奏",
-      "requirements": ["自然衔接回第一声，不暗示满座"],
-      "avoid": ["尖锐叠加或听成奖励提示"],
-      "acceptance": ["从相同起点连听两轮，能听出批次变化，密集落座时不盖住满座声"],
-      "variant": {
-        "family": "boarding",
-        "order": 3
-      }
+      "trigger": "乘客落座",
+      "purpose": "形成连续的上车节奏",
+      "requirements": ["单声短促，尾音干净"],
+      "avoid": ["预先录入连发或叠加满座提示"],
+      "acceptance": ["单独播放只有一声，连续触发仍可分辨"]
     },
     {
       "key": "sfx.car.load",
       "name": "满座",
-      "group": "乘客",
+      "group": "车辆",
       "trigger": "最后一批乘客入座",
       "purpose": "一车已经坐满",
       "requirements": ["从落座声中突出，明确收尾"],
@@ -90,7 +58,7 @@
     {
       "key": "sfx.door.close",
       "name": "关门",
-      "group": "车门",
+      "group": "车辆",
       "trigger": "满座后关门",
       "purpose": "车门闭合，准备开走",
       "requirements": ["短促闭合，与开门成对"],
@@ -99,18 +67,18 @@
     },
     {
       "key": "sfx.car.toot",
-      "name": "离站鸣笛",
+      "name": "鸣笛",
       "group": "车辆",
-      "trigger": "车辆释放泊位",
-      "purpose": "提示车辆离站，泊位空出",
+      "trigger": "特定事件或彩蛋",
+      "purpose": "偶发的车辆回应",
       "requirements": ["轻快、易识别"],
-      "avoid": ["长鸣或警报感"],
-      "acceptance": ["连续离站时清晰，能与下一辆起步区分"]
+      "avoid": ["固定每次离站鸣笛"],
+      "acceptance": ["普通离站不响"]
     },
     {
       "key": "sfx.stamp",
-      "name": "落印",
-      "group": "盖章",
+      "name": "盖章落印",
+      "group": "结算",
       "trigger": "盖章表现首次揭示印记",
       "purpose": "强化盖章完成感",
       "requirements": ["有明确落点和短尾"],
@@ -118,34 +86,44 @@
       "acceptance": ["对照印记出现的画面只听到一次落印"]
     },
     {
-      "key": "sfx.ui.lock",
-      "name": "锁定反馈",
+      "key": "sfx.ui.open",
+      "name": "打开",
       "group": "界面",
-      "trigger": "触发尚未解锁的道具或旅程操作",
-      "purpose": "告知操作受限",
-      "requirements": ["克制且有阻挡感"],
-      "avoid": ["像故障警报或购买成功"],
-      "acceptance": ["分别点锁定道具和旅程，反馈一致且与装备成功可分辨"]
+      "trigger": "打开弹窗或进入详情",
+      "purpose": "确认新页面展开",
+      "requirements": ["轻快上扬"],
+      "avoid": ["叠加选中声"],
+      "acceptance": ["打开作品详情只响一次"]
+    },
+    {
+      "key": "sfx.ui.close",
+      "name": "关闭",
+      "group": "界面",
+      "trigger": "关闭弹窗或返回",
+      "purpose": "提示当前层收起",
+      "requirements": ["短促下落"],
+      "avoid": ["与打开声相同"],
+      "acceptance": ["返回上层时只响一次"]
+    },
+    {
+      "key": "sfx.ui.select",
+      "name": "选中",
+      "group": "界面",
+      "trigger": "开关、选择、确认装备",
+      "purpose": "确认选择已生效",
+      "requirements": ["轻巧、适合连续点按"],
+      "avoid": ["试穿、失败或重复选择时播放"],
+      "acceptance": ["状态改变播放一次，重新绘制不响"]
     },
     {
       "key": "sfx.ui.paper",
-      "name": "翻阅作品",
+      "name": "翻阅",
       "group": "界面",
-      "trigger": "打开或切换作品详情",
-      "purpose": "提示已翻至一件作品",
-      "requirements": ["轻盈、有翻动感"],
-      "avoid": ["连续切换时刺耳"],
-      "acceptance": ["打开再切换作品均有反馈，静止重绘不重复"]
-    },
-    {
-      "key": "sfx.ui.equip",
-      "name": "装备确认",
-      "group": "界面",
-      "trigger": "商店装备实际变更",
-      "purpose": "确认已应用外观",
-      "requirements": ["轻快而简短"],
-      "avoid": ["听成付费扣款或大奖"],
-      "acceptance": ["试穿不响，实际更换响一次"]
+      "trigger": "切换图鉴作品",
+      "purpose": "提示切换到另一件作品",
+      "requirements": ["轻盈翻页感"],
+      "avoid": ["打开时与开窗声叠加"],
+      "acceptance": ["连续翻阅时每次切换播放一声"]
     },
     {
       "key": "music.bgm",

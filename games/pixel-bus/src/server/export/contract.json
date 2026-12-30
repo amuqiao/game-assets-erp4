@@ -1,7 +1,7 @@
 {
   "game_id": "pixel-bus",
   "id": "pixel-bus",
-  "version": 3,
+  "version": 4,
   "slots": [
     {
       "name": "home.illustration",
@@ -159,18 +159,6 @@
       }
     },
     {
-      "name": "music.bgm",
-      "product_id": "audio",
-      "spec": {
-        "target_slot": "music.bgm",
-        "type": "MUSIC",
-        "loop": true,
-        "channels": 2,
-        "mix_lufs": -16,
-        "max_duration_ms": 36000
-      }
-    },
-    {
       "name": "sfx.car.start",
       "product_id": "audio",
       "spec": {
@@ -207,15 +195,15 @@
       }
     },
     {
-      "name": "sfx.door.close",
+      "name": "sfx.board",
       "product_id": "audio",
       "spec": {
-        "target_slot": "sfx.door.close",
+        "target_slot": "sfx.board",
         "type": "SFX",
         "loop": false,
         "channels": 1,
-        "mix_lufs": -20,
-        "max_duration_ms": 240
+        "mix_lufs": -22,
+        "max_duration_ms": 145
       }
     },
     {
@@ -231,39 +219,15 @@
       }
     },
     {
-      "name": "sfx.board",
+      "name": "sfx.door.close",
       "product_id": "audio",
       "spec": {
-        "target_slot": "sfx.board",
+        "target_slot": "sfx.door.close",
         "type": "SFX",
         "loop": false,
         "channels": 1,
-        "mix_lufs": -22,
-        "max_duration_ms": 145
-      }
-    },
-    {
-      "name": "sfx.board.2",
-      "product_id": "audio",
-      "spec": {
-        "target_slot": "sfx.board.2",
-        "type": "SFX",
-        "loop": false,
-        "channels": 1,
-        "mix_lufs": -22,
-        "max_duration_ms": 145
-      }
-    },
-    {
-      "name": "sfx.board.3",
-      "product_id": "audio",
-      "spec": {
-        "target_slot": "sfx.board.3",
-        "type": "SFX",
-        "loop": false,
-        "channels": 1,
-        "mix_lufs": -22,
-        "max_duration_ms": 145
+        "mix_lufs": -20,
+        "max_duration_ms": 240
       }
     },
     {
@@ -291,15 +255,39 @@
       }
     },
     {
-      "name": "sfx.ui.lock",
+      "name": "sfx.ui.open",
       "product_id": "audio",
       "spec": {
-        "target_slot": "sfx.ui.lock",
+        "target_slot": "sfx.ui.open",
         "type": "SFX",
         "loop": false,
         "channels": 1,
-        "mix_lufs": -21,
-        "max_duration_ms": 220
+        "mix_lufs": -20,
+        "max_duration_ms": 320
+      }
+    },
+    {
+      "name": "sfx.ui.close",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.close",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 320
+      }
+    },
+    {
+      "name": "sfx.ui.select",
+      "product_id": "audio",
+      "spec": {
+        "target_slot": "sfx.ui.select",
+        "type": "SFX",
+        "loop": false,
+        "channels": 1,
+        "mix_lufs": -20,
+        "max_duration_ms": 180
       }
     },
     {
@@ -315,15 +303,15 @@
       }
     },
     {
-      "name": "sfx.ui.equip",
+      "name": "music.bgm",
       "product_id": "audio",
       "spec": {
-        "target_slot": "sfx.ui.equip",
-        "type": "SFX",
-        "loop": false,
-        "channels": 1,
-        "mix_lufs": -18,
-        "max_duration_ms": 440
+        "target_slot": "music.bgm",
+        "type": "MUSIC",
+        "loop": true,
+        "channels": 2,
+        "mix_lufs": -16,
+        "max_duration_ms": 36000
       }
     }
   ],
@@ -402,13 +390,6 @@
       }
     },
     {
-      "position": "music.bgm",
-      "product_id": "audio",
-      "outputs": {
-        "main": "music.bgm"
-      }
-    },
-    {
       "position": "sfx.car.start",
       "product_id": "audio",
       "outputs": {
@@ -427,21 +408,8 @@
       "product_id": "audio",
       "outputs": {
         "main": "sfx.door.open"
-      }
-    },
-    {
-      "position": "sfx.door.close",
-      "product_id": "audio",
-      "outputs": {
-        "main": "sfx.door.close"
-      }
-    },
-    {
-      "position": "sfx.car.load",
-      "product_id": "audio",
-      "outputs": {
-        "main": "sfx.car.load"
-      }
+      },
+      "optional": true
     },
     {
       "position": "sfx.board",
@@ -451,38 +419,56 @@
       }
     },
     {
-      "position": "sfx.board.2",
+      "position": "sfx.car.load",
       "product_id": "audio",
       "outputs": {
-        "main": "sfx.board.2"
-      }
+        "main": "sfx.car.load"
+      },
+      "optional": true
     },
     {
-      "position": "sfx.board.3",
+      "position": "sfx.door.close",
       "product_id": "audio",
       "outputs": {
-        "main": "sfx.board.3"
-      }
+        "main": "sfx.door.close"
+      },
+      "optional": true
     },
     {
       "position": "sfx.car.toot",
       "product_id": "audio",
       "outputs": {
         "main": "sfx.car.toot"
-      }
+      },
+      "optional": true
     },
     {
       "position": "sfx.stamp",
       "product_id": "audio",
       "outputs": {
         "main": "sfx.stamp"
+      },
+      "optional": true
+    },
+    {
+      "position": "sfx.ui.open",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.open"
       }
     },
     {
-      "position": "sfx.ui.lock",
+      "position": "sfx.ui.close",
       "product_id": "audio",
       "outputs": {
-        "main": "sfx.ui.lock"
+        "main": "sfx.ui.close"
+      }
+    },
+    {
+      "position": "sfx.ui.select",
+      "product_id": "audio",
+      "outputs": {
+        "main": "sfx.ui.select"
       }
     },
     {
@@ -490,13 +476,14 @@
       "product_id": "audio",
       "outputs": {
         "main": "sfx.ui.paper"
-      }
+      },
+      "optional": true
     },
     {
-      "position": "sfx.ui.equip",
+      "position": "music.bgm",
       "product_id": "audio",
       "outputs": {
-        "main": "sfx.ui.equip"
+        "main": "music.bgm"
       }
     }
   ]

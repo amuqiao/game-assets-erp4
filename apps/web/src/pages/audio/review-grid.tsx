@@ -22,6 +22,7 @@ export type Take = {
   starred: boolean;
 };
 export type Row = {
+  optional: boolean;
   cue: AudioCue;
   parts: { direction: Direction; takes: Take[] }[];
   all: Take[];
@@ -138,7 +139,9 @@ export function ReviewGrid({
                   aria-pressed={row === r}
                   title={r.cue.trigger}
                 >
-                  <span className="group">{r.cue.group}</span>
+                  <span className="group">
+                    {r.cue.group} · {r.optional ? "可选" : "必填"}
+                  </span>
                   <strong>{r.cue.name}</strong>
                   {r.selected && <CheckCircleFilled className="check" />}
                 </button>

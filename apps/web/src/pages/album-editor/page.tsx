@@ -49,8 +49,11 @@ export function AlbumEditorPage() {
     .find((e) => e.format === album?.exporter)
     ?.contracts?.find((c) => c.digest === album?.manifest?.contract_digest);
   const rows = useMemo(
-    () => (album && cells.data ? slotRows(album, cells.data.cells) : undefined),
-    [album, cells.data],
+    () =>
+      album && cells.data
+        ? slotRows(album, cells.data.cells, new Set(contract?.slots.filter((s) => s.optional).map((s) => s.name)))
+        : undefined,
+    [album, cells.data, contract],
   );
   const productById = useMemo(
     () => new Map((products.data?.items ?? []).map((product) => [product.id, product])),
@@ -235,6 +238,9 @@ export function AlbumEditorPage() {
               />
             )}
             <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
+            {selected && contract?.slots.some((s) => s.name === selected.row.slot.name && s.optional) && (
+              <Typography.Text type="secondary">可选位置 · 留空后导入整册会移除该资源</Typography.Text>
+            )}
             {selected && contract && <SharedOutputs contract={contract} name={selected.row.slot.name} />}
             {selected === undefined ? (
               <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>

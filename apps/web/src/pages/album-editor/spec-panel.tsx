@@ -35,7 +35,7 @@ export function unsatisfiedPlaces(rows: readonly SlotRow[], problems: AlbumCells
   });
   const empties = rows.flatMap((row) =>
     row.cells.flatMap((cell, position) =>
-      cell.item === null
+      cell.item === null && row.status !== "omitted"
         ? [
             {
               key: `e${cell.id}`,

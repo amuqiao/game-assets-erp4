@@ -12,7 +12,7 @@ import type {
   ExportSnapshotItem,
   GameDeclaration,
 } from "@erp4/sdk";
-import { type AssetContract, contractProblems } from "@erp4/sdk";
+import { type AssetContract, canonicalJson, contractPositions, contractProblems } from "@erp4/sdk";
 import {
   ASSET_PACK_FILE_NAME,
   type AssetPackSelection,
@@ -369,6 +369,35 @@ export function deliverySlotNameIssues(
  * located to slot and cell. Only an `asset-pack` album has any. Items are read in one call; a WAV's header gives its
  * sample frames (remembered by digest, so the album view does not read the same files again and again).
  */
+export function optionalSlotIds(
+  game: GameDeclaration,
+  album: Pick<AlbumRecord, "exporter" | "manifest">,
+  slots: readonly SlotRecord[],
+  cells: readonly CellRecord[],
+) {
+  const contract = game.asset_contracts?.find((c) => c.digest === album.manifest?.contract_digest);
+  const ids = new Set<string>();
+  if (album.exporter !== ASSET_PACK || !contract) return ids;
+  for (const { slot, optional } of contractPositions(contract, game.products)) {
+    if (!optional) continue;
+    const matching = slots.filter((s) => s.name === slot.name);
+    const actual = matching[0];
+    if (
+      !actual ||
+      matching.length !== 1 ||
+      actual.state === "STALE" ||
+      actual.target !== (slot.target ?? slot.name) ||
+      actual.part !== (slot.part ?? null) ||
+      actual.variant !== (slot.variant ?? 1) ||
+      canonicalJson(actual.spec) !== canonicalJson(slot.spec)
+    )
+      continue;
+    const own = cells.filter((c) => c.slot_id === actual.id);
+    if (own.length === 1 && own[0]?.product_id === slot.product_id) ids.add(actual.id);
+  }
+  return ids;
+}
+
 export async function deliveryProblems(
   tx: Tx,
   deps: Pick<AlbumsDeps, "items">,
@@ -477,7 +506,14 @@ export async function deliveryProblems(
     const check = deliveryCheck(game, cell);
     if (source && check) problems.push(...check(await deps.items.readBlob(source.content)));
   }
-  if (placed.length === cells.length) problems.push(...checkContract(game, digest, leafCells).problems);
+  if (contract) {
+    const optional = optionalSlotIds(game, album, slots, cells);
+    for (const position of contract.definition.selections) {
+      if (position.optional && !slots.some((s) => s.name === position.position && optional.has(s.id)))
+        problems.push({ code: "CONTRACT_SLOT_INVALID", message: `可选位置「${position.position}」缺失或规格不符` });
+    }
+  }
+  if (contract || placed.length === cells.length) problems.push(...checkContract(game, digest, leafCells).problems);
   const built = buildEntries(leafCells, mappingOf(game));
   return "problems" in built ? [...built.problems, ...problems] : problems;
 }

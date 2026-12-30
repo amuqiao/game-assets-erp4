@@ -53,3 +53,13 @@
 - **三维模型**　导入 `model_asset` 时填写名称 `name`、实际来源 `origin`、许可 `license`。服务端从自包含的 GLB 2.0 读取网格、材质、图元数量。文件最多 64 MiB，JSON 块最多 4 MiB。只支持单一内嵌缓冲区，图片须以缓冲视图内嵌 PNG 或 JPEG。拒绝 URI、扩展和稀疏访问器。顶点位置须为浮点 VEC3。其余结构上限见 [静态检查](src/glb.ts)。入库不验证完整场景、图片解码或最终渲染效果。
 - **渲染配方**　共享渲染预设在模型详情或 API 维护，参数为 JSON。[单张出图示例](examples/render-recipe.json) 的字段均必填。用途为 `PREVIEW` 或 `RENDER`，投影为 `ORTHOGRAPHIC` 或 `PERSPECTIVE`，水平角与俯仰角分别在 ±180°、±90° 内，灯光为 `STUDIO` 或 `DAYLIGHT`，`pixel_width` 和 `pixel_height` 为 1–4096 像素的整数（首个接入游戏的正式图单边最多 2048），透明背景由布尔值指定。禁止添加路径、指令和其他字段。选择预设只复制参数，提交渲染任务才启动计算。
 - **管理**　从工作台素材库按产品导入和查询。更换模型原件时新建件，旧件保留。调整预设不改历史记录，模型按现有引用检查移入回收站，恢复后可重新下载。原件 ZIP 保留 GLB，交接包另含选定渲染图及参数。命令示例见 [CLI](../../apps/cli/README.md#三维原件导入与渲染)。
+
+## 新游戏接入音频
+
+游戏定义动作，SDK 校验交付，工作台和 CLI 从合同读取必填性。游戏侧只需要稳定的用途键和成品，不接收提示词、收藏或试听记录。
+
+1. 在素材合同登记直出产品 `audio`。每个动作的 `slots[].name`、`spec.target_slot`、`selections[].position` 和 `outputs.main` 使用同一键。正式规格使用 [AudioDeliverySpec](src/audio-contract.ts)，完整提供类型、循环、声道、目标响度、最长时长。可选性只在选件设 `optional: true`，缺省必填。
+2. 游戏的册位用 `AudioSlotSpec` 解析制作条件，用 `audioSlotConditions` 生成音频属性约束，再附加游戏自己的用途准入规则。交付位的目标响度优先于类型预设。音乐与音效是否循环由各位置声明。
+3. 按 [AudioDesignSchema](src/audio-design.ts) 给每个动作写用途、触发、目标、反例与听感验收。注册时用 `checkAudioDesign` 检查两份声明一一对应。换音色只换候选与册中的件。改描述更新设计修订，改交付规格或位置则更新合同版本并同步接收方。
+4. 用 `pnpm erp4 audio matrix <game> --json` 核对 `delivery`。组合只更新已选项。正式册要静音时清空可选格并保留位置。空选择交付 `item_id: null` 和 `outputs: []`，无对应文件。接收方拒绝缺位置、必填空值、空项附文件和损坏的文件。
+5. 用同合同的不同册往返验收，覆盖静音、重新启用、重复导入与失败恢复。引擎路径、编码与播放时序在游戏内维护。见 [独立游戏示例测试](test/unit/audio-contract.test.ts) 与 [素材包协议](../../docs/adr/0044-engine-neutral-asset-pack.md)。

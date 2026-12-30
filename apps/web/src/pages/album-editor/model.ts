@@ -4,7 +4,7 @@
 import type { Album, Cell, Slot } from "../../api/queries/albums.ts";
 
 /** A slot without cells (no requirements) is neither empty nor full: nothing to fill, shown grey. */
-export type SlotStatus = "empty" | "partial" | "full" | "none";
+export type SlotStatus = "empty" | "partial" | "full" | "none" | "omitted";
 
 export interface SlotRow {
   readonly slot: Slot;
@@ -22,11 +22,12 @@ export const SLOT_STATUS_TITLE: Readonly<Record<SlotStatus, string>> = {
   empty: "空",
   partial: "部分",
   full: "满",
+  omitted: "可选留空",
   none: "无格",
 };
 
 /** The slots in album order with their cells; a cell under a slot the head does not have is an error. */
-export function slotRows(album: Album, cells: readonly Cell[]): SlotRow[] {
+export function slotRows(album: Album, cells: readonly Cell[], optional: ReadonlySet<string> = new Set()): SlotRow[] {
   const bySlot = new Map<string, Cell[]>(album.slots.map((slot) => [slot.id, []]));
   for (const cell of cells) {
     const list = bySlot.get(cell.slot_id);
@@ -36,7 +37,8 @@ export function slotRows(album: Album, cells: readonly Cell[]): SlotRow[] {
   return album.slots.map((slot, index) => {
     const list = bySlot.get(slot.id) ?? [];
     const filled = list.filter((cell) => cell.item !== null).length;
-    return { slot, index, cells: list, filled, status: statusOf(filled, list.length) };
+    const omitted = list.length === 1 && filled === 0 && optional.has(slot.name);
+    return { slot, index, cells: list, filled, status: omitted ? "omitted" : statusOf(filled, list.length) };
   });
 }
 

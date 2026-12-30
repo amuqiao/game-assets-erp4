@@ -3,6 +3,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, expect, test } from "vitest";
+import { slotRows } from "../src/pages/album-editor/model.ts";
+import { unsatisfiedPlaces } from "../src/pages/album-editor/spec-panel.tsx";
 import { ALBUM_ID, albumCells, albumHead, cardItem, cellId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
@@ -60,3 +62,12 @@ test("the selected slot shows its spec and computed conditions, and the unsatisf
 });
 
 afterEach(() => Reflect.deleteProperty(HTMLElement.prototype, "scrollTo"));
+
+test("empty optional positions stay visible without reporting a required gap", () => {
+  const head = albumHead(2);
+  const cells = albumCells(head).cells.filter((_, i) => i % 3 === 0);
+  const rows = slotRows(head, cells, new Set(["第 1 关"]));
+  expect(rows.map((row) => row.status)).toEqual(["omitted", "empty"]);
+  expect(unsatisfiedPlaces(rows, [])).toMatchObject([{ slotIndex: 1, cellId: cellId(1, 0) }]);
+  expect(unsatisfiedPlaces(rows, [{ slot_index: 0, code: "SLOT_STALE", message: "已失效" }])).toHaveLength(2);
+});

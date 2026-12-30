@@ -103,7 +103,8 @@ const matrix: Command = {
   options: { json },
   async run(c) {
     const s = await read(c, 1);
-    return print(c, { etag: s.etag, ...s.view });
+    const audio = (await contract(s)).slots.filter((slot) => slot.product_id === "audio");
+    return print(c, { etag: s.etag, ...s.view, delivery: audio });
   },
 };
 const collect: Command = {
@@ -403,7 +404,8 @@ const reference: Command = {
     const s = await read(c, 2);
     const url = `${s.base}/albums/${encodeURIComponent(c.positionals[1] as string)}`;
     const album = (await request("GET", url)) as components["schemas"]["Album"];
-    if (album.state !== "PUBLISHED" || album.manifest?.contract_digest !== (await contract(s)).digest)
+    const delivery = await contract(s);
+    if (album.state !== "PUBLISHED" || album.manifest?.contract_digest !== delivery.digest)
       throw new Failure("需要同一交付合同的已发布素材册");
     const { cells } = (await request("GET", `${url}/cells`)) as components["schemas"]["AlbumCells"];
     const after = (await request("GET", url)) as components["schemas"]["Album"];
@@ -419,6 +421,13 @@ const reference: Command = {
       const slots = album.slots.filter((v) => v.target === cue.key);
       const matches = cells.filter((v) => v.product_id === "audio" && v.slot_id === slots[0]?.id);
       const item = matches[0]?.item;
+      if (
+        item === null &&
+        slots.length === 1 &&
+        matches.length === 1 &&
+        delivery.slots.some((p) => p.name === cue.key && p.optional)
+      )
+        return [];
       if (!item || slots.length !== 1 || matches.length !== 1) throw new Failure(`参考册缺少唯一的声音 ${cue.key}`);
       return existing.has(item.id) ? [] : [{ key: cue.key, brief: cue.purpose, items: [item.id] }];
     });

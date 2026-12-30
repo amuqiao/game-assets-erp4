@@ -204,6 +204,7 @@ export const Exporter = z
           slots: z.array(
             z.strictObject({
               name: z.string(),
+              optional: z.boolean(),
               product_id: z.string(),
               outputs: z.array(
                 z.strictObject({

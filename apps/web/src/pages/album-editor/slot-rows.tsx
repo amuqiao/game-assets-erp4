@@ -154,6 +154,7 @@ function SlotHeader({ row }: { readonly row: SlotRow }) {
     empty: token.colorError,
     partial: token.colorWarning,
     full: token.colorSuccess,
+    omitted: token.colorTextQuaternary,
     none: token.colorFill,
   }[row.status];
   return (

@@ -180,3 +180,10 @@ describe("cell changes", () => {
     ).toEqual([{ cell_id: "c1", reason_code: "ITEM_ALREADY_IN_ALBUM", expected_item_id: null, actual_item_id: null }]);
   });
 });
+
+test("only empty cells in verified optional slots may pass publication", () => {
+  const checks = { ...NO_PUBLISH_CHECKS, optionalSlotIds: new Set(["a", "b"]) };
+  const cells = ["a", "b"].map((slot_id) => ({ slot_id, item_id: null }));
+  expect(publishRefusal(draft, [...filled, ...cells], checks)).toBeNull();
+  expect(publishRefusal(draft, [...cells, { slot_id: "c", item_id: null }], checks)?.code).toBe("ALBUM_NOT_FULL");
+});

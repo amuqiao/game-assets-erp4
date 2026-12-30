@@ -14,7 +14,7 @@ export interface SlotMapProps {
 /** The square's edge in pixels by slot count. */
 const squareSize = (count: number): number => (count > 300 ? 8 : count > 100 ? 12 : 18);
 
-const LEGEND: readonly SlotStatus[] = ["empty", "partial", "full"];
+const LEGEND: readonly SlotStatus[] = ["empty", "partial", "full", "omitted"];
 
 export function SlotMap({ rows, selectedSlotId, onPick }: SlotMapProps) {
   const { token } = theme.useToken();
@@ -22,11 +22,12 @@ export function SlotMap({ rows, selectedSlotId, onPick }: SlotMapProps) {
     empty: token.colorError,
     partial: token.colorWarning,
     full: token.colorSuccess,
+    omitted: token.colorTextQuaternary,
     none: token.colorFill,
   };
   const size = squareSize(rows.length);
   const gap = size > 10 ? 3 : 1;
-  const counts: Record<SlotStatus, number> = { empty: 0, partial: 0, full: 0, none: 0 };
+  const counts: Record<SlotStatus, number> = { empty: 0, partial: 0, full: 0, omitted: 0, none: 0 };
   for (const row of rows) counts[row.status] += 1;
 
   return (
@@ -34,7 +35,7 @@ export function SlotMap({ rows, selectedSlotId, onPick }: SlotMapProps) {
       <Flex vertical gap="small">
         <Typography.Text strong>册位地图</Typography.Text>
         <Flex gap="small" wrap>
-          {LEGEND.map((status) => (
+          {LEGEND.filter((s) => s !== "omitted" || counts.omitted > 0).map((status) => (
             <Flex key={status} align="center" gap={4}>
               <span
                 aria-hidden

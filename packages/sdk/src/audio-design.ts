@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AssetContract } from "./asset-contract.ts";
+import { AudioDeliverySpec } from "./audio-contract.ts";
 import { canonicalJson } from "./canonical-json.ts";
 
 const label = z.string().regex(/\S/u);
@@ -25,14 +26,13 @@ export const AudioDesignSchema = z.strictObject({
         requirements: notes,
         avoid: notes,
         acceptance: notes,
-        variant: z.strictObject({ family: label, order: z.int().positive() }).optional(),
       }),
     )
     .min(1),
 });
 export type AudioDesign = z.output<typeof AudioDesignSchema>;
 
-// 只登记直出声音。变体族的播放规则由游戏负责，平台仅检查顺序完整性。
+// 每个声音动作对应一个直出位置。重复触发与混音策略由游戏负责。
 export function checkAudioDesign(game: string, design: AudioDesign, contracts: readonly AssetContract[]) {
   const parsed = AudioDesignSchema.parse(design);
   const matching = contracts.filter((c) => c.definition.id === parsed.contract_id);
@@ -50,16 +50,9 @@ export function checkAudioDesign(game: string, design: AudioDesign, contracts: r
     if (
       slot?.spec.target_slot !== key ||
       position?.outputs.main !== key ||
-      ["channels", "type", "loop", "max_duration_ms", "mix_lufs"].some((field) => slot.spec[field] === undefined)
+      !AudioDeliverySpec.safeParse(slot.spec).success
     )
       throw Error("Invalid audio binding: " + key);
-  }
-  const families = new Map<string, number[]>();
-  for (const { variant } of parsed.cues) {
-    if (variant) families.set(variant.family, [...(families.get(variant.family) ?? []), variant.order]);
-  }
-  for (const [family, orders] of families) {
-    if (orders.sort((a, b) => a - b).some((v, i) => v !== i + 1)) throw Error("Invalid audio variant order: " + family);
   }
 }
 
