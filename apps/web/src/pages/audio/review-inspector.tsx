@@ -34,7 +34,7 @@ export function ReviewInspector({
   readonly row: Row;
   readonly active: Take | undefined;
   readonly listen: MatrixListen;
-  readonly play: (list: Take[], from?: number) => void;
+  readonly play: (list: Take[], from?: number, label?: string) => void;
   readonly star: (id: string) => void;
   readonly choose: (take: Take) => void;
   readonly clear: () => void;
@@ -59,8 +59,8 @@ export function ReviewInspector({
       : selected
         ? "替换这一声"
         : "选用这一声";
-  const { state, current } = listen;
-  const progress = state.duration && current?.id === active?.id ? state.time / state.duration : 0;
+  const { state, current, time } = listen;
+  const progress = state.duration && current?.id === active?.id ? time / state.duration : 0;
   const attrs = item?.attributes;
   return (
     <aside className={expanded ? "expanded" : ""} aria-label="当前声音">
@@ -152,7 +152,7 @@ export function ReviewInspector({
               onClick={() => {
                 if (a && b) {
                   setPair({ a: a.id, b: b.id });
-                  play([a, b]);
+                  play([a, b], 0, "A → B");
                 }
               }}
             >

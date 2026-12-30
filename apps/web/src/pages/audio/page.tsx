@@ -291,7 +291,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
             {design.cues.map((cue) => {
               const choice = combination.choices.find((c) => c.key === cue.key);
               const item = choice && items.get(choice.item_id);
-              const playing = choice && listen.current?.id === choice.item_id;
+              const playing = choice && listen.phase !== "ended" && listen.current?.id === choice.item_id;
               return (
                 <Flex key={cue.key} gap="small" justify="space-between" align="center">
                   <Flex vertical style={{ minWidth: 0 }}>
@@ -307,7 +307,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
                       disabled={!item}
                       onClick={() => {
                         if (playing) listen.stop();
-                        else listen.play([{ id: choice.item_id, label: cue.name }]);
+                        else listen.play([{ id: choice.item_id }]);
                       }}
                     >
                       {playing ? "停止" : "试听"}
@@ -379,7 +379,7 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
           initialSource={editCell.source}
           stop={listen.stop}
           {...(specFor(editCell.cue.key) ? { spec: specFor(editCell.cue.key) } : {})}
-          onListen={(id, title) => listen.play([{ id, label: title }])}
+          onListen={(id) => listen.play([{ id }])}
           protectedIds={protectedIds}
           occupied={allCandidates.filter((c) => c.direction_id !== editCell.direction.id).map((c) => c.item_id)}
           busy={save.isPending}

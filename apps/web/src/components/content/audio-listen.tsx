@@ -36,6 +36,10 @@ export interface Listen {
   readonly toggle: (src: string, options?: PlayOptions) => void;
   /** 从 `from` 处播放 `src`（点波形、拖时间条）。 */
   readonly seek: (src: string, from: number, options?: PlayOptions) => void;
+  /** 调整当前声音的位置，保留播放或暂停状态。 */
+  readonly locate: (src: string, from: number) => void;
+  /** 暂停或继续当前声音，保留结束回调。 */
+  readonly setPaused: (src: string, paused: boolean) => void;
   readonly setLoop: (src: string, loop: boolean) => void;
   /** 使用方卸载：若 `src` 是当前声音就停。 */
   readonly release: (src: string) => void;
@@ -100,6 +104,22 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
     (src: string, from: number, options?: PlayOptions) => start(src, { ...options, from }),
     [start],
   );
+  const locate = useCallback((src: string, from: number) => {
+    const el = element.current;
+    if (current.current !== src || !el || !Number.isFinite(el.duration)) return;
+    const time = el.duration * from;
+    el.currentTime = time;
+    setState((s) => (s.src === src ? { ...s, time } : s));
+  }, []);
+  const setPaused = useCallback(
+    (src: string, paused: boolean) => {
+      if (current.current !== src) return;
+      const el = mounted(element);
+      if (paused) el.pause();
+      else start(src, { loop: el.loop, ...(onEnded.current && { onEnded: onEnded.current }) });
+    },
+    [start],
+  );
   const setLoop = useCallback((src: string, loop: boolean) => {
     if (current.current === src) mounted(element).loop = loop;
   }, []);
@@ -118,8 +138,8 @@ export function AudioListenProvider({ children }: { readonly children: ReactNode
   }, []);
 
   const listen = useMemo<Listen>(
-    () => ({ state, toggle, seek, setLoop, release, setVolume }),
-    [state, toggle, seek, setLoop, release, setVolume],
+    () => ({ state, toggle, seek, locate, setPaused, setLoop, release, setVolume }),
+    [state, toggle, seek, locate, setPaused, setLoop, release, setVolume],
   );
   return (
     <ListenContext value={listen}>

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AudioWorkspaceView } from "../src/api/queries/audio-workspace.ts";
@@ -77,6 +77,59 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.restoreAllMocks());
+
+test("transport identifies the reference and displays hundredths alongside milliseconds for short sounds", async () => {
+  current.eligible_ids = [itemId(1)];
+  renderApp("/games/example/audio");
+  fireEvent.click(await screen.findByRole("button", { name: "试听 声音 2" }));
+  const footer = within(screen.getByRole("region", { name: "试听播放条" }));
+  expect(footer.getByText("声音 2")).toBeTruthy();
+  expect(footer.getByText("仅供试听")).toBeTruthy();
+  const player = document.querySelector("audio");
+  if (!player) throw new Error("missing player");
+  vi.spyOn(player, "duration", "get").mockReturnValue(0.062993);
+  fireEvent.loadedMetadata(player);
+  player.currentTime = 0.024;
+  fireEvent.timeUpdate(player);
+  expect(footer.getByText("00:00.02 / 00:00.06")).toBeTruthy();
+  expect(footer.getByText("24 / 63 ms")).toBeTruthy();
+  fireEvent.ended(player);
+  expect(footer.getByText("00:00.06 / 00:00.06")).toBeTruthy();
+  expect(footer.getByText("63 / 63 ms")).toBeTruthy();
+  fireEvent.click(footer.getByRole("button", { name: "重听" }));
+  expect(player.currentTime).toBe(0);
+});
+
+test("transport pauses, locates without playing, resumes and stops at zero", async () => {
+  const long = audio(1);
+  long.attributes.duration_ms = 79000;
+  server.use(http.post("/api/games/:game/items:search", () => HttpResponse.json(page([long, audio(2)]))));
+  renderApp("/games/example/audio");
+  fireEvent.click(await screen.findByRole("button", { name: "试听 声音 1" }));
+  const footer = within(screen.getByRole("region", { name: "试听播放条" }));
+  const player = document.querySelector("audio");
+  if (!player) throw new Error("missing player");
+  vi.spyOn(player, "duration", "get").mockReturnValue(79);
+  fireEvent.loadedMetadata(player);
+  player.currentTime = 12;
+  fireEvent.timeUpdate(player);
+  expect(footer.getByText("00:12.00 / 01:19.00")).toBeTruthy();
+  fireEvent.click(footer.getByRole("button", { name: "暂停" }));
+  expect(media.state.paused).toBe(true);
+  const timeline = footer.getByRole("slider", { name: "试听进度" });
+  fireEvent.keyDown(timeline, { key: "End", keyCode: 35 });
+  fireEvent.keyUp(timeline, { key: "End", keyCode: 35 });
+  expect(player.currentTime).toBe(79);
+  expect(media.state.paused).toBe(true);
+  fireEvent.keyDown(timeline, { key: "Home", keyCode: 36 });
+  fireEvent.keyUp(timeline, { key: "Home", keyCode: 36 });
+  fireEvent.click(footer.getByRole("button", { name: "继续播放" }));
+  expect(media.state.paused).toBe(false);
+  fireEvent.click(footer.getByRole("button", { name: "停止" }));
+  expect(player.currentTime).toBe(0);
+  expect(media.state.paused).toBe(true);
+  expect(footer.getByText("00:00.00 / 01:19.00")).toBeTruthy();
+});
 
 test("matrix keeps favorite independent from choice and persists both through versioned API", async () => {
   renderApp("/games/example/audio");
@@ -263,8 +316,20 @@ test("A/B compares in order without writing until the first explicit selection c
   const player = document.querySelector("audio");
   if (!player) throw new Error("missing player");
   expect(player.getAttribute("src")).toContain(itemId(1));
-  fireEvent.ended(player);
-  await waitFor(() => expect(player.getAttribute("src")).toContain(itemId(2)));
+  const footer = within(screen.getByRole("region", { name: "试听播放条" }));
+  vi.useFakeTimers();
+  try {
+    fireEvent.ended(player);
+    fireEvent.click(footer.getByRole("button", { name: "暂停" }));
+    act(() => vi.runOnlyPendingTimers());
+    expect(player.getAttribute("src")).toContain(itemId(1));
+    fireEvent.click(footer.getByRole("button", { name: "继续播放" }));
+    act(() => vi.runOnlyPendingTimers());
+    expect(player.getAttribute("src")).toContain(itemId(2));
+    expect(footer.getByText("A → B 2 / 2")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
   expect(writes).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "选用这一声" }));
   await waitFor(() =>

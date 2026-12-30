@@ -14,7 +14,7 @@ import type { AudioCue, AudioWorkspaceView, Combination, Direction } from "../..
 import type { ItemRow } from "../../api/queries/items.ts";
 import { waveformOf } from "../../lib/audio.ts";
 import type { MatrixListen } from "./listen.ts";
-import { ReviewGrid, type Row, type Take, takeLabel } from "./review-grid.tsx";
+import { ReviewGrid, type Row, type Take } from "./review-grid.tsx";
 import { ReviewInspector } from "./review-inspector.tsx";
 import { Transport } from "./transport.tsx";
 
@@ -106,6 +106,8 @@ export function Review({
   const active = row ? (visibleTakes(row).find((t) => t.id === position?.id) ?? first(row)) : undefined;
   const takes = row ? visibleTakes(row).filter((t) => t.item) : [];
   const playlist = rows.flatMap((r) => r.all.filter((t) => t.id === r.selected));
+  const playingId = listen.current?.id;
+  const playingRow = playingId ? rows.find((r) => r.all.some((t) => t.id === playingId)) : undefined;
   function reset() {
     stop();
     setGroup(undefined);
@@ -117,15 +119,16 @@ export function Review({
     stop();
     move({ key });
   }
-  function play(list: Take[], from = 0) {
+  function play(list: Take[], from = 0, label?: string) {
     if (list.some((t) => !dirs.includes(t.direction))) setVisible([]);
     listen.play(
-      list.map((t) => ({ id: t.id, label: takeLabel(t) })),
+      list,
       (id) => {
         const match = rows.find((r) => r.all.some((t) => t.id === id));
         if (match) move({ key: match.cue.key, id });
       },
       from,
+      label,
     );
   }
   function shift(by: number) {
@@ -336,14 +339,14 @@ export function Review({
       <Transport
         listen={listen}
         step={shift}
-        name={row?.cue.name}
+        row={playingRow ?? row}
         active={active}
         takes={takes}
         mix={playlist}
         play={play}
         playMix={() => {
           reset();
-          play(playlist);
+          play(playlist, 0, "连听组合");
         }}
         expanded={expanded}
         toggle={() => expand(!expanded)}
