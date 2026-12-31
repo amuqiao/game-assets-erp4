@@ -23,6 +23,7 @@ export const AudioDesignSchema = z.strictObject({
         group: label,
         trigger: label,
         purpose: label,
+        recommended_max_duration_ms: z.int().positive().optional(),
         requirements: notes,
         avoid: notes,
         acceptance: notes,

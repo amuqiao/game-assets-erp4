@@ -171,6 +171,35 @@ test("audio_conform turns a 44.1 kHz import into a canonical item derived from i
   ]);
 });
 
+test("boarding selection produces a separate delivery candidate and preserves every byte of the original", async () => {
+  const bytes = tone(0.5, 44_100);
+  const imported = await importAudio({ ...IDENTITY, target_slot: "sfx.board" }, bytes, "audio/wav", "board-source");
+  expect(imported.status, JSON.stringify(imported.body)).toBe(201);
+  const itemId = imported.body.id;
+  const done = await run("pixel_bus.audio_conform", {
+    derived_from: [itemId],
+    target_slot: "sfx.board",
+    selection: { start_ms: 50, end_ms: 300, fade_out_ms: 5 },
+  });
+  expect(done.params).toMatchObject({
+    derived_from: [itemId],
+    selection: { start_ms: 50, end_ms: 300, fade_out_ms: 5 },
+  });
+  const delivery = await itemOf(done.result.items[0].item_id);
+  expect(delivery.id).not.toBe(itemId);
+  expect(delivery.attributes).toMatchObject({ canonical: true, duration_ms: 250 });
+  expect(delivery.sources).toMatchObject([{ role: "derived_from", item: { id: itemId } }]);
+  const original = await itemOf(itemId);
+  expect(original.attributes).toMatchObject({ canonical: false, duration_ms: 500 });
+  const downloaded = await harness.app.inject({
+    method: "GET",
+    url: `/api/games/${GAME}/items/${itemId}/content`,
+    headers: HOST,
+  });
+  expect(downloaded.statusCode).toBe(200);
+  expect(downloaded.rawPayload).toEqual(Buffer.from(bytes));
+});
+
 test("audio_generate buys one fake clip, conforms it and records the model on the item", async () => {
   const done = await run("pixel_bus.audio_generate", {
     type: "SFX",

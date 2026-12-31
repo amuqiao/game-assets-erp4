@@ -2,7 +2,7 @@
   "schema_version": 1,
   "game_id": "pixel-bus",
   "contract_id": "pixel-bus",
-  "revision": 3,
+  "revision": 4,
   "intent": "轻松的玩具巴士旅程。先听懂操作有没有生效，再听出乘客依次落座和整车出发。配乐留出听清这些动作的空间。",
   "cues": [
     {
@@ -41,6 +41,7 @@
       "group": "乘客",
       "trigger": "乘客落座",
       "purpose": "形成连续的上车节奏",
+      "recommended_max_duration_ms": 145,
       "requirements": ["单声短促，尾音干净"],
       "avoid": ["预先录入连发或叠加满座提示"],
       "acceptance": ["单独播放只有一声，连续触发仍可分辨"]

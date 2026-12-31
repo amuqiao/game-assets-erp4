@@ -333,6 +333,19 @@ describe("pixel_bus.audio_conform", () => {
       },
     );
 
+  test("boarding preserves a full take above its suggested duration and cuts only the chosen range", async () => {
+    const pcm = tone(0.5, 44_100, 0.2);
+    pcm.channels[0]?.fill(0, 0, 4410);
+    pcm.channels[0]?.fill(0, 17640);
+    const full = await run(pcm, { target_slot: "sfx.board" });
+    const edited = await run(pcm, {
+      target_slot: "sfx.board",
+      selection: { start_ms: 80, end_ms: 330, fade_out_ms: 6 },
+    });
+    expect(measureAudio(full.output?.items[0]?.content.bytes ?? new Uint8Array()).duration_ms).toBe(500);
+    expect(measureAudio(edited.output?.items[0]?.content.bytes ?? new Uint8Array()).duration_ms).toBe(250);
+  });
+
   test("exact selection preserves silence and millisecond boundaries independently of source rate", async () => {
     const pcm = tone(1, 44100, 0.2);
     for (const channel of pcm.channels) {

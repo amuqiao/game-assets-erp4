@@ -12,7 +12,7 @@ export const AudioSlotSpec = z.strictObject({
 
 export const AUDIO_LOOP_LIMITS = Object.freeze({ jump: 0.08, level_db: 3 });
 
-export const AudioDeliverySpec = AudioSlotSpec.required();
+export const AudioDeliverySpec = AudioSlotSpec.required({ target_slot: true, channels: true, mix_lufs: true });
 export function audioSlotConditions(
   spec: z.output<typeof AudioSlotSpec>,
   limits: { target: number; tolerance: number; peak: number },

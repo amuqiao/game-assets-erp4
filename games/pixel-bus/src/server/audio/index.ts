@@ -734,13 +734,17 @@ interface ConformInput {
 /** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。 */
 async function conformReference(input: ConformInput) {
   const options = targetConformOptions(input.type, input.target_slot);
+  const spec = targetAudioSpec(input.type, input.target_slot);
   const selection = input.selection;
   if (selection) {
     const length = selection.end_ms - selection.start_ms;
-    const limit = targetAudioSpec(input.type, input.target_slot)?.max_duration_ms ?? options.max_duration_ms;
+    const limit = spec?.max_duration_ms ?? options.max_duration_ms;
     if (length > limit || length > options.max_duration_ms) throw new RangeError("选区超出目标用途允许的时长");
   }
   const decoded = await decodeAudio(input.bytes);
+  const wholeTake = spec !== undefined && spec.max_duration_ms === undefined && !selection && !input.trim;
+  if (wholeTake && (decoded.pcm.channels[0]?.length ?? 0) * 1000 > options.max_duration_ms * decoded.pcm.sampleRate)
+    throw new RangeError("原件超过单段规整上限，请明确选择需要的区间");
   const steps: ReportBlock[] = [];
   let pcm: Pcm = decoded.pcm;
   if (selection) {
@@ -779,7 +783,7 @@ async function conformReference(input: ConformInput) {
   const before = pcm;
   const conformed = conformAudio(
     before,
-    selection
+    selection || wholeTake
       ? {
           ...options,
           max_head_silence_ms: options.max_duration_ms,

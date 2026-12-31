@@ -62,6 +62,7 @@ export function ReviewInspector({
   const { state, current, time } = listen;
   const progress = state.duration && current?.id === active?.id ? time / state.duration : 0;
   const attrs = item?.attributes;
+  const recommended = cue.recommended_max_duration_ms;
   return (
     <aside className={expanded ? "expanded" : ""} aria-label="当前声音">
       <div className="detailTop">
@@ -98,6 +99,11 @@ export function ReviewInspector({
             )}
             <div className="facts">
               {typeof attrs.duration_ms === "number" && <span>{durationLabel(attrs.duration_ms)}</span>}
+              {recommended !== undefined &&
+                typeof attrs.duration_ms === "number" &&
+                attrs.duration_ms > recommended && (
+                  <span className="warn">超过建议 {recommended} ms，建议复听连发</span>
+                )}
               {typeof attrs.loudness_lufs === "number" && <span>{attrs.loudness_lufs} LUFS</span>}
               {typeof attrs.sample_rate === "number" && <span>{attrs.sample_rate / 1000} kHz</span>}
             </div>

@@ -21,6 +21,7 @@ test("authored audio positions constrain the exact target, channels, peak and me
 test("short feedback production uses its declared mix while an unregistered type stays generic", async () => {
   const profile = targetAudioSpec("SFX", "sfx.board");
   expect(profile).toBeDefined();
+  expect(profile?.max_duration_ms).toBeUndefined();
   expect(targetAudioSpec("SFX", "custom.feedback")).toBeUndefined();
   expect(() => targetAudioSpec("MUSIC", "sfx.board")).toThrow(/type/);
   const { output } = await runJob(pixelBusGame, "pixel_bus.audio_synthesize", {
@@ -40,7 +41,7 @@ test("short feedback production uses its declared mix while an unregistered type
   expect(bytes).toBeDefined();
   const r = measureAudio(bytes as Uint8Array);
   expect(Math.abs(r.loudness_lufs - (profile?.mix_lufs as number))).toBeLessThanOrEqual(1);
-  expect(r.duration_ms).toBeLessThanOrEqual(profile?.max_duration_ms as number);
+  expect(r.duration_ms).toBe(120);
   expect(r.channels).toBe(1);
   expect(r.true_peak_db).toBeLessThanOrEqual(-1);
 });

@@ -569,7 +569,16 @@ function Workspace({ gameId, head }: { readonly gameId: string; readonly head: A
                       .join(" · ")
                   : "尚未读取交付规格",
               },
-              { key: "requirement", label: "设计要求", children: detail.requirements.join("；") },
+              {
+                key: "requirement",
+                label: "设计要求",
+                children: [
+                  ...detail.requirements,
+                  ...(detail.recommended_max_duration_ms === undefined
+                    ? []
+                    : [`建议时长不超过 ${detail.recommended_max_duration_ms} ms`]),
+                ].join("；"),
+              },
               { key: "avoid", label: "避免", children: detail.avoid.join("；") },
               { key: "acceptance", label: "如何验收", children: detail.acceptance.join("；") },
             ]}

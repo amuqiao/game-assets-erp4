@@ -87,14 +87,14 @@ function Editor({
   const types = useJobTypes(gameId);
   const available = types.data?.items.some((t) => t.type === jobType);
   const max = typeof spec?.max_duration_ms === "number" ? spec.max_duration_ms : undefined;
+  const recommended = cue.recommended_max_duration_ms;
   const [duration, setDuration] = useState(Number(raw.attributes.duration_ms ?? 0));
   const [mode, setMode] = useState(prior?.trim || prior?.loop ? "智能截取" : "精确截取");
   const exact = mode === "精确截取";
   const initial = prior?.selection?.start_ms ?? prior?.trim?.start_ms ?? 0;
   const [range, setRange] = useState({
     start: initial,
-    end:
-      prior?.selection?.end_ms ?? (prior?.trim ? initial + prior.trim.length_ms : Math.min(duration, max ?? duration)),
+    end: prior?.selection?.end_ms ?? (prior?.trim ? initial + prior.trim.length_ms : duration),
   });
   const { start, end } = range;
   const length = end - start;
@@ -211,7 +211,7 @@ function Editor({
       <Flex vertical gap="middle">
         <Flex justify="space-between" align="center" wrap gap="small">
           <div>
-            <Typography.Text strong>{raw.title}</Typography.Text>　{(duration / 1000).toFixed(3)} s ·{" "}
+            <Typography.Text strong>原件 · {raw.title}</Typography.Text>　{(duration / 1000).toFixed(3)} s ·{" "}
             {String(raw.attributes.sample_rate ?? "—")} Hz
           </div>
           <Segmented
@@ -224,6 +224,7 @@ function Editor({
             }}
           />
         </Flex>
+        <Typography.Text type="secondary">规整会从当前选区生成新的交付候选，原件可继续完整试听。</Typography.Text>
         {prior && <Typography.Text type="secondary">已从「{source.title}」恢复原声及上次的编辑参数。</Typography.Text>}
         <Suspense fallback={<Skeleton active />}>
           <WaveformEditor
@@ -239,7 +240,7 @@ function Editor({
             stopRef={stopRef}
             onDuration={(ms) => {
               setDuration(ms);
-              setRange((r) => (r.end >= duration && !prior ? { ...r, end: Math.min(ms, max ?? ms) } : r));
+              setRange((r) => (r.end >= duration && !prior ? { ...r, end: ms } : r));
             }}
           />
         </Suspense>
@@ -252,6 +253,11 @@ function Editor({
             {number("终点 B", end, (v) => setRange({ start, end: v }))}
             <Typography.Text strong>选区 {length} ms</Typography.Text>
             {max && <Typography.Text type={length > max ? "warning" : "secondary"}>用途上限 {max} ms</Typography.Text>}
+            {recommended !== undefined && (
+              <Typography.Text type={length > recommended ? "warning" : "secondary"}>
+                建议不超过 {recommended} ms{length > recommended && "，建议复听连续触发效果"}
+              </Typography.Text>
+            )}
           </Flex>
           <Flex wrap gap="middle" align="center">
             {exact && number("淡入", attack, setAttack)}

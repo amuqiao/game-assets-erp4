@@ -3,7 +3,7 @@ import { measureAudio, SynthRecipe } from "@erp4/sdk/audio";
 import { type ChildCall, runJob, runProduction } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
 import { pixelBusGame } from "../../module.ts";
-import { activation, audioBatch } from "../../src/server/audio/batch.ts";
+import { activation, audioBatch, audioConformBatch, audioDesign } from "../../src/server/audio/batch.ts";
 import { deliveryContract } from "../../src/server/export/contract.ts";
 
 const synth = "pixel_bus.audio_synthesize";
@@ -56,9 +56,43 @@ test("a batch preserves its design and expands distinct reproducible recipes for
     const row = results(run.result).find((r) => r.item_id === ids.get(call.callKey));
     expect(row).toMatchObject({ key: call.params.target_slot, code: null });
     const spec = deliveryContract.definition.slots.find((s) => s.name === row?.key)?.spec;
-    expect(recipe.duration_seconds * 1000).toBeLessThanOrEqual(spec?.max_duration_ms as number);
+    const preferred = audioDesign.cues.find((cue) => cue.key === row?.key)?.recommended_max_duration_ms;
+    const defaultCeiling = spec?.max_duration_ms ?? preferred;
+    expect(recipe.duration_seconds * 1000).toBeLessThanOrEqual(defaultCeiling as number);
   }
   expect(seeds.size).toBe(4);
+});
+
+test("boarding batch accepts longer explicit takes and does not infer a cut from the duration advice", async () => {
+  const { submitted } = await runJob(
+    pixelBusGame,
+    audioBatch.type,
+    {
+      ...input(),
+      rounds: 1,
+      entries: [{ ...input().entries[1], duration_seconds: 0.25 }],
+    },
+    {
+      stubs: { [synth]: () => ({ result: { items: [{ item_id: randomUUID() }] } }) },
+    },
+  );
+  expect(SynthRecipe.parse(submitted[0]?.params.recipe).duration_seconds).toBe(0.25);
+  const source = randomUUID();
+  const normalized = await runJob(
+    pixelBusGame,
+    audioConformBatch.type,
+    {
+      activation,
+      direction_id: "full-take",
+      style: "保留完整落座",
+      entries: [{ key: "sfx.board", brief: "保留原始节奏", source }],
+    },
+    {
+      stubs: { "pixel_bus.audio_conform": () => ({ result: { items: [{ item_id: randomUUID() }] } }) },
+    },
+  );
+  expect(normalized.submitted[0]?.params).toMatchObject({ target_slot: "sfx.board", derived_from: [source] });
+  expect(normalized.submitted[0]?.params).not.toHaveProperty("trim");
 });
 
 test("a partial failure leaves successful candidates and the exact failed purpose and round available", async () => {

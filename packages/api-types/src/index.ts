@@ -3078,6 +3078,8 @@ export interface components {
                     group: string;
                     trigger: string;
                     purpose: string;
+                    /** Format: int64 */
+                    recommended_max_duration_ms?: number;
                     requirements: string[];
                     avoid: string[];
                     acceptance: string[];

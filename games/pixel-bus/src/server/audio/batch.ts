@@ -23,11 +23,10 @@ const cues = new Map(
   audioDesign.cues.map((cue) => {
     const slot = deliveryContract.definition.slots.find((s) => s.name === cue.key && s.product_id === "audio");
     const spec = AudioDeliverySpec.parse(slot?.spec);
-    if (!spec.max_duration_ms) throw Error("Missing audio duration");
-    return [cue.key, { ...cue, ...spec, limit: spec.max_duration_ms }] as const;
+    return [cue.key, { ...cue, ...spec }] as const;
   }),
 );
-const targets = new Map([...cues.values()].filter((cue) => cue.type === "SFX").map((cue) => [cue.key, cue.limit]));
+const targets = new Map([...cues].filter(([, cue]) => cue.type === "SFX"));
 const sound = z.strictObject({
   key: choice(
     Object.fromEntries(audioDesign.cues.filter((cue) => targets.has(cue.key)).map((cue) => [cue.key, cue.name])),
@@ -42,7 +41,7 @@ const sound = z.strictObject({
     .min(0.05)
     .max(10)
     .optional()
-    .meta({ title: "时长（秒）", description: "未填时取预设时长和用途上限中较短者" }),
+    .meta({ title: "时长（秒）", description: "未填时按预设、制作建议和交付上限决定默认时长" }),
 });
 const shared = {
   activation: z
@@ -82,8 +81,13 @@ const params = z
     if (p.entries.length * p.rounds > 50) ctx.addIssue({ code: "custom", message: "一次最多制作 50 件" });
     const seen = new Set<string>();
     p.entries.forEach(({ key, duration_seconds }, i) => {
-      const limit = targets.get(key);
-      if (!limit || seen.has(key) || (duration_seconds !== undefined && duration_seconds * 1000 > limit))
+      const target = targets.get(key);
+      const limit = target?.max_duration_ms;
+      if (
+        !target ||
+        seen.has(key) ||
+        (limit !== undefined && duration_seconds !== undefined && duration_seconds * 1000 > limit)
+      )
         ctx.addIssue({
           code: "custom",
           path: ["entries", i],
@@ -137,9 +141,9 @@ export const audioBatch = defineJob({
     for (let round = 1; round <= p.rounds; round++) {
       for (const [index, entry] of p.entries.entries()) {
         const preset = SFX_PRESETS.find((v) => v.name === entry.preset);
-        const cue = audioDesign.cues.find((c) => c.key === entry.key);
-        const limit = targets.get(entry.key);
-        if (!preset || !cue || !limit) return ctx.fail("PIXEL_BUS_AUDIO_UNUSABLE", "未找到音效预设或目标用途");
+        const cue = targets.get(entry.key);
+        if (!preset || !cue) return ctx.fail("PIXEL_BUS_AUDIO_UNUSABLE", "未找到音效预设或目标用途");
+        const limit = Math.min(cue.max_duration_ms ?? Infinity, cue.recommended_max_duration_ms ?? Infinity);
         const timbre = tones[p.tone ?? "natural"];
         const variation = variations[round - 1];
         if (!variation) throw Error("Missing audio variation");
@@ -235,7 +239,10 @@ const identity = {
 const source = z.strictObject({
   ...identity,
   source: itemRef("audio").meta({ title: "已入库的音频原件" }),
-  start_ms: z.int().min(0).max(3600000).optional().meta({ title: "截取起点（毫秒）" }),
+  start_ms: z.int().min(0).max(3600000).optional().meta({
+    title: "截取起点（毫秒）",
+    description: "有交付上限的用途可指定起点。其余用途整段规整，选段请用波形编辑器。",
+  }),
 });
 const request = z.strictObject({
   ...identity,
@@ -258,15 +265,19 @@ function cueOf(key: string) {
 }
 function processing(key: string, start_ms = 0) {
   const cue = cueOf(key);
+  const max = cue.max_duration_ms;
   return {
     target_slot: key,
     type: cue.type,
-    trim: { start_ms, length_ms: cue.limit, fade_ms: cue.loop ? 0 : Math.min(12, Math.round(cue.limit * 0.06)) },
+    ...(max !== undefined && {
+      trim: { start_ms, length_ms: max, fade_ms: cue.loop ? 0 : Math.min(12, Math.round(max * 0.06)) },
+    }),
     ...(cue.loop ? { loop: { crossfade_ms: LOOP_FADE_MS } } : {}),
   };
 }
 function generatedInput(style: string, e: z.output<typeof request>, round: number) {
   const cue = cueOf(e.key);
+  const duration = cue.recommended_max_duration_ms ?? cue.max_duration_ms;
   const prompt = [
     audioDesign.intent,
     style,
@@ -279,8 +290,11 @@ function generatedInput(style: string, e: z.output<typeof request>, round: numbe
     variants[round - 1],
     cue.loop
       ? "纯音乐，可无缝循环，结尾与开头自然衔接"
-      : `制作可独立截取的短音效，留出清晰间隔，不加背景配乐。单个动作目标约 ${cue.limit} 毫秒，保留自然尾音`,
-  ].join("。");
+      : "制作可独立截取的短音效，留出清晰间隔，保留自然尾音，避免背景配乐",
+    !cue.loop && duration !== undefined ? `单个动作目标约 ${duration} 毫秒` : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join("。");
   return {
     target_slot: e.key,
     type: cue.type,
@@ -329,7 +343,17 @@ const conformParams = z
     rounds: z.literal(1).default(1).meta({ title: "每项只规整一次" }),
     entries: z.array(source).min(1).max(50).meta({ title: "规整清单" }),
   })
-  .refine(unique, "同批用途不能重复");
+  .refine(unique, "同批用途不能重复")
+  .superRefine((p, ctx) => {
+    p.entries.forEach((entry, i) => {
+      if (entry.start_ms && cueOf(entry.key).max_duration_ms === undefined)
+        ctx.addIssue({
+          code: "custom",
+          path: ["entries", i, "start_ms"],
+          message: "此用途的批量规整保留整段。需要截取时，请在波形编辑器明确选区。",
+        });
+    });
+  });
 const batchBase = {
   kind: "COMPOSITE",
   products: ["audio"],
@@ -384,19 +408,20 @@ export const audioConformBatch = defineJob({
   type: JOB_NAMESPACE + ".audio_conform_batch",
   title: "批量规整已有音频",
   paid: false,
-  description: "为已入库的原件指定用途和截取起点，按目标时长、声道、响度和循环要求规整。风格与设计仅用于留档。",
+  description:
+    "从原件生成独立候选。有交付时长上限的用途按该上限选段，其余用途保留整段。按目标声道、响度和循环要求规整。",
   child_types: [conformType],
   params: conformParams,
   examples: [
     {
-      title: "两件分别截取（需选择原件）",
+      title: "起步选段、落座整段规整（需选择原件）",
       params: {
         activation,
         direction_id: "toy-cut",
         style: "保留原始音色",
         entries: [
           { key: "sfx.car.start", brief: "保留起步瞬间", source: "示例发车音频件", start_ms: 0 },
-          { key: "sfx.board", brief: "去掉开头空白", source: "示例落座音频件", start_ms: 100 },
+          { key: "sfx.board", brief: "保留完整的单人落座", source: "示例落座音频件" },
         ],
       },
     },

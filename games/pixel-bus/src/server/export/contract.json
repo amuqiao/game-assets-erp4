@@ -1,7 +1,7 @@
 {
   "game_id": "pixel-bus",
   "id": "pixel-bus",
-  "version": 6,
+  "version": 7,
   "slots": [
     {
       "name": "home.illustration",
@@ -202,8 +202,7 @@
         "type": "SFX",
         "loop": false,
         "channels": 1,
-        "mix_lufs": -22,
-        "max_duration_ms": 145
+        "mix_lufs": -22
       }
     },
     {

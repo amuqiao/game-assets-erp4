@@ -398,6 +398,28 @@ test("cutting a clip opens the original directly and keeps selection independent
   expect(writes).toHaveLength(0);
 });
 
+test("duration advice marks a long take without shortening its initial selection", async () => {
+  current.design.cues = current.design.cues.map((cue) => ({
+    ...cue,
+    ...(cue.key === "sfx.one" && { recommended_max_duration_ms: 145 }),
+  }));
+  const longer = {
+    ...audio(1),
+    attributes: { ...audio(1).attributes, duration_ms: 250, production_usage: "production" },
+  };
+  server.use(http.post("/api/games/:game/items:search", () => HttpResponse.json(page([longer, audio(2)]))));
+  renderApp("/games/example/audio");
+  fireEvent.click(await screen.findByRole("button", { name: "试听 声音 1" }));
+  expect(screen.getByText("超过建议 145 ms，建议复听连发")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "选段与规整" }));
+  expect(await screen.findByText("选区 250 ms")).toBeTruthy();
+  expect(screen.getByText("建议不超过 145 ms，建议复听连续触发效果")).toBeTruthy();
+  await waitFor(() => {
+    expect((screen.getByRole("button", { name: "规整为本用途候选" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  expect(writes).toHaveLength(0);
+});
+
 test("reopening a clip restores the edit on its original without writing to the workspace", async () => {
   const previous = job(90, {
     type: "example.audio_conform",
